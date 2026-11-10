@@ -7,6 +7,7 @@ from pathlib import Path
 import os
 import re
 import socket
+import sys
 
 from orchestrator import doctor
 
@@ -65,9 +66,16 @@ def _running_processes() -> list[tuple[int, float, str]]:
     return rows
 
 
-def _process_cwd(pid: int, executable: str = "lsof") -> str | None:
-    """cwd процесса `pid` по `lsof` (`ps` его не несёт вовсе) — `None`,
-    если `lsof` не ответил или процесс уже исчез."""
+def process_cwd(pid: int, executable: str = "lsof") -> str | None:
+    """cwd процесса `pid` (`ps` его не несёт вовсе): на Linux — ссылка
+    `/proc/<pid>/cwd` (в образе может не быть `lsof`), иначе или при
+    недоступной ссылке — `lsof`; `None`, если `lsof` не ответил или процесс
+    уже исчез (SPEC 01M70RYVVZ5JPZ9NJ326MZ2KZH, требование 4)."""
+    if sys.platform.startswith("linux"):
+        try:
+            return os.readlink(f"/proc/{pid}/cwd")
+        except OSError:
+            pass
     try:
         res = doctor.subprocess.run([executable, "-a", "-p", str(pid), "-d", "cwd", "-Fn"],
                              capture_output=True, text=True, timeout=10)
@@ -79,6 +87,10 @@ def _process_cwd(pid: int, executable: str = "lsof") -> str | None:
         if line.startswith("n"):
             return line[1:]
     return None
+
+
+# Закрытое имя реэкспортирует фасад doctor, его же подменяют тесты.
+_process_cwd = process_cwd
 
 
 def _hung_test_run_task_id(cwd: str) -> str | None:
@@ -176,7 +188,7 @@ def _find_hung_test_runs(conn) -> list[dict]:
         if temporary is not None:
             has_canary = (temporary / doctor.liveness.CANARY_OWNER_MARKER).is_file()
             live = (doctor.liveness.owner_alive(temporary) if has_canary
-                    else doctor._temp_owner_alive(temporary))
+                    else doctor._temp_owner_alive(temporary, cleanup=False))
             if not live:
                 found.append({"pid": pid, "age": age, "cwd": cwd,
                               "task_id": temporary.name})
