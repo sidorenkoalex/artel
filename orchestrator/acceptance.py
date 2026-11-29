@@ -1368,7 +1368,7 @@ COMPOSE_REPORT_DIR = ".artel-report"
 # входит в ключ итога (требование 10): любая правка `_compose_override` или
 # `_compose_config_refusal` меняет и эту строку.
 COMPOSE_OVERRIDE_RULE = (
-    "2: services -ports +labels; networks +internal +labels, default "
+    "3: services -ports +labels +init; networks +internal +labels, default "
     "добавляется; отказ: network_mode, volumes_from, container_name, сеть "
     "external, чужое name сети и тома, driver_opts тома local, сокет Docker "
     "в bind, secrets.file, configs.file; вне дерева прогона: источник bind, "
@@ -1796,12 +1796,14 @@ def _with_labels(obj: dict, labels: dict) -> dict:
 
 def _compose_override(cfg: dict, labels: dict) -> dict:
     """Перекрытие пульта (ADR-0023, поправка 05.11, п. 2): у сервисов снят
-    `ports`, у каждой сети, включая `default`, — `internal: true`;
-    контейнерам и сетям — метки живого прогона."""
+    `ports` и поставлен `init: true` (процесс номер 1 стенда — `init` Docker,
+    иначе осиротевшие процессы тестов копятся зомби), у каждой сети,
+    включая `default`, — `internal: true`; контейнерам и сетям — метки
+    живого прогона."""
     out = dict(cfg)
     out["services"] = {
-        name: _with_labels({k: v for k, v in (service or {}).items()
-                            if k != "ports"}, labels)
+        name: _with_labels(dict({k: v for k, v in (service or {}).items()
+                                 if k != "ports"}, init=True), labels)
         for name, service in (cfg.get("services") or {}).items()}
     networks = dict(cfg.get("networks") or {})
     networks.setdefault("default", {})
