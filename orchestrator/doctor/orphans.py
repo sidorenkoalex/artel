@@ -59,9 +59,19 @@ def _canary_temp_directory(cwd: str) -> Path | None:
     return None
 
 
-def _live_suite_run_in(path: Path) -> bool:
+# PATH роли урезан до объявленных инструментов; системный lsof macOS
+# остаётся доступен по абсолютному пути.
+SYSTEM_LSOF = "/usr/sbin/lsof"
+
+NOT_RECOGNIZED_REASON = "каталог процесса не узнан"
+
+
+def _suite_run_cwds(path: Path) -> tuple[bool, list[tuple[int, Path]]]:
+    """(cwd живого прогона внутри `path`, живые прогоны с неузнанным cwd —
+    пары pid и путь `run.json`)."""
     # У старого holder нет маркера. Его защищает только прогон, чей pid
     # живёт именно в этом каталоге; чужой run.json не устанавливает связь.
+    unknown = []
     for run_path in (doctor.config.LOGS / "suite-run").glob("*/run.json"):
         try:
             pid = int(doctor.json.loads(run_path.read_text(encoding="utf-8"))["pid"])
@@ -69,18 +79,30 @@ def _live_suite_run_in(path: Path) -> bool:
             continue
         if pid <= 0 or not doctor.liveness._pid_alive(pid):
             continue
-        # PATH роли урезан до объявленных инструментов; системный lsof
-        # macOS остаётся доступен по абсолютному пути.
-        lsof = "/usr/sbin/lsof" if Path("/usr/sbin/lsof").is_file() else "lsof"
+        lsof = SYSTEM_LSOF if Path(SYSTEM_LSOF).is_file() else "lsof"
         cwd = doctor._process_cwd(pid, executable=lsof)
         if cwd is None:
+            unknown.append((pid, run_path))
             continue
         try:
             if Path(cwd).resolve().is_relative_to(path.resolve()):
-                return True
+                return True, unknown
         except OSError:
             continue
-    return False
+    return False, unknown
+
+
+def live_suite_run_in(path: Path, cleanup: bool) -> bool:
+    """Живой прогон `suite-run` держит базу `path`: его cwd внутри неё либо,
+    только для уборки (`cleanup`), cwd живого прогона не узнан — уборка
+    закрыта по умолчанию, сторож видит прежнее «не защищено» (SPEC
+    01M70RYVVZ5JPZ9NJ326MZ2KZH, требования 1, 3)."""
+    inside, unknown = _suite_run_cwds(path)
+    return inside or (cleanup and bool(unknown))
+
+
+def _live_suite_run_in(path: Path, cleanup: bool = True) -> bool:
+    return live_suite_run_in(path, cleanup)
 
 
 # Каталоги выписок гейтов исходов и двустороннего прогона (SPEC
@@ -89,7 +111,9 @@ def _live_suite_run_in(path: Path) -> bool:
 GATE_TEMP_PREFIXES = ("artel-outcome-", "artel-two-sided-")
 
 
-def _temp_owner_alive(path: Path) -> bool:
+def _temp_owner_alive(path: Path, cleanup: bool = True) -> bool:
+    # `cleanup=False` — вызов сторожа зависших прогонов: неузнанный cwd
+    # живого suite-run базу для него не защищает (ANSWER-1, п. 1).
     # Владелец выписки — только маркер гейта: живой маркер канарейки в
     # таком каталоге его не заменяет.
     if path.name.startswith(GATE_TEMP_PREFIXES):
@@ -114,7 +138,7 @@ def _temp_owner_alive(path: Path) -> bool:
         return True
     if path.name.startswith("artel-suite-base-"):
         return (doctor.liveness.owner_alive(path, doctor.liveness.SUITE_OWNER_MARKER)
-                or _live_suite_run_in(path))
+                or live_suite_run_in(path, cleanup))
     return False
 
 
@@ -131,6 +155,29 @@ def _orphan_temp_dirs() -> list[Path]:
             and not _temp_owner_alive(entry)]
 
 
+def _warn_unrecognized_suite_bases() -> None:
+    """Предупреждение о базах, которые уборка оставила только потому, что
+    cwd живого прогона не узнан (SPEC 01M70RYVVZ5JPZ9NJ326MZ2KZH,
+    требование 2): без него такая база тихо копилась бы."""
+    root = Path(tempfile.gettempdir())
+    try:
+        entries = sorted(root.glob("artel-suite-base-*"))
+    except OSError:
+        return
+    for entry in entries:
+        if (not entry.is_dir() or entry.is_symlink()
+                or doctor.liveness.owner_alive(entry)
+                or doctor.liveness.owner_alive(
+                    entry, doctor.liveness.SUITE_OWNER_MARKER)):
+            continue
+        inside, unknown = _suite_run_cwds(entry)
+        if inside:
+            continue
+        for pid, run_path in unknown:
+            print(f"  [WARN] живой suite-run pid {pid} ({run_path}): "
+                  f"{NOT_RECOGNIZED_REASON} — база {entry} не удалена")
+
+
 def _fix_orphan_temp_dirs() -> None:
     # Origin проверяется до удаления связанного клона: после удаления
     # config клона исчезнет, а устаревший маркер origin скроет сироту.
@@ -144,6 +191,7 @@ def _fix_orphan_temp_dirs() -> None:
             doctor.shutil.rmtree(entry, ignore_errors=True)
             print(f"  [FIX] временный каталог-сирота удалён: {entry}")
             gate_removed |= entry.name.startswith(GATE_TEMP_PREFIXES)
+    _warn_unrecognized_suite_bases()
     # Запись `git worktree` удалённой выписки иначе остаётся в клоне; без
     # удалённых выписок клоны не трогаются вовсе.
     if gate_removed:
