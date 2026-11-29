@@ -45,21 +45,9 @@ CHECK_LONG_LIVED_RUN = "прогон долгоживущих тестов"
 
 def mask_matches(mask: str, path: str) -> bool:
     """Путь подходит под маску профиля: `*` — любые символы внутри одного
-    сегмента пути, `**` — любое число сегментов, включая ноль."""
-    if not path:
-        return False
-    regex = ""
-    segments = mask.split("/")
-    for i, segment in enumerate(segments):
-        last = i == len(segments) - 1
-        if segment == "**":
-            regex += ".*" if last else "(?:[^/]*/)*"
-            continue
-        regex += "".join("[^/]*" if ch == "*" else re.escape(ch)
-                         for ch in segment)
-        if not last:
-            regex += "/"
-    return re.fullmatch(regex, path) is not None
+    сегмента пути, `**` — любое число сегментов, включая ноль. Формула —
+    `config.path_mask_matches`, общая с записями-масками защищённых путей."""
+    return config.path_mask_matches(mask, path)
 
 
 @dataclass(frozen=True)

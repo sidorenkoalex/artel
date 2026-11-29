@@ -5,6 +5,7 @@
 пути или лимита в тесте до такого модуля уже не доходит.
 """
 import os
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -885,9 +886,11 @@ def is_protected_path(path: str, protected=None) -> bool:
     всех мест сверки (гейт зон, гейт диффа на мерже, джоб CI, допуск
     приложения PLAN, пометка зон SPEC, подсветка Draft MR).
 
-    Запись-маска `**/<имя>` сверяется по последнему компоненту пути,
-    `**/<каталог>/` — по компонентам, за которыми в пути идёт `/` (файл
-    `a/<каталог>` без вложения не покрыт); любая другая — префиксом: путь
+    Запись прежней формы `**/<имя>` сверяется по последнему компоненту
+    пути, `**/<каталог>/` — по компонентам, за которыми в пути идёт `/`
+    (файл `a/<каталог>` без вложения не покрыт); прочая запись со
+    звёздочкой — маской `path_mask_matches` (`ci/**`, `vars*.yml`; SPEC
+    01M70RZS8Q09GSHWFGANE3FHX7); запись без звёздочки — префиксом: путь
     равен записи либо начинается с неё (записи-каталоги несут завершающий
     `/`).
 
@@ -902,16 +905,58 @@ def is_protected_path(path: str, protected=None) -> bool:
     entries = PROTECTED_PATHS if protected is None else protected
     parts = path.split("/")
     for entry in entries:
-        if entry.startswith(PROTECTED_PATH_ANY_DIR_MASK):
-            rest = entry[len(PROTECTED_PATH_ANY_DIR_MASK):]
-            if rest.endswith("/"):
-                if rest[:-1] in parts[:-1]:
+        name = any_dir_mask_name(entry)
+        if name is not None:
+            if entry.endswith("/"):
+                if name in parts[:-1]:
                     return True
-            elif parts[-1] == rest:
+            elif parts[-1] == name:
+                return True
+        elif "*" in entry:
+            if path_mask_matches(entry, path):
                 return True
         elif path == entry or path.startswith(entry):
             return True
     return False
+
+
+def any_dir_mask_name(entry: str) -> str | None:
+    """`<имя>` записи прежней формы `**/<имя>` или `**/<имя>/`; None —
+    запись не прежней формы. `<имя>` — один компонент пути без звёздочки
+    (SPEC 01M70RZS8Q09GSHWFGANE3FHX7): `**/a/b` и `**/*.env` — уже
+    записи-маски, их сверяет `path_mask_matches`."""
+    if not entry.startswith(PROTECTED_PATH_ANY_DIR_MASK):
+        return None
+    name = entry[len(PROTECTED_PATH_ANY_DIR_MASK):]
+    if name.endswith("/"):
+        name = name[:-1]
+    if not name or "/" in name or "*" in name:
+        return None
+    return name
+
+
+def path_mask_matches(mask: str, path: str) -> bool:
+    """Путь подходит под маску: `*` — любые символы внутри одного
+    сегмента пути, `**` — любое число сегментов, включая ноль; прочие
+    символы (в том числе `?`, `[`, `{`) — буквально.
+
+    Одна формула на маски профиля (`project_profile.mask_matches`) и
+    записи-маски защищённых путей (`is_protected_path`; SPEC
+    01M70RZS8Q09GSHWFGANE3FHX7, требование 2)."""
+    if not path:
+        return False
+    regex = ""
+    segments = mask.split("/")
+    for i, segment in enumerate(segments):
+        last = i == len(segments) - 1
+        if segment == "**":
+            regex += ".*" if last else "(?:[^/]*/)*"
+            continue
+        regex += "".join("[^/]*" if ch == "*" else re.escape(ch)
+                         for ch in segment)
+        if not last:
+            regex += "/"
+    return re.fullmatch(regex, path) is not None
 
 
 def is_protected_zone(zone: str, protected=None) -> bool:
@@ -925,7 +970,7 @@ def is_protected_zone(zone: str, protected=None) -> bool:
     if is_protected_path(zone, entries):
         return True
     dir_masks = tuple(e for e in entries
-                      if e.startswith(PROTECTED_PATH_ANY_DIR_MASK)
+                      if any_dir_mask_name(e) is not None
                       and e.endswith("/"))
     return bool(dir_masks) and is_protected_path(zone.rstrip("/") + "/",
                                                  dir_masks)
