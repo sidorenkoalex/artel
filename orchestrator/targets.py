@@ -968,6 +968,11 @@ def _flatten(name: str, description: dict, policy: dict,
     return flat
 
 
+# Символы шаблона, которые формула защищённых путей читает буквально:
+# элемент `no_paths` с ними не защитил бы того, что обещает.
+NO_PATHS_GLOB_CHARS = ("?", "[", "{")
+
+
 def check(name: str, entry: object, source: Path | None = None, *,
           local: bool = False) -> None:
     """Проверка одной записи. TargetsError называет поле, а не только файл.
@@ -1007,6 +1012,12 @@ def check(name: str, entry: object, source: Path | None = None, *,
                 raise TargetsError(f"{where}: поле '{field}' — не список строк")
         elif not isinstance(value, str) or not value.strip():
             raise TargetsError(f"{where}: поле '{field}' пусто")
+    if name != config.DEFAULT_TARGET:
+        for value in entry["no_paths"]:
+            reason = _no_paths_mask_error(value)
+            if reason:
+                raise TargetsError(f"{where}: поле 'no_paths' — "
+                                   f"'{value}': {reason}")
     if WRAPPER_FIELD in entry:
         value = entry[WRAPPER_FIELD]
         if not isinstance(value, list) or not all(
@@ -1057,6 +1068,26 @@ def check(name: str, entry: object, source: Path | None = None, *,
             raise TargetsError(f"{where}: поле '{KNOWLEDGE_FIELD}' — {reason}")
     if REFERENCE_FIELD in entry:
         _check_reference(where, entry[REFERENCE_FIELD])
+
+
+def _no_paths_mask_error(value: str) -> str:
+    """Причина отказа элемента `no_paths` внешнего проекта; "" — годен.
+
+    Отказ — записи, которая выглядит защитой, но формула
+    `config.is_protected_path` её не понимает (SPEC
+    01M70RZS8Q09GSHWFGANE3FHX7, требования 5 и 8): символы шаблона, кроме
+    звёздочки, и маска каталога с завершающей `/`, не совпадающая ни с
+    одним путём файла."""
+    glob = [ch for ch in NO_PATHS_GLOB_CHARS if ch in value]
+    if glob:
+        return (f"символы {' '.join(glob)} формула защищённых путей не "
+                f"понимает — допустима только звёздочка")
+    if (value.endswith("/") and "*" in value
+            and config.any_dir_mask_name(value) is None):
+        return ("маска каталога с завершающей '/' не совпадает ни с одним "
+                "путём файла — допустима только форма '**/<имя>/' либо "
+                "'<каталог>/**'")
+    return ""
 
 
 def _submodule_tokens_error(value: object) -> str:
