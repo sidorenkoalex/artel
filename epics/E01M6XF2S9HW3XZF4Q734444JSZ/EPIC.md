@@ -19,3 +19,4 @@
 | 01M70RZS8Q09GSHWFGANE3FHX7 | Защищённые пути: маски со звёздочкой в no_paths действительно защищают | merge_gate | — |
 | 01M70S01R1H22M9EEYC2ATXSNG | Раннер compose: контейнеры стенда с init — процессы без родителя не копятся | merge_gate | — |
 | 01M70S13QH8BAE8JET84DPZA7B | Раннер compose: шаблон файла окружения — только с защищённого пути, копия удаляется после прогона | spec_writing | — |
+| 01M8MJWNEHMJXQ8GK74QWF2NDB | kill срабатывает и при неотправленных документах задачи | spec_writing | — |
