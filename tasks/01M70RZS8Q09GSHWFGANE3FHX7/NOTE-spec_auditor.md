@@ -1,16 +1,14 @@
-# Записка spec_auditor — 01M70RZS8Q09GSHWFGANE3FHX7
+# Записка spec_auditor — 01M70RZS8Q09GSHWFGANE3FHX7 (аудит 2, spec_sha ce59936f)
 
 ## Выяснено
-- Места SPEC верны: config.py:883 is_protected_path (без изменений с a3b4fc004), project_profile.py:46-62 mask_matches, targets.py:971 check, :232 TargetsError, zones.py:37-44; гейт зон звонится в fsm_advance.in_dev (:852) на in_dev -> verifying.
-- Литералы AC-1..AC-3 совпадают с mask_matches; прежняя формула на всех позитивных — False (красны до кода).
-- mask_matches('**/.claude/', 'a/.claude/x') = False, а is_protected_path — True: AC-5/треб. 2 «на одних входах одинаково» буквально неверно для формы `**/<каталог>/`.
-- Маска с `*`, оканчивающаяся `/` (`src/*/`, `**/node*/`), по mask_matches не совпадает ни с одним путём файла — тихая незащита.
-- yamlmini: `no_paths: [a[bc].yml]` — YamlError «вложенные потоковые списки» без имени поля; `[a{b,c}.yml]` делится запятой на `a{b`, `c}.yml`.
-- AC-7 не проверяет `{` (требование 5 его называет).
-- Существующие тесты, которые зовут формулу с масками (test_protected_test_settings MaskEntryTest, wrapper_entry ac3, doctor_lines ac4 `.github/*`, `**/`), по разбору не ломаются.
+- Места SPEC верны: config.py:883-914 (тело с a3b4fc004 не менялось; в config.py добавлены только stdlib-импорты os/tempfile), project_profile.py:46-62, targets.py:971/:232/:1007, zones.py:37-44 и :265 (проверка защищённых путей раньше проверки зон), fsm_advance.py:852 — единственный вызов гейта зон.
+- Прогоном: все литералы AC-1..AC-5 совпадают с «новой формулой» (маска -> mask_matches, иначе старая); старая на позитивных AC-1..3 — False (красные до кода).
+- yamlmini разбирает `[ci/**, vars*.yml, frontend/.env*]`, `[**/.claude/]`, `[a?.yml]`, `[a{b}.yml]` без ошибки.
+- Существующие тесты: масок no_paths со звёздочкой вне прежних форм в tests/ нет, кроме doctor_lines NOT_COVERING `.github/*` и `**/` — они идут в doctor мимо targets.check; новая формула на пробе `.github/workflows/<имя>` даёт False — fail сохраняется.
+- Отклонения: требование 4 (без `*`, с `?`/`[`/`{` — префикс) не держит ни один AC; AC-6 не называет git/ссылку документов при отказе; побочка на agent_wrapper без `**/` (защита есть, исключения с диска нет) — наблюдение.
 
 ## Где остановился
 SPEC-AUDIT.md записан, verdict concerns.
 
 ## Чего не хватило
-Разбор потоковых списков yamlmini для `[`/`{` пришлось проверять прогоном.
+Запись во /tmp отклонена — временный скрипт писал в каталог документов и убирал task-rm.
