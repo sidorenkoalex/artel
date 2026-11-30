@@ -84,10 +84,16 @@ def _pytest_env() -> Iterator[dict[str, str]]:
     Каталог — в системном временном (`tempfile`), то есть вне `cwd`
     прогона и вне `config.ROOT`; рабочие процессы xdist наследуют
     переменную от главного процесса pytest. Уборка — на выходе из блока,
-    в том числе по `TimeoutExpired` и любому другому исключению."""
+    в том числе по `TimeoutExpired` и любому другому исключению.
+
+    Переменных с секретными именами (`stack.is_secret_env_name`) в копии
+    нет (SPEC 01M8MQWSR7VTXQMD7MDRAWWPQ4, требование 2): 09.11 токен
+    хостинга из сессии дошёл через прогон до журнала дочернего процесса;
+    `os.environ` пульта при этом не меняется."""
     cache_dir = tempfile.mkdtemp(prefix="artel-pycache-")
     try:
         env = dict(os.environ)
+        stack.drop_secret_env(env)
         env["PYTHONPYCACHEPREFIX"] = cache_dir
         yield env
     finally:
