@@ -1,18 +1,16 @@
-# Записка spec_auditor (визит по SPEC 19bc0017, восьмой круг)
+# Записка spec_auditor (визит по SPEC 8c4c68c6, девятый круг)
 
 ## Выяснено
-- origin/main = 30496b05; код сверять `git show origin/main:<путь>`. Факты SPEC по коду сходятся (_compose_prepare :1821, is_file :1836, _compose_report_run :1878, _report_run :2024, образец ветки :3118-3123, workspace.path :250, clone_path :78, is_protected_path :884, doctor compose_record_checks :768).
-- Решения №7.1–7.3 внесены: строка мутации снята (остаток только в «Материалах», SPEC:849), треб. 14 + случай FIFO AC-6 (большой, дочерний процесс 30 с), (м) дополнен.
-- Опыт (временный каталог): core.worktree=../.. в клоне на рабочую копию не влияет (ls-files -v H, ls-tree HEAD — настоящая запись, symbolic-ref норм) → случай (л) доходит до треб. 13 и ловит мутацию «без --full-tree».
-- Опыт: `hash-object --no-filters` на FIFO висит (таймаут 3 с); gitcmd.git без timeout (gitcmd.py:1490). Треб. 14 для env_file (SPEC:266-268) без случая в AC-8 и без исхода в AC-4 → отклонение (concerns).
-- Треб. 14 для шаблона недостижимо после is_file (is_file ложен для FIFO/каталога/OSError) — тестом не ловится, но безвредно.
-- Прочие файлы с compose_env_template (compose_record.py, target_set_block.py) раннер/doctor не зовут.
+- origin/main = 30496b05 (не сдвинулся); sha SPEC на диске = 8c4c68c6, совпадает с миссией.
+- Решение №8.1 внесено полностью: FIFO env_file в AC-8 (SPEC:585-592), исход «каталог на месте env_file» в AC-4 (SPEC:390), строка мутации (SPEC:616).
+- Новое отклонение (concerns, решаемо на гейте): AC-8 SPEC:588 «в журнале docker только два вызова config» — но `_docker_sockets` (acceptance.py:1576) зовёт `docker context inspect` до config при снятом DOCKER_HOST, а песочница stand его снимает (compose_run.py:386). Безопасная форма — DOCKER_HOST=unix://сокет (compose_run.py:767) или «config два, up/run нет».
+- Прочие разделы без отклонений; факты по коду сверены на прошлых визитах и не менялись.
 
 ## Не сработало
-- `$` в Bash отклоняется (simple_expansion); работает python3 heredoc.
+- `$` и составные команды (`;`, `|xargs`, `cd && ls`) в Bash отклоняются; работают одиночные `git -C`, `grep -n` по абсолютному пути, Read.
 
 ## Где остановился
-- SPEC-AUDIT.md сдан: verdict concerns (1 отклонение — треб. 14 для env_file без критерия), status ready, guard ок.
+- SPEC-AUDIT.md сдан: verdict concerns (1 отклонение), status ready, guard ок.
 
 ## Чего не хватило
-- Нет таймаута у gitcmd.in_repo — узнал только из кода git().
+- Состав вызовов docker до первого config (context inspect в _docker_sockets) — нашёл только чтением кода.
