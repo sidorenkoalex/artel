@@ -22,6 +22,13 @@ ROLE_SKIP = "пропуск: только в сессии Оператора (п
 NOT_APPLICABLE = "неприменимо: запись артели — проверка внешнего проекта"
 # Проба права пуша — имя ссылки, которой у задач не бывает (не ULID).
 PUSH_PROBE_REF = "refs/artifacts/doctor-push-probe"
+# `--dry-run` нет в белом списке флагов отправки (`gitcmd.PUSH_ALLOWED_FLAGS`):
+# проба у такого проекта — ложный отказ и оповещение каждым прогоном
+# (SPEC 01M8MNQQDCPT4BV0MFK9VFMQYM).
+PUSH_WHITELIST_SKIP = ("не проверено: пробная отправка с --dry-run не "
+                       "проходит белый список отправок проекта; право "
+                       "отправки показывает первая отправка документов "
+                       "задачи")
 CI_WAIT_WARNING = ("ни один .github/workflows/*.yml клона не объявляет "
                    "триггер pull_request — verifying будет ждать до потолка")
 
@@ -54,7 +61,7 @@ def project_entry_checks(name: str, entry: dict) -> list:
         (doctor.Check(clone_name, "skip", ROLE_SKIP) if in_role
          else check_clone(clone_name, clone, entry)),
         (doctor.Check(push_name, "skip", ROLE_SKIP) if in_role
-         else check_artifacts_push(push_name, clone)),
+         else check_artifacts_push(push_name, clone, entry)),
         (check_workflow_rules(ci_name, clone, entry) if by_pipeline
          else check_ci_pull_request(ci_name, clone)),
         (check_forge_protection(prot_name, name, entry) if by_pipeline
@@ -120,9 +127,22 @@ def check_clone(check_name: str, clone: Path, entry: dict):
     return doctor.Check(check_name, "ok", f"клон {clone} свежий, fetch прошёл")
 
 
-def check_artifacts_push(check_name: str, clone: Path):
+def artifacts_push_skip_reason(entry: dict) -> str | None:
+    """Причина не запускать пробную отправку у записи `entry`; None — проба
+    применима. Признак — тот же, по которому единая точка отправки включает
+    белый список (SPEC 01M8MNQQDCPT4BV0MFK9VFMQYM, требование 4)."""
+    if doctor.targets.push_whitelisted(entry):
+        return PUSH_WHITELIST_SKIP
+    return None
+
+
+def check_artifacts_push(check_name: str, clone: Path, entry: dict):
     """5.2: пробный `push --dry-run` в `refs/artifacts/*` с токеном
-    проекта (`gitcmd.git`)."""
+    проекта (`gitcmd.git`). Под белым списком отправок — пропуск раньше
+    проверки клона: наличие клона показывает строка 5.1."""
+    reason = artifacts_push_skip_reason(entry)
+    if reason is not None:
+        return doctor.Check(check_name, "skip", reason)
     if not clone.is_dir():
         return doctor.Check(check_name, "fail", f"клона нет: {clone}")
     res = doctor.gitcmd.in_repo(clone, "push", "--dry-run", "-q", "origin",
