@@ -2240,9 +2240,24 @@ def _compose_prepare(profile, tree: Path, place: _ComposePlace,
         refusal = _exclude_pattern(tree, pattern, "прогона compose")
         if refusal:
             return refusal
+    # Копия пишется в новый файл и переименованием встаёт на место пути, а
+    # не поверх него: `copyfile` идёт по символьной ссылке на месте
+    # `compose_env_file` и перезаписал бы её цель вне дерева (ANSWER-2,
+    # п. 1); `os.replace` заменяет саму ссылку и не мешает параллельному
+    # прогону того же дерева.
+    target = tree / env_rel
+    fresh = None
     try:
-        shutil.copyfile(template, tree / env_rel)
+        fd, fresh = tempfile.mkstemp(dir=target.parent,
+                                     prefix=f".{target.name}.")
+        with open(template, "rb") as src, os.fdopen(fd, "wb") as dst:
+            shutil.copyfileobj(src, dst)
+            os.fchmod(dst.fileno(), 0o644)  # права прежней копии copyfile
+        os.replace(fresh, target)
     except OSError as exc:
+        if fresh is not None:
+            with contextlib.suppress(OSError):
+                os.unlink(fresh)
         return (f"отказ запуска compose: шаблон {template_rel} не скопирован в "
                 f"{env_rel} ({exc}); docker не вызывался")
     return ""
