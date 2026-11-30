@@ -470,8 +470,8 @@ def test_ac11_old_form_unchanged(cli, seed):
     """Прежняя форма `target-set <проект> <путь> <значение>` пишет поле, журнал и вывод — как прежде.
 
     Сценарий: `sandbox` с полем токенов; `target-set sandbox
-    policy.sandbox <слово>` успешна; в файле `policy.sandbox` — слово,
-    поле токенов прежнее; деталь журнала — `policy.sandbox: (нет) →
+    policy.ref_required <слово>` успешна; в файле `policy.ref_required` — слово,
+    поле токенов прежнее; деталь журнала — `policy.ref_required: (нет) →
     <слово>`, строка `target-set: <деталь>` напечатана; одна копия.
 
     Ловит мутацию: разбор новой формы перехватывает и прежнюю (например,
@@ -483,12 +483,12 @@ def test_ac11_old_form_unchanged(cli, seed):
     text, _other = layer(seed, tokens)
     write_layers(text)
     value = "v" + seed.word()
-    ok, out = cli("target-set", PROJECT, "policy.sandbox", value)
+    ok, out = cli("target-set", PROJECT, "policy.ref_required", value)
     assert ok, seed.msg(out)
     rec = project_record()
-    assert rec["policy"]["sandbox"] == value, seed.msg(rec)
+    assert rec["policy"]["ref_required"] == value, seed.msg(rec)
     assert rec["machine"][targets.SUBMODULE_TOKENS_FIELD] == tokens, seed.msg(rec)
-    detail = f"policy.sandbox: (нет) → {value}"
+    detail = f"policy.ref_required: (нет) → {value}"
     assert journal_details() == [detail], seed.msg(journal_details())
     assert f"target-set: {detail}" in out, seed.msg(out)
     assert len(copies()) == 1, seed.msg(copies())
