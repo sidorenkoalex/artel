@@ -13,6 +13,10 @@
 
 - Шаг 2 завершён: решения 1–6 внесены в требования 1, 3, 4, 6 и AC-1/2/5/6, сводка «решение → критерий» — в «Материалах»; guard ок, status: ready, бюджет 40 без изменений (8 AC, 3 зоны).
 
+- Шаг 3 (возврат с spec_gate, 2-е решение, решения 1–4): решение 2 требует, чтобы тест звал `_field_protection`/`_ComposeGit.file_refusal` с меткой `extends.file`, — в долгоживущем файле это признак guard «закрытое имя» (scripts/guard.py SIGN_PRIVATE_NAME). Решение по правилу скила («функция закрыта — назови публичное имя»): в AC-5 заказаны публичные `compose_field_protection`, `compose_regular_file_problem`, `compose_git_file_refusal`. Решение 1 — запоминание с остатком глубины (требование 3, AC-6 ромб 4/6 и 4/5 файлов при обоих порядках). Решение 3 — счёт вызовов git по `base.yml` (AC-6). Решение 4 — AC-8 «тестом не проверяется — держит гейт пульта».
+
+- Шаг 3 завершён: требования 3–4, AC-5, AC-6, AC-8 и «Материалы» обновлены, guard ок, status: ready, бюджет 40.
+
 ## Где остановился
 - SPEC.md написан (status: ready, 8 AC, budget 40, обоснование монолита по сигналу budget ≥ $30), guard ок.
 - Поверхности: `compose_key_refusal(text)` (есть), новые публичные `compose_extends_refs(text)`, `compose_extends_path(ref_rel, value)`.
