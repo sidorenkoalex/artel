@@ -51,7 +51,7 @@ def test_comment_after_block_key_refused(initialized_tmp_root):
     text = RECORD.replace("    policy:\n", "    policy:  # note\n", 1)
     write_layers(text)
     before = local_file().read_bytes()
-    assert not run("target-set", "sandbox", "policy.sandbox", "box")
+    assert not run("target-set", "sandbox", "policy.ref_required", "box")
     assert local_file().read_bytes() == before
 
 
@@ -62,6 +62,6 @@ def test_hash_without_space_is_value(initialized_tmp_root):
     — `a#b` отвергнут; либо значение записано не той строкой.
     """
     write_layers(RECORD)
-    assert run("target-set", "sandbox", "policy.sandbox", "a#b")
+    assert run("target-set", "sandbox", "policy.ref_required", "a#b")
     data = yamlmini.mapping(local_file().read_text(encoding="utf-8"))
-    assert data["targets"]["sandbox"]["policy"]["sandbox"] == "a#b"
+    assert data["targets"]["sandbox"]["policy"]["ref_required"] == "a#b"
