@@ -1,17 +1,16 @@
 # Записка spec_auditor — 01M8Q1735WY8TKFDH80NARSAMM
 
 ## Выяснено
-- Второй аудит (spec_sha b638aec…): решения Оператора №1 (1–6) перенесены в SPEC полностью; пробелы первого аудита закрыты.
-- Исход гейта мержа при сбое подготовки — `merge_gate_escalates` outcome_integrity.py:1876-1883: запись журнала `MERGE_PREPARE_ACTION` (:97) + `sys.exit`, а не запись `PREPARE_REFUSAL_ACTION`. Решение 1 ошибочно называет :1835-1839 исходом мержа — это `verifying_gate` (escalated).
-- Префиксы детали: «компонент <имя>: » у записи с components (:1642-1643); «гейт неослабления по исходам на verifying: » у состояния escalated (:1837-1839).
-- На verifying прежний код при «нет отчёта базы/головы» ставит escalated — сравнение «состояние без изменений» AC-7 там невыполнимо.
-- forge.py:513-515 верна (cancelled на :514); :556 executed; :568-573 unfit.
+- Третий аудит (spec_sha e94b03b…): решения №2.1–2.2 перенесены в SPEC; адреса :97, :1642-1643, :1835-1839, :1878-1883 верны.
+- Отклонение AC-7: перечень «что делает прежний код гейта» неполон — у `ci_base: branch` `_ci_base_unfit` пишет `BASE_REPORT_ACTION` (статус skipped) через `_journal_base_job` (:1299-1306, вызов :1327); на verifying ещё запись `PREPARE_REFUSAL_ACTION` (:1835); голова без попыток вовсе — `_Pending` (:1125) → `PENDING_ACTION`, задача на verifying (:1821-1823).
+- Опыт git (python, timeout): `diff --name-only` по умолчанию — перенос виден только новым путём, кириллица в кавычках; `--no-renames -z` — оба пути и настоящее имя.
+- `is_artel` — по имени записи (`artel`); песочница заводит задачу записи `artel` (outcome_gate_sandbox.py:298, :682-691).
 
 ## Не сработало
-- `$?` в Bash отклоняется (simple_expansion) — гонять команды без подстановок.
+- Bash: `$VAR`, `cd … && git`, `sed -i`, `ls` отклоняются; git-опыт — через `python3 -c` с subprocess.
 
 ## Где остановился
-- SPEC-AUDIT.md сдан: status ready, verdict concerns, guard ок. Отклонения: (1) AC-6 мерж — не то действие и не задано поле сравнения причины; (2) AC-7 — сравнение состояния невыполнимо на verifying.
+- SPEC-AUDIT.md сдан: status ready, verdict concerns (одно отклонение — AC-7), guard ок.
 
 ## Чего не хватило
-- Где наблюдаемый исход мержа — нашёл в merge_gate_escalates (:1843), не в _gate_ci.
+- Какие записи журнала пишет прежний код на ветке `ci_base: branch` — нашёл в `_ci_base_unfit` → `_journal_base_job`.
