@@ -19,6 +19,8 @@
 
 - Шаг 4 (3-е решение гейта, решения 1–3): требование 3 — запоминание с НАИМЕНЬШИМ остатком, пропуск при текущем ≥ запомненного; требование 6 — для compose_file `compose_key_refusal` с одним аргументом («в compose_file …»); требование 4 и AC-5 — отказ «extends.file <путь> — не прочитан как UTF-8 (…)», случай `\xff`; AC-6 — мутация «сравнение перевёрнуто». Заметка: у compose_file текст UTF-8 без тире («compose_file {rel} не прочитан…», acceptance.py:2173), у extends.file по решению — с тире. guard ок, status: ready, бюджет 40.
 
+- Шаг 5 (4-е решение гейта, решение 1, отклонение П-1): требование 3 — раннер перечисляет ссылки только выводом `compose_extends_refs`; AC-5 — раннерный случай `compose_file` с `service:` → `file:` на файл вне no_paths (метка extends.file, путь, строка, без docker); AC-6 — подключённый файл с `service:` → `file:` на третий файл вне no_paths — отказ; мутация «раннер разбирает сам» в AC-5/AC-6; «Материалы» дополнены. guard ок, status: ready, бюджет 40.
+
 ## Где остановился
 - SPEC.md написан (status: ready, 8 AC, budget 40, обоснование монолита по сигналу budget ≥ $30), guard ок.
 - Поверхности: `compose_key_refusal(text)` (есть), новые публичные `compose_extends_refs(text)`, `compose_extends_path(ref_rel, value)`.
