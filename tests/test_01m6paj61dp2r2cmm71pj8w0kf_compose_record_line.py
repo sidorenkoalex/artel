@@ -232,8 +232,10 @@ def write_record(name: str, profiles: dict, form: str,
         for comp, fields in profiles.items():
             lines.append(f"        {comp}:")
             lines += render(fields, 10)
-    lines += ["    policy:", "      no_paths: []", "      project_skills: []",
-              "      merge_gate: operator"]
+    protected = [fields[k] for fields in profiles.values()
+                 for k in ("compose_file", "compose_env_template") if k in fields]
+    lines += ["    policy:", f"      no_paths: [{', '.join(protected)}]",
+              "      project_skills: []", "      merge_gate: operator"]
 
     def scope(fields, indent):
         lld = fields["long_lived_dir"]

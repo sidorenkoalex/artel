@@ -81,7 +81,7 @@ PROJECT_HEAD = """  {name}:
     url: file://{origin}
     base: {base}
     token_slot: {name}-token
-    no_paths: []
+    no_paths: [deploy/env.template, deploy/compose.yaml]
     project_skills: []
     merge_gate: operator
 """
