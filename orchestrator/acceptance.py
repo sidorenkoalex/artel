@@ -1376,7 +1376,7 @@ COMPOSE_REPORT_DIR = ".artel-report"
 # защищённых путей и ссылок `compose_file` (`compose_protection_refusal`,
 # `compose_key_refusal`, `compose_env_file_refusal`, сверка с git).
 COMPOSE_OVERRIDE_RULE = (
-    "4: services -ports +labels +init; networks +internal +labels, default "
+    "5: services -ports +labels +init; networks +internal +labels, default "
     "добавляется; отказ: network_mode, volumes_from, container_name, сеть "
     "external, чужое name сети и тома, driver_opts тома local, сокет Docker "
     "в bind, secrets.file, configs.file; вне дерева прогона: источник bind, "
@@ -1385,7 +1385,9 @@ COMPOSE_OVERRIDE_RULE = (
     "привилегии: privileged, pid/ipc/userns_mode/cgroup/uts host, "
     "security_opt unconfined/label disable, cap_add, devices, build.ssh, "
     "build.privileged, build.entitlements; защищённые пути проекта: "
-    "compose_file, compose_env_template; ссылки include/extends запрещены, "
+    "compose_file, compose_env_template; ключ include запрещён; extends "
+    "только блоком file/service на закоммиченный файл под no_paths, файл "
+    "проверяется как compose_file, цепочка до 5 файлов без цикла; "
     "env_file под no_paths")
 # Правило состава полного набора `compose` — входит в ключ итога (SPEC
 # 01M8MS8D27A5M0VFN8Y2BHMCBR, требование 4): итог, сохранённый при цели
@@ -1876,6 +1878,15 @@ _ENV_VARIABLE = re.compile(r"\$(\{|[A-Za-z_])")
 _COMPOSE_LINE_BREAK = re.compile(r"\r\n|\r|\n")
 _GIT_FILE_MODES = ("100644", "100755")
 _GIT_SYMLINK_MODE = "120000"
+# Разрешённая форма `extends` (SPEC 01M8PX5KFGQASRQ0JCTQQE2C7A, требование
+# 1): значение — простой скаляр, который YAML и интерполяция Compose читают
+# буквально: без кавычек, `$`, `#`, пробелов, `:` и символов потоковой формы.
+_EXTENDS_HEAD = re.compile(r"( *)extends:[ \t]*")
+_EXTENDS_FIELD = re.compile(
+    r"( +)(file|service): +([^\s'\"$#{}\[\],:&*!|>%@`?-][^\s'\"$#{}\[\],:]*)"
+    r"[ \t]*")
+# Предел цепочки `extends`, считая `compose_file` (требование 3).
+_COMPOSE_EXTENDS_DEPTH = 5
 
 
 def _tree_rel(real: str, real_tree: str) -> str:
@@ -1942,18 +1953,81 @@ def _ref_key_at(line: str, start: int, word: str) -> bool:
     return explicit or rest.lstrip(" \t").startswith(":")
 
 
-def compose_key_refusal(text: str) -> str:
-    """Отказ по ключу `include`/`extends` в тексте `compose_file`
-    (требование 6): построчно, без разборщика YAML, с учётом регистра, в
-    любом месте строки, в том числе в комментарии; пусто — ключей нет.
-    Текст называет ключ и номер строки (с 1)."""
-    for number, line in enumerate(_COMPOSE_LINE_BREAK.split(text), 1):
+def _compose_extends_blocks(lines: list) -> dict:
+    """{номер строки ключа (с 1): значение `file:`} блоков `extends`
+    разрешённой формы (SPEC 01M8PX5KFGQASRQ0JCTQQE2C7A, требование 1):
+    `extends:` после одного отступа без значения, следом ровно две
+    непустые строки большего отступа на одном отступе — `file:` и
+    `service:` в любом порядке с простыми значениями. Один разбор на
+    правило ключей и на перечень ссылок — они не расходятся."""
+    blocks = {}
+    for index, line in enumerate(lines):
+        head = _EXTENDS_HEAD.fullmatch(line)
+        if not head:
+            continue
+        indent = len(head.group(1))
+        body = []
+        for following in lines[index + 1:]:
+            if not following.strip():
+                continue
+            if len(following) - len(following.lstrip(" ")) <= indent:
+                break
+            body.append(following)
+        fields = [_EXTENDS_FIELD.fullmatch(f) for f in body]
+        if len(fields) != 2 or not all(fields):
+            continue
+        if {m.group(2) for m in fields} != {"file", "service"} or \
+                len({m.group(1) for m in fields}) != 1:
+            continue
+        blocks[index + 1] = next(m.group(3) for m in fields
+                                 if m.group(2) == "file")
+    return blocks
+
+
+def compose_key_refusal(text: str, name: str = "compose_file") -> str:
+    """Отказ по ключу `include`/`extends` в тексте файла `name` (требование
+    6; SPEC 01M8PX5KFGQASRQ0JCTQQE2C7A, требование 1): построчно, без
+    разборщика YAML, с учётом регистра, в любом месте строки, в том числе
+    в комментарии; `extends` разрешённой блочной формы
+    (`_compose_extends_blocks`) — не отказ; пусто — иных ключей нет. Текст
+    называет файл, ключ и номер строки (с 1)."""
+    lines = _COMPOSE_LINE_BREAK.split(text)
+    allowed = _compose_extends_blocks(lines)
+    for number, line in enumerate(lines, 1):
         for word in _COMPOSE_REF_KEYS:
             for match in re.finditer(re.escape(word), line):
-                if _ref_key_at(line, match.start(), word):
-                    return (f"в compose_file ключ {word} в строке {number} — "
-                            f"ссылки include и extends запрещены")
+                if not _ref_key_at(line, match.start(), word):
+                    continue
+                if word == "include":
+                    return (f"в {name} ключ include в строке {number} — "
+                            f"ключ include запрещён")
+                if number not in allowed:
+                    return (f"в {name} ключ extends в строке {number} — форма "
+                            f"не разрешена: допустим только блок из строк "
+                            f"file: и service: с простыми значениями")
     return ""
+
+
+def compose_extends_refs(text: str) -> list[tuple[int, str]]:
+    """(номер строки ключа `extends` с 1, значение `file:`) каждого блока
+    разрешённой формы в порядке строк — единственный перечень ссылок,
+    который обходит раннер (SPEC 01M8PX5KFGQASRQ0JCTQQE2C7A, требования
+    1, 3)."""
+    return sorted(_compose_extends_blocks(_COMPOSE_LINE_BREAK.split(text))
+                  .items())
+
+
+def compose_extends_path(ref_rel: str, value: str) -> tuple[str, str]:
+    """(путь от корня дерева, "") файла `file:` со значением `value` из
+    файла `ref_rel` (путь от корня дерева): от каталога `ref_rel` через
+    `normpath` (требование 2); ("", причина) — путь абсолютный или выходит
+    за корень дерева."""
+    if posixpath.isabs(value) or os.path.isabs(value):
+        return "", f"абсолютный путь {value} — допустим только путь в дереве"
+    rel = posixpath.normpath(posixpath.join(posixpath.dirname(ref_rel), value))
+    if rel == os.pardir or rel.startswith(os.pardir + "/"):
+        return "", f"путь {value} выходит за дерево прогона"
+    return rel, ""
 
 
 def _env_file_elements(cfg: dict):
@@ -2153,10 +2227,78 @@ class _ComposeGit:
         return ""
 
 
+def compose_field_protection(field: str, rel: str, tree: str,
+                             protected: tuple) -> str:
+    """`_field_protection` для дерева `tree` — публичное имя проверки
+    (SPEC 01M8PX5KFGQASRQ0JCTQQE2C7A, требование 4)."""
+    return _field_protection(field, rel, tree, os.path.realpath(tree),
+                             protected)
+
+
+def compose_regular_file_problem(path: str) -> str:
+    """`_regular_file_problem` — публичное имя проверки (требование 4)."""
+    return _regular_file_problem(path)
+
+
+def compose_git_file_refusal(tree: str, project: str, task_id: str,
+                             label: str, rel: str) -> str:
+    """`_ComposeGit.file_refusal` дерева прогона `tree` проекта `project`
+    задачи `task_id` — публичное имя проверки (требование 4)."""
+    return _ComposeGit(Path(tree), project, task_id).file_refusal(label, rel)
+
+
+def _compose_extends_refusal(rel: str, text: str, tree: Path,
+                             protected: tuple, git: "_ComposeGit",
+                             chain: tuple, checked: dict) -> str:
+    """Отказ по ссылкам `extends` файла `rel` (путь от корня дерева) с
+    текстом `text` и их цепочке (SPEC 01M8PX5KFGQASRQ0JCTQQE2C7A,
+    требования 2-4); пусто — годны. `chain` — файлы от `compose_file` до
+    `rel`; `checked` — файл, проверенный в этом прогоне годным вместе с
+    цепочкой, -> наименьший остаток глубины такой проверки."""
+    chain = (*chain, rel)
+    real_tree = os.path.realpath(tree)
+    for number, value in compose_extends_refs(text):
+        where = f"ссылка extends в {rel}, строка {number}"
+        target, problem = compose_extends_path(rel, value)
+        if not problem and target in chain:
+            problem = f"цикл: {' -> '.join((*chain, target))}"
+        elif not problem and len(chain) >= _COMPOSE_EXTENDS_DEPTH:
+            problem = (f"глубина цепочки больше {_COMPOSE_EXTENDS_DEPTH} "
+                       f"файлов: {' -> '.join((*chain, target))}")
+        if problem:
+            return f"{where}: {problem}"
+        remaining = _COMPOSE_EXTENDS_DEPTH - len(chain) - 1
+        if checked.get(target, _COMPOSE_EXTENDS_DEPTH + 1) <= remaining:
+            continue
+        problem = _field_protection("extends.file", target, str(tree),
+                                    real_tree, protected)
+        if not problem:
+            regular = _regular_file_problem(os.path.join(tree, target))
+            problem = f"extends.file {target} — {regular}" if regular else ""
+        if problem:
+            return f"{where}: {problem}"
+        try:
+            nested = (tree / target).read_bytes().decode("utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            return (f"{where}: extends.file {target} — не прочитан как UTF-8 "
+                    f"({exc})")
+        problem = compose_key_refusal(nested, target) or \
+            git.file_refusal("extends.file", target)
+        if problem:
+            return f"{where}: {problem}"
+        refusal = _compose_extends_refusal(target, nested, tree, protected,
+                                           git, chain, checked)
+        if refusal:
+            return refusal
+        checked[target] = remaining
+    return ""
+
+
 def _compose_paths_refusal(profile, tree: Path, protected: tuple | None,
                            git: "_ComposeGit") -> str:
     """Отказы по полям записи до копии шаблона и до `docker` (требования
-    1, 14, 6, 11-12, 9-10/13 для `compose_file` — в этом порядке)."""
+    1, 14, 6, 11-12, 9-10/13 для `compose_file` — в этом порядке; затем
+    ссылки `extends`, SPEC 01M8PX5KFGQASRQ0JCTQQE2C7A)."""
     tail = "; docker не вызывался"
     refusal = compose_protection_refusal(
         profile.project, str(tree), profile.compose_file,
@@ -2173,7 +2315,9 @@ def _compose_paths_refusal(profile, tree: Path, protected: tuple | None,
         return (f"отказ запуска compose: compose_file {rel} не прочитан как "
                 f"UTF-8 ({exc}){tail}")
     refusal = compose_key_refusal(text) or git.tree_refusal() or \
-        git.file_refusal("compose_file", rel)
+        git.file_refusal("compose_file", rel) or \
+        _compose_extends_refusal(posixpath.normpath(rel), text, tree,
+                                 protected, git, (), {})
     if refusal:
         return f"отказ запуска compose: {refusal}{tail}"
     return ""
