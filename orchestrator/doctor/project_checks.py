@@ -780,12 +780,14 @@ def compose_record_checks(name: str) -> list:
     check_name = f"project-compose-{name}"
     if doctor.runner.in_role_environment():
         return [doctor.Check(check_name, "skip", DOCKER_ROLE_SKIP)]
+    clone = doctor.repo_context.clone_path(name)
+    path_fails = _compose_paths_problems(name, profiles, clone)
     docker = doctor.acceptance.find_docker()
     if docker is None:
-        return [doctor.Check(check_name, "fail", DOCKER_NOT_FOUND)]
-    clone = doctor.repo_context.clone_path(name)
+        return [doctor.Check(check_name, "fail",
+                             "; ".join([*path_fails, DOCKER_NOT_FOUND]))]
     cwd = clone if clone.is_dir() else None
-    fails, oks = [], []
+    fails, oks = list(path_fails), []
     for profile in profiles:
         env = doctor.acceptance.compose_env(profile, docker)
         problem = _compose_component_problem(profile, clone, docker, env)
@@ -814,6 +816,23 @@ def compose_record_checks(name: str) -> list:
     if fails:
         return [doctor.Check(check_name, "fail", "; ".join(fails))]
     return [doctor.Check(check_name, "ok", "; ".join(oks))]
+
+
+def _compose_paths_problems(name: str, profiles: list, clone: Path) -> list:
+    """Незащищённые шаблон и `compose_file` компонентов записи `name` — та
+    же функция решения, что у раннера, дерево — клон проекта (SPEC
+    01M70S13QH8BAE8JET84DPZA7B, требование 2); без вызовов `docker`."""
+    ctx = doctor.repo_context.resolve(name)
+    protected = (doctor.repo_context.protected_paths(ctx) if ctx is not None
+                 else None)
+    problems = []
+    for profile in profiles:
+        refusal = doctor.acceptance.compose_protection_refusal(
+            name, str(clone), profile.compose_file,
+            profile.compose_env_template, protected)
+        if refusal:
+            problems.append(f"компонент {profile.component}: {refusal}")
+    return problems
 
 
 def _compose_component_problem(profile, clone: Path, docker: str,

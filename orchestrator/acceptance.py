@@ -1372,9 +1372,11 @@ COMPOSE_RUN_LABELS = ("artel.run-pid", "artel.run-host", "artel.run-started")
 COMPOSE_REPORT_DIR = ".artel-report"
 # Правило перекрытия собранной конфигурации и отказов по ней — его версия
 # входит в ключ итога (требование 10): любая правка `_compose_override` или
-# `_compose_config_refusal` меняет и эту строку.
+# `_compose_config_refusal` меняет и эту строку; так же — правка проверки
+# защищённых путей и ссылок `compose_file` (`compose_protection_refusal`,
+# `compose_key_refusal`, `compose_env_file_refusal`, сверка с git).
 COMPOSE_OVERRIDE_RULE = (
-    "3: services -ports +labels +init; networks +internal +labels, default "
+    "4: services -ports +labels +init; networks +internal +labels, default "
     "добавляется; отказ: network_mode, volumes_from, container_name, сеть "
     "external, чужое name сети и тома, driver_opts тома local, сокет Docker "
     "в bind, secrets.file, configs.file; вне дерева прогона: источник bind, "
@@ -1382,7 +1384,9 @@ COMPOSE_OVERRIDE_RULE = (
     "build.additional_contexts (кроме service:); неверная форма поля; "
     "привилегии: privileged, pid/ipc/userns_mode/cgroup/uts host, "
     "security_opt unconfined/label disable, cap_add, devices, build.ssh, "
-    "build.privileged, build.entitlements")
+    "build.privileged, build.entitlements; защищённые пути проекта: "
+    "compose_file, compose_env_template; ссылки include/extends запрещены, "
+    "env_file под no_paths")
 # Правило состава полного набора `compose` — входит в ключ итога (SPEC
 # 01M8MS8D27A5M0VFN8Y2BHMCBR, требование 4): итог, сохранённый при цели
 # `long_lived_dir`, после смены правила не переиспользуется.
@@ -1863,9 +1867,352 @@ def _compose_override(cfg: dict, labels: dict) -> dict:
     return out
 
 
-def _compose_prepare(profile, tree: Path, place: _ComposePlace) -> str:
+# Защищённые пути и ссылки `compose_file` (SPEC 01M70S13QH8BAE8JET84DPZA7B):
+# шаблон окружения, `compose_file` и `env_file` сервисов меняют окружение
+# прогона гейта, поэтому пишет их только проект под `no_paths`.
+_COMPOSE_REF_KEYS = ("include", "extends")
+_ENV_FILE_KEYS = frozenset({"path", "required", "format"})
+_ENV_VARIABLE = re.compile(r"\$(\{|[A-Za-z_])")
+_COMPOSE_LINE_BREAK = re.compile(r"\r\n|\r|\n")
+_GIT_FILE_MODES = ("100644", "100755")
+_GIT_SYMLINK_MODE = "120000"
+
+
+def _tree_rel(real: str, real_tree: str) -> str:
+    """Путь `real` (абсолютный, по `realpath`) от `real_tree` в виде git."""
+    return os.path.relpath(real, real_tree).replace(os.sep, "/")
+
+
+def _field_protection(field: str, rel: str, tree: str, real_tree: str,
+                      protected: tuple) -> str:
+    """Незащищённость поля записи (без заголовка); пусто — защищено. Путь
+    сверяется по `realpath`: ссылка под перечнем на файл вне него или вне
+    дерева защищённой не считается."""
+    real = os.path.realpath(os.path.join(tree, rel))
+    if not _inside_tree(os.path.join(tree, rel), real_tree):
+        return f"{field} {rel} — по realpath {real} вне дерева прогона"
+    real_rel = _tree_rel(real, real_tree)
+    if config.is_protected_path(real_rel, protected):
+        return ""
+    shown = rel if real_rel == rel else f"{rel} (по realpath — {real_rel})"
+    return f"{field} {shown} — не под no_paths"
+
+
+def compose_protection_refusal(project: str, tree: str, compose_file: str,
+                               template_rel: str,
+                               protected: tuple | None) -> str:
+    """Отказ по защищённости полей `compose_file` и `compose_env_template`
+    записи проекта `project` в дереве `tree` (требования 1-2); пусто — оба
+    защищены. `protected` — `repo_context.protected_paths` контекста
+    проекта; `None` (контекст не разрешён) или пустое имя проекта — отказ,
+    закрыто по умолчанию. Файлов не меняет."""
+    if not project or protected is None:
+        return (f"защищённые пути проекта «{project}» не прочитаны — контекст "
+                f"проекта не разрешён; шаблон окружения и compose_file не "
+                f"сверены (закрыто по умолчанию)")
+    real_tree = os.path.realpath(tree)
+    problems = [p for p in (
+        _field_protection("compose_file", compose_file, tree, real_tree,
+                          protected),
+        _field_protection("compose_env_template", template_rel, tree,
+                          real_tree, protected)) if p]
+    if not problems:
+        return ""
+    return (f"поля записи проекта {project} вне защищённых путей: "
+            f"{'; '.join(problems)} — исправить: внести путь в no_paths "
+            f"записи проекта {project} (поле должно указывать на файл "
+            f"дерева под no_paths)")
+
+
+def _ref_key_at(line: str, start: int, word: str) -> bool:
+    """Слово `word` с позиции `start` строки — ключ по правилу требования
+    6: перед ним начало строки, отступ, `- `, `{`, `,`, `? ` или
+    открывающая кавычка; после — та же кавычка, пробелы и `:` (после `? `
+    двоеточие не обязательно)."""
+    before = line[:start]
+    quote = before[-1:] if before[-1:] in ("'", '"') else ""
+    if quote:
+        before = before[:-1]
+    elif before and before[-1] not in " \t{,":
+        return False
+    explicit = before.endswith("? ") or before == "?"
+    rest = line[start + len(word):]
+    if quote and rest.startswith(quote):
+        rest = rest[1:]
+    return explicit or rest.lstrip(" \t").startswith(":")
+
+
+def compose_key_refusal(text: str) -> str:
+    """Отказ по ключу `include`/`extends` в тексте `compose_file`
+    (требование 6): построчно, без разборщика YAML, с учётом регистра, в
+    любом месте строки, в том числе в комментарии; пусто — ключей нет.
+    Текст называет ключ и номер строки (с 1)."""
+    for number, line in enumerate(_COMPOSE_LINE_BREAK.split(text), 1):
+        for word in _COMPOSE_REF_KEYS:
+            for match in re.finditer(re.escape(word), line):
+                if _ref_key_at(line, match.start(), word):
+                    return (f"в compose_file ключ {word} в строке {number} — "
+                            f"ссылки include и extends запрещены")
+    return ""
+
+
+def _env_file_elements(cfg: dict):
+    """(сервис, элемент `env_file`) вывода `config --no-interpolate`; поле
+    `env_file` не списком — один элемент со значением поля."""
+    for name, service in (cfg.get("services") or {}).items():
+        if not isinstance(service, dict) or service.get("env_file") is None:
+            continue
+        elements = service["env_file"]
+        for element in elements if isinstance(elements, list) else [elements]:
+            yield name, element
+
+
+def _env_file_shape_ok(element: object) -> bool:
+    return isinstance(element, dict) and not set(element) - _ENV_FILE_KEYS \
+        and isinstance(element.get("path"), str)
+
+
+def compose_env_file_refusal(cfg: dict, tree: str, env_file: str,
+                             protected: tuple | None) -> str:
+    """Отказ по `env_file` сервисов вывода `config --no-interpolate --format
+    json` (требование 7); пусто — каждый путь в дереве `tree` под
+    защищёнными путями `protected` либо равен копии шаблона `env_file`
+    (`compose_env_file`). `required` и `format` проверку пути не снимают.
+    `protected` `None` — отказ, закрыто по умолчанию. Файлов не меняет."""
+    if protected is None:
+        return ("защищённые пути проекта не прочитаны — контекст проекта не "
+                "разрешён; env_file сервисов не сверены (закрыто по "
+                "умолчанию)")
+    real_tree = os.path.realpath(tree)
+    copy = os.path.realpath(os.path.join(tree, env_file))
+    for name, element in _env_file_elements(cfg):
+        if not _env_file_shape_ok(element):
+            return (f"сервис {name} — env_file: неверная форма поля "
+                    f"({element!r}); ожидается словарь с ключами path, "
+                    f"required, format")
+        path = element["path"]
+        if _ENV_VARIABLE.search(path):
+            problem = "путь с переменной"
+        elif not _inside_tree(path, real_tree):
+            problem = "вне дерева прогона"
+        elif os.path.realpath(path) == copy:
+            continue
+        elif not config.is_protected_path(
+                _tree_rel(os.path.realpath(path), real_tree), protected):
+            problem = "не под no_paths записи проекта"
+        else:
+            continue
+        return (f"сервис {name} — env_file {path}: {problem} — исправить: "
+                f"env_file должен лежать в дереве прогона под no_paths")
+    return ""
+
+
+def _regular_file_problem(path: str) -> str:
+    """Не обычный файл по `realpath` (требование 14): `stat` без открытия
+    файла — именованный канал не читается; пусто — обычный файл."""
+    try:
+        mode = os.stat(os.path.realpath(path)).st_mode
+    except OSError as exc:
+        return f"поле указывает не на обычный файл ({exc.strerror or exc})"
+    if not stat.S_ISREG(mode):
+        return "поле указывает не на обычный файл"
+    return ""
+
+
+def _git_reply(res) -> str:
+    return ((res.stderr or res.stdout or "").strip() if res is not None
+            else "") or "нет ответа"
+
+
+class _ComposeGit:
+    """Сверка файлов прогона `compose` с git (требования 9-13): дерево
+    прогона, клон проекта и, для рабочей копии задачи, ветка задачи."""
+
+    def __init__(self, tree: Path, project: str, task_id: str):
+        from . import repo_context, workspace  # workspace -> runner -> acceptance
+        self.tree = os.path.abspath(tree)
+        self.real_tree = os.path.realpath(tree)
+        self.task_id = task_id
+        self.clone = repo_context.clone_path(project)
+        self.task_copy = self.real_tree == os.path.realpath(
+            workspace.path(task_id, project))
+        self._branch: str | None = None
+
+    def tree_refusal(self) -> str:
+        """Подмена объектов (требование 11) и принадлежность рабочей копии
+        задачи клону (требование 12); пусто — годно."""
+        res = gitcmd.in_repo(self.tree, "--no-replace-objects", "for-each-ref",
+                             "--format=%(refname)", "refs/replace/")
+        if res is None or res.returncode != 0:
+            return f"git не ответил о refs/replace ({_git_reply(res)})"
+        refs = res.stdout.split()
+        if refs:
+            return (f"в клоне есть подмена объектов git (refs/replace): "
+                    f"{refs[0]}")
+        if not self.task_copy:
+            return ""
+        res = gitcmd.in_repo(self.tree, "rev-parse", "--path-format=absolute",
+                             "--git-common-dir")
+        if res is None or res.returncode != 0 or not res.stdout.strip():
+            return (f"git не ответил об общем каталоге git дерева прогона "
+                    f"({_git_reply(res)})")
+        common = os.path.realpath(res.stdout.strip())
+        own = os.path.realpath(self.clone / ".git")
+        if common != own:
+            return (f"дерево прогона не принадлежит клону проекта: каталог git "
+                    f"{common}, каталог клона {own}")
+        return ""
+
+    def _task_branch(self) -> tuple[str, str]:
+        """(ветка задачи, отказ) рабочей копии задачи (требование 13): из
+        базы пульта, без отката на ветку под HEAD; HEAD — ровно на ней."""
+        if self._branch is not None:
+            return self._branch, ""
+        from . import store  # store -> ... -> acceptance
+        branch = (store.task_branch(store.db(), self.task_id)
+                  if store.db_usable() else "")
+        if not branch:
+            return "", (f"ветка задачи не прочитана — база пульта недоступна "
+                        f"или в ней нет ветки задачи {self.task_id}")
+        res = gitcmd.in_repo(self.tree, "symbolic-ref", "-q", "HEAD")
+        shown = (res.stdout.strip() if res is not None else "") or \
+            _git_reply(res)
+        if res is None or res.returncode != 0 or \
+                res.stdout.strip() != f"refs/heads/{branch}":
+            return "", (f"рабочая копия не на ветке задачи: HEAD — {shown}, "
+                        f"ожидается refs/heads/{branch}")
+        self._branch = branch
+        return branch, ""
+
+    def _tracked_problem(self, rel: str) -> str:
+        res = gitcmd.in_repo(self.tree, "--literal-pathspecs", "ls-files",
+                             "-v", "--error-unmatch", "--", rel)
+        if res is None or res.returncode not in (0, 1):
+            return f"git не ответил ({_git_reply(res)})"
+        if res.returncode == 1:
+            return "не отслеживается git — файл обязан быть в git проекта"
+        lines = res.stdout.splitlines()
+        if len(lines) != 1 or not lines[0].startswith("H "):
+            tag = lines[0][:1] if lines else ""
+            return (f"флаг индекса git скрывает правку (метка «{tag}») — файл "
+                    f"обязан быть в git проекта без флагов update-index")
+        return ""
+
+    def _content_problem(self, rel: str, disk: str) -> str:
+        """Совпадение содержимого файла `disk` с записью `rel`: HEAD дерева
+        (требование 10) или ветка задачи в клоне (требование 13)."""
+        if self.task_copy:
+            branch, refusal = self._task_branch()
+            if refusal:
+                return refusal
+            repo, rev, where = self.clone, f"refs/heads/{branch}", \
+                f"ветке задачи {branch}"
+            hint = "закоммитить файл в ветку задачи или вернуть его к ней"
+            listing = ("ls-tree", "--full-tree", "-z", rev)
+        else:
+            repo, rev, where = self.tree, "HEAD", "HEAD"
+            hint = "закоммитить файл или вернуть его к HEAD"
+            listing = ("ls-tree", "-z", rev)
+        res = gitcmd.in_repo(repo, "--no-replace-objects",
+                             "--literal-pathspecs", *listing, "--", rel)
+        if res is None or res.returncode != 0:
+            return f"git не ответил ({_git_reply(res)})"
+        entries = [e for e in res.stdout.split("\0") if e]
+        head, _tab, path = entries[0].partition("\t") if entries else ("", "",
+                                                                      "")
+        if len(entries) != 1 or path != rel:
+            return f"файла нет в {where}"
+        mode, kind, oid = (head.split() + ["", "", ""])[:3]
+        if mode == _GIT_SYMLINK_MODE:
+            return (f"в {where} символьная ссылка, поле должно указывать на "
+                    f"сам файл")
+        if kind != "blob" or mode not in _GIT_FILE_MODES:
+            return f"в {where} не обычный файл"
+        res = gitcmd.in_repo(repo, "--no-replace-objects", "hash-object",
+                             "--no-filters", "--", disk)
+        if res is None or res.returncode != 0:
+            return f"git не ответил ({_git_reply(res)})"
+        if res.stdout.strip() != oid:
+            return f"содержимое не совпадает с {where} — {hint}"
+        return ""
+
+    def file_refusal(self, label: str, rel: str) -> str:
+        """Отслеживаемость и совпадение содержимого файла дерева `rel`
+        (требования 9-10, 13) по исходному пути и по пути после `realpath`;
+        текст называет `label` (поле или сервис) и путь; пусто — годен."""
+        own = os.path.normpath(rel).replace(os.sep, "/")
+        real = os.path.realpath(os.path.join(self.tree, rel))
+        paths = {own: os.path.join(self.tree, own),
+                 _tree_rel(real, self.real_tree): real}
+        for check in ("tracked", "content"):
+            for path, disk in paths.items():
+                problem = self._tracked_problem(path) if check == "tracked" \
+                    else self._content_problem(path, disk)
+                if problem:
+                    return f"{label} {path} — {problem}"
+        return ""
+
+
+def _compose_paths_refusal(profile, tree: Path, protected: tuple | None,
+                           git: "_ComposeGit") -> str:
+    """Отказы по полям записи до копии шаблона и до `docker` (требования
+    1, 14, 6, 11-12, 9-10/13 для `compose_file` — в этом порядке)."""
+    tail = "; docker не вызывался"
+    refusal = compose_protection_refusal(
+        profile.project, str(tree), profile.compose_file,
+        profile.compose_env_template, protected)
+    if refusal:
+        return f"отказ запуска compose: {refusal}{tail}"
+    rel = profile.compose_file
+    problem = _regular_file_problem(os.path.join(tree, rel))
+    if problem:
+        return f"отказ запуска compose: compose_file {rel} — {problem}{tail}"
+    try:
+        text = (tree / rel).read_bytes().decode("utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        return (f"отказ запуска compose: compose_file {rel} не прочитан как "
+                f"UTF-8 ({exc}){tail}")
+    refusal = compose_key_refusal(text) or git.tree_refusal() or \
+        git.file_refusal("compose_file", rel)
+    if refusal:
+        return f"отказ запуска compose: {refusal}{tail}"
+    return ""
+
+
+def _compose_env_files_refusal(cfg: dict, profile, tree: Path,
+                               protected: tuple | None,
+                               git: "_ComposeGit") -> str:
+    """Отказ по `env_file` вывода второго `config` (требования 7, 14, 9-10/13
+    — в этом порядке для каждого элемента); пусто — годны."""
+    head = "отказ запуска compose по env_file:"
+    refusal = compose_env_file_refusal(cfg, str(tree), profile.compose_env_file,
+                                       protected)
+    if refusal:
+        return f"{head} {refusal}"
+    real_tree = os.path.realpath(tree)
+    copy = os.path.realpath(tree / profile.compose_env_file)
+    for name, element in _env_file_elements(cfg):
+        path = element["path"]
+        if os.path.realpath(path) == copy:
+            continue
+        rel = os.path.relpath(path, os.path.abspath(tree))
+        if rel == os.pardir or rel.startswith(os.pardir + os.sep):
+            rel = os.path.relpath(path, real_tree)
+        rel = rel.replace(os.sep, "/")
+        problem = _regular_file_problem(path)
+        refusal = f"сервис {name} env_file {rel} — {problem}" if problem \
+            else git.file_refusal(f"сервис {name} env_file", rel)
+        if refusal:
+            return f"{head} {refusal}"
+    return ""
+
+
+def _compose_prepare(profile, tree: Path, place: _ComposePlace,
+                     git: "_ComposeGit") -> str:
     """Файл окружения Compose дерева прогона (требование 4): не
-    отслеживается git, шаблон есть, оба пути отчёта и файла окружения — в
+    отслеживается git, шаблон есть, он обычный файл, отслеживается git и
+    совпадает с HEAD или веткой задачи (SPEC 01M70S13QH8BAE8JET84DPZA7B,
+    требования 9-10, 13-14), оба пути отчёта и файла окружения — в
     `info/exclude`; затем копия шаблона. Текст отказа или пусто."""
     env_rel, template_rel = profile.compose_env_file, profile.compose_env_template
     res = gitcmd.in_repo(tree, "ls-files", "--error-unmatch", "--", env_rel)
@@ -1882,6 +2229,11 @@ def _compose_prepare(profile, tree: Path, place: _ComposePlace) -> str:
         return (f"отказ запуска compose: шаблона compose_env_template "
                 f"{template_rel} нет в дереве прогона {tree}; docker не "
                 f"вызывался")
+    problem = _regular_file_problem(str(template))
+    refusal = (f"compose_env_template {template_rel} — {problem}" if problem
+               else git.file_refusal("compose_env_template", template_rel))
+    if refusal:
+        return f"отказ запуска compose: {refusal}; docker не вызывался"
     report_dir = posixpath.normpath(posixpath.join(place.left,
                                                    COMPOSE_REPORT_DIR))
     for pattern in (f"/{report_dir}/", f"/{env_rel}"):
@@ -1929,8 +2281,7 @@ def _compose_report_run(profile, tree: Path, subset: list | None,
     `docker`, `workdir`, пути, файл окружения), сборка и проверка
     конфигурации, перекрытие, подъём служб, `run` в контейнере, итог — по
     отчёту под монтированием; снятие стенда — в `finally`."""
-    from . import runner, store  # runner, store -> ... -> acceptance
-    from .reporters import outcome
+    from . import repo_context, runner  # runner -> ... -> acceptance
     if runner.in_role_environment():
         return ReportRun(refusal=COMPOSE_ROLE_REFUSAL)
     if not task_id:
@@ -1965,9 +2316,36 @@ def _compose_report_run(profile, tree: Path, subset: list | None,
         profile, place, subset, report_container, continue_on_collection_errors)
     if refusal:
         return ReportRun(refusal=refusal)
-    refusal = _compose_prepare(profile, tree, place)
+    ctx = repo_context.resolve(profile.project) if profile.project else None
+    protected = repo_context.protected_paths(ctx) if ctx is not None else None
+    git = _ComposeGit(tree, profile.project, task_id)
+    refusal = _compose_paths_refusal(profile, tree, protected, git) or \
+        _compose_prepare(profile, tree, place, git)
     if refusal:
         return ReportRun(refusal=refusal)
+    # Копия шаблона этого прогона убирается на любом исходе — одной общей
+    # уборкой, а не по веткам возврата (SPEC 01M70S13QH8BAE8JET84DPZA7B,
+    # требование 3).
+    try:
+        return _compose_stand_run(profile, tree, subset, timeout, log, task_id,
+                                  docker, cwd, workdir, project, report_host,
+                                  pytest_argv, protected, git)
+    finally:
+        with contextlib.suppress(OSError):
+            (tree / profile.compose_env_file).unlink()
+
+
+def _compose_stand_run(profile, tree: Path, subset: list | None,
+                       timeout: float, log: Path | None, task_id: str,
+                       docker: str, cwd: Path, workdir: str, project: str,
+                       report_host: Path, pytest_argv: list,
+                       protected: tuple | None,
+                       git: _ComposeGit) -> ReportRun:
+    """Часть `_compose_report_run` после копии шаблона: сокет Docker, сборка
+    и проверка конфигурации, `env_file` сервисов, подъём служб, `run`,
+    итог по отчёту; снятие стенда — в `finally`."""
+    from . import store  # store -> ... -> acceptance
+    from .reporters import outcome
     up_down = (profile.compose_up_down_sec
                if profile.compose_up_down_sec is not None
                else config.COMPOSE_UP_DOWN_SEC)
@@ -2011,6 +2389,33 @@ def _compose_report_run(profile, tree: Path, subset: list | None,
                    f"нет в собранной конфигурации")
     if refusal:
         return ReportRun(refusal=refusal)
+    # `env_file` в выводе выше уже растворён в `environment`: пути файлов
+    # окружения сервисов отдаёт только вывод без интерполяции
+    # (SPEC 01M70S13QH8BAE8JET84DPZA7B, требование 7).
+    argv = [*head, "-f", str(compose_file), "--env-file",
+            str(tree / profile.compose_env_file), "config", "--no-interpolate",
+            "--format", "json"]
+    limit = left_sec(config.COMPOSE_CONFIG_TIMEOUT_SEC)
+    code, out = compose_call(argv, env, cwd, limit)
+    call = " ".join(argv)
+    if code is None:
+        return ReportRun(refusal=(f"отказ запуска compose: {call} превысил "
+                                  f"предел {limit:g} с; стенд не поднимался"))
+    if code != 0:
+        return ReportRun(refusal=(f"отказ запуска compose: {call} вернул код "
+                                  f"{code}: {_bounded(out)}; стенд не "
+                                  f"поднимался"))
+    try:
+        raw_cfg = json.loads(out)
+    except ValueError:
+        raw_cfg = None
+    if not isinstance(raw_cfg, dict):
+        return ReportRun(refusal=(f"отказ запуска compose: вывод {call} — не "
+                                  f"JSON конфигурации: {_bounded(out)}; стенд "
+                                  f"не поднимался"))
+    refusal = _compose_env_files_refusal(raw_cfg, profile, tree, protected, git)
+    if refusal:
+        return ReportRun(refusal=f"{refusal}; стенд не поднимался")
     labels = {COMPOSE_RUN_LABELS[0]: str(os.getpid()),
               COMPOSE_RUN_LABELS[1]: socket.gethostname(),
               COMPOSE_RUN_LABELS[2]: store.now()}
