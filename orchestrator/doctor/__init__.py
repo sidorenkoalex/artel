@@ -181,6 +181,7 @@ from .hung_test_watchdog import (_HUNG_TEST_CMD_RE, _ETIME_RE,
                                  check_hung_test_runs, _fix_hung_test_runs,
                                  _fix_dead_lease_groups, check_zone_waits)
 from .misc_checks import (check_backup_age, check_pending_notes,
+                          check_backlog_task_rows, backlog_task_rows_verdict,
                           check_task_counters, gh_env, check_base_branch,
                           check_token_expiry)
 from .project_checks import project_entry_checks

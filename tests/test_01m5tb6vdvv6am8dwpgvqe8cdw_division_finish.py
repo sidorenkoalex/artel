@@ -478,9 +478,12 @@ def test_ac9_task_id_element_resolved_or_refused(stand):
     принимаются, части заводятся.
     """
     dependency = new_task("Живая зависимость")
+    # Родитель — до префикса: его id начинается тем же временем, что у
+    # зависимости, и префикс, посчитанный без него, на approve неоднозначен.
+    parent = make_parent(stand)
     ref = stand.rng.choice([dependency, unique_prefix(stand, dependency)])
-    _, (s1, s2, s3), out, _ = divide(
-        stand, [FIRST, f"после {ref}", "после части 2"])
+    (s1, s2, s3), out = divide_parent(
+        stand, parent, [FIRST, f"после {ref}", "после части 2"])
     assert deps(s2) == [dependency], note(
         stand, f"элемент {ref!r}: merge_after части 2 {deps(s2)}\n{out}")
 

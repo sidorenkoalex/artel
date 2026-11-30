@@ -333,6 +333,56 @@ def commit_files(task_id: str, files: dict, message: str,
 # Исходы `commit_change`, кроме записанного коммита.
 UNCHANGED = "unchanged"
 TREE_UNKNOWN = "tree-unknown"
+TOKEN_SAMPLE = "token-sample"
+
+# Виды образцов токенов в документах задачи (ADR-0003 п.16, поправка
+# 30.11.2026; SPEC 01M8MJX3G4ADTQC6BTMVA157JM): префиксы токенов хостингов и
+# поставщиков моделей и `PEM` — заголовок закрытого ключа. Перечень меняется
+# только задачей.
+TOKEN_SAMPLES = ("ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_",
+                 "glpat-", "sk-ant-", "sk-proj-", "PEM")
+TOKEN_SAMPLE_ACTION = "образец токена в документе задачи"
+
+# Не меньше 20 знаков тела подряд: короткий хвост — название вида в тексте,
+# не токен.
+_TOKEN_BODY = r"[A-Za-z0-9_-]{20}"
+_PEM_HEADER = (r"-----BEGIN (?:(?:RSA|EC|DSA|OPENSSH|ENCRYPTED) )?"
+               r"PRIVATE KEY-----")
+_TOKEN_PATTERNS = tuple(
+    (kind, re.compile(_PEM_HEADER if kind == "PEM"
+                      else re.escape(kind) + _TOKEN_BODY))
+    for kind in TOKEN_SAMPLES)
+
+
+def token_sample_hits(files: dict) -> list[tuple[str, int, str]]:
+    """Находки образцов токенов в значениях `files` ({путь: текст ИЛИ
+    bytes}): `(путь, номер строки, вид)` по одной на тройку, по возрастанию.
+    Байты, не декодируемые как UTF-8, не проверяются. Ни значение, ни часть
+    тела в находку не входят — находку можно писать в журнал."""
+    hits = set()
+    for path, value in files.items():
+        if isinstance(value, bytes):
+            try:
+                value = value.decode("utf-8")
+            except UnicodeDecodeError:
+                continue
+        for kind, pattern in _TOKEN_PATTERNS:
+            for match in pattern.finditer(value):
+                hits.add((path, value.count("\n", 0, match.start()) + 1, kind))
+    return sorted(hits)
+
+
+def _journal_token_samples(task_id: str, hits: list,
+                           target: str | None) -> None:
+    """Записи журнала об отказе записи — по одной на находку, под тем же id
+    и проектом, что исход отправки; явный `target` вызова — его проект."""
+    journal_id, journal_target = _journal_identity(task_id)
+    journal_target = target or journal_target
+    where = {"target": journal_target} if journal_target is not None else {}
+    conn = store.db()
+    for path, line, kind in hits:
+        store.journal(conn, journal_id, "orchestrator", TOKEN_SAMPLE_ACTION,
+                      f"{path}:{line}: {kind}", **where)
 
 
 def commit_change(task_id: str, files: dict, message: str,
@@ -340,7 +390,9 @@ def commit_change(task_id: str, files: dict, message: str,
     """`commit_files`, которому коммит без изменений не нужен: (sha, "") —
     записан и меняет дерево; ("", `UNCHANGED`) — дерево совпало с деревом
     головы, ссылка не тронута; ("", `TREE_UNKNOWN`) — деревья не сверены
-    (git не ответил), ссылка не тронута; ("", "") — коммит не записан.
+    (git не ответил), ссылка не тронута; ("", `TOKEN_SAMPLE`) — в наборе
+    образец токена (`token_sample_hits`), ничего не записано; ("", "") —
+    коммит не записан.
     Сверка идёт ДО `update-ref`: отправленный в `origin` пустой коммит
     назад уже не забрать."""
     return _write(task_id, files, message, fixation.FIXATION_AUTHOR_NAME,
@@ -358,6 +410,12 @@ def _same_tree(repo: Path, commit_sha: str, parent: str) -> bool | None:
 def _write(task_id: str, files: dict, message: str, author_name: str,
            author_email: str, remove: list | None,
            require_change: bool, target: str | None = None) -> tuple[str, str]:
+    # Проверка до первого вызова git: отказанное значение не должно стать
+    # даже блобом объектной базы — отправленное в `origin` назад не забрать.
+    hits = token_sample_hits(files)
+    if hits:
+        _journal_token_samples(task_id, hits, target)
+        return "", TOKEN_SAMPLE
     ref = branch_name(task_id)
     repo = repo_for_target(target) if target else task_repo(task_id)
     if repo == _NO_REPO:

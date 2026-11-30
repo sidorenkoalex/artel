@@ -84,10 +84,16 @@ def _pytest_env() -> Iterator[dict[str, str]]:
     Каталог — в системном временном (`tempfile`), то есть вне `cwd`
     прогона и вне `config.ROOT`; рабочие процессы xdist наследуют
     переменную от главного процесса pytest. Уборка — на выходе из блока,
-    в том числе по `TimeoutExpired` и любому другому исключению."""
+    в том числе по `TimeoutExpired` и любому другому исключению.
+
+    Переменных с секретными именами (`stack.is_secret_env_name`) в копии
+    нет (SPEC 01M8MQWSR7VTXQMD7MDRAWWPQ4, требование 2): 09.11 токен
+    хостинга из сессии дошёл через прогон до журнала дочернего процесса;
+    `os.environ` пульта при этом не меняется."""
     cache_dir = tempfile.mkdtemp(prefix="artel-pycache-")
     try:
         env = dict(os.environ)
+        stack.drop_secret_env(env)
         env["PYTHONPYCACHEPREFIX"] = cache_dir
         yield env
     finally:
@@ -1368,7 +1374,7 @@ COMPOSE_REPORT_DIR = ".artel-report"
 # входит в ключ итога (требование 10): любая правка `_compose_override` или
 # `_compose_config_refusal` меняет и эту строку.
 COMPOSE_OVERRIDE_RULE = (
-    "2: services -ports +labels; networks +internal +labels, default "
+    "3: services -ports +labels +init; networks +internal +labels, default "
     "добавляется; отказ: network_mode, volumes_from, container_name, сеть "
     "external, чужое name сети и тома, driver_opts тома local, сокет Docker "
     "в bind, secrets.file, configs.file; вне дерева прогона: источник bind, "
@@ -1377,6 +1383,12 @@ COMPOSE_OVERRIDE_RULE = (
     "привилегии: privileged, pid/ipc/userns_mode/cgroup/uts host, "
     "security_opt unconfined/label disable, cap_add, devices, build.ssh, "
     "build.privileged, build.entitlements")
+# Правило состава полного набора `compose` — входит в ключ итога (SPEC
+# 01M8MS8D27A5M0VFN8Y2BHMCBR, требование 4): итог, сохранённый при цели
+# `long_lived_dir`, после смены правила не переиспользуется.
+COMPOSE_FULL_SUITE_RULE = ("2: команда записи в workdir без целей; зелёный "
+                           "только с тестом из long_lived_dir в отчёте и "
+                           "long_lived_dir внутри workdir")
 # Поля записи `compose` в ключе итога (`compose_up_down_sec` — предел, не
 # итог).
 _COMPOSE_KEY_FIELDS = ("compose_file", "compose_service", "compose_env_file",
@@ -1510,9 +1522,14 @@ class _ComposePlace(NamedTuple):
 def _compose_targets(profile, place: _ComposePlace, subset: list | None
                      ) -> tuple[list | None, str]:
     """(цели pytest в контейнере, отказ) — пути места переведены по
-    монтированию; путь вне его — отказ с именем пути (требование 8)."""
+    монтированию; путь вне его — отказ с именем пути (требование 8).
+
+    Полный набор целей не получает: состав определяют команда и `workdir`
+    записи, а не `long_lived_dir` (SPEC 01M8MS8D27A5M0VFN8Y2BHMCBR,
+    требование 1); тесты каталога в отчёте сверяет
+    `compose_full_suite_refusal`."""
     if subset is None:
-        args = [profile.long_lived_dir]
+        args = []
         if _uses_plank_layout(profile):
             parent = _layout_parent(profile.plank_layout)
             ignored = [parent] if parent else []
@@ -1536,6 +1553,40 @@ def _compose_targets(profile, place: _ComposePlace, subset: list | None
                           f"контейнер его не видит; прогон не запускался")
         out.append(f"--ignore={inside}" if ignore else inside + sep + node)
     return out, ""
+
+
+def compose_full_suite_refusal(paths: list[str], long_lived_dir: str) -> str:
+    """Причина не признать полный прогон `compose` зелёным: среди путей
+    файлов тестов отчёта (от корня дерева) нет ни одного под
+    `long_lived_dir`; пустая строка — есть (SPEC 01M8MS8D27A5M0VFN8Y2BHMCBR,
+    требование 3)."""
+    base = posixpath.normpath(long_lived_dir.replace(os.sep, "/"))
+    for path in paths:
+        path = posixpath.normpath(path.replace(os.sep, "/"))
+        if base == "." or path == base or path.startswith(base + "/"):
+            return ""
+    return (f"в отчёте полного прогона нет ни одного теста из long_lived_dir "
+            f"{base} — команда записи его тесты не исполнила")
+
+
+def _compose_full_suite_check(profile, records: list) -> str:
+    """Причина «неизвестно» зелёного полного прогона `compose`: каталог
+    `long_lived_dir` вне `workdir` (команда записи его не собирает, как бы
+    ни звались пути отчёта) либо отказ `compose_full_suite_refusal`."""
+    from . import project_profile
+    lld = posixpath.normpath(profile.long_lived_dir.replace(os.sep, "/"))
+    workdir = posixpath.normpath((profile.workdir or ".").replace(os.sep, "/"))
+    if workdir != "." and lld != workdir and \
+            not lld.startswith(workdir + "/"):
+        return (f"long_lived_dir {lld} лежит вне workdir {workdir} — команда "
+                f"записи его тесты не исполнила")
+    paths = []
+    for record in records:
+        try:
+            paths.append(project_profile.parse_test_id(record.id)[1])
+        except ValueError:
+            continue
+    return compose_full_suite_refusal(paths, lld)
 
 
 def _compose_pytest_argv(profile, place: _ComposePlace, subset: list | None,
@@ -1796,12 +1847,14 @@ def _with_labels(obj: dict, labels: dict) -> dict:
 
 def _compose_override(cfg: dict, labels: dict) -> dict:
     """Перекрытие пульта (ADR-0023, поправка 05.11, п. 2): у сервисов снят
-    `ports`, у каждой сети, включая `default`, — `internal: true`;
-    контейнерам и сетям — метки живого прогона."""
+    `ports` и поставлен `init: true` (процесс номер 1 стенда — `init` Docker,
+    иначе осиротевшие процессы тестов копятся зомби), у каждой сети,
+    включая `default`, — `internal: true`; контейнерам и сетям — метки
+    живого прогона."""
     out = dict(cfg)
     out["services"] = {
-        name: _with_labels({k: v for k, v in (service or {}).items()
-                            if k != "ports"}, labels)
+        name: _with_labels(dict({k: v for k, v in (service or {}).items()
+                                 if k != "ports"}, init=True), labels)
         for name, service in (cfg.get("services") or {}).items()}
     networks = dict(cfg.get("networks") or {})
     networks.setdefault("default", {})
@@ -1998,6 +2051,10 @@ def _compose_report_run(profile, tree: Path, subset: list | None,
         records, reason = outcome.parse_junit(
             report_host, _component_name(profile), profile.workdir, cwd)
         state, reason = outcome.verdict(records, code, reason)
+        if subset is None and state == outcome.GREEN:
+            refusal = _compose_full_suite_check(profile, records)
+            if refusal:
+                state, reason = outcome.UNKNOWN, refusal
         block = outcome.summary_block(records) if records is not None else ""
         return ReportRun(state=state, reason=reason, raw=raw, block=block,
                          tests=tuple(records or ()), code=code)
@@ -4342,7 +4399,8 @@ def _report_suite_result_key(tree: str, profile, base: bool,
         if _compose(profile) is not None:
             data["compose"] = {
                 **{sub: getattr(profile, sub) for sub in _COMPOSE_KEY_FIELDS},
-                "rule": COMPOSE_OVERRIDE_RULE}
+                "rule": COMPOSE_OVERRIDE_RULE,
+                "full_suite": COMPOSE_FULL_SUITE_RULE}
         return hashlib.sha256(json.dumps(data, sort_keys=True,
                                          ensure_ascii=False).encode()).hexdigest()
     except (OSError, ValueError, KeyError, TypeError, AttributeError):

@@ -540,7 +540,9 @@ def _apply_insert(original: str, section_key: str, text: str) -> tuple[str, str]
     return "\n".join(lines), section_key
 
 
-def _iter_matching_rows(lines: list[str], key: str):
+def _iter_table_rows(lines: list[str]):
+    """(раздел, индекс) каждой строки таблиц трёх разделов после шапки и
+    разделителя — перебор, которым `note` ищет строку по ключу."""
     for section_key, heading in SECTION_HEADINGS.items():
         try:
             heading_idx = lines.index(heading)
@@ -558,9 +560,74 @@ def _iter_matching_rows(lines: list[str], key: str):
             line = lines[k]
             if line.startswith("## "):
                 break
-            if line.strip().startswith("|") and key in line:
+            if line.strip().startswith("|"):
                 yield section_key, k
             k += 1
+
+
+def _iter_matching_rows(lines: list[str], key: str):
+    for section_key, k in _iter_table_rows(lines):
+        if key in lines[k]:
+            yield section_key, k
+
+
+# Строка «в задаче» (SPEC 01M8MXC9Q0BZDRSMPPKQQ31A9N, требование 2):
+# последняя ячейка начинается словами, одним пробелом и идентификатором —
+# наибольшей цепочкой латинских букв и цифр; форма ULID не требуется.
+_TASK_ROW_RE = re.compile(r"в задаче ([0-9A-Za-z]+)")
+
+
+def table_rows(text: str) -> list[tuple[str, str]]:
+    """(раздел, строка) всех строк таблиц трёх разделов в порядке файла —
+    те же строки, среди которых `note --set-state` ищет ключ."""
+    lines = text.split("\n")
+    return [(section_key, lines[k])
+            for section_key, k in sorted(_iter_table_rows(lines),
+                                         key=lambda item: item[1])]
+
+
+def task_row_id(line: str) -> str | None:
+    """Идентификатор задачи строки «в задаче»; `None` — строка не такая."""
+    match = _TASK_ROW_RE.match(_row_cells(line)[-1])
+    return match.group(1) if match else None
+
+
+def row_text(line: str) -> str:
+    """Строка таблицы для сообщения: ячейки через черту, без обрамляющих
+    черт, не длиннее 80 знаков (форма `_dropped_rows`)."""
+    return " | ".join(_row_cells(line))[:80]
+
+
+def backlog_task_rows(text: str) -> list[dict]:
+    """Строки «в задаче» документа в порядке файла: раздел, строка для
+    сообщения (форма `_dropped_rows`) и идентификатор задачи."""
+    result = []
+    for section_key, line in table_rows(text):
+        task_id = task_row_id(line)
+        if task_id is not None:
+            result.append({"table": section_key,
+                           "row": row_text(line),
+                           "task_id": task_id})
+    return result
+
+
+def known_origin_backlog() -> tuple[str | None, str]:
+    """(текст, "") `docs/backlog.md` из вершины `origin/<MAIN_BRANCH>`,
+    известной клону артели; (None, причина) — не прочитан. Без fetch и без
+    заведения клона: строка `doctor` не трогает ни сеть, ни клон."""
+    work_dir = _work_dir()
+    # Без `.git` git поднялся бы к репозиторию выше по дереву каталогов.
+    if not (work_dir / ".git").exists():
+        return None, f"клона артели нет ({work_dir})"
+    known = _known_origin_main(work_dir)
+    if not known:
+        return None, (f"вершина origin/{config.MAIN_BRANCH} клону артели "
+                      f"неизвестна")
+    res = gitcmd.in_repo(work_dir, "show", f"{known}:{BACKLOG_REL}")
+    if res is None or res.returncode != 0:
+        return None, (f"{BACKLOG_REL} нет в origin/{config.MAIN_BRANCH} "
+                      f"({known[:12]}) клона артели")
+    return res.stdout, ""
 
 
 def _find_unique_row(lines: list[str], key: str) -> tuple[str, int]:
@@ -898,7 +965,7 @@ def _dropped_rows(original: str, draft: str) -> list[str]:
     заготовке отсутствуют — каждая усечённая до 80 знаков тем же приёмом,
     что сообщение коммита `note --drop` (требование 12)."""
     kept = set(draft.split("\n"))
-    return [" | ".join(_row_cells(line))[:80]
+    return [row_text(line)
             for line in original.split("\n")
             if line.strip().startswith("|") and line not in kept]
 

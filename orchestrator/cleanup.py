@@ -637,24 +637,28 @@ def _cmd_kill(conn, task_id: str, holder_before=None,
     t = store.get_task(conn, task_id)
     target = t["target"] or config.DEFAULT_TARGET
     state = t["state"]
+    unsynced = None
     if state not in TERMINAL_STATES:
         drift = fixation.ref_drift(conn, task_id)
         if drift is not None and drift.moved:
             _warn_moved_ref(conn, task_id, drift)
         else:
-            _refuse_unsynced_docs(conn, task_id)
+            unsynced = _unsynced_docs(task_id)
     _journal_tz_before_cleanup(conn, task_id, t["branch"], target)
     won = False
     while not won and state not in TERMINAL_STATES:
         try:
             store.set_state(conn, task_id, "killed", "operator",
                             expected_state=state,
-                            detail=_kill_detail(reason))
+                            detail=_kill_detail(reason),
+                            docs_unsynced=unsynced is not None)
             won = True
         except store.CasConflict as exc:
             state = exc.actual
     if not won:
         print(f"[{task_id}] уже {state} — kill не требуется")
+    elif unsynced is not None:
+        _report_unsynced_docs(conn, task_id, *unsynced)
     # Группа процессов записанного AC-2 агентного шага — ДО снятия lease
     # (AC-4): `lease.release_any` ниже уже не сможет прочитать pgid по
     # ещё живому держателю после того, как строка исчезнет.
@@ -681,7 +685,9 @@ def _cmd_kill(conn, task_id: str, holder_before=None,
     # штатный `run_locked` этого же вызова «с нуля» (тот отпустил бы его
     # сам только в этом случае, см. `orchestrator/lease.py`).
     lease.release_any(conn, task_id, "orchestrator", "kill: lease снят")
-    if won:
+    if won and unsynced is not None:
+        _skip_closing_unsynced(conn, task_id)
+    elif won:
         _commit_closing(conn, task_id)
     cleanup_killed_task(conn, task_id, t["branch"])
     if won:
@@ -695,7 +701,7 @@ def _warn_moved_ref(conn, task_id: str, drift) -> None:
     ждёт `approve <sha>` и закрывает задачу, но переход и коммит закрытия
     поверх подмены не пишут ничего (`store.set_state`, `snapshot.
     commit_closing`), а подменённая голова остаётся в ссылке для разбора.
-    Сверка с `origin` (`_refuse_unsynced_docs`) не делается: она досылает
+    Сверка с `origin` (`_unsynced_docs`) не делается: она досылает
     локальную ссылку в `origin`, то есть опубликовала бы подмену, а коммита
     закрытия, ради которого она стоит, здесь не будет."""
     store.journal(conn, task_id, "operator", fixation.DOCS_REF_INCIDENT_ACTION,
@@ -708,27 +714,79 @@ def _warn_moved_ref(conn, task_id: str, drift) -> None:
           f"сохранена в refs/artifacts/{task_id} для разбора")
 
 
-# Литерал действия журнала отказа закрытия при документах, не совпадающих с
-# `origin` (ADR-0021 п.3).
-KILL_UNSYNCED_JOURNAL_ACTION = "kill отклонён: документы не совпадают с origin"
+# Литерал действия журнала `kill` при документах, не совпадающих с `origin`
+# (поправка 30.11.2026 к ADR-0021): `doctor` отбирает по нему задачи, убитые
+# без коммита закрытия, и берёт из детали опорную точку досылки.
+KILL_UNSYNCED_JOURNAL_ACTION = "kill: документы задачи не отправлены"
+
+_ABSENT = "нет"
 
 
-def _refuse_unsynced_docs(conn, task_id: str) -> None:
-    """Закрытие отказывает, пока `refs/artifacts/<id>` не совпадает с
-    `origin` (ADR-0021 п.3): коммит закрытия поверх истории, которой нет в
-    `origin` (или которая там другая), закрыл бы задачу с документами,
-    существующими только в одном месте. Отказ — до смены состояния: задача
-    остаётся, где была, ссылка не меняется."""
+def unsynced_kill_detail(local: str, origin: str, reason: str) -> str:
+    """Деталь записи `KILL_UNSYNCED_JOURNAL_ACTION`: локальный sha и sha в
+    `origin`, а когда `origin` не ответил — причина вместо его sha.
+    Отсутствие ссылки с любой стороны — словом «нет». Первая часть —
+    опорная точка `doctor` (`unsynced_kill_anchor`)."""
+    head = f"локально: {local or _ABSENT}"
+    if reason:
+        return f"{head}; origin не ответил: {reason}"
+    return f"{head}; в origin: {origin or _ABSENT}"
+
+
+def unsynced_kill_anchor(detail: str | None) -> str:
+    """Локальный sha из детали `unsynced_kill_detail`; пустая строка —
+    локальной ссылки при `kill` не было."""
+    head, _, _ = (detail or "").partition("; ")
+    sha = head.removeprefix("локально: ").strip()
+    return "" if sha == _ABSENT else sha
+
+
+def _unsynced_docs(task_id: str) -> tuple[str, str, str] | None:
+    """None — `refs/artifacts/<id>` совпадает с `origin` (или сверять не с
+    чем); иначе (локальный sha, sha в `origin`, причина неответа `origin`).
+
+    Локальный sha читается до досылки, без сети; досылка — прежней сверкой
+    `artifact_branch.origin_sync_refusal` (не больше одной отправки за
+    вызов); sha в `origin` — отдельным `ls-remote` после неё. Текст отказа
+    сверки не разбирается. Расхождение чтений при гонке допустимо: запись —
+    диагностика, решение по ней одно — опорная точка `doctor` (локальный
+    sha)."""
     from . import artifact_branch
-    refusal = artifact_branch.origin_sync_refusal(task_id)
-    if refusal is None:
-        return
-    text = (f"[{task_id}] kill {refusal}\n  задача не закрыта; сведи "
-            f"{artifact_branch.branch_name(task_id)} с origin и повтори: "
-            f"artel.py kill {task_id}")
+    local = artifact_branch.ref_head(task_id)
+    if artifact_branch.origin_sync_refusal(task_id) is None:
+        return None
+    origin, reason = gitcmd.remote_ref_state(
+        artifact_branch.branch_name(task_id),
+        repo=artifact_branch.task_repo(task_id))
+    return local, origin, reason
+
+
+def _report_unsynced_docs(conn, task_id: str, local: str, origin: str,
+                          reason: str) -> None:
+    """Запись журнала и вывод `kill`, закрывшего задачу при документах, не
+    совпадающих с `origin`: только после выигранного перехода в `killed`."""
+    from . import artifact_branch
+    detail = unsynced_kill_detail(local, origin, reason)
     store.journal(conn, task_id, "operator", KILL_UNSYNCED_JOURNAL_ACTION,
-                  refusal)
-    sys.exit(text)
+                  detail)
+    print(f"[{task_id}] ВНИМАНИЕ: {KILL_UNSYNCED_JOURNAL_ACTION} — "
+          f"{artifact_branch.branch_name(task_id)}: {detail}\n  задача "
+          f"закрыта без коммита закрытия; локальная ссылка сохранена — "
+          f"дослать в origin: artel.py doctor --fix")
+
+
+def _skip_closing_unsynced(conn, task_id: str) -> None:
+    """Коммит закрытия не пишется: он сдвинул бы ссылку, которой нет в
+    `origin`, и потребовал бы второй отправки. Незаписанный коммит закрытия
+    поднимает incident-оповещение тем же путём, что прочие
+    (`snapshot._closing_failed`)."""
+    from . import artifact_branch, snapshot
+    note = (f"коммит закрытия {task_id} не записан: "
+            f"{artifact_branch.branch_name(task_id)} не совпадает с origin — "
+            f"локальная ссылка сохранена")
+    store.journal(conn, task_id, "orchestrator", "коммит закрытия не записан",
+                  note)
+    print(f"  {snapshot._closing_failed(conn, task_id, note)}")
 
 
 def _closing_outcome(conn, task_id: str) -> str:

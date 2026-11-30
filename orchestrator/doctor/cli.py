@@ -271,6 +271,10 @@ def all_checks(conn) -> list[doctor.Check]:
     # 4) — рядом со строками канарейки: только чтение, уборка — под --fix.
     checks.append(doctor.check_canary_live())
     checks.append(doctor.check_pending_notes())
+    # Строки бэклога «в задаче» с завершённой задачей (SPEC
+    # 01M8MXC9Q0BZDRSMPPKQQ31A9N) — рядом с удержанными записями `note`:
+    # её подсказка `note --flush` ссылается на них же.
+    checks.append(doctor.check_backlog_task_rows(conn))
     checks.extend(doctor.check_token_repo_scope())
     checks.extend(doctor.stack.check_stack())
     checks.extend(doctor.check_map_growth(conn))
