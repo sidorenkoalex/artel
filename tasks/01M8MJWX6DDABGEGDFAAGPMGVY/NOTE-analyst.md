@@ -23,6 +23,15 @@
   содержит его вывод»; AC-4 — случайное имя и форма поля. guard ок, status ready.
   yamlmini.scalar проверен: strip до разбора, `OFF` без кавычек — строка.
 
+- Итерация 5 (возврат со spec_gate, решения 1–3 второго решения гейта):
+  AC-2 (г) — `policy.sandbox` = `""`/`5`/`true` → TargetsError с точной
+  подстрокой `'policy.sandbox'`, именем записи и путём слоя (yamlmini.scalar:
+  `""` в кавычках — пустая строка, `5` — int, `true` — bool; без кавычек
+  пусто → None). AC-3 — и `load()`, и `layers()` (projects.py:468,
+  doctor/cli.py:57 через layers()); мутация «правило в load(), не в check».
+  Ссылка `where` в check — :984. doctor/cli.py внесён в «Только чтение»
+  (guard требовал классификации). guard ок, status ready.
+
 ## Не сработало
 - Bash с переменными оболочки и `;`-цепочками отклоняется; ls/cat нет в PATH.
 - task-rm не удаляет файлы, сохранённые в ссылке документов.
