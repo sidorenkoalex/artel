@@ -52,7 +52,8 @@ subprocess-вызовов», см. `preflight_checks`).
 пакета — один раздел (граница комментария-разделителя) на файл, тело
 функций не переписано, только перенесено. Этот файл (фасад) — ЕДИНСТВЕННОЕ
 место, где коллаборанты (`alerts`, `artifact_branch`, `brief`, `canary`, `ci`,
-`coldstart`, `config`, `conventions`, `fixation`, `forge`, `gitcmd`, `liveness`, `pool_seal`,
+`coldstart`, `config`, `conventions`, `fixation`, `forge`, `gitcmd`, `liveness`,
+`parallel_limit`, `pool_seal`,
 `project_profile`, `projects`, `providers`, `roles`, `runner`, `snapshot`, `spend`, `stack`, `store`,
 `targets`, `workspace`, `zone_lock`, `subprocess`, `shutil`) импортируются напрямую — подмодули
 их не импортируют (AC-9: сканирующий тест красит любой прямой
@@ -97,7 +98,8 @@ from .. import (acceptance, alerts, artifact_branch, brief, canary, ci, coldstar
                 config, conventions,
                 cycle_hint,
                 fixation, forge, gitcmd, keychain, liveness, merge_lock, models,
-                notes, pool_seal, project_profile, projects, providers,
+                notes, parallel_limit, pool_seal, project_profile,
+                projects, providers,
                 repo_context, roles,
                 runner, snapshot, spend, stack, store, targets, workspace,
                 zone_lock)
@@ -166,6 +168,9 @@ from .branch_freshness import check_branch_freshness
 from .artifact_branches import (ARTIFACT_REF_SYNC_CHECK, _origin_artifact_refs,
                                 _fix_unsent_closed_refs,
                                 check_artifact_ref_sync)
+from .unsent import (TASK_BRANCH_SYNC_CHECK, branch_problem,
+                     ref_resend_decision, live_lease_tasks,
+                     check_task_branch_sync, _fix_unsent_open_refs)
 from .lease_alerts import (_LEASE_ALERT_RE, _MERGE_LOCK_ALERT_RE,
                            _lease_alert_live, _merge_lock_alert_live)
 from .leases import (_STEP_TERMINAL_ACTIONS, _ORPHAN_ACTION_MARKER,
