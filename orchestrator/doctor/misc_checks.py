@@ -47,6 +47,128 @@ def check_pending_notes() -> doctor.Check:
                  f"artel.py note --flush отправит их в origin")
 
 
+BACKLOG_TASK_ROWS_CHECK = "backlog-task-rows"
+_FLUSH_COMMAND = "artel.py note --flush"
+
+
+def _set_state_command(task_id: str, text: str) -> str:
+    return f'artel.py note --set-state "в задаче {task_id}" --text "{text}"'
+
+
+def _backlog_finding(table: str, line: str, task_id: str, info: dict | None,
+                     rows: list, pending: list) -> dict | None:
+    """Расхождение строки «в задаче» (SPEC 01M8MXC9Q0BZDRSMPPKQQ31A9N,
+    требования 3-5); `None` — задача живая."""
+    if info is None:
+        kind = "absent"
+    elif info["state"] == "done":
+        kind = "done"
+    elif info["state"] == "killed":
+        kind = "divided" if info.get("divided") else "killed"
+    else:
+        return None
+    key = f"в задаче {task_id}"
+    # Ключ ищется так, как его ищет `note --set-state`: подстрокой полной
+    # строки среди всех строк трёх таблиц, не только строк «в задаче».
+    matches = sum(1 for _table, other in rows if key in other)
+    held = any(record.get("kind") == "set-state" and record.get("key")
+               and record["key"] in line for record in pending)
+    if held:
+        command = _FLUSH_COMMAND
+    elif kind == "done" and matches < 2:
+        command = _set_state_command(task_id, f"закрыто {task_id}")
+    elif kind == "killed" and matches < 2:
+        command = _set_state_command(task_id, "открыто")
+    else:
+        command = None
+    return {"table": table, "row": doctor.notes.row_text(line),
+            "task_id": task_id, "kind": kind, "command": command,
+            "ambiguous": matches >= 2, "parts": (info or {}).get("parts") or [],
+            "matches": matches, "held": held}
+
+
+def _backlog_finding_text(finding: dict) -> str:
+    kind, task_id = finding["kind"], finding["task_id"]
+    if kind == "done":
+        what = "задача в done"
+    elif kind == "killed":
+        what = "задача в killed"
+    elif kind == "divided":
+        what = "задача поделена на " + ", ".join(
+            f"{part_id} ({state})" for part_id, state in finding["parts"])
+    else:
+        what = "задачи нет в базе"
+    notes = [what]
+    if finding["ambiguous"]:
+        notes.append(f"ключ «в задаче {task_id}» неоднозначен (строк с ним: "
+                     f"{finding['matches']}) — правь строку вручную")
+    if finding["held"]:
+        notes.append(f"удержана запись состояния — сначала {_FLUSH_COMMAND}")
+    elif finding["command"] is not None:
+        notes.append(f"исправить: {finding['command']}")
+    return (f"{finding['table']}: «{finding['row']}» — {task_id}: "
+            + "; ".join(notes))
+
+
+def backlog_task_rows_verdict(text: str, tasks: dict, pending: list) -> dict:
+    """Правило строки `backlog-task-rows` от текста `docs/backlog.md`,
+    сведений о задачах (id -> `state`/`divided`/`parts`) и удержанных
+    записей `note` (форма `notes.pending_notes()`)."""
+    rows = doctor.notes.table_rows(text)
+    count, findings = 0, []
+    for table, line in rows:
+        task_id = doctor.notes.task_row_id(line)
+        if task_id is None:
+            continue
+        count += 1
+        finding = _backlog_finding(table, line, task_id, tasks.get(task_id),
+                                   rows, pending)
+        if finding is not None:
+            findings.append(finding)
+    if not findings:
+        return {"status": "ok", "findings": [],
+                "detail": f"строк «в задаче»: {count}, расхождений с базой нет"}
+    detail = (f"{len(findings)} строк «в задаче» с задачей в done/killed или "
+              f"без задачи в базе (из {count}): "
+              + "; ".join(f"[{n}] {_backlog_finding_text(f)}"
+                          for n, f in enumerate(findings, 1)))
+    public = ("table", "row", "task_id", "kind", "command", "ambiguous")
+    return {"status": "warn", "detail": detail,
+            "findings": [{key: f[key] for key in public} for f in findings]}
+
+
+def _backlog_tasks(conn) -> dict:
+    """Сведения о задачах БД для правила: состояние, признак деления и
+    части поделённой задачи по `parent_task_id`."""
+    rows = doctor.store.all_tasks(conn)
+    parts: dict = {}
+    for row in rows:
+        if row["parent_task_id"]:
+            parts.setdefault(row["parent_task_id"], []).append(
+                [row["id"], row["state"]])
+    return {row["id"]: {
+        "state": row["state"],
+        "divided": row["closed_as"] == doctor.store.CLOSED_AS_DIVIDED,
+        "parts": parts.get(row["id"], [])} for row in rows}
+
+
+def check_backlog_task_rows(conn) -> doctor.Check:
+    """Строки `docs/backlog.md` «в задаче <id>», чья задача в `done`/`killed`
+    или отсутствует в базе (SPEC 01M8MXC9Q0BZDRSMPPKQQ31A9N). Документ — из
+    вершины `origin/main`, известной клону артели: без сети и без записи,
+    под `--fix` тот же вызов."""
+    try:
+        text, reason = doctor.notes.known_origin_backlog()
+    except Exception as exc:  # строка диагностическая — перечень не роняет
+        text, reason = None, f"чтение не удалось: {exc}"
+    if text is None:
+        return doctor.Check(BACKLOG_TASK_ROWS_CHECK, "skip",
+                            f"{doctor.notes.BACKLOG_REL} не прочитан: {reason}")
+    result = backlog_task_rows_verdict(text, _backlog_tasks(conn),
+                                       doctor.notes.pending_notes())
+    return doctor.Check(BACKLOG_TASK_ROWS_CHECK, result["status"], result["detail"])
+
+
 def check_task_counters(conn) -> doctor.Check:
     """Контур счётчика номеров задач — замороженный legacy (SPEC T094,
     требование 6; ADR-0005 п.5 правки этой же задачи): генератором id
