@@ -328,7 +328,9 @@ class Stand:
         else:
             lines += ["      components:", f"        {self.comp}:",
                       *render(fields, " " * 10)]
-        lines += ["    policy:", "      no_paths: []",
+        protected = [fields[k] for k in ("compose_file", "compose_env_template")
+                     if fields.get(k)]
+        lines += ["    policy:", f"      no_paths: [{', '.join(protected)}]",
                   "      project_skills: []", "      merge_gate: operator"]
         if form == "test_profile":
             lines += render(scopes, " " * 6)
