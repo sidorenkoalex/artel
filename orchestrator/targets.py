@@ -972,6 +972,21 @@ def _flatten(name: str, description: dict, policy: dict,
 # элемент `no_paths` с ними не защитил бы того, что обещает.
 NO_PATHS_GLOB_CHARS = ("?", "[", "{")
 
+# Пока песочница отложена, поле `sandbox` допускает только `off` (решения
+# эпика E01M6XF2S9HW3XZF4Q734444JSZ №8 и №10, поправка 30.11.2026 к ADR-0023).
+SANDBOX_DEFERRED = ("песочница не построена: "
+                    "docs/deferred/untrusted-project-isolation.md")
+
+
+def sandbox_error(entry: dict) -> str:
+    """Причина отказа значению `sandbox` плоской записи; "" — отказа нет.
+
+    Без поля — песочницы нет, как и прежде; иначе значение — ровно `off`,
+    без приведения регистра и обрезки пробелов."""
+    if "sandbox" not in entry or entry["sandbox"] == "off":
+        return ""
+    return f"{entry['sandbox']!r}, допустимо только 'off' — {SANDBOX_DEFERRED}"
+
 
 def check(name: str, entry: object, source: Path | None = None, *,
           local: bool = False) -> None:
@@ -1029,6 +1044,9 @@ def check(name: str, entry: object, source: Path | None = None, *,
         if not isinstance(value, str) or not value.strip():
             raise TargetsError(f"{where}: поле '{REF_REQUIRED_FIELD}' — "
                                f"{value!r}, не непустая строка")
+    reason = sandbox_error(entry)
+    if reason:
+        raise TargetsError(f"{where}: поле 'sandbox' — {reason}")
     if REF_SYSTEMS_FIELD in entry:
         value = entry[REF_SYSTEMS_FIELD]
         if not isinstance(value, list) or not all(

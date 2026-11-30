@@ -355,8 +355,8 @@ def test_ac3_policy_sandbox_moves_to_top_level(layers, seed, own_runner):
     """`policy.sandbox` синтетической записи переносится на верхний уровень без изменения значения.
 
     Сценарий: запись со случайным именем, профилем (со своим раннером и
-    `machine.path` либо без них) и `policy.sandbox` — `off`, `required`
-    или случайным словом. Сведённая запись локального слоя равна той же
+    `machine.path` либо без них) и `policy.sandbox` — только `off`.
+    Сведённая запись локального слоя равна той же
     записи прежнего вида со `sandbox:` на верхнем уровне, прочитанной из
     слоя репозитория.
 
@@ -364,7 +364,7 @@ def test_ac3_policy_sandbox_moves_to_top_level(layers, seed, own_runner):
     `test_profile` или меняет значение (`off` читается как ложь).
     """
     name = seed.name()
-    value = seed.rng.choice(["off", "required", "s" + seed.word()])
+    value = seed.rng.choice(["off"])
     path = "/usr/local/bin:/usr/bin:/bin" if own_runner else None
     three, flat = profile_pair(seed, name, own_runner=own_runner, path=path,
                                sandbox=value)

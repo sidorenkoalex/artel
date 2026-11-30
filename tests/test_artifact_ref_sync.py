@@ -264,17 +264,23 @@ class KillDocsRefTest(RefOriginSandbox):
         return buf.getvalue()
 
     def test_unsynced_ref_refuses_kill_and_keeps_state(self):
-        """Ловит мутацию: `_refuse_unsynced_docs` не отказывает — задача
-        закрывается с документами, которых нет в `origin`.
+        """Ссылка расходится с `origin` — `kill` закрывает задачу (поправка
+        30.11.2026 к ADR-0021), локальная ссылка прежняя, журнал и вывод
+        называют расхождение. Имя метода прежнее: мандат ANSWER-1 задачи
+        01M8MJWNEHMJXQ8GK74QWF2NDB.
+
+        Ловит мутацию: `kill` по-прежнему отказывает при расхождении —
+        задача остаётся в `in_dev`; либо закрытие пишет коммит закрытия
+        поверх ссылки, которой нет в `origin`, — локальная голова сдвинута.
         """
         self.reject_ref_pushes()
         head = self.commit("PLAN.md", "план\n")
 
         out = self.kill()
 
-        self.assertIn("SystemExit", out)
+        self.assertNotIn("SystemExit", out)
         self.assertIn(self.ref, out)
-        self.assertEqual(self.state(), "in_dev")
+        self.assertEqual(self.state(), "killed")
         self.assertEqual(self.local_head(), head)
         self.assertIn(cleanup.KILL_UNSYNCED_JOURNAL_ACTION,
                       self.journal_actions())

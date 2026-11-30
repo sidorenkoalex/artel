@@ -436,31 +436,32 @@ class MergeGateReadsProjectTest(ProjectDocsRefSandbox):
 class KillReadsProjectTest(ProjectDocsRefSandbox):
 
     def test_ac7_project_ref_unsynced_refuses_kill(self):
-        """Ссылка внешней задачи расходится с `origin` проекта — `kill` отказывает, задача и ссылка не тронуты.
+        """Ссылка внешней задачи расходится с `origin` проекта — `kill` закрывает задачу, ссылка в git проекта не тронута.
 
         Сценарий: `origin` проекта отвергает запись ссылок документов,
         `origin` пульта принимает всё; после переходов внешней задачи
-        `kill`: процесс завершён отказом, называющим ссылку, в журнале
-        отказ `kill` о документах, состояние прежнее, голова ссылки в git
-        проекта прежняя (коммита закрытия нет).
+        `kill`: задача `killed` (поправка 30.11.2026 к ADR-0021; имя
+        метода прежнее — мандат ANSWER-1 задачи 01M8MJWNEHMJXQ8GK74QWF2NDB),
+        вывод называет ссылку, в журнале запись `kill` о неотправленных
+        документах, голова ссылки в git проекта прежняя (коммита закрытия
+        нет).
 
         Ловит мутацию: сверка `kill` (`origin_sync_refusal`) читает
         репозиторий пульта — ссылки внешней задачи там нет ни локально,
-        ни в `origin`, задача закрывается с документами, которых нет в
-        `origin` проекта.
+        ни в `origin`, расхождение не замечено: записи журнала нет, а
+        коммит закрытия сдвигает ссылку в git проекта.
         """
         self.reject_ref_pushes(self.project_bare)
         self.random_transitions(self.EXT)
-        state = self.state(self.EXT)
         head = self.project_ref(self.EXT)
 
         out = self.run_cmd(cleanup.cmd_kill, self.EXT)
 
-        self.assertIn("SystemExit", out, self.why(f"kill не отказал:\n{out}"))
+        self.assertNotIn("SystemExit", out, self.why(f"kill отказал:\n{out}"))
         self.assertIn(self.ref(self.EXT), out)
         self.assertIn(cleanup.KILL_UNSYNCED_JOURNAL_ACTION,
                       self.journal_actions(self.EXT))
-        self.assertEqual(self.state(self.EXT), state)
+        self.assertEqual(self.state(self.EXT), "killed", self.why(out))
         self.assertEqual(self.project_ref(self.EXT), head)
 
     def test_ac7_pult_ref_state_does_not_decide_kill(self):
@@ -536,13 +537,15 @@ class DoctorReadsProjectTest(ProjectDocsRefSandbox):
 class ArtelOutcomesKeptTest(ProjectDocsRefSandbox):
 
     def test_ac9_artel_unsynced_ref_refused_by_merge_gate_kill_and_doctor(self):
-        """Неотправленная ссылка задачи артели: отказ гейта мержа, отказ `kill`, предупреждение `doctor` — как до задачи.
+        """Неотправленная ссылка задачи артели: отказ гейта мержа и предупреждение `doctor` — как до задачи; `kill` закрывает задачу с записью о неотправленных документах.
 
         Сценарий: `origin` пульта отвергает запись ссылок документов, у
         задачи артели ссылка в git пульта, которой нет в `origin` пульта
         (переходы её не досылают). `doctor` несёт не-`ok` запись о задаче;
         `approve` на гейте мержа пишет отказ о документах, задача остаётся
-        на гейте; `kill` отказывает и не меняет состояние.
+        на гейте; `kill` закрывает задачу (поправка 30.11.2026 к ADR-0021;
+        мандат ANSWER-1 задачи 01M8MJWNEHMJXQ8GK74QWF2NDB) и пишет запись
+        журнала о неотправленных документах.
 
         Ловит мутацию: репозиторий задачи для артели выбирается как
         область проекта `config.PROJECTS/artel` (по образцу `docs_root`) —
@@ -562,10 +565,10 @@ class ArtelOutcomesKeptTest(ProjectDocsRefSandbox):
         self.assertEqual(self.state(self.ART), "merge_gate")
 
         out = self.run_cmd(cleanup.cmd_kill, self.ART)
-        self.assertIn("SystemExit", out, self.why(out))
+        self.assertNotIn("SystemExit", out, self.why(out))
         self.assertIn(cleanup.KILL_UNSYNCED_JOURNAL_ACTION,
                       self.journal_actions(self.ART))
-        self.assertEqual(self.state(self.ART), "merge_gate")
+        self.assertEqual(self.state(self.ART), "killed", self.why(out))
 
     def test_ac9_artel_synced_ref_passes_doctor_and_kill(self):
         """Отправленная ссылка задачи артели: `doctor` молчит, `kill` закрывает задачу коммитом закрытия в `origin` пульта.

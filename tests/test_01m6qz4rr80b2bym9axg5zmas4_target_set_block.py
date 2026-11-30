@@ -616,8 +616,8 @@ def test_ac7_from_file_wrong_arg_count_refused_with_usage(cli, work_dir, seed, t
 def test_ac8_value_key_and_show_forms_unchanged(cli, seed):
     """Прежние формы значения, `--key`, `--drop-key`, `--show` пишут и выводят как прежде.
 
-    Сценарий: слой AC-1. `target-set <п> policy.sandbox <слово>` — деталь
-    `policy.sandbox: (нет) → <слово>`; `--key <к> <слот>` и `--drop-key <к>`
+    Сценарий: слой AC-1. `target-set <п> policy.ref_required <слово>` — деталь
+    `policy.ref_required: (нет) → <слово>`; `--key <к> <слот>` и `--drop-key <к>`
     на `machine.submodule_tokens` — детали `…[<к>]: (нет) → <слот>` и
     `…[<к>]: <слот> → (нет)`; три копии; журнал — эти три строки;
     `target-set --show <п> description.test_profile` печатает блок с
@@ -631,7 +631,7 @@ def test_ac8_value_key_and_show_forms_unchanged(cli, seed):
     write_layers(text)
     value, key, slot = "v" + seed.word(), "k" + seed.word(), "s" + seed.word()
     label = f"{TOKENS}[{key}]"
-    steps = [(["policy.sandbox", value], f"policy.sandbox: (нет) → {value}"),
+    steps = [(["policy.ref_required", value], f"policy.ref_required: (нет) → {value}"),
              ([TOKENS, "--key", key, slot], f"{label}: (нет) → {slot}"),
              ([TOKENS, "--drop-key", key], f"{label}: {slot} → (нет)")]
     for argv, detail in steps:

@@ -182,7 +182,7 @@ def test_interpreter_with_pytest_under_excluded_dir_is_silent(tmp_path, capsys):
     assert not Path(str(template) + ".failed").exists()
 
 
-@pytest.mark.parametrize("content", ["не число", str(int(time.time()) + 10 ** 8)])
+@pytest.mark.parametrize("content", ["не число", str(10 ** 11)])
 def test_damaged_failure_mark_is_removed_and_build_runs(tmp_path, capsys, content):
     """Отметка `.failed` с нечисловым содержимым или временем в будущем удаляется, сборка идёт.
 
@@ -194,6 +194,11 @@ def test_damaged_failure_mark_is_removed_and_build_runs(tmp_path, capsys, conten
     (нечисловое — временем изменения файла, будущее — возрастом 0) —
     решение `skip`, строка «не удалась менее 3600 с назад», шаблона нет.
     """
+    # Постоянное значение вместо часов сбора: перечень вариантов одинаков
+    # у всех рабочих процессов xdist; в прошлом оно мутацию `age < 0` не ловит.
+    if content.isdigit():
+        assert int(content) > time.time(), (
+            f"вариант {content!r} уже не в будущем — тест ослаб")
     base = Path(os.path.realpath(tmp_path))
     tree, place = make_tree(base), base / "templates"
     place.mkdir(mode=0o700)
