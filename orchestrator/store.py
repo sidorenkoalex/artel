@@ -1259,8 +1259,21 @@ class CasConflict(Exception):
                          f"{expected}, в БД {actual}")
 
 
+def unsynced_kill_refusal(state: str, docs_unsynced: bool) -> str | None:
+    """Допуск признака «ссылка документов не совпадает с `origin`» в
+    переходе (SPEC 01M8MJWNEHMJXQ8GK74QWF2NDB, требование 4): признак
+    снимает паспорт и перефиксацию, поэтому принимается только переходом
+    в `killed` — иначе он стал бы обходом паспорта для любого перехода.
+    None — переход допустим; строка — текст отказа."""
+    if not docs_unsynced or state == "killed":
+        return None
+    return (f"переход в {state} с признаком «ссылка документов не совпадает "
+            f"с origin» отклонён: признак допускает только переход в killed")
+
+
 def set_state(conn, task_id: str, state: str, actor: str, *,
-              expected_state: str, detail: str = "") -> None:
+              expected_state: str, detail: str = "",
+              docs_unsynced: bool = False) -> None:
     """Атомарный переход `tasks.state` — единственная точка его мутации.
 
     CAS (SPEC T050, требования 1-4): `expected_state` обязателен и
@@ -1298,7 +1311,17 @@ def set_state(conn, task_id: str, state: str, actor: str, *,
     `escalated` (уже эскалированная остаётся на месте) и бросает
     `DocsRefIncident`. Голова не прочитана — переход идёт, но фиксация
     остаётся прежней: сверка на старте шага откажет fail-closed.
+
+    `docs_unsynced` — признак `kill` при ссылке документов, не совпадающей
+    с `origin` (SPEC 01M8MJWNEHMJXQ8GK74QWF2NDB, требование 4): переход в
+    `killed` с несдвинутой головой идёт без паспорта и перефиксации — его
+    коммит сдвинул бы ссылку, которую `kill` обязан сохранить, и потребовал
+    бы второй отправки. Проверяется первым, до сверки головы: с любым
+    другим целевым состоянием — `ValueError`, состояние не меняется.
     """
+    refusal = unsynced_kill_refusal(state, docs_unsynced)
+    if refusal is not None:
+        raise ValueError(f"[{task_id}] {refusal}")
     from . import fixation
     drift = fixation.ref_drift(conn, task_id)
     if drift is not None and drift.moved and state not in ("escalated", "killed"):
@@ -1306,12 +1329,14 @@ def set_state(conn, task_id: str, state: str, actor: str, *,
                                drift)
     _cas_state(conn, task_id, state, actor, expected_state, detail)
     if drift is None:
-        # Паспорт — ДО фиксации: его коммит сдвигает голову ссылки
-        # документов, а фиксация перехода обязана указывать на итоговую
-        # голову (ADR-0021 п.3, инвариант 25), иначе следующая сверка
-        # увидела бы собственную строку паспорта расхождением.
-        _append_passport_line(conn, task_id, state, actor)
-        record_fixation(conn, task_id)
+        if not docs_unsynced:
+            # Паспорт — ДО фиксации: его коммит сдвигает голову ссылки
+            # документов, а фиксация перехода обязана указывать на
+            # итоговую голову (ADR-0021 п.3, инвариант 25), иначе
+            # следующая сверка увидела бы собственную строку паспорта
+            # расхождением.
+            _append_passport_line(conn, task_id, state, actor)
+            record_fixation(conn, task_id)
     else:
         fixation.journal_drift(conn, task_id, drift, actor,
                                f"переход в {state} без паспорта и фиксации")

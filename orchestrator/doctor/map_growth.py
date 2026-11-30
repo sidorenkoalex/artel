@@ -72,6 +72,19 @@ def _map_growth_message(compare_from: dict, last: dict) -> str:
            f"{grown_dir}; крупнейшие секции карты — {sections_txt}")
 
 
+def has_open_alert(alerts: list, target: str) -> bool:
+    """Есть ли среди открытых алертов `alerts` алерт роста карты проекта
+    `target` (SPEC 01M8MV67B65X1ZHREKVDYG3WV1, требования 1, 4, 6).
+
+    Ключ повтора — проект и источник, не текст: `message` несёт размеры
+    разделов карты, меняющиеся с каждым мержем, поэтому дедуп
+    `raise_alert` по точному тексту для этого алерта-агрегата не работает
+    (докстринг orchestrator/alerts.py, тот же приём, что у алерта
+    длительности полного прогона в `acceptance.py`)."""
+    return any(row["target"] == target and row["source"] == MAP_GROWTH_SOURCE
+               for row in alerts)
+
+
 def _map_growth_check(conn, target: str) -> doctor.Check:
     name = f"map-growth:{target}"
     series = doctor._map_growth_series(conn, target)
@@ -96,7 +109,10 @@ def _map_growth_check(conn, target: str) -> doctor.Check:
 
     compare_from = prev if prev is not None else window[0]
     message = doctor._map_growth_message(compare_from, last)
-    doctor.alerts.raise_alert(conn, target, "trigger", doctor.MAP_GROWTH_SOURCE, message)
+    # Открытый алерт не переписывается: свежие размеры несёт строка
+    # проверки, а новое срабатывание после `ack` заводит новый алерт.
+    if not has_open_alert(doctor.alerts.open_alerts(conn, "trigger"), target):
+        doctor.alerts.raise_alert(conn, target, "trigger", doctor.MAP_GROWTH_SOURCE, message)
     return doctor.Check(name, "warn", message)
 
 
