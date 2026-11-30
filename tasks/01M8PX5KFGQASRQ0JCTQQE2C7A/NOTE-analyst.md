@@ -17,6 +17,8 @@
 
 - Шаг 3 завершён: требования 3–4, AC-5, AC-6, AC-8 и «Материалы» обновлены, guard ок, status: ready, бюджет 40.
 
+- Шаг 4 (3-е решение гейта, решения 1–3): требование 3 — запоминание с НАИМЕНЬШИМ остатком, пропуск при текущем ≥ запомненного; требование 6 — для compose_file `compose_key_refusal` с одним аргументом («в compose_file …»); требование 4 и AC-5 — отказ «extends.file <путь> — не прочитан как UTF-8 (…)», случай `\xff`; AC-6 — мутация «сравнение перевёрнуто». Заметка: у compose_file текст UTF-8 без тире («compose_file {rel} не прочитан…», acceptance.py:2173), у extends.file по решению — с тире. guard ок, status: ready, бюджет 40.
+
 ## Где остановился
 - SPEC.md написан (status: ready, 8 AC, budget 40, обоснование монолита по сигналу budget ≥ $30), guard ок.
 - Поверхности: `compose_key_refusal(text)` (есть), новые публичные `compose_extends_refs(text)`, `compose_extends_path(ref_rel, value)`.
