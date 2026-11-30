@@ -1,18 +1,18 @@
-# Записка spec_auditor
+# Записка spec_auditor (визит по SPEC 80febfc7)
 
 ## Выяснено
-- Номера строк SPEC в acceptance.py (1813-1843, 1839, 1915, 1971, 2004-2013, 1823-1826) и project_checks.py:748 совпадают с кодом.
-- tests/test_01m6tr3q3sqss1znga4t7v39rw_role_requests.py: compose-проект с no_paths: [] (:84), шаблон deploy/env.template (:97); test_ac2 (:950) требует docker run от исполнителя — после требования 1 краснеет; файла нет ни в мандате, ни в зонах.
-- test_doctor_compose_stands.py (только check_compose_stands) и role_env_compose.py (только role_env) от требований 1–2 не краснеют — утверждение SPEC ложно, мандат безвреден.
-- _compose_config_refusal не ограничивает environment/env_file — compose_file (незащищённый) даёт тот же обход.
-- Ключ итога (acceptance.py:4342-4345) не меняется от нового правила — сохранённые до мержа итоги переиспользуются.
-- AC-5 не ловит проверку только в ветке docker is None.
+- Номера строк SPEC по main 4a90f245 сходятся: acceptance.py 1370 (RULE), 1382, 1630, 1684, 1815, 1872, 1917, 1933, 2018, 4346-4347, 5113; project_checks.py:748 (origin/main :768).
+- Решения гейта 1–10 перенесены в SPEC полностью; 16 исходов AC-4 сверены.
+- Отклонение 1: отказы второго `config --no-interpolate` (предел/код/не JSON) и нечитаемый/не UTF-8 compose_file не утверждаются ни одним AC (в AC-4 — только уборка) — fail-open не ловится.
+- Отклонение 2 (обход): env_file/шаблон под no_paths, но неотслеживаемый (.env.local в .gitignore) — роль кладёт его в рабочую копию; гейт зон (fsm_advance.py:852) видит только коммиты, прогон гейта внешнего проекта — на рабочей копии (advance_gates/acceptance.py:535-540).
+- Отклонение 3: не проверено, что `config --no-interpolate` проходит при `${VAR}` в типизированных полях (ports, cpus).
+- Существующие тесты: второй config их не ломает (configs[0], len>=1); include/extends в песочницах нет.
 
 ## Не сработало
-- grep с `cd ... &&` и `$VAR`, ls — отклоняются песочницей; нужны абсолютные пути без переменных.
+- `docker`, `which`, составные команды с grep/awk — отклоняются песочницей; работает `git grep -n ... <rev> -- файл` и `git show rev:файл | sed -n`.
 
 ## Где остановился
-- SPEC-AUDIT.md записан (verdict concerns, status ready), guard ок.
+- SPEC-AUDIT.md записан: verdict concerns, status ready, guard ок.
 
 ## Чего не хватило
-- Списка тестов, гоняющих раннер compose через исполнителя запросов (role_requests), — нашёл grep'ом по compose_service в tests/.
+- Опыта с Docker (запрещён в шаге) — утверждения о Compose v2.39.4 приняты по решению 5.

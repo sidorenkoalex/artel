@@ -4,78 +4,195 @@ type: spec_audit
 author_role: spec_auditor
 status: ready
 verdict: concerns
-signals: "в) пути-признаки (тесты): tests/test_01m6paj61d4pyap79adrpa6mwv_compose_docker.py, tests/test_01m6paj61d4pyap79adrpa6mwv_compose_run.py, tests/test_01m6paj61dp2r2cmm71pj8w0kf_compose_record_line.py, tests/test_01m6paj61dp2r2cmm71pj8w0kf_role_env_compose.py, tests/test_01m6qrmyw4jh23mvwf3rdd7vgw_compose_tree_bounds.py, tests/test_01m70s13qh8bae8jet84dpza7b_*.py, tests/test_doctor_compose_stands.py; д) ТЗ ссылается на ADR: ADR-0032."
-spec_sha: c300253c3139f7151e624ef3da586a108c74e4df
+signals: "б) мандат в ANSWER: Ослабление тестов разрешено: tests/test_01m6tr3q3sqss1znga4t7v39rw_role_requests.py::test_ac2_executor_runs_request_and_wait_reports_acceptance, tests/test_01m6tr3q3sqss1znga4t7v39rw_role_requests.py::test_ac3_role_suite_run_request_and_executor_report, tests/test_01m6tr3q3sqss1znga4t7v39rw_role_requests.py::test_ac4_wait_reports_queue_position_and_running_without_old_result, tests/test_01m6tr3q3sqss1znga4t7v39rw_role_requests.py::test_ac8_foreign_task_id_refused_then_own_executed, tests/test_01m6tr3q3sqss1znga4t7v39rw_role_requests.py::test_ac9_plank_file_outside_task_refused_then_plank_file_executed, tests/test_01m6tr3q3sqss1znga4t7v39rw_role_requests.py::test_ac10_extra_key_or_unknown_kind_refused_then_fixed_executed, tests/test_01m6tr3q3sqss1znga4t7v39rw_role_requests.py::test_ac11_request_queued_before_step_refused_after_start_executed, tests/test_01m6tr3q3sqss1znga4t7v39rw_role_requests.py::test_ac12_requests_left_at_step_end_get_step_over_result, tests/test_01m6tr3q3sqss1znga4t7v39rw_role_requests.py::test_ac14_step_end_interrupts_child_and_child_tears_down, tests/test_01m6tr3q3sqss1znga4t7v39rw_role_requests.py::test_ac16_second_request_starts_after_first_result, tests/test_01m6tr3q3sqss1znga4t7v39rw_role_requests.py::test_ac18_gate_plank_run_red_despite_green_request_result, tests/test_01m6tr3q3sqss1znga4t7v39rw_role_requests.py::test_ac21_direct_compose_run_in_role_refused, tests/test_01m6tr3q3sqss1znga4t7v39rw_role_requests.py::test_ac22_fallback_ps_and_down_only_own_child_project, tests/test_01m6tr3q3sqss1znga4t7v39rw_role_requests.py::test_ac25_planted_full_request_refused_for_developer_step, tests/test_01m6tr3q3sqss1znga4t7v39rw_role_requests.py::test_ac26_executor_refuses_request_of_pytest_own_task; в) пути-признаки (тесты): tests/test_01m6paj61d4pyap79adrpa6mwv_compose_docker.py, tests/test_01m6paj61d4pyap79adrpa6mwv_compose_run.py, tests/test_01m6paj61dp2r2cmm71pj8w0kf_compose_record_line.py, tests/test_01m6paj61dp2r2cmm71pj8w0kf_role_env_compose.py, tests/test_01m6qrmyw4jh23mvwf3rdd7vgw_compose_tree_bounds.py, tests/test_01m6tr3q3sqss1znga4t7v39rw_role_requests.py, tests/test_01m70s01r1h22m9eeyc2atxsng_compose_init.py, tests/test_01m70s13qh8bae8jet84dpza7b_*.py, tests/test_doctor_compose_stands.py; г) budget_usd 45 ≥ 45; д) ТЗ ссылается на ADR: ADR-0032."
+spec_sha: 80febfc78c4f875f4fdc2493a713789789069e3a
 schema_version: 5
 ---
 
 # SPEC-AUDIT: Раннер compose: шаблон файла окружения — только с защищённого пути, копия удаляется после прогона
 
+Код сверен по main `4a90f245` (`git show`/`git grep` по ревизии; рабочая
+копия стоит на базе `1ab39a6e2`, строки `acceptance.py` в ней сдвинуты на
+две) и по `origin/main` `1dfa8179` (`project_checks.py`: `compose_record_checks`
+— `:768`). Опыт с Docker не поставлен: вызов `docker` в шаге роли отклоняется
+песочницей (`timeout 20 docker compose version` — «requires approval»), поэтому
+утверждения о Compose v2.39.4 приняты по проверке независимого проверяющего
+30.11 (решение 5 гейта), а не подтверждены опытом этого аудита.
+
 ## ТЗ и SPEC
-Сверено в обе стороны. ANSWER-n у задачи нет, решений Оператора на гейте SPEC в брифе нет.
-- Требования ТЗ 1–4 соответствуют требованиям SPEC 1–4. Мандат на правку записей песочниц (ТЗ, «Существующие тесты») стал требованием 5 SPEC (SPEC.md:48-58). Отличие одно: требование 4 SPEC распространяет «порядок и тексты без изменений» и на `doctor`. Это следует из требования 2 ТЗ и не расширяет задачу.
-- Критерии ТЗ разложены на критерии SPEC так: AC-1 ТЗ → AC-1 (функция решения) и AC-2 (раннер); AC-2 ТЗ → AC-1, AC-2 и AC-3; AC-3 ТЗ → AC-4; AC-4 ТЗ → AC-5. Ни один случай ТЗ не потерян.
-- Новая публичная функция `compose_template_refusal` (SPEC.md:73) — это поверхность решения по ADR-0032. Требованием сверх ТЗ она не является.
-- Расхождение (мелкое): в AC-4 ТЗ отказ `doctor` «называет проект и путь», требование 2 SPEC — «называя имя проекта, компонент и путь» (SPEC.md:37-40). Но AC-5 допускает, что проект назван только именем строки: «называет проект (имя строки)» (SPEC.md:104-105). Тогда текст отказа может не содержать имени проекта, и требование 2 нарушено, а тест AC-5 этого не заметит.
-- В «Не входит» SPEC добавлено «Смена поля `_COMPOSE_KEY_FIELDS` — не требуется ТЗ» (SPEC.md:136). В ТЗ такого решения нет, есть только факт 4. Последствие — в «Путях обхода», п. 2.
+ТЗ → SPEC:
+- Требования ТЗ 1–4 → требования SPEC 1–4; AC-1…AC-4 ТЗ → AC-1…AC-5 SPEC
+  (функция решения выделена в AC-1, подключение — в AC-2/AC-3, уборка — AC-4,
+  `doctor` — AC-5). Потерь нет.
+- «Не входит» ТЗ: строка о защите `compose_file` снята решением 2 гейта —
+  в SPEC её нет, верно; строка о масках `no_paths` убрана решением 9 — верно
+  (маски уже в `config.is_protected_path`, `orchestrator/config.py` на
+  `4a90f245`, ветка `"*" in entry` → `path_mask_matches`).
+- Правка записей песочниц: шесть файлов ТЗ + седьмой файл (решение 1, ANSWER-1)
+  — в требовании 5 и в `zones`. Верно.
+
+Решения гейта → SPEC:
+- Решение 1 → требование 5, `zones`; решение 2 → требования 1, 2, AC-6;
+  решение 3 → требование 8, AC-7; решение 4 → `budget_usd: 45`, строка
+  «монолит принят Оператором 30.11.2026»; решение 5 → требования 6, 7, AC-8…AC-10,
+  строка «Маскировка ключей…» в «Не входит»; решение 6 → требование 2
+  (пропуск `skip` первым), AC-5 (три состояния); решение 7 → AC-4
+  (16 исходов — пересчитаны, совпадают); решение 8 → AC-1 (маски), AC-2
+  (публичный вход `report_run`, `dataclasses.replace`); решения 9, 10 →
+  «Не входит». Всё перенесено.
+
+SPEC → ТЗ/решения: требований сверх ТЗ и решений нет. Требование 2 «после
+пропуска в окружении роли» — из решения 6; «`doctor` ссылки не проверяет» —
+из решения №13 эпика.
 
 ## Факты против кода
-Подтвердилось:
-- `_compose_prepare` — `orchestrator/acceptance.py:1813-1843`, копия шаблона — `:1839`, отказ по отслеживаемому файлу окружения — `:1823-1826`.
-- Вызов `_compose_prepare` — `:1915`, `try` — `:1971`, `finally` — `:2004-2013`. `finally` убирает отчёт (`:2010-2012`) и каталог перекрытия (`:2013`), файл окружения не убирает. Между копией и `try` стоят отказы: сокет Docker (`:1927-1930`), таймаут и код `config` (`:1940-1946`), не JSON (`:1951-1954`), собранная конфигурация и сервис (`:1955-1960`). Все они выходят без уборки.
-- `compose_record_checks` — `orchestrator/doctor/project_checks.py:748`. Пропуск в окружении роли — `:761-762`, «Docker не найден» — `:763-765`, защищённость шаблона нигде не проверяется.
-- `repo_context.resolve` — `orchestrator/repo_context.py:85`. Для неизвестного имени `TargetsError` превращается в `None` (`:94-97`). `protected_paths` — `:111`: `no_paths` плюс пути обвязки (`:126-129`).
-- `config.is_protected_path` — `orchestrator/config.py:883`. Запись без маски сверяется префиксом или точным равенством (`:912`), поэтому каталог-префикс `deploy/` и точный путь по-разному работают в AC-1 и AC-3.
-- Поле `project` профиля: `with_tools` заполняет его на `orchestrator/project_profile.py:482-483` (номер `:449-453` в ТЗ устарел, SPEC его не повторяет), `component_profiles` — на `:545`. Все места, где профиль строится в коде и в стендах тестов (`tests/test_01m6paj61d4pyap79adrpa6mwv_compose_run.py:348-355`, `tests/test_01m6qrmyw4jh23mvwf3rdd7vgw_compose_tree_bounds.py:215-216`, `tests/test_01m6paj61d4pyap79adrpa6mwv_compose_docker.py:334-335`), идут через эти функции. Значит, условие «пустое имя проекта → отказ» сам по себе существующие прогоны не ломает.
+Подтвердилось (main `4a90f245`):
+- `orchestrator/acceptance.py:1370` — `COMPOSE_OVERRIDE_RULE`, строка «3: …»,
+  комментарий над ней `:1367-1369`; `:1382` — `_COMPOSE_KEY_FIELDS` (оба поля
+  записи в составе).
+- `:1630` — `_compose_config_refusal`: проверяет `network_mode`, `volumes_from`,
+  `container_name`, сокет в bind, сети, тома, `secrets/configs.file`, затем
+  `_compose_tree_refusal`; `environment`, `env_file`, `include`, `extends` не
+  проверяет — верно.
+- `:1684-1693` — `_inside_tree`: не строка / не абсолютный путь → `False`,
+  иначе `os.path.realpath` и граница компонента — верно.
+- `:1815` — `_compose_prepare`: `ls-files --error-unmatch` (:1820-1828),
+  шаблон `is_file` (:1829-1833), `info/exclude`, `shutil.copyfile` (:1841) —
+  верно; `:1917` — вызов из `_compose_report_run`; `:1929-1932` —
+  `_docker_sockets` после копии; `:1933` — `compose_file = tree /
+  profile.compose_file`; `:1935-1962` — первый `config` и его отказы;
+  `try` начинается после создания `holder`, `finally` убирает стенд, отчёт и
+  `holder`, но не файл окружения — верно.
+- `:2018` — `_report_run`, ветка `compose` → `_compose_report_run`; `:5113`
+  `report_run = _report_run`; `report_suite_result_key = _report_suite_result_key`
+  (`:5114`); данные ключа `compose` — `:4344-4347` (поля `_COMPOSE_KEY_FIELDS`
+  и `rule`, без `no_paths`) — верно. Функция ключа читает глобал модуля —
+  подмена константы в AC-7(б) действует.
+- `orchestrator/repo_context.py:85` `resolve` (нет записи → `targets.target`
+  бросает `TargetsError` (`targets.py:329-343`) → `None`); `:111`
+  `protected_paths` (`no_paths` + пути обвязки `AGENT_WRAPPER_MARKERS`) — верно.
+- `orchestrator/config.py` `is_protected_path(path, protected=None)`: при
+  `protected=None` берётся `PROTECTED_PATHS` артели — поэтому требование
+  «перечень `None` → отказ» (AC-1, AC-10) существенно: передача `None` насквозь
+  сверила бы путь внешнего проекта с перечнем артели. SPEC это закрывает.
+- `orchestrator/project_profile.py:96` — поле `project: str = field(default="",
+  compare=False)`; `with_tools` (`:458-471`) и `component_profiles` (`:533`)
+  ставят `project=target`; другие места сборки профиля (`acceptance.py:5014`,
+  `project_profile.py:217`, `suite_run.py:356`) идут через `with_tools` —
+  пустого `project` у профиля `compose` на штатных путях нет.
+- `orchestrator/doctor/project_checks.py:748-797` (`4a90f245`): `in_role_environment`
+  → `skip DOCKER_ROLE_SKIP`, затем `find_docker()` → `fail DOCKER_NOT_FOUND`,
+  затем проверки компонентов и `compose version` — верно.
+- Тесты: `tests/test_01m70s01r1h22m9eeyc2atxsng_compose_init.py:23-24`
+  импортирует `stand` из `compose_run.py` — верно; в текстах песочниц семи
+  файлов и `compose_init.py` нет `include`/`extends` (`git grep -i` пуст);
+  подменённые `docker` (`compose_run.py:144-148`, `tree_bounds.py:106-107`,
+  `role_requests.py:243-245`) отвечают на любой `config` одной конфигурацией
+  сценария без `env_file` — второй вызов их не ломает; ни один тест не
+  требует ровно одного вызова `config` (`compose_run.py:700-702` берёт
+  `configs[0]` при `len >= 1`).
 
-Не подтвердилось:
-- **Ложное утверждение** (SPEC.md:52, :117-118; оно же в ТЗ): «шесть файлов… после требований 1–2 краснеют». Это неверно как минимум для двух файлов.
-  - `tests/test_doctor_compose_stands.py` вызывает только `doctor.check_compose_stands` (`:153`, `:177`, `:189`) и `_fix_compose_stands`, а не `compose_record_checks`. `orchestrator/doctor/orphans.py` шаблона не касается.
-  - `tests/test_01m6paj61dp2r2cmm71pj8w0kf_role_env_compose.py` сверяет `runner.role_env` с двойником `pytest-own`. Раннер и `doctor` он не вызывает, а `role_env` не читает `no_paths` (в `orchestrator/runner.py` и `orchestrator/providers/claude.py` упоминаний нет).
-  - `tests/test_01m6paj61d4pyap79adrpa6mwv_compose_docker.py` покраснеет только в `test_ac17_real_docker_compose_run` (`:280`), а этот тест пропускается при `CI` или без Docker.
-  - Мандат на эти файлы безвреден, но обоснование неверно.
-- **Покраснеет файл вне мандата**: `tests/test_01m6tr3q3sqss1znga4t7v39rw_role_requests.py`. Запись compose-проекта песочницы — `no_paths: []` (`:84`), шаблон `deploy/env.template` (`:97`). `test_ac2_executor_runs_request_and_wait_reports_acceptance` (`:950-985`) утверждает, что исполнитель вызвал `docker run` (`:976-977`). После требования 1 `_compose_prepare` откажет до `config`, `run` не будет, и тест покраснеет. По той же причине упадут и другие тесты файла, которым нужен прогон исполнителя (AC-3, AC-14, AC-16, AC-22, AC-23 и прочие). Файла нет ни в требовании 5 (SPEC.md:48-58), ни в `zones` (SPEC.md:7).
-- Обоснование в «Не входит» (SPEC.md:128): «`compose_file`… его собранная конфигурация проверяется правилами перекрытия». Правила `_compose_config_refusal` (`orchestrator/acceptance.py:1630-1675`, перечень — `COMPOSE_OVERRIDE_RULE`, `:1370-1379`) не ограничивают ни `environment`, ни `env_file` сервисов. См. «Пути обхода», п. 1.
+Не подтверждено опытом (опыт не поставить — см. шапку):
+- Поведение `docker compose config --no-interpolate --format json` (форма
+  `env_file`, путь без `realpath`). Отдельно не проверено ни решением 5, ни
+  SPEC: успешен ли этот вызов у файла, где переменная стоит в типизированном
+  поле (`ports: ["${DB_PORT}:5432"]`, `cpus: ${CPUS}`, `mem_limit`): без
+  интерполяции Compose разбирает литерал `${…}` как значение поля и может
+  вернуть ошибку разбора — тогда второй вызов по требованию 7 откажет всем
+  прогонам такого проекта. Это пункт 3 вердикта.
 
 ## Проверяемость критериев
 
 | Критерий | Проверяем | Ловимая мутация |
 |---|---|---|
-| AC-1 | да; размер «малый», поверхность — публичное имя, вход и выход простыми значениями | собственное сравнение `startswith` или `==` вместо `is_protected_path` (отдельные случаи префикса и точного пути); `None` или пустое имя → `""` (открыто по умолчанию); текст без имени поля или пути. До кода: импорт имени падает — красная фаза безопасна. Не ловится: подмена формулы простым префиксом при записях-масках `**/<имя>` (`config.py:905-911`) — случая с маской нет |
-| AC-2 | да | проверка после копии или после `config` (журнал `docker` не пуст, файл окружения есть); проверка не подключена; `resolve` → `None` принят. Утверждение — «текст содержит вывод функции на том же входе»: годная форма подключения. До кода: подменённый `docker` вызывается, тест красен, настоящий Docker не нужен. Слабо задано: «публичный вход прогона» не назван (`report_run` или `run_plank`), а запись, которая не разрешается, при профиле, построенном `with_tools` из записи, получить можно только подменой имени проекта профиля — способ не описан |
-| AC-3 | да | проверка отказывает всегда; работает только точное равенство (ловит случай каталога-префикса). До кода тест зелёный — это контроль, и в файле его нужно пометить как «зелён с рождения» |
-| AC-4 | да; строки поверхности нет, причина названа | удаление только внутри `try` (случаи `config` ≠ 0 и отказа по конфигурации); удаление только на зелёном исходе (случаи `up` и таймаута `run`). До кода файл остаётся — тест красен. Зависание `run` задаётся сценарием подменённого `docker` с пределом — безопасно. Не ловится: уборка, вписанная в каждую ветку возврата отдельно и пропущенная у отказа сокета Docker (`acceptance.py:1927-1930`), у «не JSON» или у «нет сервиса», — эти исходы из требования 3 в набор случаев не вошли |
-| AC-5 | частично | проверка после `find_docker` (на машине без Docker отказа о шаблоне нет). **Не ловится**: проверка шаблона, вписанная только в ветку `docker is None` (`project_checks.py:764-765`). Состояние «Docker есть» — тоже место, где команда принимает решение, но в критерии подключения оно не перечислено. Утверждение — «условие совпадает с функцией», а не «текст содержит вывод функции». Порядок относительно пропуска в окружении роли (`:761-762`) не задан. До кода: красен, Docker не вызывается — безопасно |
+| AC-1 | да | формула заменена префиксом (маски `**/<имя>`, `<каталог>/**` краснеют); `None` передан в `is_protected_path` (перечень артели) или принят за пустой; текст называет защищённое поле. Размер малый, поверхность — простые значения. Тест до кода — `AttributeError`/`ImportError`, безопасно |
+| AC-2 | да | проверка пропущена или стоит после `_docker_sockets`/`config` (журнал `docker` не пуст); неразрешённый контекст пропущен fail-open (прогон доходит до `docker`). Не ловит «`None` → пустой перечень» (исход тот же отказ) — закрыто AC-1. Тест до кода: прогон идёт до подменённого `docker` — красен, ограничен пределами песочницы `stand` |
+| AC-3 | да | проверка отказывает при защищённых путях (каталог-префикс, точный путь) |
+| AC-4 | да | уборка вписана в часть веток или только внутри `try` (исходы до `try`: сокет, `config` ×3, собранная конфигурация, нет сервиса). Не ловит: исключение внутри `try` (оговорено, сверяет ревью). Тест до кода: файл остаётся — красен; зависание подменённого `config` ограничено подменённым `COMPOSE_CONFIG_TIMEOUT_SEC` |
+| AC-5 | да | проверка только в ветке `docker is None` (случай (в)); проверка раньше пропуска роли (случай (а)); отказ о путях при защищённых путях (б)/(в) |
+| AC-6 | да | защищается только шаблон, `compose_file` не сверяется (раннер и `doctor`) |
+| AC-7 | да | версия не поднята / не названы поля и ссылки; константа не входит в ключ. Малый, без поверхности — обосновано |
+| AC-8 | частично | ловит: поиск ключа только на нулевом отступе/в блочной форме; `env_file` по выводу `--format json`; путь вне дерева/через `..`; путь с переменной; префикс вместо `is_protected_path`. **Не ловит** (отклонение 1): сбой второго вызова `config --no-interpolate` (предел, код ≠ 0, не JSON) проглочен и прогон идёт дальше — эти исходы есть только в AC-4, где утверждается одно отсутствие копии, а она убирается и после зелёного прогона; `compose_file` не прочитан или не UTF-8 (требование 6) — ни один критерий, мутация «при `UnicodeDecodeError`/`OSError` проверка ключей пропущена» проходит |
+| AC-9 | да | поиск только по `^include:`; регистр не учтён; `includes:` принят за ключ. Граница «слова» (`x-include:`, `a.extends:`) не задана ни требованием 6, ни случаями — две реализации (`\b` и «начало строки/пробел/кавычка/`{`/`-`») расходятся; ложный отказ виден, поэтому пункт 4 — мелкий |
+| AC-10 | да | `required: false` снимает проверку; относительный путь принят; `$EFV` без скобок пропущен; строка-элемент принята; `None` → перечень артели; исключение `compose_env_file` сверено без `realpath` |
 
 ## Зоны
-- В `zones` (SPEC.md:7) нет `tests/test_01m6tr3q3sqss1znga4t7v39rw_role_requests.py`, хотя требование 1 заставит править его запись песочницы (см. «Факты против кода»). Разработчик по требованию 5 эскалирует посреди работы.
-- Защищённых путей (`config.PROTECTED_PATHS`) зоны не затрагивают. Только для чтения оставлены `repo_context.py`, `config.py`, `project_profile.py`, `tests/sandbox.py` — их правка требованиям не нужна. Песочница ролей не расширяется.
-- Зоны `orchestrator/acceptance.py` и `orchestrator/doctor/project_checks.py` покрывают требования 1–3.
+- Требования 1–8 меняют `orchestrator/acceptance.py` и
+  `orchestrator/doctor/project_checks.py` — оба в `zones`. `doctor` достаёт
+  функцию через `doctor.acceptance` — правка `orchestrator/doctor/__init__.py`
+  не нужна.
+- Тесты: новый файл по маске и семь файлов записей — в `zones`;
+  `tests/` и `docs/codebase-map.md` к тому же в `config.COMMON_ZONES`
+  (`orchestrator/config.py:983`) — регенерация карты зону не нарушает.
+- Защищённые пути (`config.PROTECTED_PATHS`) задача не трогает; песочница
+  ролей не расширяется.
+- Ветка задачи стоит на `1ab39a6e2`: `compose_init.py` и `override_rule.py`
+  (критерии решения 3) есть только в main — разработчику нужна подтяжка main
+  (с регенерацией карты по conventions-core).
 
 ## Матрица неослабления
 
 | Что меняется | Какое свойство сейчас держит (тест, гейт, лимит, проверка — файл:строка) | Остаётся ли свойство после изменения | Чем покрыто после (тест файл:строка) или «не покрыто» | Решение |
 |---|---|---|---|---|
-| `_compose_prepare`: новый отказ до копии | порядок отказов раннера: роль, `DOCKER_HOST`, отслеживаемый файл, нет шаблона — `tests/test_01m6paj61d4pyap79adrpa6mwv_compose_run.py:912-926`, `:1495-1531`, `:1578-1628` | да, если `no_paths` записи `Stand.write_record` (`:331`) дополнен путём шаблона | те же тесты после правки записи (требование 5) | годно |
-| `_compose_report_run`: уборка файла окружения | утверждения «файл окружения не создан» при отказах до копии — `compose_run.py:926`, `:1526`; содержимое файла в момент `config` — `:708` | да: уборка идёт после вызовов `docker` | те же тесты; новый AC-4 | годно |
-| запись песочницы исполнителя запросов compose | прогон по запросу роли — `tests/test_01m6tr3q3sqss1znga4t7v39rw_role_requests.py:950-985` и соседние | **нет**: после требования 1 тест краснеет | **не покрыто**: файл вне мандата и зон | отклонение |
-| `compose_record_checks`: отказ до `find_docker` | строка `project-compose-<имя>` — `tests/test_01m6paj61dp2r2cmm71pj8w0kf_compose_record_line.py` (запись `:235`) | да, если `no_paths` дополнен путями шаблонов (у каждого компонента свой — `:199`) | тот же файл; AC-5 | годно |
-| ключ итога `_COMPOSE_KEY_FIELDS` и `COMPOSE_OVERRIDE_RULE` | `compose_run.py:1672-1700` (AC-15) | да, ключ не меняется | тот же тест | годно; последствие — «Пути обхода», п. 2 |
-| `test_doctor_compose_stands.py`, `role_env_compose.py` | `check_compose_stands`, `role_env` | да, требования их не трогают | правка записи не нужна | мандат шире нужного, безвредно |
+| `_compose_prepare`/`_compose_report_run` — новая проверка путей до копии | порядок отказов: роль, id, `DOCKER_HOST`, `docker`, `workdir`, имя, argv, отслеживаемый файл, шаблон (`tests/test_01m6paj61d4pyap79adrpa6mwv_compose_run.py:912-926`, `:1580-1628`) | да — проверка вставляется, относительный порядок прежних не меняется (требование 4) | те же тесты при записи с путями в `no_paths` | ок |
+| запись песочниц семи файлов (`no_paths`) | `compose_run.py:331` (метод `Stand.write_record`), `tree_bounds.py:203`, `compose_record_line.py:235` (помощник `write_record`), `role_requests.py:84` (`PROJECT_HEAD`), `compose_docker.py:323` (тело `test_ac17_real_docker_compose_run`) | да — меняется перечень вымышленной записи, утверждения не меняются | те же тесты; у `compose_docker.py` правка внутри тела теста — без смены утверждений, гейт неослабления считает утверждения (`advance_gates/test_integrity.py:1018`) | ок при условии: дифф — только строка `no_paths` (ревью) |
+| `finally` — уборка `compose_env_file` | файл окружения сохраняется после прогона: ни один тест этого не утверждает; отслеживаемый файл не трогается (`compose_run.py:1593`, `:1628`) | да — удаляется только копия этого прогона | AC-4; `compose_run.py:1593`, `:1628` | ок |
+| второй вызов `config --no-interpolate` | ни один тест не требует единственного `config` (`compose_run.py:700-702`, `tree_bounds.py:321`, `:329`) | да | те же тесты; отказы второго вызова — **не покрыты** утверждением отказа (только AC-4, уборка) | отклонение 1 |
+| `compose_record_checks` — проверка путей до `find_docker` | `DOCKER_NOT_FOUND` без `docker` (`compose_record_line.py:486`), `--services` у каждого `config` (`:363-365`) | да — новых вызовов `docker` нет | те же тесты + AC-5 | ок |
+| `COMPOSE_OVERRIDE_RULE` «4: …» | номер > 2 и `+init` до `;` (`test_01m70s01r1h22m9eeyc2atxsng_override_rule.py`), номер > 1 и «вне дерева/privileged/ssh» (`tree_bounds.py:731-747`), ключ по полям (`compose_run.py:1674`) | да при тексте требования 8 | те же + AC-7 | ок |
 
-Раздела «Меняемое поведение» в SPEC нет, и он не нужен: утверждения тестов не меняются.
+Раздела «Меняемое поведение» в SPEC нет — смен литералов утверждений задача
+не объявляет; по коду их и не нужно.
 
 ## Пути обхода гейтов
-1. Цель задачи — роль ветки не может поменять окружение прогона гейта (`PYTEST_ADDOPTS`, `PYTHONPATH`). `compose_file` не защищён (SPEC.md:128), а `_compose_config_refusal` (`acceptance.py:1630-1675`) не проверяет `environment` и `env_file` сервисов. Значит, роль, выполнив SPEC буквально, добьётся того же правкой `compose_file`: впишет `environment: {PYTEST_ADDOPTS: …}` сервису `compose_service` или `env_file:` на незащищённый файл дерева. Обоснование исключения в SPEC, взятое из ТЗ, неверно. Решить должен Оператор: оставить исключение (защита частичная до ADR-0032 п. 8) или расширить задачу.
-2. Ключ итога (`acceptance.py:4342-4345`) не меняется ни от нового правила, ни от `no_paths`. Итог полного набора, сохранённый до мержа этой задачи на дереве с незащищённым и подправленным шаблоном, переиспользуется после мержа без новой проверки. Так же переиспользуется итог, если путь потом убрать из `no_paths`. Строка SPEC «Смена `_COMPOSE_KEY_FIELDS` — не требуется» (SPEC.md:136) закрывает этот вопрос без решения Оператора. Вариант решения: внести правило шаблона в `COMPOSE_OVERRIDE_RULE` или в данные ключа.
-3. `doctor` (AC-5): проверку, вписанную только в ветку без Docker, критерий пропускает — на машине с Docker незащищённый шаблон пройдёт `doctor` молча (см. «Проверяемость критериев»).
+1. **Неотслеживаемый файл под `no_paths`.** Требования 1 и 7 проверяют, что
+   путь лежит под `no_paths`, но не что файл отслеживается git в дереве
+   прогона. Частый вид `env_file: [{path: .env.local, required: false}]` с
+   `.env.local` в `.gitignore`: чтобы пройти требование 7, Оператор вносит
+   путь в `no_paths` (так требует сверка до мержа в «Не входит»), а роль кладёт
+   игнорируемый файл с `PYTEST_ADDOPTS=…` в рабочую копию. Гейт зон
+   (`orchestrator/fsm_advance.py:852`) видит только коммиты, автокоммит пульта
+   игнорируемые файлы не берёт, а прогон гейта внешнего проекта идёт на рабочей
+   копии (`orchestrator/advance_gates/acceptance.py:535-540`: «проект не артели
+   — рабочая копия, как прежде»). Тот же обход — у шаблона, если проект его не
+   отслеживает (`_compose_prepare` проверяет только `is_file`, `:1829`). Нужна
+   проверка «отслеживается git» (`ls-files --error-unmatch`, как у
+   `compose_env_file` в `:1820`) для шаблона и каждого `env_file`, кроме
+   `compose_env_file`, — либо строка принятого риска и пункт сверки Оператора.
+2. **Тихий пропуск сбоя второго `config` / чтения `compose_file`** — см.
+   AC-8 в таблице: SPEC требует отказ, но тест его не держит; исполнитель,
+   сделавший «сбой → пустой `env_file`», пройдёт все критерии.
 
 ## Вердикт
-**concerns** — SPEC можно вести дальше, если Оператор решит на гейте следующие пункты:
-1. `tests/test_01m6tr3q3sqss1znga4t7v39rw_role_requests.py:84`, `:97`, `:950-985`: файл покраснеет от требования 1, но его нет ни в требовании 5 (SPEC.md:48-58), ни в `zones` (SPEC.md:7). Нужно добавить его в перечень записей песочниц и в зоны, иначе разработчик эскалирует посреди работы.
-2. SPEC.md:52, :117-118: утверждение «все шесть файлов краснеют» неверно для `tests/test_doctor_compose_stands.py` (вызывает только `check_compose_stands`, `:153`) и `tests/test_01m6paj61dp2r2cmm71pj8w0kf_role_env_compose.py` (только `role_env`). Мандат безвреден, но обоснование ложное.
-3. SPEC.md:128: исключение `compose_file` обосновано правилами перекрытия, а они не ограничивают `environment` и `env_file` (`acceptance.py:1630-1675`, `:1370-1379`). Это обход цели задачи (п. 1 «Путей обхода»); решение за Оператором.
-4. SPEC.md:136 и `acceptance.py:4342-4345`: ключ итога не отражает новое правило. Сохранённые до мержа итоги переиспользуются без проверки шаблона (п. 2 «Путей обхода»).
-5. AC-5 (SPEC.md:102-110): состояние «Docker есть» не перечислено, проверка только в ветке `docker is None` (`project_checks.py:764-765`) пройдёт. Порядок относительно пропуска в окружении роли (`:761-762`) не задан. Формулировка «проект (имя строки)» расходится с требованием 2 (SPEC.md:37-40) и с AC-4 ТЗ.
-6. AC-4 (SPEC.md:94-100): отказы сокета Docker, «не JSON» и «нет сервиса» из требования 3 не вошли в набор случаев. Уборка по веткам с пропуском одной из них не ловится.
-7. AC-2 (SPEC.md:76-86): «публичный вход прогона» не назван, способ получить запись, которая не разрешается, не задан. AC-1: нет случая с маской `**/` (`config.py:905-911`).
+`concerns` — SPEC можно вести, отклонения решаются на гейте:
+
+1. **AC-8 не держит отказы второго вызова и чтения `compose_file`**
+   (`SPEC.md`, требование 6 «не прочитан или не UTF-8 — отказ», требование 7
+   «ошибка вызова … — отказ»; AC-4 утверждает только отсутствие копии).
+   Мутации fail-open «сбой `config --no-interpolate` проглочен» и «нечитаемый /
+   не UTF-8 `compose_file` не проверяется» не ловит ни один критерий. Дополнить
+   AC-8 случаями: предел, код ≠ 0, не JSON второго вызова — отказ с argv, `up`
+   и `run` не вызваны; `compose_file` с байтами не UTF-8 и отсутствующий —
+   отказ, журнал `docker` пуст.
+2. **Обход через неотслеживаемый файл под `no_paths`** (раздел «Пути обхода»,
+   п. 1; `orchestrator/advance_gates/acceptance.py:535-540`,
+   `orchestrator/fsm_advance.py:852`, `orchestrator/acceptance.py:1829`). Решить:
+   требовать отслеживаемость шаблона и `env_file` или записать принятый риск и
+   пункт сверки Оператора до мержа («`env_file` и шаблон — отслеживаемые git
+   файлы»).
+3. **Не проверено, что `config --no-interpolate` проходит на файлах с
+   переменными в типизированных полях** (SPEC «Материалы», последняя строка;
+   решение 5 проверяло только форму `env_file`). Если Compose отказывает — все
+   прогоны таких подключённых проектов после мержа откажут вторым вызовом.
+   Дополнить сверку Оператора до мержа («Не входит», строка о записях
+   подключённых проектов): `docker compose -f <compose_file> --env-file
+   <шаблон> config --no-interpolate --format json` у каждого подключённого
+   проекта на `compose` завершается с кодом 0. Опытом этот аудит проверить не
+   мог (вызов `docker` отклонён песочницей шага).
+4. Мелкое: граница «слова» `include`/`extends` в требовании 6 и AC-9 не задана
+   (`x-include:`, `a.extends:`); ложный отказ виден проекту, но две реализации
+   разойдутся — назвать правило границы или случай.
+5. Мелкое, к сведению: отсутствующий `compose_file` раньше давал отказ «config
+   вернул код …», теперь — новый отказ чтения (требование 6); это смена текста
+   для одного состояния при требовании 4 «тексты без изменений». Тестами не
+   закреплено, ломки нет — достаточно, чтобы ревью не сочло это нарушением.
