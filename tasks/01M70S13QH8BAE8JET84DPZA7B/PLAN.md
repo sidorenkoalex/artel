@@ -38,6 +38,21 @@ git и без записи файлов: `compose_protection_refusal` (оба п
 `COMPOSE_OVERRIDE_RULE` — версия «4: …» с частью о защищённых путях и ссылках, комментарий
 дополнен. Бюджет SPEC не меняется.
 
+ANSWER-2 (сверка по коду `orchestrator/acceptance.py`):
+1. Копия шаблона (`_compose_prepare`) пишется во временный файл рядом (`tempfile.mkstemp`, права
+   0644) и встаёт на место `compose_env_file` через `os.replace` — переименование заменяет саму
+   символьную ссылку, по ней не идёт; цель ссылки вне дерева не меняется. Не `unlink` + `open("xb")`:
+   так параллельные прогоны одного дерева сталкивались (`test_ac9_consecutive_and_concurrent_runs_get_distinct_names`
+   краснел). Уборка в `finally` `_compose_report_run` — `Path.unlink()` самого пути, не цели.
+   Сторож — `tests/test_compose_env_copy.py` (мутация «`shutil.copyfile` поверх пути» красная).
+2. `_ComposeGit.file_refusal`: исходный путь — `os.path.normpath`, путь после `realpath` —
+   `os.path.relpath` (нормализован); `_content_problem` сравнивает путь записи `ls-tree -z` с
+   запрошенным строкой целиком (вывод `-z` без кавычек, строгий UTF-8 — равенство строк = равенство
+   байтов).
+3. `_regular_file_problem` (`os.stat` + `S_ISREG`) стоит до чтения `compose_file`
+   (`_compose_paths_refusal`), до `git.file_refusal` шаблона (`_compose_prepare`) и `env_file`
+   (`_compose_env_files_refusal`) — то есть до любого `hash-object`.
+
 ## Шаги
 1. Функции решения, `_ComposeGit`, встраивание в `_compose_report_run`/`_compose_prepare`,
    второй `config`, уборка копии, версия правила — `orchestrator/acceptance.py`.
@@ -49,7 +64,9 @@ git и без записи файлов: `compose_protection_refusal` (оба п
    `tests/test_01m6paj61d4pyap79adrpa6mwv_compose_docker.py`,
    `tests/test_01m6tr3q3sqss1znga4t7v39rw_role_requests.py` (строка `no_paths` `PROJECT_HEAD`).
    `…_role_env_compose.py` и `test_doctor_compose_stands.py` не тронуты — зелёные без правки.
-4. Карта кода `python3 scripts/codebase_map.py`; прогоны затронутых файлов.
+4. ANSWER-2 п. 1: копия шаблона через временный файл и `os.replace`; сторож
+   `tests/test_compose_env_copy.py`.
+5. Карта кода `python3 scripts/codebase_map.py`; прогоны затронутых файлов.
 
 ## Покрытие требований
 
@@ -77,6 +94,9 @@ doctor_compose_stands + compose_docker + `…_compose_init.py` — 172 passed, 1
 Docker); role_requests 32 passed; override_rule + compose_full_suite 23 passed; compose_record +
 target_set_block 94 passed. Временные мутации: `ls-tree` в клоне без `--full-tree` — 3 случая (л)
 красные; уборка копии снята — 19 случаев AC-4 красные; код возвращён.
+После ANSWER-2: `test_compose_env_copy.py` 2 passed; compose_run 72 passed; compose_paths +
+compose_fifo + protection_rules + tree_bounds + compose_docker + compose_init + role_requests —
+297 passed, 1 skipped.
 
 ## Влияние на систему
 - Затронут только раннер `compose` и строка `doctor` записи `compose`; прочие раннеры не трогаются.
