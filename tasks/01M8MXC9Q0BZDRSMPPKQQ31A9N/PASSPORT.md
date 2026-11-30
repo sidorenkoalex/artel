@@ -3,3 +3,4 @@
 2026-11-30 00:25:40Z  spec_audit  actor=fsm
 2026-11-30 00:31:27Z  spec_writing  actor=fsm
 2026-11-30 00:33:44Z  spec_audit  actor=fsm
+2026-11-30 00:38:14Z  spec_gate  actor=fsm
