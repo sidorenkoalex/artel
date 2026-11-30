@@ -1,17 +1,17 @@
-# Записка spec_auditor (визит по SPEC 42d58e7e, пятый круг)
+# Записка spec_auditor (визит по SPEC 7679d2ff, шестой круг)
 
 ## Выяснено
-- origin/main = 30496b05; от 25f393cb отличается только targets.py (sandbox_error) — строки acceptance.py сходятся.
-- Решения №4.1–4.3 внесены. Опыт git подтверждает метки ls-files -v (H/h/S), маску без --literal-pathspecs, ссылку без коммита (исходный путь diff 1), путь через незакоммиченную ссылку на каталог — ls-files 1.
-- НОВОЕ (отклонение 1): `git replace <blob HEAD> <blob правки>` без коммита — ls-files -v `H`, `--literal-pathspecs diff --quiet HEAD` = 0 (с `--no-replace-objects` = 1). Чистящий фильтр (.gitattributes filter=x + `git config filter.x.clean "/bin/cat копия"`) — diff 0. role_git.py не отказывает ни `replace`, ни `config filter.*` (:65, :312-323).
-- Вне зоны: refs/replace в общем клоне подхватывает `worktree add` — дерево мержа получает правленое содержимое (опыт).
-- Гейт зон (:852) раньше прогона приёмки (:909) в in_dev — закоммиченная правка отсекается.
+- origin/main = 30496b05; строки SPEC (по 4a90f245 +6) сходятся: _inside_tree :1690, _compose_prepare :1821, _report_run :2024, report_run :5119; workspace.path :250, clone_path :78, in_repo :1698, role_git BUILTINS :56-69 (replace, tag, symbolic-ref, config).
+- Решения №5.1–5.3 внесены (треб. 10–12, случаи (д)–(и)).
+- Опыт git 2.50.1: ls-tree -z HEAD -- deploy/env.template отдаёт запись из подкаталога; ls-tree с маской [e] не совпадает ни с литералом, ни без.
+- НОВОЕ (отклонение 1): HEAD рабочей копии → `symbolic-ref HEAD refs/tags/<ветка задачи>` + `git config core.warnAmbiguousRefs false` → `rev-parse --abbrev-ref HEAD` = имя ветки (on_task_branch True), HEAD несёт закоммиченную правку шаблона, refs/heads/<ветка> не тронута (гейт зон пуст), refs/replace пусты, общий каталог — клон. Треб. 9–12 проходят. Без warnAmbiguousRefs=false abbrev даёт `tags/<ветка>`.
+- Меньшее: случай (е) не задаёт безопасную форму команды фильтра clean.
 
 ## Не сработало
-- `ls`, `cat`, `cd`, `$?` в Bash — песочница/PATH отказывают; работают git show/grep и python3 heredoc (PATH для subprocess задавать с /bin).
+- ls/cat/cd в Bash отказывают; работают git show/grep и python3 heredoc (PATH с /bin).
 
 ## Где остановился
-- SPEC-AUDIT.md: verdict concerns, status ready, guard ок.
+- SPEC-AUDIT.md сдан: verdict concerns, status ready, guard ок. Отклонения: 1) HEAD на тег с именем ветки; 2) форма фильтра clean в (е).
 
 ## Чего не хватило
-- Нет перечня механизмов git, скрывающих правку от diff (replace, filter, флаги индекса) — собирал опытом.
+- Перечня способов сменить HEAD рабочей копии мимо ветки задачи (symbolic-ref на теги/refs/*) — собирал опытом.
