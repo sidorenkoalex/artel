@@ -339,6 +339,33 @@ ROLE_ENV_ALLOWLIST_PREFIXES = {
     "LC_": "семейство локали (LC_ALL и т.п.) — тот же повод, что и LANG",
 }
 
+# Части имени переменной окружения, делающие имя секретным (SPEC
+# 01M8MQWSR7VTXQMD7MDRAWWPQ4, требование 1): часть — кусок имени между
+# знаками подчёркивания, сравнение — целой частью без учёта регистра.
+# `KEY` — отдельно и только последней частью: `GIT_CONFIG_KEY_<n>` git
+# несёт его в середине и секретом не является.
+SECRET_ENV_NAME_PARTS = ("TOKEN", "SECRET", "PASSWORD", "PASSWD",
+                         "CREDENTIALS", "PAT")
+SECRET_ENV_NAME_LAST_PART = "KEY"
+
+
+def is_secret_env_name(name: str) -> bool:
+    """Секретное ли имя переменной окружения — единое правило очистки
+    окружения прогонов раннера пульта и процесса набора тестов (SPEC
+    01M8MQWSR7VTXQMD7MDRAWWPQ4, требования 1, 2, 4). Значение переменной
+    правило не читает."""
+    parts = name.upper().split("_")
+    return (any(part in SECRET_ENV_NAME_PARTS for part in parts)
+            or parts[-1] == SECRET_ENV_NAME_LAST_PART)
+
+
+def drop_secret_env(env) -> None:
+    """Убирает из изменяемого отображения `env` переменные с секретными
+    именами (`is_secret_env_name`) — на месте, не копией."""
+    for name in [n for n in env if is_secret_env_name(n)]:
+        del env[name]
+
+
 VERSION_RE = re.compile(r"\d+\.\d+\.\d+")
 
 StackCheck = namedtuple("StackCheck", "name status detail")
