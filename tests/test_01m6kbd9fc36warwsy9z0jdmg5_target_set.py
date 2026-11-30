@@ -247,19 +247,19 @@ def refusal_case(case: str, seed: Seed) -> tuple:
     if case == "проект artel":
         return ([config.DEFAULT_TARGET, "description.base", seed.word()], None, None)
     if case == "необъявленный проект":
-        return ([seed.name(), "policy.sandbox", seed.word()], None, None)
+        return ([seed.name(), "policy.ref_required", seed.word()], None, None)
     if case == "несводимый слой":
         broken = (f"  {seed.name()}:\n    description:\n      base: main\n"
                   f"      test_profile:\n        command: [python3, -m, pytest]\n"
                   f"    policy:\n      no_paths: []\n      project_skills: []\n"
                   f"      merge_gate: operator\n")
-        return ([PROJECT, "policy.sandbox", seed.word()],
+        return ([PROJECT, "policy.ref_required", seed.word()],
                 lambda text: text + broken, None)
     if case == "строка с #":
-        return ([PROJECT, "policy.sandbox", seed.word()],
+        return ([PROJECT, "policy.ref_required", seed.word()],
                 lambda text: f"# {seed.word()}\n" + text, None)
     if case == "журнал недоступен":
-        return ([PROJECT, "policy.sandbox", seed.word()], None, "journal")
+        return ([PROJECT, "policy.ref_required", seed.word()], None, "journal")
     if case == "лишние аргументы":
         return ([PROJECT, "description.components.app.failure_errors",
                  "[AssertionError,", f"E{seed.word()}]"], None, "кавыч")
@@ -334,9 +334,9 @@ def test_ac3_refusals_leave_file_and_no_copy(cli, seed, case):
 
 @pytest.mark.parametrize("path,value", [
     ("description.components.app.failure_errors", "[1.5]"),
-    ("policy.sandbox", "{w}'{w}\"{w}"),
-    ("policy.sandbox", "{w} # {w}"),
-    ("policy.sandbox", '""'),
+    ("policy.ref_required", "{w}'{w}\"{w}"),
+    ("policy.ref_required", "{w} # {w}"),
+    ("policy.ref_required", '""'),
     ("description.components.app.failure_errors", "[AssertionError # {w}]"),
     ("description.components.app.failure_errors", "[a, b] # {w}"),
 ])
@@ -351,7 +351,7 @@ def test_ac4_value_read_otherwise_refused(cli, seed, path, value):
     копий в `config.LOGS` нет.
 
     Ловит мутацию: значение пишется без сверки «записанное читается тем
-    же» — файл получает `policy.sandbox: x` (потерян хвост), пустую строку,
+    же» — файл получает `policy.ref_required: x` (потерян хвост), пустую строку,
     обрезанный список или строку, которую разбор вернёт другой.
     """
     write_layers(standard_layer(seed)[0])
@@ -452,7 +452,7 @@ def test_ac9_comment_in_old_text_refused(cli, seed, case):
 
     Сценарий: в записи `sandbox` после `merge_gate: operator` — хвостовой
     `  # <слово>` либо внутри раздела `policy` — строка `      # <слово>`.
-    `target-set sandbox policy.sandbox <слово>` кончается ненулевым кодом
+    `target-set sandbox policy.ref_required <слово>` кончается ненулевым кодом
     с причиной; байты файла прежние; копий в `config.LOGS` нет.
 
     Ловит мутацию: проверка комментариев смотрит только строки,
@@ -469,7 +469,7 @@ def test_ac9_comment_in_old_text_refused(cli, seed, case):
     assert word in text
     write_layers(text)
     local_bytes = local_file().read_bytes()
-    ok, out = cli("target-set", PROJECT, "policy.sandbox", seed.word())
+    ok, out = cli("target-set", PROJECT, "policy.ref_required", seed.word())
     assert not ok, seed.msg(out)
     assert out.split("\n", 1)[1].strip(), seed.msg(out)
     assert local_file().read_bytes() == local_bytes
@@ -480,8 +480,8 @@ def test_ac9_hash_inside_quotes_not_comment(cli, seed):
     """`#` только внутри кавычек значения (`base: "a # b"`) — не комментарий: правка другого поля проходит, `description.base` прежнее.
 
     Сценарий: запись `sandbox` с `base: "<слово> # <слово>"`;
-    `target-set sandbox policy.sandbox <слово>` успешна; в новом файле
-    `policy.sandbox` — новое значение, `description.base` — прежняя строка
+    `target-set sandbox policy.ref_required <слово>` успешна; в новом файле
+    `policy.ref_required` — новое значение, `description.base` — прежняя строка
     с ` # `; сведённая запись `targets.load()["sandbox"]["base"]` — та же.
 
     Ловит мутацию: правило комментария ищет `#` в сырой строке без учёта
@@ -493,10 +493,10 @@ def test_ac9_hash_inside_quotes_not_comment(cli, seed):
     text = text.replace("      base: main\n", f'      base: "{base}"\n', 1)
     write_layers(text)
     value = "s" + seed.word()
-    ok, out = cli("target-set", PROJECT, "policy.sandbox", value)
+    ok, out = cli("target-set", PROJECT, "policy.ref_required", value)
     assert ok, seed.msg(out)
     record = parsed(local_file())["targets"][PROJECT]
-    assert record["policy"]["sandbox"] == value, seed.msg(record)
+    assert record["policy"]["ref_required"] == value, seed.msg(record)
     assert record["description"]["base"] == base, seed.msg(record)
     assert targets.load()[PROJECT]["base"] == base
 
