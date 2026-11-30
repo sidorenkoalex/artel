@@ -1,17 +1,17 @@
-# Записка spec_auditor (визит по SPEC f141d151, четвёртый круг)
+# Записка spec_auditor (визит по SPEC 42d58e7e, пятый круг)
 
 ## Выяснено
-- origin/main = 25f393cb5; номера строк SPEC (4a90f245 и +6 на 25f393cb) сходятся: _compose_prepare :1821, _inside_tree :1690, report_run :5119, compose_record_checks :768.
-- Прежнее отклонение «приложения PLAN без --index» снято кодом: appendix_tree.suite_tree для не артели отдаёт wt (:259-261), на мерже приложения коммитятся до прогона (fsm_merge_gate.py:1231 → :1235).
-- Опыт git (временный каталог): ls-files/diff по realpath-пути: изменён 0/1, игнорируемый 1/0, глоб `deploy/*.env` без --literal-pathspecs 0/0 (несуществующий путь проходит обе проверки).
-- НОВОЕ отклонение: отслеживаемый compose_file/шаблон/env_file заменён незакоммиченной символьной ссылкой на другой защищённый закоммиченный файл (deploy/compose.yaml → compose.dev.yaml): по realpath-пути ls-files 0, diff 0 — все проверки проходят; по литеральному пути diff = 1. Решение №3.2 само велит проверять realpath-путь.
-- Существующие тесты: fake docker отвечает на любой config одной конфигурацией без env_file; счётчиков config нет (только `>= 1`, `in subs`); профили через with_tools (project задан). Docker на машине нет — утверждения о Compose v2.39.4 опытом не проверены.
+- origin/main = 30496b05; от 25f393cb отличается только targets.py (sandbox_error) — строки acceptance.py сходятся.
+- Решения №4.1–4.3 внесены. Опыт git подтверждает метки ls-files -v (H/h/S), маску без --literal-pathspecs, ссылку без коммита (исходный путь diff 1), путь через незакоммиченную ссылку на каталог — ls-files 1.
+- НОВОЕ (отклонение 1): `git replace <blob HEAD> <blob правки>` без коммита — ls-files -v `H`, `--literal-pathspecs diff --quiet HEAD` = 0 (с `--no-replace-objects` = 1). Чистящий фильтр (.gitattributes filter=x + `git config filter.x.clean "/bin/cat копия"`) — diff 0. role_git.py не отказывает ни `replace`, ни `config filter.*` (:65, :312-323).
+- Вне зоны: refs/replace в общем клоне подхватывает `worktree add` — дерево мержа получает правленое содержимое (опыт).
+- Гейт зон (:852) раньше прогона приёмки (:909) в in_dev — закоммиченная правка отсекается.
 
 ## Не сработало
-- `$var`, `cd`, sed в командах — песочница просит подтверждение; работают git grep/show и python3 heredoc.
+- `ls`, `cat`, `cd`, `$?` в Bash — песочница/PATH отказывают; работают git show/grep и python3 heredoc (PATH для subprocess задавать с /bin).
 
 ## Где остановился
-- SPEC-AUDIT.md: verdict concerns, status ready.
+- SPEC-AUDIT.md: verdict concerns, status ready, guard ок.
 
 ## Чего не хватило
-- Как гейт неослабления трактует правку литерала в помощнике вне тестов (guard.weakened_helpers → _helper_callers по слову) — проверял дольше всего.
+- Нет перечня механизмов git, скрывающих правку от diff (replace, filter, флаги индекса) — собирал опытом.
