@@ -1,16 +1,16 @@
-# Записка spec_auditor (визит по SPEC 8c4c68c6, девятый круг)
+# Записка spec_auditor (визит по SPEC 75e24f00, десятый круг)
 
 ## Выяснено
-- origin/main = 30496b05 (не сдвинулся); sha SPEC на диске = 8c4c68c6, совпадает с миссией.
-- Решение №8.1 внесено полностью: FIFO env_file в AC-8 (SPEC:585-592), исход «каталог на месте env_file» в AC-4 (SPEC:390), строка мутации (SPEC:616).
-- Новое отклонение (concerns, решаемо на гейте): AC-8 SPEC:588 «в журнале docker только два вызова config» — но `_docker_sockets` (acceptance.py:1576) зовёт `docker context inspect` до config при снятом DOCKER_HOST, а песочница stand его снимает (compose_run.py:386). Безопасная форма — DOCKER_HOST=unix://сокет (compose_run.py:767) или «config два, up/run нет».
-- Прочие разделы без отклонений; факты по коду сверены на прошлых визитах и не менялись.
+- origin/main = 30496b05 (не сдвинулся); sha SPEC на диске = 75e24f00, совпадает с миссией.
+- `git diff 8c4c68c6 75e24f00` (объекты blob доступны в репозитории рабочей копии) — только правка решения №9: AC-8 SPEC:588-591 и «Материалы» SPEC:881-896.
+- Решение №9.1 внесено дословно; «config ровно два» верно: в раннере один `"config"` (acceptance.py:1936 рабочей копии) + второй по требованию 7.
+- Вердикт pass, отклонений нет.
 
 ## Не сработало
-- `$` и составные команды (`;`, `|xargs`, `cd && ls`) в Bash отклоняются; работают одиночные `git -C`, `grep -n` по абсолютному пути, Read.
+- `$` в Bash (heredoc с python) отклоняется как simple_expansion; правка файла — через Edit.
 
 ## Где остановился
-- SPEC-AUDIT.md сдан: verdict concerns (1 отклонение), status ready, guard ок.
+- SPEC-AUDIT.md сдан: verdict pass, status ready, spec_sha 75e24f00, guard ок.
 
 ## Чего не хватило
-- Состав вызовов docker до первого config (context inspect в _docker_sockets) — нашёл только чтением кода.
+- Ничего: дифф blob-объектов прошлой и новой редакции SPEC сразу сузил проверку.

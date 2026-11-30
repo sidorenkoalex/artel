@@ -3,17 +3,22 @@ task: 01M70S13QH8BAE8JET84DPZA7B
 type: spec_audit
 author_role: spec_auditor
 status: ready
-verdict: concerns
+verdict: pass
 signals: "б) мандат в ANSWER: Ослабление тестов разрешено: tests/test_01m6tr3q3sqss1znga4t7v39rw_role_requests.py::test_ac2_executor_runs_request_and_wait_reports_acceptance, tests/test_01m6tr3q3sqss1znga4t7v39rw_role_requests.py::test_ac3_role_suite_run_request_and_executor_report, tests/test_01m6tr3q3sqss1znga4t7v39rw_role_requests.py::test_ac4_wait_reports_queue_position_and_running_without_old_result, tests/test_01m6tr3q3sqss1znga4t7v39rw_role_requests.py::test_ac8_foreign_task_id_refused_then_own_executed, tests/test_01m6tr3q3sqss1znga4t7v39rw_role_requests.py::test_ac9_plank_file_outside_task_refused_then_plank_file_executed, tests/test_01m6tr3q3sqss1znga4t7v39rw_role_requests.py::test_ac10_extra_key_or_unknown_kind_refused_then_fixed_executed, tests/test_01m6tr3q3sqss1znga4t7v39rw_role_requests.py::test_ac11_request_queued_before_step_refused_after_start_executed, tests/test_01m6tr3q3sqss1znga4t7v39rw_role_requests.py::test_ac12_requests_left_at_step_end_get_step_over_result, tests/test_01m6tr3q3sqss1znga4t7v39rw_role_requests.py::test_ac14_step_end_interrupts_child_and_child_tears_down, tests/test_01m6tr3q3sqss1znga4t7v39rw_role_requests.py::test_ac16_second_request_starts_after_first_result, tests/test_01m6tr3q3sqss1znga4t7v39rw_role_requests.py::test_ac18_gate_plank_run_red_despite_green_request_result, tests/test_01m6tr3q3sqss1znga4t7v39rw_role_requests.py::test_ac21_direct_compose_run_in_role_refused, tests/test_01m6tr3q3sqss1znga4t7v39rw_role_requests.py::test_ac22_fallback_ps_and_down_only_own_child_project, tests/test_01m6tr3q3sqss1znga4t7v39rw_role_requests.py::test_ac25_planted_full_request_refused_for_developer_step, tests/test_01m6tr3q3sqss1znga4t7v39rw_role_requests.py::test_ac26_executor_refuses_request_of_pytest_own_task; в) пути-признаки (тесты): tests/test_01m6paj61d4pyap79adrpa6mwv_compose_docker.py, tests/test_01m6paj61d4pyap79adrpa6mwv_compose_run.py, tests/test_01m6paj61dp2r2cmm71pj8w0kf_compose_record_line.py, tests/test_01m6paj61dp2r2cmm71pj8w0kf_role_env_compose.py, tests/test_01m6qrmyw4jh23mvwf3rdd7vgw_compose_tree_bounds.py, tests/test_01m6tr3q3sqss1znga4t7v39rw_role_requests.py, tests/test_01m70s01r1h22m9eeyc2atxsng_compose_init.py, tests/test_01m70s13qh8bae8jet84dpza7b_*.py, tests/test_doctor_compose_stands.py; г) budget_usd 45 ≥ 45; д) ТЗ ссылается на ADR: ADR-0032."
-spec_sha: 8c4c68c609b9aa4ab8fde6c1e0782475d5d4dadf
+spec_sha: 75e24f0014e9d3ff45c0bc322c0cc6012d6057d4
 schema_version: 5
 ---
 
 # SPEC-AUDIT: Раннер compose: шаблон файла окружения — только с защищённого пути, копия удаляется после прогона
 
-Проверена редакция SPEC `8c4c68c6` (девятый визит аудита, после решения
-Оператора на гейте SPEC №8). Код сверен с `origin/main` `30496b05` (база
-рабочей копии `1ab39a6e2` старше; номера строк ниже — по `30496b05`).
+Проверена редакция SPEC `75e24f00` (десятый визит аудита, после решения
+Оператора на гейте SPEC №9). Код сверен с `origin/main` `30496b05` (не
+сдвинулся; база рабочей копии `1ab39a6e2` старше; номера строк ниже — по
+`30496b05`). Дифф SPEC `8c4c68c6` → `75e24f00` (`git diff` двух объектов) —
+ровно два места: утверждение о журнале `docker` в случае FIFO `env_file` AC-8
+(SPEC:585-592) и «Материалы» о решениях №8 и №9 (SPEC:881-896). Остальной
+текст не менялся; выводы прошлого визита по нему перенесены, изменённые места
+сверены заново.
 
 ## ТЗ и SPEC
 - ТЗ п. 1 (защищённость шаблона, контекст `repo_context.resolve`, формула
@@ -38,6 +43,10 @@ schema_version: 5
   (SPEC:585-592, размер «большой» с обоснованием), исход «каталог на месте
   `env_file`» в AC-4 (SPEC:390-392), строка мутации (SPEC:616-617),
   «Материалы» (SPEC:879-886). Расхождений по решениям №1–№8 не найдено.
+- Решение №9.1 внесено дословно: AC-8 (SPEC:588-591) — «вызовов `up` и `run`
+  нет, вызовов `config` ровно два…; прочие служебные вызовы `docker` (в том
+  числе `context inspect`) утверждением не ограничиваются»; «Материалы»
+  (SPEC:884-896). Отклонение 1 прошлого визита снято.
 
 ## Факты против кода
 Подтверждено на `origin/main` `30496b05`:
@@ -52,8 +61,11 @@ schema_version: 5
   в коде в том порядке, что перечислен в AC-4.
 - `_docker_sockets` (`orchestrator/acceptance.py:1566-1591`): при не заданном
   `DOCKER_HOST` вызывает `docker context inspect` раньше первого `config`
-  (`:1576-1578`). Это важно для утверждения AC-8 о составе журнала — см.
-  отклонение 1.
+  (`:1576-1578`) — утверждение решения №9 верно.
+- «Вызовов `config` ровно два» на верной реализации держится: в раннере сейчас
+  один вызов `compose … config` (`orchestrator/acceptance.py:1936` в рабочей
+  копии; других `"config"`-аргументов `docker` в модуле нет), требование 7
+  добавляет ровно второй; FIFO `env_file` отказывается после второго и до `up`.
 - `gitcmd.git` без предела времени (`orchestrator/gitcmd.py:1490`), `hash-object
   --no-filters` на именованном канале висит (опыт прошлого визита) —
   основание «большого» размера случаев FIFO верно.
@@ -82,20 +94,10 @@ schema_version: 5
 случаи FIFO — в дочернем процессе с отдельной группой и пределом 30 с; фильтр
 случая (е) — `cat` без вызова git, вызовы git теста с пределом. Рекурсии,
 неограниченного порождения процессов и меняющих команд против настоящего
-репозитория критерии не задают.
-
-Отклонение 1 (AC-8, SPEC:588-590): утверждение «в журнале `docker` только два
-вызова `config` (обычный и `--no-interpolate`)» для случая FIFO `env_file`
-неточно: песочница `stand` снимает `DOCKER_HOST`
-(`tests/test_01m6paj61d4pyap79adrpa6mwv_compose_run.py:386`), и до первого
-`config` раннер зовёт `docker context inspect`
-(`orchestrator/acceptance.py:1576-1578`) — сам AC-4 перечисляет исход «отказ
-проверки сокета Docker». Тест, буквально сверяющий журнал на ровно два
-элемента, будет красным и после верной реализации (разработчик эскалирует
-`тест-навязывает-устройство`). Безопасные формы: в случае задан
-`DOCKER_HOST=unix://<сокет песочницы>` (образец — `compose_run.py:767`), либо
-утверждение читается как «среди вызовов только два `config`, `up` и `run`
-нет». Решаемо на гейте уточнением формы без возврата.
+репозитория критерии не задают. Новая форма утверждения AC-8 (случай FIFO
+`env_file`) на верной реализации зелёная, а мутацию «тип `env_file` не
+проверяется до сверки» по-прежнему ловит: зависание `hash-object` на канале
+даёт провал по пределу 30 с, пропуск отказа — `up` в журнале.
 
 ## Зоны
 `zones` SPEC: `orchestrator/acceptance.py`, `orchestrator/doctor/project_checks.py`,
@@ -126,7 +128,9 @@ schema_version: 5
 Раздела «Меняемое поведение» в SPEC нет — смен ожидания задача не объявляет.
 
 ## Пути обхода гейтов
-Новых путей обхода в редакции `8c4c68c6` не найдено. Остаются принятыми
+Новых путей обхода в редакции `75e24f00` не найдено: правка №9 сужает только
+утверждение о журнале в одном случае, сохраняя признаки отказа (`up`/`run`
+нет, `config` ровно два). Остаются принятыми
 Оператором и записанными в «Не входит»: `build`/Dockerfile (решение эпика
 №13), окно между проверкой и чтением при прогонах по запросу роли (решения
 №5, №7.2), `refs/replace` общего клона для дерева мержа (копилка),
@@ -136,17 +140,12 @@ schema_version: 5
 «шаблона нет»), это оговорено в «Материалах» и безвредно.
 
 ## Вердикт
-concerns — одно отклонение, решаемое на гейте без возврата:
+pass — отклонений нет.
 
-1. AC-8, случай FIFO `env_file` (SPEC:588-590; то же в «Материалах»,
-   SPEC:882): «в журнале `docker` только два вызова `config`» не учитывает
-   `docker context inspect`, который раннер зовёт до первого `config` при
-   снятом `DOCKER_HOST` (`orchestrator/acceptance.py:1576-1578`; песочница
-   `stand` снимает `DOCKER_HOST` — `tests/test_01m6paj61d4pyap79adrpa6mwv_compose_run.py:386`).
-   Буквальное утверждение «журнал — ровно два вызова» красно и на верной
-   реализации. Предлагаемое уточнение: «вызовов `up` и `run` нет, вызовов
-   `config` два» либо случай с `DOCKER_HOST=unix://<сокет песочницы>`
-   (образец `compose_run.py:767`).
-
-Прочие разделы (ТЗ и SPEC, факты, зоны, матрица, обходы) отклонений не дали;
-решение №8.1 внесено полностью.
+Единственное отклонение прошлого визита (AC-8, журнал `docker` в случае FIFO
+`env_file`) снято решением Оператора №9.1, которое внесено дословно
+(SPEC:588-591, SPEC:884-896). Утверждение решения сверено по коду
+(`orchestrator/acceptance.py:1566-1582`, `:1936`;
+`tests/test_01m6paj61d4pyap79adrpa6mwv_compose_run.py:386`). Остальной текст
+SPEC с прошлой проверенной редакции `8c4c68c6` не менялся; разделы ТЗ и SPEC,
+факты, зоны, матрица и обходы отклонений не дали.
