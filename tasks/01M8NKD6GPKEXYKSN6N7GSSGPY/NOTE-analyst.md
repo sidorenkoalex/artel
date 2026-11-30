@@ -1,14 +1,13 @@
 # Записка analyst
 
 ## Выяснено
-- Шаг 3 (второй возврат с spec_gate, 4 решения). Требования 1–8 не тронуты. Дополнены: AC-2 (д — настоящий all_checks; е1–е3 — lease по busy_other_tasks), AC-3 (ровно один ls-remote, ни одного своего fetch; локальные refs/artifacts/* и refs/remotes/* кроме origin/<base> прежние), AC-4 (local="" → причина), AC-6 (а — локальная голова прежняя; е1–е3 lease; ж — lease перед каждой отправкой; з — нет локальной ссылки → нет [FIX] и FAILED).
-- Номера строк cli.py: в worktree/локальном main 330/331/355, на origin/main 334/335/359 — в SPEC взяты по origin/main.
-- Код решений сверен: parallel_limit.py:24–36, lease.py:419, config.py:483, artifact_branch.py:573–589, artifact_branches.py:17–27, branch_freshness.py:51–54.
-- В AC-3 исключена refs/remotes/origin/<base>: её обновляет `fetch origin <base>` проверки check_branch_freshness (opportunistic update).
+- Шаг 4 (третий возврат с spec_gate, 3 решения). Требования 1–8 не тронуты. Дополнены: AC-2 (ж — `ahead` не посчитан: нет `<base>` в origin, отдельная песочница, warn «не отправлена»); AC-6 (и — `doctor.fixation.ref_drift` не None → journal_drift + строка с id и drift.text(), отправки нет; к — совпадающая ссылка: ни одного запуска отправки, нет `[FIX]`). «Не входит»: `orchestrator/fixation.py`, `orchestrator/doctor/ignored_artifacts.py` — только чтение. Раздел решений гейта — третий блок.
+- Сверено по origin/main 30496b05: fixation.py:175 ref_drift, :196 journal_drift, :152 DOCS_REF_INCIDENT_ACTION; ignored_artifacts.py:51–58; doctor/__init__.py:99 (импорт fixation); artifact_branch.py:587; branch_freshness.py:51–54.
+- Шаг 3: AC-2 (д, е1–е3), AC-3, AC-4 (local=""), AC-6 (а, е, ж, з). Номера cli.py по origin/main: 334/335/359.
 - Budget 40, guard — ок, status: ready.
 
 ## Не сработало
-- (шаг 1) guard отказал за неклассифицированный branch_freshness.py — добавлен в «Не входит».
+- Edit с якорем через перенос строки у Cyrillic-текста дважды не нашёл строку — помог более короткий якорь.
 
 ## Где остановился
 - Готово.
