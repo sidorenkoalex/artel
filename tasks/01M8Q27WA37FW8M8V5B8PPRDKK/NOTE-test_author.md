@@ -1,18 +1,21 @@
 # Записка test_author
 
 ## Выяснено
-- AC-1, AC-2, AC-3, AC-7 — долгоживущий tests/test_01m8q27wa37fw8m8v5b8pprdkk_form_rules.py (13 тестов, pytest, size small). Провалидирован стабом form_findings + двумя записями REFUSAL_CLASSES: 13/13 зелёные на 8 зёрнах; стаб удалён (task-rm), refusal_classes.py возвращён. Без кода — 13 ImportError (модуля test_form нет).
-- Тексты правил в находках сверяются с выводом guard.lint_errors_from_files / guard.pytest_style_errors_from_files, не литералами.
-- AC-4, AC-5, AC-6, AC-8 — пометки escalate в acceptance_tests/markers.py (батч В1, В2): SPEC не называет функцию гейта формы; `_run_gates` и подмена `fsm_advance._outcome_integrity_gate_refuses` — закрытые имена, guard запрещает их в долгоживущем файле (guard.py:4365-4446, признаки «закрытое имя», «patch закрытого», «закрытый атрибут»).
-- Подмена gitcmd строкой `mock.patch("orchestrator.gitcmd.x")` guard не отклоняет (образец tests/test_01m45d29bqje8fjyja4jqwsyfz_spec_gate_declared.py:187); импорт `orchestrator.gitcmd` — отклоняет (признак git-модуль).
-- preflight: все проверки пройдены.
+- AC-1, AC-2, AC-3, AC-7 — долгоживущий tests/test_01m8q27wa37fw8m8v5b8pprdkk_form_rules.py (закоммичен пультом в f6405e97a).
+- По ANSWER-1 (шаг 2): AC-4 (отбор записей диффа, состав detail/hint), AC-5, AC-6 — новый долгоживущий tests/test_01m8q27wa37fw8m8v5b8pprdkk_form_gate.py (9 тестов, small). Гейт — `test_form.form_gate(conn, task_id, t)`; подмены строкой `mock.patch("orchestrator.gitcmd.*")` и `mock.patch("orchestrator.repo_context.is_artel")`; БД — фикстура tmp_root + store.create_schema. База читается `show(<ревизия из diff_base>, старый путь)`.
+- AC-4 «через _run_gates» — планка acceptance_tests/test_ac4_run_gates.py; AC-8 — acceptance_tests/test_ac8_transition.py (real_git, 4 сценария на одной песочнице, подмена `fsm_advance._outcome_integrity_gate_refuses`). Обе — «разовый».
+- Пометок escalate/manual/skip в markers.py больше нет.
+- Стаб (test_form.py + 2 записи REFUSAL_CLASSES + вызов в fsm_advance за `_test_integrity_gate_refuses`): 22/22 долгоживущих на 6 зёрнах и 2/2 планки зелёные. Мутации «гейт не подключён» и «проверка всего файла» краснят AC-8. Стаб убран (git checkout двух файлов, task-rm модуля).
+- Без кода: долгоживущий — 9 ImportError; планка — ImportError (AC-4) и сценарий 1 доходит до подмены гейта по исходам (AC-8).
+- preflight: всё пройдено.
 
 ## Не сработало
-- ls/cat в Bash нет; цикл for в Bash требует подтверждения — повторы через python -c.
-- plank-run отказывает «планки нет» — в acceptance_tests только markers.py, это ожидаемо.
+- cat/ls/find и циклы в Bash отклоняются — Read/grep/python -c.
+- Первый импорт `orchestrator.checkpoint` до `fsm` падает циклом импорта пакета — в AC-8 `fsm` импортируется первым.
+- Метод помощника `Inputs.test_path` guard принял за тестовый (смешение стилей) — переименован в `sample_path`.
 
 ## Где остановился
-- Шаг закончен эскалацией AC-4/5/6/8. После ответа: дописать тесты этих AC по выбранному варианту и убрать пометки escalate из markers.py.
+- Шаг закончен: все AC покрыты, preflight пройден.
 
 ## Чего не хватило
-- Имени и сигнатуры функции гейта в SPEC; согласования преамбулы «долгоживущие файлы» с запретом закрытых имён guard.
+- Образца перехода in_dev целиком в стиле pytest на real_git (образец — unittest-класс InDevGatesSandbox).
