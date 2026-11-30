@@ -1,19 +1,17 @@
-# Записка spec_auditor (визит по SPEC 41e4ddbf, третий круг)
+# Записка spec_auditor (визит по SPEC f141d151, четвёртый круг)
 
 ## Выяснено
-- Номера строк SPEC по main 4a90f245 сходятся; origin/main теперь b251f901: acceptance.py сдвинут на +6 после :90 (секреты в _pytest_env), project_checks.py compose_record_checks всё ещё :768.
-- Решения гейта №1.1–1.10 и №2.1–2.5 перенесены в SPEC полностью.
-- Опыт ls-files --error-unmatch (временный каталог, python subprocess): отслеживаемый 0, .gitignore 1, нет файла 1, каталог 0, глоб `deploy/*.env` 0, удалённый отслеживаемый 0, вне репо 128.
-- Отклонение 1: дерево с приложениями PLAN (appendix_tree._checked_out + git apply без --index, :133 _carry_uncommitted) — новый защищённый файл, добавленный приложением, в дереве прогона неотслеживаемый → требование 9 откажет законный путь; SPEC это состояние не называет.
-- Отклонение 2: шаблон/compose_file — символьная ссылка под no_paths на незащищённый файл: env_file сверяется по realpath, поля записи — нет.
-- Мелкое: pathspec-глоб в ls-files; ключ `format` у env_file (иная форма?).
-- Существующие тесты не ломаются: fake docker отвечает на любой config; часы — сдвигом; профили стендов — через with_tools (project заполнен).
+- origin/main = 25f393cb5; номера строк SPEC (4a90f245 и +6 на 25f393cb) сходятся: _compose_prepare :1821, _inside_tree :1690, report_run :5119, compose_record_checks :768.
+- Прежнее отклонение «приложения PLAN без --index» снято кодом: appendix_tree.suite_tree для не артели отдаёт wt (:259-261), на мерже приложения коммитятся до прогона (fsm_merge_gate.py:1231 → :1235).
+- Опыт git (временный каталог): ls-files/diff по realpath-пути: изменён 0/1, игнорируемый 1/0, глоб `deploy/*.env` без --literal-pathspecs 0/0 (несуществующий путь проходит обе проверки).
+- НОВОЕ отклонение: отслеживаемый compose_file/шаблон/env_file заменён незакоммиченной символьной ссылкой на другой защищённый закоммиченный файл (deploy/compose.yaml → compose.dev.yaml): по realpath-пути ls-files 0, diff 0 — все проверки проходят; по литеральному пути diff = 1. Решение №3.2 само велит проверять realpath-путь.
+- Существующие тесты: fake docker отвечает на любой config одной конфигурацией без env_file; счётчиков config нет (только `>= 1`, `in subs`); профили через with_tools (project задан). Docker на машине нет — утверждения о Compose v2.39.4 опытом не проверены.
 
 ## Не сработало
-- Составные shell-команды с $() / for — песочница отклоняет; работает python3 -c и git show/grep.
+- `$var`, `cd`, sed в командах — песочница просит подтверждение; работают git grep/show и python3 heredoc.
 
 ## Где остановился
 - SPEC-AUDIT.md: verdict concerns, status ready.
 
 ## Чего не хватило
-- Где строится дерево мержа внешнего проекта и накладываются ли там приложения без --index (смотрел appendix_tree.py:150-200).
+- Как гейт неослабления трактует правку литерала в помощнике вне тестов (guard.weakened_helpers → _helper_callers по слову) — проверял дольше всего.
