@@ -245,6 +245,10 @@ def all_checks(conn) -> list[doctor.Check]:
     checks.extend(doctor.check_hung_test_runs(conn))
     checks.extend(doctor.check_zone_waits(conn))
     checks.extend(doctor.check_branch_freshness(conn))
+    # Кодовые ветки незакрытых задач против origin (SPEC
+    # 01M8NKD6GPKEXYKSN6N7GSSGPY, требование 1) — после свежести ветки:
+    # её `fetch` подтягивает базу, от которой считается `ahead`.
+    checks.extend(doctor.check_task_branch_sync(conn))
     checks.extend(doctor.check_artifact_ref_sync(conn))
     checks.append(doctor.check_root_pin())
     checks.append(doctor.check_pin_unpushed())
@@ -296,7 +300,8 @@ LABELS = {"ok": "ok", "warn": "WARN", "fail": "FAIL", "skip": "skip"}
 def cmd_doctor(restore: bool = False, fix: bool = False) -> None:
     """`doctor [--restore] [--fix]`: все проверки (`all_checks`); под
     `--fix` — сначала починки (игнорируемые файлы ссылок документов живых
-    задач, досылка в origin коммита закрытия, мёртвые группы lease, зависшие тесты, локальный слой моделей,
+    задач, досылка в origin коммита закрытия и ссылок документов
+    незакрытых задач, мёртвые группы lease, зависшие тесты, локальный слой моделей,
     хуки защиты main), затем проверки — те же строки уже видят результат
     починок. Уборки сирот-веток `artifact/*` больше нет: ветка документов
     упразднена (ADR-0021 п.3), их разовую уборку в origin делает Оператор
@@ -332,6 +337,11 @@ def cmd_doctor(restore: bool = False, fix: bool = False) -> None:
         # задачи переходов больше нет, досылает его только `--fix` — до
         # `all_checks`, чтобы строка сверки ссылок видела результат.
         doctor._fix_unsent_closed_refs(conn)
+        # Ссылки документов незакрытых задач, не дошедшие до origin (SPEC
+        # 01M8NKD6GPKEXYKSN6N7GSSGPY, требования 4-5): отправка после записи
+        # не повторяется, а у остановленного цикла новых записей нет; при
+        # `conn=None` досылка ничего не делает.
+        doctor._fix_unsent_open_refs(conn)
         doctor._fix_dead_lease_groups(conn)
         doctor._fix_hung_test_runs(conn)
         doctor._fix_orphan_temp_dirs()
