@@ -26,3 +26,4 @@
 2026-11-30 16:00:21Z  review  actor=fsm
 2026-11-30 16:05:12Z  acceptance  actor=fsm
 2026-11-30 16:05:16Z  merge_gate  actor=autogate
+2026-11-30 16:13:21Z  done  actor=orchestrator
