@@ -1,18 +1,19 @@
-# Записка spec_auditor (визит по SPEC 80febfc7)
+# Записка spec_auditor (визит по SPEC 41e4ddbf, третий круг)
 
 ## Выяснено
-- Номера строк SPEC по main 4a90f245 сходятся: acceptance.py 1370 (RULE), 1382, 1630, 1684, 1815, 1872, 1917, 1933, 2018, 4346-4347, 5113; project_checks.py:748 (origin/main :768).
-- Решения гейта 1–10 перенесены в SPEC полностью; 16 исходов AC-4 сверены.
-- Отклонение 1: отказы второго `config --no-interpolate` (предел/код/не JSON) и нечитаемый/не UTF-8 compose_file не утверждаются ни одним AC (в AC-4 — только уборка) — fail-open не ловится.
-- Отклонение 2 (обход): env_file/шаблон под no_paths, но неотслеживаемый (.env.local в .gitignore) — роль кладёт его в рабочую копию; гейт зон (fsm_advance.py:852) видит только коммиты, прогон гейта внешнего проекта — на рабочей копии (advance_gates/acceptance.py:535-540).
-- Отклонение 3: не проверено, что `config --no-interpolate` проходит при `${VAR}` в типизированных полях (ports, cpus).
-- Существующие тесты: второй config их не ломает (configs[0], len>=1); include/extends в песочницах нет.
+- Номера строк SPEC по main 4a90f245 сходятся; origin/main теперь b251f901: acceptance.py сдвинут на +6 после :90 (секреты в _pytest_env), project_checks.py compose_record_checks всё ещё :768.
+- Решения гейта №1.1–1.10 и №2.1–2.5 перенесены в SPEC полностью.
+- Опыт ls-files --error-unmatch (временный каталог, python subprocess): отслеживаемый 0, .gitignore 1, нет файла 1, каталог 0, глоб `deploy/*.env` 0, удалённый отслеживаемый 0, вне репо 128.
+- Отклонение 1: дерево с приложениями PLAN (appendix_tree._checked_out + git apply без --index, :133 _carry_uncommitted) — новый защищённый файл, добавленный приложением, в дереве прогона неотслеживаемый → требование 9 откажет законный путь; SPEC это состояние не называет.
+- Отклонение 2: шаблон/compose_file — символьная ссылка под no_paths на незащищённый файл: env_file сверяется по realpath, поля записи — нет.
+- Мелкое: pathspec-глоб в ls-files; ключ `format` у env_file (иная форма?).
+- Существующие тесты не ломаются: fake docker отвечает на любой config; часы — сдвигом; профили стендов — через with_tools (project заполнен).
 
 ## Не сработало
-- `docker`, `which`, составные команды с grep/awk — отклоняются песочницей; работает `git grep -n ... <rev> -- файл` и `git show rev:файл | sed -n`.
+- Составные shell-команды с $() / for — песочница отклоняет; работает python3 -c и git show/grep.
 
 ## Где остановился
-- SPEC-AUDIT.md записан: verdict concerns, status ready, guard ок.
+- SPEC-AUDIT.md: verdict concerns, status ready.
 
 ## Чего не хватило
-- Опыта с Docker (запрещён в шаге) — утверждения о Compose v2.39.4 приняты по решению 5.
+- Где строится дерево мержа внешнего проекта и накладываются ли там приложения без --index (смотрел appendix_tree.py:150-200).
