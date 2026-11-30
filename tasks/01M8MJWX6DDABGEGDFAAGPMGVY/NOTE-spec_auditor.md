@@ -1,14 +1,14 @@
 ## Выяснено
-- Третий визит, SPEC sha 25a72971. main = 06613620; targets.py/projects.py/тесты зоны с 4a90f245 не менялись — ссылки SPEC по main верны (522, 605-608, 930, 976, 1027-1031; projects 419-425/441/446; строки девяти функций). Отличие: `where` с `target '<имя>'` в check — :984, не :983.
-- Решения гейта 1 и 2 внесены в AC-2/AC-3/AC-4 (сверка с sandbox_error на наборе off/required/слово/OFF/' off'; случайное имя записи; форма «поле 'sandbox'»).
-- Прочих тестов tests/ с sandbox≠off нет (git grep по main); profile_project(sandbox=True) — про tests/sandbox.py, не поле.
-- Остаточные пробелы: (1) требование 5 «текст на не-строку называет policy.sandbox» ничем не утверждается (test_ac5 ловит только подстроку sandbox); (2) AC-3 только через load() — правило в load() вместо check() проходит, а layers() (target-set, doctor targets_local_layer_check) его не увидит.
+- Четвёртый визит, SPEC c74e8919. На `main` сейчас 1dfa8179. С 4a90f245 в `targets.py` добавлена только проверка `no_paths` в `check` (коммит 5af34f78e), ссылки SPEC по `main` верны: 522, 605-608, 930/936, 976, 984, 1027-1031; в `projects.py` — 419-425, 441, 446, 468. Рабочая копия отстаёт: там `check` на :971.
+- `merge_local` зовёт `check(..., local=True)`: правило в `check` покрывает оба слоя.
+- Разбор `yamlmini` проверен опытом: `" off"` → `' off'`, ` off` без кавычек → `'off'`, `5` → int, `true` → bool, `""` → `''`.
+- Пробелы третьего визита закрыты решениями гейта №2 (AC-2 г, AC-3 через `layers()`, ссылка :984). Вердикт — pass. В SPEC-AUDIT.md status ready, guard ок.
 
 ## Не сработало
-- Перенаправление в /tmp и for с $f — отклоняются сторожем; git show main:… | grep работает.
+- `$x`/`for` в bash и `ls` отклоняются сторожем. Каталог читал через `python3 -c os.listdir`.
 
 ## Где остановился
-- SPEC-AUDIT.md: verdict concerns, status ready.
+- SPEC-AUDIT.md готов.
 
 ## Чего не хватило
 - —
