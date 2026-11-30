@@ -1,17 +1,17 @@
-# Записка spec_auditor — 01M8NKD6GPKEXYKSN6N7GSSGPY (третий аудит, SPEC 14583230)
+# Записка spec_auditor — 01M8NKD6GPKEXYKSN6N7GSSGPY (четвёртый аудит, SPEC 75a0c51f)
 
 ## Выяснено
-- Номера SPEC по origin/main верны (cli.py:247/334/335/359; в рабочей копии ветка на 16 коммитов позади — там 330/331/355). artifact_branch.py:573 _send, :592 _last_send_failed, :512, :93; parallel_limit.py:24–36; lease.py:419; config.py:483; fsm.py:38/42; store.py:602 — совпадают.
-- Опыт (git 2.50.1, /tmp): `fetch -q origin main` двигает refs/remotes/origin/main; хук pre-receive → `[remote rejected] … (pre-receive hook declined)`; ls-remote на несуществующий путь — rc 128.
-- Существующие тесты с cmd_doctor(fix=True): unsynced_kill — только killed; artel_predicate — done; docs_ref_refixation/DoctorFixOrderTest — all_checks подменён / conn=None. Ломающихся не нашёл.
-- Новая находка: досылка не сверяет голову ссылки с фиксацией (fixation.ref_drift) — сдвинутую мимо пульта голову эскалированной задачи --fix отправит в origin, а CI читает PLAN из origin (scripts/plan_appendix_ci.py:192, :207).
-- На уровне команды нет случая «головы ссылки равны» (AC-6) и «ahead не посчитан» (AC-2).
+- Решения гейта №3.1–3.3 перенесены: AC-6 (и), (к), AC-2 (ж). Прежние отклонения 1–3 сняты.
+- origin/main 30496b05; рабочая копия на 35 коммитов позади. cli.py:330/334/335/359 на origin/main совпадают.
+- fixation.py:175 ref_drift, :196 journal_drift, ignored_artifacts.py:51–58 (строка «[!!]»), __init__.py:95–100 импорт fixation — совпадают.
+- busy_other_tasks исключает задачу из аргумента (parallel_limit.py:29) — правило берётся текстом.
+- Существующие тесты с cmd_doctor(fix=True): refixation:584 (живая задача со сдвигом — новая досылка пропустит по ref_drift, тест терпим), artel_predicate (done), commit_author (git локальный) — не ломаются.
 
 ## Не сработало
-- Bash с `$f`/`;`/xargs требует подтверждения — писать одной командой без переменных.
+- Опыт в /tmp: запись вне рабочих каталогов требует подтверждения — опыт с git не поставлен.
 
 ## Где остановился
-SPEC-AUDIT.md сдан: verdict concerns, status ready, guard ок. Отклонения: 1) досылка без fixation.ref_drift; 2) нет случая «головы равны» в AC-5/6; 3) нет `ahead=None` в AC-2.
+SPEC-AUDIT.md сдан: verdict concerns, status ready, guard ок. Одно отклонение малого веса: в AC-2 нет случая «нет локальной ветки» на уровне команды (и сбой чтения локальной головы не отличён от отсутствия ветки). Справочно: в AC-6 (з) и (и) у задачи с фиксацией без локальной ссылки строка сверки должна идти с меткой «[!!]», а не «[FIX]». Строки lease из insert_lease имеют пустой pgid, поэтому _fix_dead_lease_groups тестовые группы процессов не снимает.
 
 ## Чего не хватило
-Где CI берёт PLAN (plan_appendix_ci.remote_docs_refs) — нашёл не сразу.
+Места для временных git-опытов (вне /tmp запрещено, внутри рабочей копии — нежелательно).
