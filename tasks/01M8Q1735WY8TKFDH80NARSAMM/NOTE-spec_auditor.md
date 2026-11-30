@@ -1,16 +1,16 @@
 # Записка spec_auditor — 01M8Q1735WY8TKFDH80NARSAMM
 
 ## Выяснено
-- Третий аудит (spec_sha e94b03b…): решения №2.1–2.2 перенесены в SPEC; адреса :97, :1642-1643, :1835-1839, :1878-1883 верны.
-- Отклонение AC-7: перечень «что делает прежний код гейта» неполон — у `ci_base: branch` `_ci_base_unfit` пишет `BASE_REPORT_ACTION` (статус skipped) через `_journal_base_job` (:1299-1306, вызов :1327); на verifying ещё запись `PREPARE_REFUSAL_ACTION` (:1835); голова без попыток вовсе — `_Pending` (:1125) → `PENDING_ACTION`, задача на verifying (:1821-1823).
-- Опыт git (python, timeout): `diff --name-only` по умолчанию — перенос виден только новым путём, кириллица в кавычках; `--no-renames -z` — оба пути и настоящее имя.
-- `is_artel` — по имени записи (`artel`); песочница заводит задачу записи `artel` (outcome_gate_sandbox.py:298, :682-691).
+- Четвёртый аудит (spec_sha f538837…): решение №3.1 перенесено в AC-7; адреса :1125, :1299-1306, :1325-1328, :1821-1823, :1835, :1838 верны.
+- `skipped` не в `_CI_PENDING_STATUSES` (:1065) → голова `skipped` даёт `_Prepare` → `escalated` на verifying; точка `skipped` у `ci_base: branch` → `_journal_base_job` + `_Prepare` (:1327-1333). Утверждения AC-7 об исходах верны.
+- Отклонение AC-7: на verifying прежний переход `set_state(... "escalated")` (store.py:1330-1339) коммитит паспорт `tasks/<id>/PASSPORT.md` в `refs/artifacts/<id>` (store.py:1338 → artifact_branch.py:1057-1072, `commit_files` :314) и пишет запись журнала «sha зафиксирован» (store.py:1478). Утверждение «голова refs/artifacts/<id> не изменилась» ложно на verifying-случаях; песочница заводит ссылку документов (outcome_gate_sandbox.py:657, :668, :708).
+- Опыт git (прошлые аудиты): `diff --name-only` по умолчанию — перенос только новым путём, кириллица в кавычках; `--no-renames -z` — оба пути и настоящее имя.
 
 ## Не сработало
-- Bash: `$VAR`, `cd … && git`, `sed -i`, `ls` отклоняются; git-опыт — через `python3 -c` с subprocess.
+- Bash: `cd … && git`, `ls`, цепочки с `;` и `$VAR` в нескольких командах — отклоняются; читать через Read/grep одним вызовом.
 
 ## Где остановился
-- SPEC-AUDIT.md сдан: status ready, verdict concerns (одно отклонение — AC-7), guard ок.
+- SPEC-AUDIT.md: status ready, verdict concerns (одно отклонение — AC-7, паспорт/фиксация на verifying).
 
 ## Чего не хватило
-- Какие записи журнала пишет прежний код на ветке `ci_base: branch` — нашёл в `_ci_base_unfit` → `_journal_base_job`.
+- Побочные эффекты `store.set_state` (паспорт в ссылку документов, «sha зафиксирован») — store.py:1274-1344.
