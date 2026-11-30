@@ -1,19 +1,18 @@
-# Записка spec_auditor (визит по SPEC b94178e3, седьмой круг)
+# Записка spec_auditor (визит по SPEC 19bc0017, восьмой круг)
 
 ## Выяснено
-- origin/main = 30496b05; рабочая копия на базе 1ab39a6e2 — код сверять через `git show origin/main:<путь>`.
-- Решения №6.1–6.2 внесены (треб. 13, случаи (к)(л)(м), форма (е)). Факты решения №6.1 сходятся: acceptance.py:3118-3119, workspace.py:494-505, role_git.py:378, repo_context.py:78.
-- Опыт git (временный каталог): `ls-tree --full-tree refs/heads/<ветка>` в клоне при core.worktree=../.. читает настоящую запись, без `--full-tree` — запись с префиксом `repo/`; `hash-object --no-filters` в клоне по абсолютному пути файла рабочей копии работает; core.worktree общей конфигурации (и `--worktree`) на `ls-tree HEAD` в самой рабочей копии не влияет.
-- Отклонение 1: мутация «сверка с HEAD рабочей копии, а не с веткой в клоне» при действующей проверке symbolic-ref поведенчески нейтральна — ни (к) (отказ даёт symbolic-ref), ни (л) (HEAD рабочей копии отдаёт настоящую запись → тот же отказ) её не ловят.
-- Отклонение 2: FIFO на месте compose_file — `open().read()` блокируется (опыт: >3 с); треб. 6 читает файл пультом без предела до проверок git → зависание прогона гейта. Шаблон закрыт `is_file`.
-- Отклонение 3 (малое): «ветка пуста при доступной БД» без случая; образец acceptance.py:3121-3123 откатывается на HEAD рабочей копии.
-- role_requests: insert_task с веткой + workspace.ensure (`worktree add -b`) → треб. 13 тесты файла не ломает.
+- origin/main = 30496b05; код сверять `git show origin/main:<путь>`. Факты SPEC по коду сходятся (_compose_prepare :1821, is_file :1836, _compose_report_run :1878, _report_run :2024, образец ветки :3118-3123, workspace.path :250, clone_path :78, is_protected_path :884, doctor compose_record_checks :768).
+- Решения №7.1–7.3 внесены: строка мутации снята (остаток только в «Материалах», SPEC:849), треб. 14 + случай FIFO AC-6 (большой, дочерний процесс 30 с), (м) дополнен.
+- Опыт (временный каталог): core.worktree=../.. в клоне на рабочую копию не влияет (ls-files -v H, ls-tree HEAD — настоящая запись, symbolic-ref норм) → случай (л) доходит до треб. 13 и ловит мутацию «без --full-tree».
+- Опыт: `hash-object --no-filters` на FIFO висит (таймаут 3 с); gitcmd.git без timeout (gitcmd.py:1490). Треб. 14 для env_file (SPEC:266-268) без случая в AC-8 и без исхода в AC-4 → отклонение (concerns).
+- Треб. 14 для шаблона недостижимо после is_file (is_file ложен для FIFO/каталога/OSError) — тестом не ловится, но безвредно.
+- Прочие файлы с compose_env_template (compose_record.py, target_set_block.py) раннер/doctor не зовут.
 
 ## Не сработало
-- `cd`, `;`, `$`, awk, shasum в Bash отклоняются; работают git show/grep с -C и python3 heredoc без `{"`.
+- `$` в Bash отклоняется (simple_expansion); работает python3 heredoc.
 
 ## Где остановился
-- SPEC-AUDIT.md: verdict concerns, status ready.
+- SPEC-AUDIT.md сдан: verdict concerns (1 отклонение — треб. 14 для env_file без критерия), status ready, guard ок.
 
 ## Чего не хватило
-- Правила «читать файл дерева роли только обычным файлом» в скилах — нашёл опытом.
+- Нет таймаута у gitcmd.in_repo — узнал только из кода git().
