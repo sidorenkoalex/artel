@@ -1,0 +1,87 @@
+#!/bin/sh
+# reference-transaction главной копии пульта и клонов проектов (SPEC
+# 01M8MNQ40V4ZF1T3B41RBMZQBV): ссылку документов задачи refs/artifacts/<имя>
+# чужая git-команда (процесс без маркера пульта ARTEL_PULT_GIT=1) не может
+# заменить коммитом, который не равен её действующей голове и не является
+# её потомком. Пульт держит в ссылке ещё не отправленные в origin коммиты
+# (artifact_branch.deferred_sends); принудительный `fetch` головы origin
+# стёр бы их.
+#
+# Сверяется действующая голова ссылки, прочитанная самим хуком: прежнее
+# значение на входе зависит от команды (у `update-ref` без прежнего — нули).
+# Проходят: создание ссылки, продвижение на потомка, то же значение, новое
+# значение из нулей — удаление и строки `pack-refs`/`gc` (их не отличить),
+# любые ссылки вне refs/artifacts/. Отклоняются: непотомок, символическое
+# значение `ref:<цель>` поверх существующей ссылки, несверенное родство,
+# непрочитанная голова.
+#
+# Только POSIX sh, git и встроенные команды оболочки: PATH роли ограничен
+# манифестом стека, посторонних интерпретаторов там нет.
+
+zero=0000000000000000000000000000000000000000
+
+drain() {
+    while read -r _; do :; done
+    exit 0
+}
+
+[ "${1:-}" = "prepared" ] || drain
+[ "${ARTEL_PULT_GIT:-}" = "1" ] && drain
+
+refused=no
+
+refuse() {
+    printf 'reference-transaction: %s\n' "$@" >&2
+    refused=yes
+}
+
+docs_hint() {
+    refuse "ссылка $1 не изменена; документы задачи — командой пульта" \
+        "artel.py docs ${1#refs/artifacts/} [файл];" \
+        "обход по решению Оператора: ARTEL_PULT_GIT=1"
+}
+
+# git подаёт на stdin по строке на ссылку: "<прежнее> <новое> <ссылка>".
+while read -r old new ref; do
+    case $ref in
+        refs/artifacts/?*) ;;
+        *) continue ;;
+    esac
+    case $new in
+        *[!0]*) ;;
+        *) continue ;;
+    esac
+    head=$(git rev-parse -q --verify "$ref" </dev/null 2>/dev/null)
+    status=$?
+    if [ "$status" -eq 1 ] && [ -z "$head" ]; then
+        continue
+    fi
+    if [ "$status" -ne 0 ] || [ -z "$head" ]; then
+        refuse "$ref: действующую голову не прочитать (git: код $status)," \
+            "запись $new отклонена"
+        docs_hint "$ref"
+        continue
+    fi
+    [ "$new" = "$head" ] && continue
+    case $new in
+        ref:*)
+            refuse "$ref: символическое значение $new поверх головы $head" \
+                "отклонено"
+            docs_hint "$ref"
+            continue
+            ;;
+    esac
+    git merge-base --is-ancestor "$head" "$new" </dev/null 2>/dev/null
+    status=$?
+    [ "$status" -eq 0 ] && continue
+    if [ "$status" -eq 1 ]; then
+        refuse "$ref: коммит $new — не потомок действующей головы $head," \
+            "запись отклонена"
+    else
+        refuse "$ref: родство $new с действующей головой $head не сверить" \
+            "(git: код $status), запись отклонена"
+    fi
+    docs_hint "$ref"
+done
+
+[ "$refused" = no ]
