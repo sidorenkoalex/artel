@@ -20,11 +20,14 @@
 артефакта с frontmatter.
 """
 import ast
+import codecs
 import copy
 import hashlib
+import io
 import math
 import re
 import sys
+import tokenize
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
@@ -1050,17 +1053,29 @@ def _collect_qualified_test_functions(tree: ast.Module) -> dict[str, ast.AST]:
     одноимённые методы двух классов одного файла — разные тесты, и
     исчезновение одного из них обязано называться вместе с классом (AC-3).
     """
-    functions: dict[str, ast.AST] = {}
+    return dict(_qualified_test_nodes(tree))
+
+
+def _is_test_function(node: ast.AST) -> bool:
+    """Условие отбора тестовой функции — одно на сборщики имён и сумму кода
+    вне тестовых функций (SPEC 01M8RMM0E4VHEF5CDCE1NREY70, требование 1):
+    `def`/`async def` с именем `test_…`."""
+    return isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and \
+        node.name.startswith("test_")
+
+
+def _qualified_test_nodes(tree: ast.Module):
+    """Пары (квалифицированное имя, узел) КАЖДОГО определения тестовой
+    функции модуля и класса верхнего уровня по порядку файла — в том числе
+    каждое из одноимённых: подсчёт повторных `def` не может опираться на
+    словарь, где последний одноимённый вытесняет прежние."""
     for node in tree.body:
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and \
-                node.name.startswith("test_"):
-            functions[node.name] = node
+        if _is_test_function(node):
+            yield node.name, node
         elif isinstance(node, ast.ClassDef):
             for sub in node.body:
-                if isinstance(sub, (ast.FunctionDef, ast.AsyncFunctionDef)) and \
-                        sub.name.startswith("test_"):
-                    functions[f"{node.name}{TEST_NAME_SEP}{sub.name}"] = sub
-    return functions
+                if _is_test_function(sub):
+                    yield f"{node.name}{TEST_NAME_SEP}{sub.name}", sub
 
 
 def _collect_test_functions(tree: ast.Module) -> dict[str, ast.AST]:
@@ -5090,6 +5105,94 @@ def parse_long_lived_functions_manifest(text: str) -> tuple[dict[str, str] | Non
                           "«<sha256>  <путь>::<имя>[::<имя>]»")
         digests[f"{match.group(2)}{TEST_NAME_SEP}{match.group(3)}"] = match.group(1)
     return digests, ""
+
+
+def _parse_python_bytes(source: bytes) -> tuple[ast.Module | None, str]:
+    """Дерево байтов `source` так, как файл читает интерпретатор (SPEC
+    01M8RMM0E4VHEF5CDCE1NREY70, требование 1): кодировка по метке порядка
+    байтов и объявлению, допустима только utf-8; байты декодируются целиком
+    (недекодируемый байт в комментарии разбор `ast` не заметил бы); дерево —
+    `ast.parse` от байтов. (None, причина с текстом исключения) — любой сбой;
+    исключение не выходит: его превращает в находку гейт, не трейсбек."""
+    try:
+        encoding, _lines = tokenize.detect_encoding(io.BytesIO(source).readline)
+        normal = codecs.lookup(encoding).name
+    except (SyntaxError, LookupError) as exc:
+        return None, f"кодировка не определяется: {exc}"
+    # Иная кодировка прячет код в комментарии: utf-7 читает `# +AAo-X = 2`
+    # как перевод строки и оператор, а глаз и разбор как UTF-8 — нет.
+    if normal not in ("utf-8", "utf-8-sig"):
+        return None, f"объявление кодировки {encoding}: разрешена только utf-8"
+    try:
+        source.decode(encoding)
+    except UnicodeDecodeError as exc:
+        return None, f"не декодируется как {encoding}: {exc}"
+    try:
+        return ast.parse(source), ""
+    except (SyntaxError, ValueError) as exc:
+        return None, f"не разбирается как Python: {exc}"
+
+
+def code_outside_tests_digest(source: bytes) -> tuple[str | None, str]:
+    """(SHA-256 кода вне тестовых функций, "") байтов файла `source`;
+    (None, причина) — файл не разбирается (`_parse_python_bytes`).
+
+    Из тела модуля и тела каждого класса верхнего уровня убираются все
+    определения тестовых функций (`_is_test_function`), в том числе каждое
+    из одноимённых; прочее — импорты, помощники, фикстуры, `pytestmark`,
+    классы с их декораторами и нетестовыми методами, операторы, подменяющие
+    имя тестовой функции, — остаётся. Сумма — от `ast.dump` без позиций:
+    комментарии, пустые строки, перенос тестовых функций и объявление utf-8
+    её не меняют. Форма дампа зависит от версии Python: сумма — той
+    версией, которой исполняется пульт (SPEC, решение Оператора 1)."""
+    tree, reason = _parse_python_bytes(source)
+    if tree is None:
+        return None, reason
+    tree.body = [node for node in tree.body if not _is_test_function(node)]
+    for node in tree.body:
+        if isinstance(node, ast.ClassDef):
+            node.body = [sub for sub in node.body if not _is_test_function(sub)]
+    dump = ast.dump(tree, include_attributes=False)
+    return hashlib.sha256(dump.encode("utf-8")).hexdigest(), ""
+
+
+def test_function_occurrences(source: bytes) -> tuple[list[str] | None, str]:
+    """Квалифицированные имена (`test_x`, `Class::test_x`) КАЖДОГО
+    определения тестовой функции байтов `source` по порядку файла, с
+    повторами; (None, причина) — файл не разбирается тем же разбором, что у
+    `code_outside_tests_digest`."""
+    tree, reason = _parse_python_bytes(source)
+    if tree is None:
+        return None, reason
+    return [name for name, _node in _qualified_test_nodes(tree)], ""
+
+
+# Перечень кода вне функций, принятого при локе (SPEC
+# 01M8RMM0E4VHEF5CDCE1NREY70, требование 2): строка
+# `<сумма принятого кода>␣<сумма базы или ->␣␣<путь общего файла>`.
+LONG_LIVED_MODULE_CODE_MANIFEST_NAME = "long_lived_module_code.sha256.txt"
+_MODULE_CODE_MANIFEST_LINE = re.compile(r"([0-9a-f]{64}) ([0-9a-f]{64}|-)  (\S.*)")
+
+
+def parse_long_lived_module_code_manifest(
+        text: str) -> tuple[dict[str, tuple[str, str | None]] | None, str]:
+    """({путь: (сумма принятого кода, сумма базы или None для `-`)}, "") —
+    перечень разобран; (None, причина) — строка иной формы или повтор пути.
+    Разбор строгий, как у перечня файлов, и вдобавок отвергает повтор пути:
+    две строки одного файла — порча, а не уточнение."""
+    lines: dict[str, tuple[str, str | None]] = {}
+    for n, line in enumerate(text.split("\n"), start=1):
+        if not line:
+            continue
+        match = _MODULE_CODE_MANIFEST_LINE.fullmatch(line)
+        if match is None:
+            return None, (f"строка {n} перечня кода вне функций не по формату "
+                          "«<sha256> <sha256 базы или ->  <путь>»")
+        accepted, base, path = match.groups()
+        if path in lines:
+            return None, f"строка {n} перечня кода вне функций повторяет путь {path}"
+        lines[path] = (accepted, None if base == "-" else base)
+    return lines, ""
 
 
 def long_lived_plank_errors(files: list[tuple[str, str]], task_id: str,
