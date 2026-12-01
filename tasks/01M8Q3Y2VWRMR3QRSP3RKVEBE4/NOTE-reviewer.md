@@ -1,17 +1,15 @@
-# Записка ревьювера, итерация 1
+# Записка ревьювера, итерация 2
 
 ## Выяснено
-- Три файла задачи зелёные: function_digests 20/20, manifest_boundaries 19/19 (~2 мин), amend_functions 16/16 (~2 мин).
-- plank-run: планки test_*.py нет (все AC в долгоживущих файлах tests/).
-- Приложение PLAN к docs/adr/README.md: `git apply --check` проходит.
-- Карта docs/codebase-map.md свежа (сверка render() без записи файла, без строки built_at_sha).
-- Дефект: `_FUNCTIONS_MANIFEST_LINE` (scripts/guard.py) требует `[A-Za-z_]` в начале имени, а `long_lived_function_digests` пишет любое имя Python — класс `Проверка` даёт перечень, который сам пульт не разбирает (проверено python3 -c). Замечание R1-F1 major.
+- R1-F1 исправлено: разбор проверяет сегменты `str.isidentifier()`, сторож — `tests/test_guard_functions_manifest.py`. Запись R1-F1 в реестре закрыта как accepted.
+- Файлы задачи: function_digests, guard_functions_manifest и guard_test_groups — 44 passed. amend_functions — 16 passed (441 с). manifest_boundaries — 19 точек без провалов в оборванном общем прогоне.
+- Карта свежая. Вердикт: approved.
 
 ## Не сработало
-- `ls` в песочнице шага недоступен (command not found).
+- Два песочных файла одним pytest не укладываются в 580 с — гонять по одному.
 
 ## Где остановился
-- REVIEW.md написан, вердикт changes_requested (R1-F1).
+- REVIEW.md итерации 2 записан, status: approved.
 
 ## Чего не хватило
-- Ничего существенного.
+- Ожидаемого времени долгоживущих файлов: в пакете «не измерено».
