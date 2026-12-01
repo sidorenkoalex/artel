@@ -1,5 +1,5 @@
 ---
-built_at_sha: 183634f15466cfbcafe0ad555b92ad8f7a916b58
+built_at_sha: e62a4f4faf18695abf4245bdd0b90a8ac5136964
 ---
 
 # Codebase-map пульта
@@ -12214,6 +12214,7 @@ built_at_sha: 183634f15466cfbcafe0ad555b92ad8f7a916b58
 - `test_ac2_in_dev_run_takes_shared_function_nodes`
 - `test_ac4_pull_run_takes_shared_function_nodes`
 - `test_ac5_seed_repeats_name_red_shared_node`
+- `two_owner_base_scene`
 - `two_owner_scene`
 
 **Импортирует:** `orchestrator/config.py`, `scripts/guard.py`, `tests/fixtures.py`, `tests/test_01m8q3y2vwrmr3qrsp3rkvebe4_manifest_boundaries.py`, `tests/test_git_fixation.py`
