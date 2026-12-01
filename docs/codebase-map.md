@@ -1,5 +1,5 @@
 ---
-built_at_sha: 234fd2c0bc07574cbf09014f0129b64b03e8ab84
+built_at_sha: e72b69bff029444441e9019cc3aaf05f71058d6c
 ---
 
 # Codebase-map пульта
@@ -1162,7 +1162,7 @@ built_at_sha: 234fd2c0bc07574cbf09014f0129b64b03e8ab84
 
 **Импортирует:** —
 
-**Импортируется:** `orchestrator/catalog.py`, `orchestrator/doctor/__init__.py`, `tests/test_01m574a6yqhapass9716z11g4q_doctor_ci_token.py`, `tests/test_01m70s13qh8bae8jet84dpza7b_compose_paths.py`, `tests/test_01m8mnqqdcpt4bv0mfk9vfmqym_push_skip_rule.py`, `tests/test_ci_actions_fallback.py`, `tests/test_commit_author_units.py`, `tests/test_component_checks.py`, `tests/test_doctor_gitlab_ci_file.py`, `tests/test_hosting_token_units.py`
+**Импортируется:** `orchestrator/catalog.py`, `orchestrator/doctor/__init__.py`, `tests/test_01m574a6yqhapass9716z11g4q_doctor_ci_token.py`, `tests/test_01m70s13qh8bae8jet84dpza7b_compose_paths.py`, `tests/test_01m8mnqqdcpt4bv0mfk9vfmqym_push_skip_rule.py`, `tests/test_01m8sjh39m90ek7ms6qw86er4a_gitlab_gh_word.py`, `tests/test_ci_actions_fallback.py`, `tests/test_commit_author_units.py`, `tests/test_component_checks.py`, `tests/test_doctor_gitlab_ci_file.py`, `tests/test_hosting_token_units.py`
 
 ## orchestrator/doctor/project_conventions.py
 
@@ -1408,7 +1408,7 @@ built_at_sha: 234fd2c0bc07574cbf09014f0129b64b03e8ab84
 
 **Импортирует:** `orchestrator/ci.py`, `orchestrator/config.py`, `orchestrator/gitlab_adapter.py`, `orchestrator/repo_context.py`, `orchestrator/targets.py`
 
-**Импортируется:** `orchestrator/advance_gates/outcome_integrity.py`, `orchestrator/artel.py`, `orchestrator/ci.py`, `orchestrator/cleanup.py`, `orchestrator/doctor/__init__.py`, `orchestrator/fsm_merge_gate.py`, `orchestrator/gitcmd.py`, `orchestrator/github_adapter.py`, `orchestrator/gitlab_adapter.py`, `orchestrator/mr_sync.py`, `orchestrator/suite_cost.py`, `orchestrator/targets.py`, `tests/test_01m5wcxbr9k8cn586w1ap3zn6q_gitlab_doctor_probe.py`, `tests/test_01m5wdb7jy0vjghvkcaba2qc5t_rewrite_flow.py`, `tests/test_01m5xz9z68xe2ekpdhycak25kf_mr_delivery.py`, `tests/test_01m5xzskk8gzteca2kwafhe029_ci_full_suite.py`, `tests/test_01m5xzskk8gzteca2kwafhe029_component_fields.py`, `tests/test_01m5xzskk8h096fd3cpn05bqnm_ci_outcome_gate.py`, `tests/test_01m6ab4ve2r0q2v5d4mmjgngh7_mr_fields.py`, `tests/test_01m6ab4ve2r0q2v5d4mmjgngh7_mr_sync.py`, `tests/test_01m6bmg29kzv1rx21hfaxzg3cm_verifying_outcome_gate.py`, `tests/test_01m6ezxvfgh5z2876xwmqg35fp_forge_probe_ref_sha.py`, `tests/test_01m6ezxvfgh5z2876xwmqg35fp_gitlab_doctor_lines.py`, `tests/test_01m6ezxvfgh5z2876xwmqg35fp_http_status.py`, `tests/test_01m6ezxvfgxc6wbda9qjesazrw_hosting_registry.py`, `tests/test_01m6f3dkm3kb2jymd0j50yrbpe_verify_flow.py`, `tests/test_01m6m1799ycy5hxmhhd71shjet_github_mr_units.py`, `tests/test_01m6n7cykdamakenx60cbk7vqx_entry_checks.py`, `tests/test_01m6rb74h9bdtjaa5d2s4qpk1e_token_user.py`, `tests/test_01m6rjdrr027g50d81w8t3t8ak_mr_title.py`, `tests/test_01m6trky1a41qszmcxy9tkyxg7_ci_result.py`, `tests/test_01m6trm6h57tn8v14hgfv0nqxj_github_ci_report.py`, `tests/test_01m6trm6h57tn8v14hgfv0nqxj_registry_without_report.py`, `tests/test_01m6tt4fkd1jwsjfvj7328k03y_ci_base_doctor.py`, `tests/test_01m6tt4fkd1jwsjfvj7328k03y_ci_base_gate.py`, `tests/test_01m6y44zpxpqcnydxqg6fmzpk5_suite_cost.py`, `tests/test_01m8q1735wy8tkfdh80narsamm_base_report_search.py`, `tests/test_ci_base_push_guard.py`, `tests/test_ci_job_full_suite.py`, `tests/test_doctor_gitlab_ci_file.py`, `tests/test_fail_closed_on_read_failure.py`, `tests/test_forge_gitlab_request.py`, `tests/test_invariants.py`, `tests/test_mr_delivery_units.py`, `tests/test_suite_cost_units.py`, `tests/test_verify_profile.py`
+**Импортируется:** `orchestrator/advance_gates/outcome_integrity.py`, `orchestrator/artel.py`, `orchestrator/ci.py`, `orchestrator/cleanup.py`, `orchestrator/doctor/__init__.py`, `orchestrator/fsm_merge_gate.py`, `orchestrator/gitcmd.py`, `orchestrator/github_adapter.py`, `orchestrator/gitlab_adapter.py`, `orchestrator/mr_sync.py`, `orchestrator/suite_cost.py`, `orchestrator/targets.py`, `tests/test_01m5wcxbr9k8cn586w1ap3zn6q_gitlab_doctor_probe.py`, `tests/test_01m5wdb7jy0vjghvkcaba2qc5t_rewrite_flow.py`, `tests/test_01m5xz9z68xe2ekpdhycak25kf_mr_delivery.py`, `tests/test_01m5xzskk8gzteca2kwafhe029_ci_full_suite.py`, `tests/test_01m5xzskk8gzteca2kwafhe029_component_fields.py`, `tests/test_01m5xzskk8h096fd3cpn05bqnm_ci_outcome_gate.py`, `tests/test_01m6ab4ve2r0q2v5d4mmjgngh7_mr_fields.py`, `tests/test_01m6ab4ve2r0q2v5d4mmjgngh7_mr_sync.py`, `tests/test_01m6bmg29kzv1rx21hfaxzg3cm_verifying_outcome_gate.py`, `tests/test_01m6ezxvfgh5z2876xwmqg35fp_forge_probe_ref_sha.py`, `tests/test_01m6ezxvfgh5z2876xwmqg35fp_gitlab_doctor_lines.py`, `tests/test_01m6ezxvfgh5z2876xwmqg35fp_http_status.py`, `tests/test_01m6ezxvfgxc6wbda9qjesazrw_hosting_registry.py`, `tests/test_01m6f3dkm3kb2jymd0j50yrbpe_verify_flow.py`, `tests/test_01m6m1799ycy5hxmhhd71shjet_github_mr_units.py`, `tests/test_01m6n7cykdamakenx60cbk7vqx_entry_checks.py`, `tests/test_01m6rb74h9bdtjaa5d2s4qpk1e_token_user.py`, `tests/test_01m6rjdrr027g50d81w8t3t8ak_mr_title.py`, `tests/test_01m6trky1a41qszmcxy9tkyxg7_ci_result.py`, `tests/test_01m6trm6h57tn8v14hgfv0nqxj_github_ci_report.py`, `tests/test_01m6trm6h57tn8v14hgfv0nqxj_registry_without_report.py`, `tests/test_01m6tt4fkd1jwsjfvj7328k03y_ci_base_doctor.py`, `tests/test_01m6tt4fkd1jwsjfvj7328k03y_ci_base_gate.py`, `tests/test_01m6y44zpxpqcnydxqg6fmzpk5_suite_cost.py`, `tests/test_01m8q1735wy8tkfdh80narsamm_base_report_search.py`, `tests/test_01m8sjh39m90ek7ms6qw86er4a_gitlab_gh_word.py`, `tests/test_ci_base_push_guard.py`, `tests/test_ci_job_full_suite.py`, `tests/test_doctor_gitlab_ci_file.py`, `tests/test_fail_closed_on_read_failure.py`, `tests/test_forge_gitlab_request.py`, `tests/test_invariants.py`, `tests/test_mr_delivery_units.py`, `tests/test_suite_cost_units.py`, `tests/test_verify_profile.py`
 
 ## orchestrator/fsm.py
 
@@ -9107,7 +9107,7 @@ built_at_sha: 234fd2c0bc07574cbf09014f0129b64b03e8ab84
 
 **Импортирует:** `orchestrator/ci.py`, `orchestrator/config.py`, `orchestrator/forge.py`, `orchestrator/repo_context.py`, `orchestrator/runner.py`, `orchestrator/targets.py`, `tests/sandbox.py`
 
-**Импортируется:** —
+**Импортируется:** `tests/test_01m8sjh39m90ek7ms6qw86er4a_gitlab_gh_word.py`
 
 ## tests/test_01m6ezxvfgh5z2876xwmqg35fp_http_status.py
 
@@ -12353,6 +12353,23 @@ built_at_sha: 234fd2c0bc07574cbf09014f0129b64b03e8ab84
 - `test_ac4_three_forms_normalize_equal_and_keep_constant_none`
 
 **Импортирует:** `scripts/guard.py`
+
+**Импортируется:** —
+
+## tests/test_01m8sjh39m90ek7ms6qw86er4a_gitlab_gh_word.py
+
+**Назначение:** «gh» в строках `doctor` записи GitLab — только отдельным словом: правило `github_word_found` и две функции файла строк GitLab, сверяющие тем же правилом.
+
+**Публичные функции:**
+- `github_word_found`
+- `seed_with_gh_in_name`
+- `test_ac1_github_word_found_cases`
+- `test_ac1_github_word_found_random_words`
+- `test_ac2_old_ac10_green_on_base_ending_with_gh`
+- `test_ac3_old_ac10_red_on_gh_after_bracket`
+- `test_ac4_old_ac13_needs_gh_as_word`
+
+**Импортирует:** `orchestrator/doctor/project_checks.py`, `orchestrator/forge.py`, `tests/test_01m6ezxvfgh5z2876xwmqg35fp_gitlab_doctor_lines.py`
 
 **Импортируется:** —
 
