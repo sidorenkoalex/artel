@@ -2044,11 +2044,80 @@ def trigger_rerun(branch: str, run_id: str = "",
         detail = (rerun.stderr or rerun.stdout).strip()[:200]
         return (f"ре-ран прогона {run_id} не запущен: "
                f"{detail or f'код {rerun.returncode}'}")
-    watch = _gh_at(repo, "run", "watch", run_id, "--exit-status",
-                   timeout=config.CI_RERUN_WAIT_SEC)
+    return _watch_rerun(repo, run_id)
+
+
+def _watch_rerun(repo: Path | None, run_id: str) -> str:
+    """Ожидание запущенного повтора `run_id` с повтором самого ожидания на
+    временном ответе GitHub (SPEC 01M8SJH8AJG16FE6ZX1Z9950NR, требования
+    1, 4, 5).
+
+    Случай 01.12: `gh run watch` сразу отвечал «HTTP 502», и повтор, ставший
+    зелёным через 20 минут, читался как «исход неизвестен». Повторы идут по
+    тому же прогону, пока хватает общего потолка `CI_RERUN_WAIT_SEC` от
+    начала первого ожидания: предел каждого повторного `watch` — остаток
+    потолка. Часы и пауза — через `time` этого модуля, чтобы тесты
+    подменяли их целиком, не трогая `time`, которым пользуется вызов `gh`.
+    """
+    ceiling = config.CI_RERUN_WAIT_SEC
+    started = time.monotonic()
+    limit = ceiling
+    retries = 0
+    last_transient = ""
+    while True:
+        watch = _gh_at(repo, "run", "watch", run_id, "--exit-status",
+                       timeout=limit)
+        err = (watch.stderr or "").strip()
+        if (retries and watch.returncode != 0
+                and err == f"gh молчал дольше {limit} с"):
+            return _rerun_ceiling_note(run_id, ceiling, retries, err)
+        if watch.returncode == 0 or not gh_failure_is_transient(err):
+            break
+        last_transient = err[:200]
+        time.sleep(config.CI_RERUN_WATCH_RETRY_PAUSE_SEC)
+        # Целые секунды вниз (ANSWER-1 п.3): живые часы дробные, а предел
+        # меньше секунды гарантированно кончится «gh молчал» — лишний `gh`.
+        limit = int(ceiling - (time.monotonic() - started))
+        if limit < 1:
+            return _rerun_ceiling_note(run_id, ceiling, retries, err)
+        retries += 1
     detail = (watch.stderr or watch.stdout).strip()[:200]
+    note = (f"ре-ран прогона {run_id} запущен, ожидание завершения: "
+            f"{detail or 'gh run watch завершился'}")
+    if retries:
+        note += (f"; повторов ожидания: {retries}, последний временный "
+                 f"ответ: {last_transient}")
+    return note
+
+
+def _rerun_ceiling_note(run_id: str, ceiling, retries: int, err: str) -> str:
+    """Итог истёкшего потолка: повтор запущен — без «не запущен», на
+    котором стоит `rerun_started`, — не дождались только его завершения."""
     return (f"ре-ран прогона {run_id} запущен, ожидание завершения: "
-           f"{detail or 'gh run watch завершился'}")
+            f"потолок ожидания {ceiling} с истёк, повторов ожидания: "
+            f"{retries}; последняя причина: {err[:200]}")
+
+
+# Временный код ответа GitHub (5xx или 429) — только сразу после слова HTTP:
+# голое число в stderr — номер строки, код выхода или id прогона, не ответ
+# сервера.
+_HTTP_TRANSIENT = re.compile(r"\bHTTP (5\d\d|429)\b")
+_NETWORK_BREAKS = ("connection reset", "connection refused", "i/o timeout",
+                   "tls handshake timeout", "unexpected eof", "no such host")
+
+
+def gh_failure_is_transient(text: str) -> bool:
+    """stderr упавшего вызова `gh` — временный ответ GitHub: код 5xx или 429
+    сразу после слова `HTTP` либо обрыв сети (SPEC
+    01M8SJH8AJG16FE6ZX1Z9950NR, требование 2).
+
+    Прочие 4xx (и ограничение скорости ответом 403) — осознанно постоянные;
+    «gh молчал дольше …», пустой и нераспознанный текст — тоже.
+    """
+    if _HTTP_TRANSIENT.search(text):
+        return True
+    lowered = text.lower()
+    return any(phrase in lowered for phrase in _NETWORK_BREAKS)
 
 
 def rerun_started(note: str) -> bool:
