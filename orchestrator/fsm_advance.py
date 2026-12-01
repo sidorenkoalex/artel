@@ -43,6 +43,7 @@ from .advance_gates.review import (_answer_gate,
                                    _review_rework_gate,
                                    _review_rework_gate_refuses,
                                    _reviewer_verdict_baseline)
+from .advance_gates.module_code import module_code_gate
 from .advance_gates.test_form import form_gate
 from .advance_gates.test_integrity import (TEST_INTEGRITY_REFUSAL_ACTION,
                                            TEST_WEAKENING_MANDATE_MARKER,
@@ -839,6 +840,11 @@ def in_dev(conn, task_id: str, t, tdir, target: str, state: str) -> bool:
     # Сверка перечня долгоживущих файлов (SPEC 01M3N3Z1ZHTGMSQZ4SNRYNJ2SJ,
     # требование 7) — после подтяжки: сверяется голова, которая уйдёт в CI.
     if _long_lived_manifest_refuses(conn, task_id):
+        return False
+    # Код вне тестовых функций общего файла задачи (SPEC
+    # 01M8RMM0E4VHEF5CDCE1NREY70, требование 5) — за сверкой перечня: та уже
+    # отклонила правку самих функций задачи; голова — та, что уйдёт в CI.
+    if _run_gates(conn, task_id, [lambda: module_code_gate(conn, task_id, t)]):
         return False
     # Порядок и обёртки — прежние, зафиксированные R2 (01M1TKNXX5YN5KT4WHG4T
     # 44JWV, AC-5/AC-6): каждый гейт вызывается через свою «сохранённую

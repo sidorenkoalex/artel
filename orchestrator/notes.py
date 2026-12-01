@@ -681,6 +681,214 @@ def _apply_set_state(original: str, key: str, text: str) -> tuple[str, str]:
     return "\n".join(lines), section_key
 
 
+# Связь строки бэклога с задачей (SPEC 01M8PZXP66P23H805J15461KDA). Слова
+# состояния, с которых строку можно взять задачей (требование 3); слово
+# стоит в начале последней ячейки целым: за ним конец ячейки, пробел или
+# двоеточие.
+BACKLOG_LINKABLE_STATES = ("открыто", "отложено", "наблюдение")
+_WORD_ENDS = (" ", ":")
+_IN_TASK = "в задаче"
+# Действия журнала связи (требования 4, 8, 10): журнал задачи — единственное
+# хранилище связи, закрытие читает ключи из записей `BACKLOG_LINKED_ACTION`.
+BACKLOG_LINKED_ACTION = "строка бэклога привязана"
+BACKLOG_NOT_APPLIED_ACTION = "строка бэклога: запись не применена"
+BACKLOG_NOT_HELD_ACTION = "строка бэклога: запись не удержана"
+# Поля записи `set-state` с ожидаемым началом ячейки (требование 5): запись
+# без `EXPECTED_KEY` ведёт себя по-прежнему — заменяет ячейку целиком.
+EXPECTED_KEY = "expected"
+TASK_KEY = "task_id"
+
+
+def _starts_with_word(cell: str, word: str) -> bool:
+    """`cell` начинается `word` целым словом: «открытое» не начинается
+    «открыто», «в задаче <id>Z» — «в задаче <id>»."""
+    if not word or not cell.startswith(word):
+        return False
+    rest = cell[len(word):]
+    return not rest or rest.startswith(_WORD_ENDS)
+
+
+def _cell_start(cell: str) -> str:
+    """Начало ячейки для причины отказа и поля `found`: «в задаче» с
+    идентификатором либо первое слово — без двоеточия."""
+    if cell.startswith(_IN_TASK):
+        token = cell[len(_IN_TASK):].strip().split(" ", 1)[0]
+        return f"{_IN_TASK} {token}".rstrip().rstrip(":")
+    parts = cell.split()
+    return parts[0].rstrip(":") if parts else ""
+
+
+def _last_cell_span(line: str) -> tuple[int, int]:
+    """(начало, конец) текста последней ячейки строки таблицы: начало — после
+    пробелов за чертой перед ней, конец — до пробелов перед замыкающей
+    чертой. Позиции — в самой строке: правка ячейки не пересобирает строку,
+    и байты прочих ячеек остаются прежними (требование 7)."""
+    end = len(line.rstrip())
+    if line[:end].endswith("|"):
+        end -= 1
+    sep = line.rfind("|", 0, end)
+    start = sep + 1
+    while start < end and line[start].isspace():
+        start += 1
+    while end > start and line[end - 1].isspace():
+        end -= 1
+    return start, end
+
+
+def _matching_lines(text: str, key: str) -> tuple[list[str], list[int]]:
+    lines = text.split("\n")
+    return lines, [k for _section, k in _iter_matching_rows(lines, key)]
+
+
+def backlog_link_check(text: str, key: str) -> tuple[str, str]:
+    """Годен ли ключ `new --backlog` (требование 3, AC-1): (слово состояния
+    без двоеточия, "") либо ("", причина отказа). Ключ — в ровно одной
+    строке трёх таблиц и хотя бы раз целиком до черты перед последней
+    ячейкой; ячейка начинается целым словом из
+    `BACKLOG_LINKABLE_STATES`."""
+    lines, found = _matching_lines(text, key)
+    if not found:
+        return "", f"ключ «{key}» не найден ни в одной строке {BACKLOG_REL}"
+    if len(found) > 1:
+        return "", (f"ключ «{key}» найден в {len(found)} строках "
+                    f"{BACKLOG_REL} — нужна ровно одна")
+    line = lines[found[0]]
+    start, _end = _last_cell_span(line)
+    bar = line.rfind("|", 0, start)
+    before_cell = [pos for pos in _occurrences(line, key)
+                   if pos + len(key) <= bar]
+    if not before_cell:
+        return "", (f"ключ «{key}» в строке {BACKLOG_REL} задевает последнюю "
+                    f"ячейку (состояние) — ключ должен стоять в ячейках до неё")
+    cell = _row_cells(line)[-1]
+    for word in BACKLOG_LINKABLE_STATES:
+        if _starts_with_word(cell, word):
+            return word, ""
+    return "", (f"строка ключа «{key}» начинается «{_cell_start(cell)}» — "
+                f"взять задачей можно строку "
+                f"«{'», «'.join(BACKLOG_LINKABLE_STATES)}»")
+
+
+def _occurrences(line: str, key: str) -> list[int]:
+    result, pos = [], line.find(key)
+    while pos != -1:
+        result.append(pos)
+        pos = line.find(key, pos + 1)
+    return result
+
+
+def apply_expected_state(text: str, key: str, expected: str,
+                         new_state: str) -> dict:
+    """Запись состояния с ожидаемым началом ячейки (требования 7-8, AC-2):
+    в строке ключа ожидаемое начало последней ячейки, стоящее целым словом,
+    заменено `new_state`; остальное — побайтно прежнее. Иначе (строка не
+    одна либо начало другое) — `applied` ложно, текст прежний, `found` —
+    начало ячейки (пустое, если строки нет)."""
+    lines, found = _matching_lines(text, key)
+    if len(found) != 1:
+        return {"applied": False, "text": text, "found": ""}
+    line = lines[found[0]]
+    start, end = _last_cell_span(line)
+    cell = line[start:end]
+    if not _starts_with_word(cell, expected):
+        return {"applied": False, "text": text, "found": _cell_start(cell)}
+    lines[found[0]] = line[:start] + new_state + line[start + len(expected):]
+    return {"applied": True, "text": "\n".join(lines), "found": expected}
+
+
+def closing_backlog_state(task_id: str, final_state: str) -> str:
+    """Состояние строки бэклога по исходу задачи (требование 6): `done` —
+    `закрыто <полный id>`, `killed` — `открыто`."""
+    if final_state == "done":
+        return f"закрыто {task_id}"
+    if final_state == "killed":
+        return BACKLOG_LINKABLE_STATES[0]
+    raise ValueError(f"исход задачи {final_state!r} не конечный")
+
+
+def linked_task_state(task_id: str) -> str:
+    """Состояние строки, взятой задачей (требование 5)."""
+    return f"{_IN_TASK} {task_id}"
+
+
+def hold_backlog_state(key: str, new_state: str, expected: str,
+                       task_id: str) -> None:
+    """Удержать запись состояния строки бэклога с ожидаемым началом ячейки
+    (требования 5, 6, 10) — единственная точка удержания и при `new`, и при
+    закрытии. Только файл в `_pending_dir()`: ни `origin`, ни клона, ни
+    отправки прежних записей."""
+    _hold_pending({"kind": "set-state", "key": key, "text": new_state,
+                   EXPECTED_KEY: expected, TASK_KEY: task_id})
+
+
+def hold_task_backlog_states(conn, task_id: str,
+                             pairs: list[tuple[str, str]],
+                             new_state: str) -> None:
+    """Удержание `new_state` по каждой паре (ключ, ожидаемое начало ячейки),
+    не влияющее на заведение и закрытие (требование 10): любой сбой, в том
+    числе `SystemExit` и ошибка файловой системы, — запись
+    `BACKLOG_NOT_HELD_ACTION` в журнал задачи и строка вывода, не
+    исключение."""
+    for key, expected in pairs:
+        try:
+            hold_backlog_state(key, new_state, expected, task_id)
+        except (Exception, SystemExit) as exc:
+            reason = (str(exc.code) if isinstance(exc, SystemExit)
+                      else str(exc)) or type(exc).__name__
+            detail = f"ключ «{key}», состояние «{new_state}»: {reason}"
+            try:
+                store.journal(conn, task_id, "orchestrator",
+                              BACKLOG_NOT_HELD_ACTION, detail)
+            except Exception as journal_exc:
+                print(f"  журнал задачи не записан: {journal_exc}")
+            print(f"  ВНИМАНИЕ: {BACKLOG_NOT_HELD_ACTION} — {detail}")
+            continue
+        print(f"  строка бэклога «{key}» -> «{new_state}»: запись удержана, "
+              f"уйдёт следующей note при закрытом окне тишины либо "
+              f"note --flush")
+
+
+def linked_backlog_keys(conn, task_id: str) -> list[str]:
+    """Ключи строк бэклога, привязанных к задаче при `new` (требование 4):
+    из журнала задачи, в порядке записи."""
+    return [s["detail"] for s in store.task_steps(conn, task_id)
+            if s["action"] == BACKLOG_LINKED_ACTION and s["detail"]]
+
+
+def backlog_link_refusal(keys: list[str]) -> tuple[list[str], str | None]:
+    """Проверка ключей `new --backlog` по известной клону вершине и
+    удержанным записям (требование 3): (слова состояния по ключам, None)
+    либо ([], причина). Без fetch, без заведения клона, без правки его
+    рабочего дерева."""
+    text, reason = known_origin_backlog()
+    if text is None:
+        return [], f"{BACKLOG_REL} не прочитан: {reason}"
+    tip = _known_origin_main(_work_dir())[:12]
+    words, rows = [], {}
+    for key in keys:
+        word, why = backlog_link_check(text, key)
+        lines, found = _matching_lines(text, key)
+        if why:
+            if not found:
+                why += (f" (вершина origin/{config.MAIN_BRANCH} клона артели "
+                        f"{tip}; освежить её — любая отправка note, в том "
+                        f"числе note --flush)")
+            return [], why
+        row = found[0]
+        if row in rows:
+            return [], (f"ключи «{rows[row]}» и «{key}» называют одну строку "
+                        f"{BACKLOG_REL}")
+        rows[row] = key
+        for record in pending_notes():
+            if (record.get("kind") == "set-state" and record.get(EXPECTED_KEY)
+                    and record.get("key") and record["key"] in lines[row]):
+                return [], (f"строка ключа «{key}» уже взята задачей "
+                            f"{record.get(TASK_KEY, '?')}: её запись ещё не "
+                            f"доставлена — сначала note --flush")
+        words.append(word)
+    return words, None
+
+
 def _apply_set_priority(original: str, key: str, text: str) -> tuple[str, str]:
     """Второй путь нормализации приоритета (требование 5): в файл пишется
     цифра, какая бы из двух допустимых форм ни пришла в `--text`; диапазон
@@ -700,6 +908,17 @@ def _apply_set_priority(original: str, key: str, text: str) -> tuple[str, str]:
     return "\n".join(lines), section_key
 
 
+class ExpectedStateMismatch(Exception):
+    """Запись с ожидаемым началом ячейки не применима к тексту отправки
+    (требование 8): `found` — найденное начало ячейки по выводу
+    `apply_expected_state`. Не `SystemExit`: такую запись отправка снимает,
+    а отказавшая валидацией остаётся удержанной."""
+
+    def __init__(self, found: str):
+        super().__init__(found)
+        self.found = found
+
+
 def _build_for(request: dict, original: str) -> tuple[str, str, str | None]:
     kind = request["kind"]
     if kind == "insert":
@@ -712,6 +931,14 @@ def _build_for(request: dict, original: str) -> tuple[str, str, str | None]:
         return new_text, section_key, None
     if kind == "drop":
         return _apply_drop(original, request["key"])
+    if kind == "set-state" and request.get(EXPECTED_KEY):
+        verdict = apply_expected_state(original, request["key"],
+                                       request[EXPECTED_KEY], request["text"])
+        if not verdict["applied"]:
+            raise ExpectedStateMismatch(verdict["found"])
+        lines = verdict["text"].split("\n")
+        section_key, _idx = _find_unique_row(lines, request["key"])
+        return verdict["text"], section_key, None
     if kind == "set-state":
         new_text, section_key = _apply_set_state(
             original, request["key"], request["text"])
@@ -1423,6 +1650,26 @@ def _sent_line(request: dict, section_key: str, sha: str) -> str:
     return f"заметка ({section_key}) отправлена в {main}: {sha}"
 
 
+def _drop_mismatched(mismatched: list[tuple[Path, dict, str]]) -> None:
+    """Снять несовпавшие записи с ожидаемым началом (требование 8): в журнал
+    задачи записи, в журнал пульта рядом с записями об отправленных
+    заметках и в вывод."""
+    conn = store.db()
+    for path, request, found in mismatched:
+        path.unlink(missing_ok=True)
+        task_id = request.get(TASK_KEY) or ""
+        detail = (f"ключ «{request.get('key')}»: ожидалось начало ячейки "
+                  f"«{request.get(EXPECTED_KEY)}», найдено «{found}»; "
+                  f"запись «{request.get('text')}» задачи {task_id or '?'} "
+                  f"снята из удержанных")
+        if task_id and store.task_exists(conn, task_id):
+            store.journal(conn, task_id, "operator",
+                          BACKLOG_NOT_APPLIED_ACTION, detail)
+        store.journal(conn, None, "operator", BACKLOG_NOT_APPLIED_ACTION,
+                      detail)
+        print(f"{BACKLOG_NOT_APPLIED_ACTION}: {detail}")
+
+
 def _flush_batch(held: list[tuple[Path, dict]]) -> None:
     """Удержанные записи `held` (в порядке удержания) — своими коммитами
     поверх свежего `origin/<MAIN_BRANCH>` и одним push (требования 1-8).
@@ -1455,7 +1702,7 @@ def _flush_batch(held: list[tuple[Path, dict]]) -> None:
         head = _fresh_main(work_dir)
         if head is None:
             return
-        batch, survivors = [], []
+        batch, survivors, mismatched = [], [], []
         for path, request in entries:
             known = knowns.get(path, head if batch else known_first)
             try:
@@ -1463,6 +1710,12 @@ def _flush_batch(held: list[tuple[Path, dict]]) -> None:
                     work_dir, request, known, head)
                 sha = _commit_on_batch(work_dir, request, new_text,
                                        section_key, observation)
+            except ExpectedStateMismatch as exc:
+                # Решение — вывод `apply_expected_state` на голове пакета
+                # перед записью; снимается запись только вместе с исходом
+                # пакета (отправлен либо пуст), не при отказе push.
+                mismatched.append((path, request, exc.found))
+                continue
             except SystemExit as exc:
                 _refused_print(exc)
                 continue
@@ -1482,8 +1735,14 @@ def _flush_batch(held: list[tuple[Path, dict]]) -> None:
             survivors.append((path, request))
             batch.append((path, request, section_key, observation, sha))
             head = sha
-        entries = survivors
+        # Несовпавшая запись при повторе пересматривается на новой голове —
+        # на своём месте в порядке удержания.
+        kept = ({path for path, _request in survivors}
+                | {path for path, _request, _found in mismatched})
+        entries = [(path, request) for path, request in entries
+                   if path in kept]
         if not batch:
+            _drop_mismatched(mismatched)
             return
         push = gitcmd.in_repo(work_dir, "push", "-q", "origin",
                               f"HEAD:{config.MAIN_BRANCH}")
@@ -1493,10 +1752,29 @@ def _flush_batch(held: list[tuple[Path, dict]]) -> None:
                 _journal_commit(request, section_key, observation,
                                 _target_rel(request), sha)
                 print(_sent_line(request, section_key, sha))
+            _drop_mismatched(mismatched)
             return
     print(f"удержанные записи не отправлены: push пакета отказал "
           f"{MAX_PUSH_ATTEMPTS} раз(а) — записи остаются в "
           f".artel/notes-pending/")
+
+
+def _refresh_known_tip() -> None:
+    """`note --flush` при пустом удержании (SPEC 01M8PZXP66P23H805J15461KDA,
+    требование 13): вершину клона артели освежает тот же fetch с переводом
+    рабочего дерева, что у отправки пакета (`_fresh_main`), — по ней
+    проверяет ключи `new --backlog`. Клона нет — он не заводится; сбой
+    fetch — не отказ."""
+    work_dir = _work_dir()
+    if not (work_dir / ".git").exists():
+        return
+    head = _fresh_main(work_dir)
+    if head is None:
+        print(f"удержанных записей нет; вершина origin/{config.MAIN_BRANCH} "
+              f"клона артели не освежена: fetch не прошёл")
+        return
+    print(f"удержанных записей нет; вершина origin/{config.MAIN_BRANCH} "
+          f"клона артели освежена: {head[:12]}")
 
 
 def _flush_pending(explicit: bool = False) -> None:
@@ -1526,8 +1804,12 @@ def _flush_pending(explicit: bool = False) -> None:
     после пакета, по одной прежним `_attempt` с гейтом полного набора
     (требование 3).
     """
+    paths = _pending_paths()
+    if explicit and not paths:
+        _refresh_known_tip()
+        return
     batch, config_records = [], []
-    for path in _pending_paths():
+    for path in paths:
         try:
             request = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
