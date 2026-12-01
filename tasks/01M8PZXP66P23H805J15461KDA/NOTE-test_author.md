@@ -1,20 +1,18 @@
 # Записка test_author
 
 ## Выяснено
-- Все AC — долгоживущие файлы (SPEC: «Тесты — в новых долгоживущих файлах»); планка acceptance_tests/ пуста, plank-run отвечает «планки нет» — ожидаемо. preflight: все проверки «пройдена».
+- Все AC — долгоживущие файлы (SPEC: «Тесты — в новых долгоживущих файлах»); планка acceptance_tests/ пуста, plank-run отвечает «планки нет» — ожидаемо.
 - tests/test_01m8pzxp66p23h805j15461kda_backlog_link_rules.py — AC-1, AC-2 (small, чистые функции notes.*).
-- tests/test_01m8pzxp66p23h805j15461kda_new_backlog_argv.py — AC-3 (small: artel.main + patch catalog.cmd_new, config.ROOT=tmp_path).
-- tests/test_01m8pzxp66p23h805j15461kda_backlog_link_flow.py — AC-4..AC-9 (medium: real_git + clone_artel_from_origin + толкатель; настоящие cmd_new/cmd_kill/cmd_note).
-- Формат удержанной записи: поля kind/key/text как у прежней set-state; имена полей «ожидаемое начало» и «id задачи» SPEC не задаёт — тесты ищут их среди значений записи.
-- Валидировано временным стабом (artel/notes/catalog/cleanup): все 99 тестов зелёные; стаб откатан git checkout. Красная фаза: 96 failed / 3 passed (2 argv-метода и plain set-state держат прежнее поведение — отмечено в маркерах).
-- Стаб поймал 3 дефекта тестов: хвост «, ждёт» не «целое слово» по SPEC; вставка строки в origin била по разделителю копилки; сдвиг ссылки документов требует store.record_fixation до update-ref (после new фиксации нет).
-- Пометки escalate в долгоживущем файле переход читает (fsm._tests_writing_ac_state → extra_markers).
+- tests/test_01m8pzxp66p23h805j15461kda_new_backlog_argv.py — AC-3 (small).
+- tests/test_01m8pzxp66p23h805j15461kda_backlog_link_flow.py — AC-4..AC-9 (medium, real_git + клон артели + толкатель).
+- Шаг 2 (после ANSWER-1, вариант (а)): пометки escalate AC-6/7/9 сняты; done-часть — через публичную `cleanup.commit_closing(conn, task_id)` на задаче, переведённой в `done` через `store.set_state` (помощник `close_done`). Добавлены: `test_ac6_done_closing_only_holds_closing_record[окно]`, `test_ac9_hold_failure_keeps_done_closing[kind]`; `test_ac7_pending_lists_and_flush_delivers_in_order` и `test_ac9_task_without_link_touches_no_backlog` параметризованы исходом killed/done.
+- Done-тесты провалидированы временным стабом (notes/catalog/cleanup; hold в конце `_commit_closing`, `commit_closing = _commit_closing`): 9 passed; стаб откатан `git checkout`. Красная фаза: 39 failed / 1 passed (plain set-state). preflight — все проверки «пройдена».
 
 ## Не сработало
-- cat/ls/xargs/$() в Bash отклоняются — только Read/grep.
+- heredoc с `{…'…'}` и `$?` в Bash отклоняются фильтром — стаб правился через Edit.
 
 ## Где остановился
-- Сдано. Эскалация AC-6/AC-7/AC-9 (done-часть): узел закрытия done — закрытая cleanup._commit_closing (guard запрещает закрытые имена в tests/), публичный approve на merge_gate сам двигает origin/main. Вопрос с вариантами — в комментариях в начале flow-файла. Части kill/new покрыты тестами.
+- Сдано: эскалаций нет, все AC покрыты тестами.
 
 ## Чего не хватило
-- Публичного входа в узел закрытия done без мержа; SPEC называет узел, но не его публичную поверхность.
+- —
