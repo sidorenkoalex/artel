@@ -2,7 +2,7 @@
 task: 01M8RMM649BJKFCAQ894XBYFW5
 type: plan
 author_role: developer
-status: draft
+status: escalate
 schema_version: 5
 ---
 
@@ -24,13 +24,13 @@ schema_version: 5
   и пометка с отступом на строках функции (причина с идентификатором и
   номером строки файла) — `(None, причина)`.
 
-Вырезание строк функции — один закрытый помощник `_function_text(ident,
-text)` (используют и `long_lived_texts`, и `criterion_files`). Пометка с
-отступом ищется тем же образцом и тем же исключением строковых литералов,
-что у планки: Python-ветка `guard.indented_ac_marker_errors_from_files`
-выносится в публичный `guard.indented_ac_marker_hits(source)` →
-[(номер строки, причина)], которым пользуются и прежняя функция (без
-смены её ответов), и новый код.
+Вырезание строк функции — закрытые помощники `_function_span` /
+`_function_text` (используют и `long_lived_texts`, и `criterion_files`).
+Пометка с отступом ищется тем же образцом и тем же исключением строковых
+литералов, что у планки: Python-ветка
+`guard.indented_ac_marker_errors_from_files` вынесена в публичный
+`guard.indented_ac_marker_hits(source)` → [(номер строки, причина)],
+которым пользуются и прежняя функция (без смены её ответов), и новый код.
 
 Места:
 - `_acceptance_run_body` — цели вместо `sorted(digests)`; при `(None, …)`
@@ -44,8 +44,7 @@ text)` (используют и `long_lived_texts`, и `criterion_files`). По�
 - `orchestrator/fsm_autogate._plank_sources` — тексты из
   `long_lived_texts`; ошибка — текст причины (начала «перечень
   долгоживущих файлов не прочитан» / «долгоживущий файл планки не
-  прочитан» сохраняются — их классифицирует `models._PULT_BLAME_STARTS`);
-  наличие файлов учитывает цели-функции.
+  прочитан» сохранены — их классифицирует `models._PULT_BLAME_STARTS`).
 - `criterion_files` — узел `путь::…`: компонент по `long_lived_dir`,
   текст функции из `gitcmd.show("HEAD", путь, repo=run_cwd)`; сбой —
   элемент с новым последним полем `problem` (умолчание `""`).
@@ -59,7 +58,8 @@ text)` (используют и `long_lived_texts`, и `criterion_files`). По�
 ## Шаги
 1. `scripts/guard.py`: `module_test_files`, `indented_ac_marker_hits`.
 2. `orchestrator/advance_gates/acceptance.py`: `long_lived_targets`,
-   `long_lived_texts`, `_function_text`, правка `_acceptance_run_body`,
+   `long_lived_texts`, `_function_span`/`_function_text`,
+   `_node_criterion_file`, правка `_acceptance_run_body`,
    `_seed_repeats_escalate`, `CriterionFile.problem`, `criterion_files`,
    `file_records`, `branch_criterion_problems`.
 3. `orchestrator/pull.py`, `orchestrator/fsm_autogate.py` — переход на
@@ -67,6 +67,13 @@ text)` (используют и `long_lived_texts`, и `criterion_files`). По�
 4. `orchestrator/plank_run.py` — `_long_lived_arg` с `t`, оба вызова.
 5. Карта `scripts/codebase_map.py`; прогон долгоживущих файлов задачи и
    тестов затронутых модулей.
+
+Состояние: шаги 1–5 выполнены. Долгоживущие файлы задачи:
+`..._module_test_files.py`, `..._targets_texts.py` — зелёные;
+`..._advance_runs.py` — AC-4, AC-5 зелёные, AC-2 красен (см. «Эскалация»).
+Тесты затронутых модулей (15 файлов: autogate, plank_run, pull,
+long_lived, criterion_form, guard_plank_bans, manifest_boundaries Т5,
+outcome_components_module) — 130 passed, 57 subtests passed.
 
 ## Покрытие требований
 
@@ -98,3 +105,44 @@ text)` (используют и `long_lived_texts`, и `criterion_files`). По�
   многими функциями задачи; приемлемо (SPEC, третье решение гейта, №2).
 
 ## Предложения системе
+- Задача, чьи долгоживущие тесты строят сцену переходом `in_dev`, не
+  узнаёт о новом гейте перехода, влитом в main после фиксации её тестов
+  (здесь — гейт кода вне тестовых функций 01M8RMM0E4VHEF5CDCE1NREY70):
+  подтяжка main в ветку задачи могла бы прогонять залоченные тесты задачи
+  и сразу эскалировать, а не оставлять это открытие шагу разработчика.
+
+## Эскалация
+
+**Код причины:** залоченный тест расходится с гейтом, влитым в main после
+фиксации тестов (не дефект кода задачи).
+
+**Вопросы**
+1. (блокирует) `tests/test_01m8rmm649bjkfcaq894xbyfw5_advance_runs.py::test_ac2_in_dev_run_takes_shared_function_nodes`
+   (оба параметра) красен: `fsm.cmd_advance` отклоняет `in_dev` гейтом
+   «код вне тестовых функций» (`orchestrator/advance_gates/module_code.py`,
+   задача 01M8RMM0E4VHEF5CDCE1NREY70; в ветку пришёл подтяжкой 7b5000fb0
+   уже после фиксации тестов) раньше прогона приёмки: сцена
+   `two_owner_scene` (стр. 129-140) создаёт `S` целиком на ветке — код
+   уровня модуля и функция «другой задачи» `test_ac1_…` вне перечня
+   функций задачи добавлены веткой против базы. Вывод отказа:
+   «tests/test_gitxejxk.py: код вне тестовых функций изменён веткой против
+   базы; tests/test_gitxejxk.py::test_ac1_…: тестовая функция добавлена
+   веткой вне перечня задачи».
+   Варианты:
+   (а) `amend-tests`: сцена AC-2 кладёт голову `S` (импорты, код модуля и
+   функцию другой задачи) в базу (main), а функцию задачи добавляет
+   веткой — как уже сделано в сцене повторов AC-5 этого же файла;
+   (б) `amend-tests`: тест AC-2 подменяет `fsm_advance.module_code_gate`
+   на время перехода (проверено: с такой подменой оба случая зелёные —
+   реализация задачи верна);
+   (в) иное решение Оператора.
+   Дефолт при молчании: (а) — сцена не обходит действующий гейт.
+
+**Контекст:** реализация требований 1–6 закончена (`orchestrator/advance_gates/acceptance.py`,
+`orchestrator/pull.py`, `orchestrator/fsm_autogate.py`,
+`orchestrator/plank_run.py`, `scripts/guard.py`, карта обновлена).
+Остальные 27 тестов задачи и 130 тестов затронутых модулей зелёные.
+
+**Блокирует:** сдачу `ready` — переход `in_dev -> verifying` прогонит
+долгоживущие файлы задачи, и красный AC-2 его отклонит; правка залоченного
+теста разработчику запрещена.
