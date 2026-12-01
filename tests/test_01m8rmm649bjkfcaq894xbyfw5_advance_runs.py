@@ -140,6 +140,25 @@ def two_owner_scene(box) -> tuple[str, str, str]:
     return path, own, other
 
 
+def two_owner_base_scene(box) -> tuple[str, str, str]:
+    """`S` в базе: заголовок модуля и функция другой задачи — коммит в
+    `main` (`put_in_base`); ветка добавляет только функцию задачи (место —
+    от зерна), код уровня модуля и чужую функцию не трогает, так что гейт
+    «код вне тестовых функций» переход не отклоняет. Лок — перечень
+    функций из функции задачи. Возвращает (путь S, имя функции задачи,
+    имя функции другой задачи)."""
+    path = shared_path(box)
+    own, other = f"test_ac1_{word(box.rng)}", f"test_ac1_{word(box.rng)}"
+    own_block, other_block = function(own, "задачи"), function(other, "другой задачи")
+    put_in_base(box, path, shared_head(False) + other_block)
+    blocks = [own_block, other_block]
+    box.rng.shuffle(blocks)
+    text = shared_head(False) + "".join(blocks)
+    box.wt_commit({path: text})
+    lock_functions(box, path, text, [f"{path}::{own}"])
+    return path, own, other
+
+
 # ---------------------------------------------------------------- AC-2
 
 @pytest.mark.parametrize("red_owner, expected_state", [
@@ -158,7 +177,7 @@ def test_ac2_in_dev_run_takes_shared_function_nodes(box, monkeypatch, red_owner,
     отклоняет переход); функции общего файла не гоняются вовсе (красная
     функция задачи проходит в `verifying`).
     """
-    path, own, other = two_owner_scene(box)
+    path, own, other = two_owner_base_scene(box)
     red = own if red_owner == "задачи" else other
     monkeypatch.setenv(RED_ENV, red)
 
