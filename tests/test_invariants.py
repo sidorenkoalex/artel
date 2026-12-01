@@ -2211,63 +2211,6 @@ class CarpentryGitCallsGoThroughGitcmdTest(unittest.TestCase):
             f"прямые вызовы subprocess.run/Popen вне единого модуля gitcmd: {offenders}")
 
 
-class NoNetworkAddressesInTestsTest(unittest.TestCase):
-    """Инвариант 35 (docs/invariants.md): тесты не читают сеть по DNS-имени.
-
-    Ни один файл `tests/**/*.py` не несёт адреса `http(s)://<DNS-имя>`,
-    кроме `localhost`/`127.0.0.1` (SPEC 01M1QHQ277PQQA894X97RVEX9Y,
-    требование 3, AC-6) — тот же класс защиты, что инвариант 33 (единая
-    точка подмены `gitcmd`), только про сетевое ЧТЕНИЕ, не про плотницкую
-    ЗАПИСЬ: реальный `git fetch` по такому адресу резолвит DNS настоящим
-    резолвером и виснет на таймауте при обрыве сети (инцидент 05.09,
-    «Контекст» той же SPEC — фикстурный адрес `sled`-target'а в `tests/
-    test_git_fixation.py` вешал полный прогон `tests/` на минуты).
-
-    Хост сравнивается ТОЧНО, не префиксом (`127.0.0.1.evil.example` —
-    DNS-имя, лишь начинающееся с исключённого `127.0.0.1`, не сам
-    loopback — обязан быть пойман, не пропущен).
-
-    Правило — шаблон адреса, исключённые хосты, именованные исключения по
-    паре (имя файла, хост) с обоснованиями — живёт одной функцией
-    `guard.network_address_hits` (SPEC 01M4JN2EDQP8Q3WVYK0TS95ZVC,
-    требование 1): её же зовут выход из `tests_writing` и рубеж
-    `in_dev -> verifying`, копии правила здесь нет.
-    """
-
-    def _dns_addresses(self, text: str) -> list:
-        # Пустое имя файла не совпадает ни с одной парой исключения.
-        return [url for _line, url in guard.network_address_hits("", text)]
-
-    def test_no_dns_hostname_addresses_in_tests_tree(self):
-        offenders = {}
-        for path in sorted((config.ROOT / "tests").rglob("*.py")):
-            hits = [url for _line, url in guard.network_address_hits(
-                        path.name, path.read_text(encoding="utf-8"))]
-            if hits:
-                offenders[str(path.relative_to(config.ROOT))] = hits
-        self.assertEqual(
-            {}, offenders,
-            "tests/**/*.py несёт адрес http(s)://<DNS-имя> вне localhost/"
-            f"127.0.0.1 и вне именованных исключений: {offenders}")
-
-    def test_synthetic_dns_hostname_fixture_is_caught(self):
-        """AC-10: мутация — синтетическая фикстура с DNS-именем, которого
-        нет ни в одном реальном файле репозитория, обязана быть поймана
-        (доказательство, что сканер ловит нарушение, а не декорация).
-
-        Схема и хост собраны конкатенацией по частям (не одним смежным
-        литералом), чтобы исходный текст самого этого метода не нёс
-        адрес одной строкой и не попал под собственную проверку
-        требования 3 при сканировании `tests/**/*.py` (сканер читает
-        байты файла, не значение переменной в рантайме).
-        """
-        scheme = "http" + "s://"
-        host = "ci-mirror" + ".invariant-check.example"
-        url = f"{scheme}{host}/repo.git"
-        hits = self._dns_addresses(f'url: "{url}"\n')
-        self.assertEqual([url], hits)
-
-
 class NoGlobalSleepPatchInInvariantsTest(unittest.TestCase):
     """SPEC 01M443HPZBMJGCHVGV4JQN88RS, требование 5: этот файл не
     подменяет `time.sleep` на весь процесс.
@@ -2293,17 +2236,40 @@ class NoGlobalSleepPatchInInvariantsTest(unittest.TestCase):
         self.assertEqual(findings, [], "\n".join(findings))
 
 
+class ProtectedTestFilesFormTest(unittest.TestCase):
+    """Решение Оператора 01.12.2026 (отступление от ADR-0033 п.13 по доводу
+    `NoGlobalSleepPatchInInvariantsTest`): защищённые файлы `tests/`
+    (`config.PROTECTED_PATHS`) правит коммит Оператора или приложение PLAN
+    мимо гейтов ветки задачи — их форму проверяют те же функции guard по
+    самим файлам, целиком и без перечня исключений.
+    """
+
+    def test_protected_test_files_have_no_clock_waits_live_reads_or_addresses(self):
+        """Ловит мутацию: в защищённый файл добавлены `time.sleep(1)`, цикл
+        по `time.monotonic()`, чтение `targets.yaml` от `__file__` или адрес
+        по DNS-имени — находка называет файл, функцию и строку."""
+        files = [(rel, (REPO_ROOT / rel).read_text(encoding="utf-8"))
+                 for rel in ["conftest.py"] + sorted(
+                     path.relative_to(REPO_ROOT).as_posix()
+                     for path in (REPO_ROOT / "tests").rglob("*.py"))
+                 if (REPO_ROOT / rel).is_file()
+                 and config.is_protected_path(rel)]
+        self.assertIn("tests/test_invariants.py", [rel for rel, _ in files])
+        errors = (guard.lint_errors_from_files(files)
+                  + guard.network_address_errors_from_files(files))
+        self.assertEqual([], errors, "\n".join(errors))
+
+
 class DeterministicTestsLintTest(unittest.TestCase):
-    """SPEC 01M4G8MNEPECNX1TCEDW4T4RPX, требования 1-2: тесты `tests/` не
-    ждут по настоящим часам и не читают живые файлы репозитория.
+    """SPEC 01M4G8MNEPECNX1TCEDW4T4RPX, требования 1-2: правила линта
+    тестов — ожидание по часам и чтение живых файлов репозитория.
 
     (а) Ожидание по часам — вызов `time.sleep` с ненулевой (или не
     литеральной) паузой и цикл (`while`/`for`), чьё условие или сравнение
     в теле зовёт `time.monotonic()`/`time.time()`: под нагрузкой такой
     тест краснеет без вины кода (09.10.2026 — три красных гейта приёмки за
     день). Ожидание — событием, подменённым временем или числом итераций;
-    пауза, без которой не обойтись, — помощник песочницы `tests/sandbox.py`,
-    он вне обхода.
+    пауза, без которой не обойтись, — помощник песочницы `tests/sandbox.py`.
 
     (б) Чтение настоящих `targets.yaml`, `roles.yaml`, `model_sets.yaml`,
     `docs/` — путь, собранный от `__file__` (прямо, через имя модуля или
@@ -2311,262 +2277,22 @@ class DeterministicTestsLintTest(unittest.TestCase):
     содержимого живого файла, который правят параллельные задачи.
 
     Нарушение адресуется функцией верхнего уровня — методом класса или
-    функцией модуля; исключение — запись `_EXCEPTIONS` «файл::метод» с
-    непустым обоснованием. Перечень пополняется только правкой этого
-    файла (защищённый путь, на виду у Оператора).
+    функцией модуля. Правила применяют к добавленным и изменённым функциям
+    `tests/` гейт формы тестов (переход `in_dev -> verifying` и гейт
+    мержа) и guard на выходе из `tests_writing` (ADR-0033 п.13), защищённые
+    файлы `tests/` — `ProtectedTestFilesFormTest`; обхода всего дерева
+    `tests/` и перечня исключений нет. Здесь — закреплённый
+    набор образцов правила и образцы, на виду у Оператора.
     """
-
-    _SANDBOX_HELPERS = "tests/sandbox.py"
-
-    # «файл::метод» -> обоснование (SPEC 01M4G8MNEPECNX1TCEDW4T4RPX,
-    # требование 2): нарушения, найденные линтом при его заведении и не
-    # исправленные той задачей. Пауза «минимальный сдвиг» — нагрузка делает
-    # прошедшее время только больше, утверждение от этого не краснеет.
-    _EXCEPTIONS = {
-        # --- живые документы и карты — сам предмет проверки -------------------
-        "tests/test_01m3sa3anyz7036aagxzg753e3_models_roles.py::StackDocTest::bullet":
-            "предмет теста — живой docs/stack.md: пункт стека сверяется с "
-            "манифестом кода; копия в песочнице проверяла бы саму себя",
-        "tests/test_01m3sk48d7rdqpsen78894gda5_codex_home.py::CanaryCodexHomeTest::setUp":
-            "docs/reference/role-home/codex — программный ресурс канарейки "
-            "(референс дома роли, как templates/), копируется в песочницу из "
-            "дерева проверяемого кода, а не данные параллельных задач",
-        "tests/test_01m3v4zpb6hfdj36mtdaqg5vnt_canary_profile.py::CanaryProfileTest::setUp":
-            "тот же референс docs/reference/role-home/codex — ресурс кода "
-            "канарейки, копируется в песочницу как есть",
-        "tests/test_01m44enw1b73z80pr73hp1c9cg_answer_args_no_answer.py::HelpAndOperatorSessionTest::test_ac8_operator_session_mentions_flag_and_journal":
-            "предмет приёмки — абзац живого docs/operator-session.md о "
-            "--no-answer; документ правится Оператором, копии нет",
-        "tests/test_01m48wt5x7zc7332drh85vy19d_profile_timeout.py::ProfileTimeoutAcceptanceTest::test_ac18_profile_timeout_tests_pass_with_and_without_field":
-            "проверяет, что тестовый модуль профиля работает с настоящей "
-            "записью артели в targets.yaml с подполем и без него; текст "
-            "копируется во временный каталог и правится там",
-        "tests/test_01m4c954hbjwegd3azs7q3eha4_doctor.py::HookAndDocumentationTest::test_ac10_doctor_names_migration_for_both_hook_locations":
-            "предмет — указания о миграции хуков в живых "
-            "docs/operator-session.md и docs/stack.md",
-        "tests/test_01m4c954hbjwegd3azs7q3eha4_documentation.py::DocumentationAcceptanceTest::test_ac16_reviewed_position_is_shared_by_chats":
-            "предмет приёмки — правило в живом docs/operator-session.md",
-        "tests/test_01m4k2767fxkz8ew7ame81sz9n_suite_near_limit.py::GateNearLimitTest::threshold_constant":
-            "предмет приёмки (AC-10) — строка триггера в живом "
-            "docs/triggers.md, называющая константу порога кода; документ "
-            "правится Оператором, копии нет",
-        "tests/test_models.py::DocsTemplateTest::test_example_file_equals_the_template":
-            "сверяет пример docs/reference/models-local.example.yaml с "
-            "шаблоном кода — расхождение живого файла и есть находка",
-        "tests/test_multitarget.py::TargetsFileTest::test_repository_file_is_valid":
-            "предмет — валидность настоящего targets.yaml репозитория",
-        "tests/test_roles_map_fixture.py::RoleMapFixtureSourceTest::test_config_roles_of_the_test_process_is_the_fixture_not_the_live_file":
-            "путь живой карты нужен для сравнения: тест доказывает, что "
-            "песочница читает фикстуру, а не этот файл",
-        "tests/test_roles_map_fixture.py::RoleMapFixtureSourceTest::test_the_fixture_does_not_read_the_map_it_is_pointed_at":
-            "путь живой карты — для доказательства, что фикстура её не читает",
-        "tests/test_roles_map_fixture.py::LiveRolesMapConsistencyTest::live_roles":
-            "класс сверяет живой roles.yaml с пультом и фикстурой — "
-            "несогласованная правка карты обязана краснеть (требование 4 "
-            "его SPEC)",
-        "tests/test_roles_map_fixture.py::LiveRolesMapConsistencyTest::test_every_agent_role_of_the_live_map_is_runnable_as_written":
-            "предмет — исполнимость ролей живого roles.yaml",
-        "tests/test_roles_map_fixture.py::LiveRolesMapConsistencyTest::test_the_live_map_describes_every_role_the_pult_and_the_fixture_know":
-            "предмет — полнота живого roles.yaml относительно пульта",
-        "tests/test_yaml_parsing.py::MappingTest::test_the_real_roles_file_parses":
-            "предмет — разбор настоящего roles.yaml подмножеством YAML",
-        "tests/test_yaml_parsing.py::RolesTest::test_the_repository_file_answers_for_both_agent_roles":
-            "предмет — ответы настоящего roles.yaml для обеих ролей",
-        # --- пауза подменена: зовётся заместитель, не настоящий сон -----------
-        "tests/test_sandbox_retry_pause.py::TmpRootTestRetryPauseTest::test_default_records_pause_instead_of_sleeping":
-            "runner.time.sleep здесь — заместитель песочницы; тест "
-            "доказывает, что пауза записана, а не проспана",
-        "tests/test_sandbox_retry_pause.py::TmpRootTestRetryPauseTest::test_pult_sleep_patch_overrides_the_default":
-            "runner.time.sleep — подмена patch_pult_sleep, сна нет",
-        "tests/test_sandbox_retry_pause.py::PlainTestCaseRetryPauseTest::test_plain_sandboxes_patch_the_retry_pause":
-            "runner.time.sleep — заместитель песочницы, пауза записывается",
-        "tests/test_sandbox_time_with_sleep.py::PatchSleepTest::test_module_sleep_is_fake_and_stdlib_sleep_stays_real":
-            "runner.time.sleep — заместитель patch_sleep, предмет теста",
-        "tests/test_sandbox_time_with_sleep.py::PatchPultSleepTest::test_every_pult_module_with_a_pause_gets_the_fake_sleep":
-            "module.time.sleep каждого модуля — подмена patch_pult_sleep, "
-            "тест проверяет, что сна нет",
-        # --- настоящее время старта процессов — предмет ------------------------
-        "tests/test_01m3y75gcresc2kds9vprjk4ps_stale_cycles.py::PinUpdateNamesStaleCyclesTest::test_ac1_cycles_started_before_shift_are_named_in_output_and_journal":
-            "минимальный сдвиг GAP_SEC между стартом настоящего процесса "
-            "цикла и записью пина: пульт сравнивает время старта из ps/proc, "
-            "его не подменить; под нагрузкой зазор только растёт",
-        "tests/test_01m3y75gcresc2kds9vprjk4ps_stale_cycles.py::PinUpdateNamesStaleCyclesTest::test_ac2_observed_cycle_gets_client_and_chat_unobserved_does_not":
-            "тот же минимальный сдвиг GAP_SEC между стартом процесса и пином",
-        "tests/test_01m3y75gcresc2kds9vprjk4ps_stale_cycles.py::PinUpdateSelectionTest::test_ac3_cycle_started_after_shift_is_not_named":
-            "минимальные сдвиги GAP_SEC до и после пина для двух настоящих "
-            "процессов: порядок стартов — предмет, зазор под нагрузкой "
-            "только растёт",
-        "tests/test_01m3y75gcresc2kds9vprjk4ps_stale_cycles.py::PinUpdateSelectionTest::test_ac4_lease_with_dead_pid_is_not_named":
-            "минимальный сдвиг GAP_SEC между стартом процесса и пином",
-        "tests/test_01m3y75gcresc2kds9vprjk4ps_stale_cycles.py::PinUpdateRobustnessTest::test_ac5_undetermined_start_time_is_marked_and_pin_still_moves":
-            "минимальный сдвиг GAP_SEC между стартом процесса и пином",
-        "tests/test_01m3y75gcresc2kds9vprjk4ps_stale_cycles.py::PinUpdateRobustnessTest::test_ac6_pin_update_sends_no_signals_to_cycles":
-            "минимальный сдвиг GAP_SEC между стартом процесса и пином",
-        "tests/test_01m3y75gcresc2kds9vprjk4ps_stale_cycles.py::DoctorStaleCyclesTest::test_ac7_doctor_warns_about_cycle_older_than_last_pin_record":
-            "минимальные сдвиги GAP_SEC между записями пина и стартами "
-            "настоящих процессов — их порядок и есть предмет",
-        "tests/test_01m3y75gcresc2kds9vprjk4ps_stale_cycles.py::DoctorStaleCyclesTest::test_ac7_doctor_is_silent_without_cycles_older_than_pin":
-            "минимальный сдвиг GAP_SEC между пином и стартом процесса",
-        "tests/test_01m3yqb4kmady0bet5n8279n6b_start_precision.py::sleep_until":
-            "старт процесса ставится на границу целой секунды настоящих "
-            "часов — предмет теста точность времени старта из ps/proc",
-        "tests/test_01m3yqb4kmady0bet5n8279n6b_start_precision.py::PinUpdateStartPrecisionTest::test_ac1_cycle_started_after_shift_is_not_named_with_proc":
-            "минимальный сдвиг старта процесса после пина (доли секунды) — "
-            "предмет точность времени старта",
-        "tests/test_01m3yqb4kmady0bet5n8279n6b_start_precision.py::PinUpdateStartPrecisionTest::test_ac3_ps_two_seconds_early_after_shift_is_not_named_silently":
-            "старт процесса в случайной доле секунды после пина — предмет "
-            "округление времени старта ps",
-        "tests/test_01m3yqb4kmady0bet5n8279n6b_start_precision.py::DoctorStartPrecisionTest::test_ac1_doctor_does_not_name_cycle_started_after_pin_with_proc":
-            "минимальный сдвиг старта процесса после записи пина",
-        "tests/test_01m3yqb4kmady0bet5n8279n6b_start_precision.py::DoctorStartPrecisionTest::test_ac3_doctor_ps_two_seconds_early_after_pin_is_not_named_silently":
-            "старт процесса в случайной доле секунды после пина",
-        "tests/test_01m3sx69e8p64d77j1xthmhe40_observation.py::ObservationCliTest::test_ac6_run_and_auto_refuse_before_spawn_without_live_observer":
-            "минимальный сдвиг 10 мс: порог свежести heartbeat подменён на 0, "
-            "пауза делает отметку наблюдения старше порога по часам пульта",
-        # --- ожидание отдельных процессов пульта -------------------------------
-        "tests/test_01m462qaceh29rprd2rzhghqfm_suite_run.py::SuiteRunSandbox::wait_until":
-            "ожидание фонового suite-run — отдельного процесса пульта в своей "
-            "сессии: события ему не передать, ждётся запись его журнала; "
-            "срок 60 с — страховка от зависания",
-        "tests/test_01m462qaceh29rprd2rzhghqfm_suite_run.py::SuiteRunSandbox::stop_everything":
-            "уборка: дождаться смерти отпущенных процессов прогона, потом "
-            "добить; срок — потолок уборки, не предмет",
-        "tests/test_01m462qaceh29rprd2rzhghqfm_suite_run.py::ProfileRefusalTest::assert_no_run":
-            "проверка отсутствия события (прогон не запущен): пауза даёт "
-            "отказавшей команде время запустить прогон, будь он; нагрузка "
-            "может дать ложно-зелёный, не ложно-красный",
-        "tests/test_01m462qaceh29rprd2rzhghqfm_suite_run.py::BackgroundTest::test_ac6_returns_before_run_ends_and_run_survives_caller":
-            "проверка выживания фонового прогона через секунду после возврата "
-            "вызвавшей команды; под нагрузкой не краснеет",
-        "tests/test_01m462qaceh29rprd2rzhghqfm_suite_run.py::BackgroundTest::test_ac8_wait_reports_finished_or_still_running":
-            "пауза держит --wait в состоянии «ещё идёт» до отпускания "
-            "прогона; дольше под нагрузкой — тот же исход",
-        "tests/test_01m462qaceh29rprd2rzhghqfm_suite_run.py::BackgroundTest::test_ac9_wait_without_any_run_is_refused":
-            "проверка отсутствия события после отказа (прогон не запущен)",
-        "tests/test_01m462qaceh29rprd2rzhghqfm_suite_run.py::FailedRerunTest::test_ac20_failed_without_previous_run_is_refused":
-            "проверка отсутствия события после отказа (прогон не запущен)",
-        "tests/test_01m462qaceh29rprd2rzhghqfm_suite_run.py::LockTest::test_ac21_single_run_lock_refuses_and_releases":
-            "проверка отсутствия события: второй прогон не стартовал",
-        "tests/test_01m46c776szemypbqgpnjn1txy_suite_run_appendix.py::SuiteRunAppendixSandbox::settle":
-            "уборка: конец фоновых процессов прогона другой сессии; срок — "
-            "потолок уборки",
-        "tests/test_01m46c776szemypbqgpnjn1txy_suite_run_appendix.py::SuiteRunAppendixSandbox::assert_no_temp_tree":
-            "фоновый процесс прогона убирает своё дерево после возврата "
-            "команды; ожидание этой уборки, срок — страховка",
-        "tests/test_01m46c776szemypbqgpnjn1txy_suite_run_appendix.py::SuiteRunAppendixSandbox::stop_everything":
-            "уборка: дождаться смерти отпущенных процессов, потом добить",
-        "tests/test_01m46d5t8sz9d6s34tzfx8s46v_full_suite_lock.py::LockSandbox::wait_until":
-            "ожидание событий отдельных процессов пульта (журнал пробника "
-            "соперников за замок); срок 60 с — страховка",
-        "tests/test_01m46d5t8sz9d6s34tzfx8s46v_full_suite_lock.py::LockSandbox::stop_everything":
-            "уборка: дождаться отпущенных дочерних процессов, потом добить",
-        "tests/test_01m46d5t8sz9d6s34tzfx8s46v_full_suite_lock.py::LockSandbox::hold_then_contend":
-            "проверка отсутствия события: соперник не стартовал pytest, пока "
-            "держатель идёт; под нагрузкой — ложно-зелёный, не ложно-красный",
-        "tests/test_01m46d5t8sz9d6s34tzfx8s46v_full_suite_lock.py::SuiteRunAndNotesWaitTest::test_ac2_gate_run_waits_for_suite_run":
-            "проверка отсутствия события: прогон гейта не стартовал при "
-            "идущем suite-run",
-        "tests/test_01m46d5t8sz9d6s34tzfx8s46v_full_suite_lock.py::SuiteRunRefusesTest::test_ac3_suite_run_refuses_at_once_while_gate_run_holds":
-            "проверка отсутствия события: отказавший suite-run не запустил "
-            "прогон ни при держателе, ни после него",
-        "tests/test_01m46d5t8sz9d6s34tzfx8s46v_full_suite_lock.py::RunLimitTest::test_ac5_wait_longer_than_run_limit_keeps_full_run_limit":
-            "предмет — ожидание замка дольше предела прогона: пауза длиннее "
-            "предела по настоящим часам пульта",
-        "tests/test_01m4axpy1py4ps1yafamd47vby_canary_lifecycle.py::CanaryLifecycleTest::launch_signalled":
-            "ожидание файла наблюдения от дочернего процесса канарейки; срок "
-            "20 с — страховка, выход и по смерти дочернего",
-        "tests/test_agent_log.py::RealSubprocessPumpTest::test_first_line_lands_in_log_while_process_is_alive":
-            "предмет — первая строка в логе, пока настоящий процесс жив: "
-            "ожидание записи насоса, срок 10 с — страховка",
-        "tests/test_canary_drive.py::InterruptedPultTest::test_interrupt_while_waiting_kills_the_clone_process_group":
-            "пауза перед KeyboardInterrupt даёт ведению запустить группу "
-            "процессов клона, которую прерывание обязано снять",
-        "tests/test_liveness.py::_wait_for":
-            "ожидание состояния настоящей группы процессов после сигнала; "
-            "срок — страховка, ответ — по предикату",
-        "tests/test_liveness.py::_wait_dead":
-            "ожидание смерти настоящего процесса после сигнала; срок — "
-            "страховка",
-        # --- дозор test_watch: тот же класс, что тест дозора задачи ------------
-        "tests/test_watch.py::_WatchThreadTestCase::_settle":
-            "пауза итераций дозора в потоке; перевод на "
-            "tests/sandbox.py::PollGate, как у теста дозора "
-            "01M446X1B7FB8JDMYFP5APWTVE, — отдельная правка (PLAN "
-            "01M4G8MNEPECNX1TCEDW4T4RPX, «Предложения системе»)",
-        "tests/test_watch.py::_WatchThreadTestCase::_wait_until":
-            "ожидание строки дозора по сроку; перевод на PollGate — та же "
-            "отдельная правка",
-        "tests/test_watch.py::AlertsSurviveDynamicSelectionDropTest::test_alert_for_task_that_left_selection_still_prints":
-            "паузы «итерация дозора прошла»; перевод на PollGate — та же "
-            "отдельная правка",
-    }
 
     # --- разбор -----------------------------------------------------------
     # Правила разбора (часы и живые файлы) — модуль пульта
-    # `orchestrator/test_lint.py`: тот же разбор зовёт гейт выхода
-    # `tests_writing` до лока планки (решение Оператора 23.10.2026).
-    # Перечень `_EXCEPTIONS` и обход дерева `tests/` остаются здесь.
-
-    @classmethod
-    def _top_level_functions(cls, tree):
-        return test_lint.top_level_functions(tree)
+    # `orchestrator/test_lint.py`: тот же разбор зовут guard на выходе
+    # `tests_writing` и гейт формы тестов (ADR-0033 п.13).
 
     @classmethod
     def findings(cls, source: str, rel: str) -> dict:
         return test_lint.findings(source, rel)
-
-    @classmethod
-    def tree_findings(cls, tests_dir: Path) -> dict:
-        found = {}
-        for path in sorted(tests_dir.rglob("*.py")):
-            rel = f"tests/{path.relative_to(tests_dir).as_posix()}"
-            if rel == cls._SANDBOX_HELPERS:
-                continue
-            found.update(cls.findings(path.read_text(encoding="utf-8"), rel))
-        return found
-
-    # --- дерево tests/ ------------------------------------------------------
-
-    def test_tests_tree_has_no_wall_clock_waits_or_live_file_reads(self):
-        """AC-5: на дереве `tests/` нарушений вне перечня исключений нет.
-
-        Ловит мутацию: в метод теста вернули `time.sleep(0.05)` или цикл
-        `while time.monotonic() < deadline` (ожидание дозора до правки
-        01M4G8MNEPECNX1TCEDW4T4RPX), либо чтение `Path(__file__).parent.
-        parent / "targets.yaml"` — сообщение называет «файл::метод» и
-        строку.
-        """
-        tests_dir = Path(__file__).resolve().parent
-        offenders = {key: hits for key, hits in self.tree_findings(
-            tests_dir).items() if key not in self._EXCEPTIONS}
-        self.assertEqual({}, offenders, "\n".join(
-            f"{key}: {'; '.join(hits)}" for key, hits in offenders.items()))
-
-    def test_exceptions_name_existing_methods_with_reasons(self):
-        """AC-4: каждая запись перечня — «файл::метод» существующего метода
-        с непустым обоснованием.
-
-        Ловит мутацию: обоснование записи пусто; запись называет метод,
-        которого в файле нет (опечатка — исключение ничего не снимает,
-        нарушение спрятано иначе); запись называет помощник песочницы.
-        """
-        root = Path(__file__).resolve().parent.parent
-        problems = []
-        for key, reason in self._EXCEPTIONS.items():
-            rel, _, qualname = key.partition("::")
-            if not str(reason).strip():
-                problems.append(f"{key}: нет обоснования")
-            path = root / rel
-            if (rel == self._SANDBOX_HELPERS or not rel.startswith("tests/")
-                    or not path.is_file()):
-                problems.append(f"{key}: файла нет в tests/ (или это "
-                                f"помощники песочницы)")
-                continue
-            names = {name for name, _ in self._top_level_functions(
-                ast.parse(path.read_text(encoding="utf-8")))}
-            if qualname not in names:
-                problems.append(f"{key}: метода нет в файле")
-        self.assertEqual([], problems, "\n".join(problems))
 
     # Закреплённый набор правил (решение Оператора 23.10.2026): разбор живёт
     # в незащищённом `orchestrator/test_lint.py`; точные находки образцов
@@ -3463,6 +3189,11 @@ class ReportedOutcomeNotGreenInvariantTest(unittest.TestCase):
                 f"повторов {retries}: {run}\n{out}"))
 
 
+# Инвариант 42 остаётся постоянным тестом — отступление от ADR-0033 (п.13;
+# таблица последствий: «строки 35, 42 — снимаются») по решению Оператора
+# 01.12.2026: замены правилом гейта формы пока нет. Перенос трёх правил в
+# гейт формы — отдельной задачей; после её слияния класс снимает коммит
+# Оператора.
 class SharedFixturesWrapSandboxClassesInvariantTest(unittest.TestCase):
     """Инвариант 42 (docs/invariants.md; ADR-0027, часть Б): общие фикстуры
     `tests/fixtures.py` — переходники над классами песочниц
