@@ -33,8 +33,10 @@
 import sys
 from pathlib import Path
 
+from scripts import guard
+
 from . import (acceptance, agent_log, artifact_branch, config,
-               project_profile, store, workspace)
+               project_profile, repo_context, store, workspace)
 
 USAGE = "plank-run <id> [<файл> | --wait <минуты>]"
 NO_PLANK = "планки нет"
@@ -99,16 +101,34 @@ def _selected(arg: str, task_id: str, names: list[str]) -> str | None:
     return None
 
 
-def _long_lived_arg(arg: str | None, task_id: str, target: str) -> bool:
+def _long_lived_arg(arg: str | None, t, task_id: str, target: str) -> bool:
     """Аргумент `[файл]` — путь долгоживущего файла своей задачи (от корня
     рабочей копии кода, с `::узлом` pytest или без) по профилю её проекта
     (SPEC 01M56G23ZQDHV2BKEVWWC22R96, требование 5). Профиля нет — `False`:
-    прежний выбор только из планки."""
+    прежний выбор только из планки.
+
+    У задачи артели (SPEC 01M8RMM649BJKFCAQ894XBYFW5, требование 6) свой
+    долгоживущий тест — ещё идентификатор перечня функций задачи и файл
+    модуля из её зон (`guard.module_test_files`) или его узел: функции
+    задачи живут и в общих файлах модулей (ADR-0033 п.7)."""
     if not arg:
         return False
+    path = arg.partition("::")[0]
     profile = project_profile.for_task_target(target, task_id).profile
-    return profile is not None and \
-        profile.is_long_lived(task_id, arg.partition("::")[0])
+    if profile is not None and profile.is_long_lived(task_id, path):
+        return True
+    if not repo_context.is_artel(target):
+        return False
+    # Импорт здесь: `advance_gates.acceptance` тянет `fsm`, а тот через
+    # `runner` — этот модуль.
+    from .advance_gates import acceptance as acceptance_gates
+    functions, _reason = acceptance_gates.long_lived_functions_manifest(
+        task_id, t, target)
+    if functions and arg in functions:
+        return True
+    zones = guard.zone_line_items(",".join(
+        raw for raw in (t["zones"], t["zones_extension"]) if raw))
+    return path in guard.module_test_files(zones)
 
 
 def _long_lived_target(arg: str, code_dir: Path, own) -> str:
@@ -204,7 +224,7 @@ def request_file_refusal(conn, task_id: str, file_arg: str) -> str:
     `cmd_plank_run`. Пусто — файл допустим."""
     t = store.get_task(conn, task_id)
     target = store.task_target(conn, task_id)
-    if _long_lived_arg(file_arg, task_id, target):
+    if _long_lived_arg(file_arg, t, task_id, target):
         return ""
     _draft, names, source = _plank_source(task_id, t, target,
                                           ref_if_no_draft=True)
@@ -295,7 +315,7 @@ def cmd_plank_run(task_id: str, file_arg: str | None = None,
     if names is None:
         sys.exit(f"{head}: отказ — {source} не прочитана "
                  f"(git не ответил); планка не выложена")
-    long_lived = _long_lived_arg(file_arg, task_id, target)
+    long_lived = _long_lived_arg(file_arg, t, task_id, target)
     if long_lived:
         # Своему долгоживущему файлу планка не нужна (требование 6), а
         # отказы до выкладки ниже он проходит тем же кодом (требование 5).

@@ -3705,17 +3705,27 @@ def indented_ac_marker_errors_from_files(files: list[tuple[str, str]],
                         n=m.group(1), kind=m.group(2))
                     errors.append(f"{label}:{lineno}: {reason}")
             continue
-        string_lines = _string_literal_lines(source)
-        for lineno, line in enumerate(source.splitlines(), start=1):
-            if lineno in string_lines:
-                continue
-            m = INDENTED_AC_MARKER.match(line)
-            if not m:
-                continue
-            reason = INDENTED_AC_MARKER_REASON_TMPL.format(
-                n=m.group(1), kind=m.group(2))
-            errors.append(f"{label}:{lineno}: {reason}")
+        errors.extend(f"{label}:{lineno}: {reason}"
+                      for lineno, reason in indented_ac_marker_hits(source))
     return errors
+
+
+def indented_ac_marker_hits(source: str) -> list[tuple[int, str]]:
+    """(номер строки от 1, причина) каждой пометки `# AC-n` с отступом в
+    Python-тексте `source` — правило `indented_ac_marker_errors_from_files`
+    (строки строковых литералов не проверяются). Нужна и функции общего
+    файла (SPEC 01M8RMM649BJKFCAQ894XBYFW5, требование 2): её строки —
+    часть файла, а литералы различимы только разбором всего файла."""
+    hits: list[tuple[int, str]] = []
+    string_lines = _string_literal_lines(source)
+    for lineno, line in enumerate(source.splitlines(), start=1):
+        if lineno in string_lines:
+            continue
+        m = INDENTED_AC_MARKER.match(line)
+        if m:
+            hits.append((lineno, INDENTED_AC_MARKER_REASON_TMPL.format(
+                n=m.group(1), kind=m.group(2))))
+    return hits
 
 
 def scan_indented_ac_markers(tdir: Path, rule: "PlankRule | None" = None
@@ -5008,6 +5018,33 @@ def is_long_lived_test_path(task_id: str, rel: str,
         else re.escape(part)
         for part in parts)
     return re.fullmatch(pattern, rel) is not None
+
+
+# Файл модуля — ровно `tests/test_<имя>.py` (ADR-0033 п.7; SPEC
+# 01M8RMM649BJKFCAQ894XBYFW5, требование 6): ни каталог, ни маска, ни
+# вложенный файл.
+_MODULE_TEST_FILE = re.compile(r"tests/test_([a-z0-9_]+)\.py")
+_TASK_ID_LEN = 26
+
+
+def module_test_files(zones: list[str]) -> list[str]:
+    """Файлы модуля среди элементов зон задачи: путь ровно одного файла
+    `tests/test_<имя>.py` с `<имя>` из `[a-z0-9_]+`, не защищённый и не
+    долгоживущий файл задачи по старому шаблону (`<имя>` не начинается с
+    идентификатора задачи и `_`). Порядок — порядок зон, без повторов."""
+    found: list[str] = []
+    for item in zones:
+        rel = item.strip()
+        match = _MODULE_TEST_FILE.fullmatch(rel)
+        if match is None or config.is_protected_path(rel) or rel in found:
+            continue
+        name = match.group(1)
+        head = name[:_TASK_ID_LEN]
+        if (len(name) > _TASK_ID_LEN and name[_TASK_ID_LEN] == "_"
+                and idgen.is_task_id_form(head.upper())):
+            continue
+        found.append(rel)
+    return found
 
 
 def long_lived_example(task_id: str, directory: str = LONG_LIVED_DIR,
