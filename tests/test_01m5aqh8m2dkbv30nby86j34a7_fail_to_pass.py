@@ -2298,25 +2298,6 @@ class Ac18BanPlacesTest(BansSandbox):
             self.assertRegex(detail, self.banned_line(rel, number),
                              self.explain(rows, output))
 
-    def test_ac18_preflight_sentinel_green_unchanged(self):
-        """Сторож `test_ac9_transition_guard_calls_equal_preflight_and_not_checked` зелёный без правки.
-
-        Сценарий: метод сторожа загружается по имени из
-        `tests/test_01m4p4zp37wv81410ytzhkqc8d_preflight.py` и исполняется
-        в этом процессе: исход — успех.
-
-        Ловит мутацию: функция запретов зовётся в гейте групп или
-        долгоживущих, но не в предпроверке (или наоборот), — множества
-        функций guard перехода и предпроверки расходятся, сторож красный.
-        """
-        name = ("tests.test_01m4p4zp37wv81410ytzhkqc8d_preflight.SentryTest."
-                "test_ac9_transition_guard_calls_equal_preflight_and_not_checked")
-        suite = unittest.defaultTestLoader.loadTestsFromName(name)
-        stream = io.StringIO()
-        result = unittest.TextTestRunner(stream=stream, verbosity=2).run(suite)
-        self.assertEqual(result.testsRun, 1, self.note(stream.getvalue()))
-        self.assertTrue(result.wasSuccessful(), self.note(stream.getvalue()))
-
 
 class Ac21EachCommentsTest(BansSandbox):
 

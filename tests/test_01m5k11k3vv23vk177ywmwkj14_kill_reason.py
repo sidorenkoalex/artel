@@ -411,13 +411,11 @@ class KillDispatchReasonTest(KillReasonSandbox):
         """Три вызова диспетчера с подменённым `cleanup.cmd_kill`.
 
         `--reason "дубль X"` — вызов с `reason="дубль X"`; `kill <id>` и
-        `kill <id> --yes` — прежний вызов без `reason`. Существующие тесты
-        `KillDispatchYesFlagTest` (`tests/test_kill_live_cycle_refusal.py`)
-        проходят.
+        `kill <id> --yes` — прежний вызов без `reason`.
 
         Ловит мутацию: диспетчер передаёт `reason=None` всегда (без
         образца `_approve_during_canary_kwargs`) — вызовы без флага не
-        равны `cmd_kill(<id>, confirmed=…)`, существующие тесты красны.
+        равны `cmd_kill(<id>, confirmed=…)`.
         """
         cases = ((("--reason", "дубль X"),
                   mock.call(self.TASK, confirmed=False, reason="дубль X")),
@@ -428,16 +426,6 @@ class KillDispatchReasonTest(KillReasonSandbox):
                 with mock.patch.object(cleanup, "cmd_kill") as kill:
                     self.run_main("kill", self.TASK, *flags)
                 self.assertEqual(kill.call_args_list, [expected])
-
-        from tests import test_kill_live_cycle_refusal as existing
-        suite = unittest.TestSuite(
-            existing.KillDispatchYesFlagTest(name) for name in (
-                "test_yes_flag_reaches_cmd_kill_as_confirmed_true",
-                "test_missing_flag_reaches_cmd_kill_as_confirmed_false"))
-        result = unittest.TestResult()
-        suite.run(result)
-        self.assertEqual((result.testsRun, result.failures, result.errors),
-                         (2, [], []))
 
 
 class KillHelpTest(unittest.TestCase):
