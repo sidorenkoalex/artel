@@ -10,3 +10,4 @@
 2026-12-01 23:30:03Z  spec_gate  actor=fsm
 2026-12-01 23:30:17Z  tests_writing  actor=operator
 2026-12-01 23:33:32Z  in_dev  actor=fsm
+2026-12-01 23:35:35Z  verifying  actor=fsm
