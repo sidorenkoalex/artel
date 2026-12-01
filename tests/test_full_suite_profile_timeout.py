@@ -9,6 +9,12 @@ from unittest import mock
 
 from orchestrator import acceptance, config, project_profile, store, suite_run, targets
 from orchestrator.doctor import cli as doctor_cli
+from tests.sandbox import artel_target_entry
+
+# Запись пульта песочницы, а не настоящий targets.yaml: форма боевой записи
+# артели (test_profile или компонент) не должна решать исход этих тестов.
+# test_ac18 подаёт свои варианты подменой этого имени.
+TARGETS_SOURCE = "targets:\n" + artel_target_entry()
 
 
 class FullSuiteProfileTimeoutTest(unittest.TestCase):
@@ -17,7 +23,7 @@ class FullSuiteProfileTimeoutTest(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
         (self.root / "tests").mkdir()
-        original = config.TARGETS.read_text(encoding="utf-8")
+        original = TARGETS_SOURCE
         self.targets_path = self.root / "targets.yaml"
         self.targets_path.write_text(re.sub(
             r"(?m)^      full_suite_timeout_sec: .*\n", "", original),
