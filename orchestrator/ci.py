@@ -2075,8 +2075,10 @@ def _watch_rerun(repo: Path | None, run_id: str) -> str:
             break
         last_transient = err[:200]
         time.sleep(config.CI_RERUN_WATCH_RETRY_PAUSE_SEC)
-        limit = ceiling - (time.monotonic() - started)
-        if limit <= 0:
+        # Целые секунды вниз (ANSWER-1 п.3): живые часы дробные, а предел
+        # меньше секунды гарантированно кончится «gh молчал» — лишний `gh`.
+        limit = int(ceiling - (time.monotonic() - started))
+        if limit < 1:
             return _rerun_ceiling_note(run_id, ceiling, retries, err)
         retries += 1
     detail = (watch.stderr or watch.stdout).strip()[:200]
