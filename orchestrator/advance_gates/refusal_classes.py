@@ -81,6 +81,10 @@ SPEC_ANCHOR_REFUSAL_ACTION = ("переход отклонён: честный F
 # Критерий утверждённой замены без теста планки (SPEC
 # 01M5GXZK2WTZ89AXQ7QY2RJD9R, требование 4): тест критерия пишет test_author.
 REPLACEMENT_REFUSAL_ACTION = "переход отклонён: заменяемые тесты"
+# Гейт формы тестов (SPEC 01M8Q27WA37FW8M8V5B8PPRDKK, требования 4-5):
+# форму функций `tests/` чинит developer; сбой git — Оператор.
+FORM_REFUSAL_ACTION = "переход отклонён: форма тестов"
+FORM_GIT_REFUSAL_ACTION = "переход отклонён: форма тестов — git не ответил"
 
 # Гейт неослабления по исходам (SPEC 01M5CJVB5B5V55PQQVR2QRHWZN, требование
 # 6): только «сломан правкой» чинит developer; нестабильность, исчезновение,
@@ -122,12 +126,14 @@ REFUSAL_CLASSES = {
     SPEC_CHANGED_AFTER_GATE_REFUSAL_ACTION: ROLE_FIXES,
     OUTCOME_BROKEN_REFUSAL_ACTION: ROLE_FIXES,
     REPLACEMENT_REFUSAL_ACTION: ROLE_FIXES,
+    FORM_REFUSAL_ACTION: ROLE_FIXES,
 
     BRANCH_UNREAD_REFUSAL_ACTION: OPERATOR_FIXES,
     NO_FAILURE_ERRORS_REFUSAL_ACTION: OPERATOR_FIXES,
     FAIL_TO_PASS_PREPARE_REFUSAL_ACTION: OPERATOR_FIXES,
     SPEC_ANCHOR_REFUSAL_ACTION: OPERATOR_FIXES,
     MUTATION_CLAIM_GIT_REFUSAL_ACTION: OPERATOR_FIXES,
+    FORM_GIT_REFUSAL_ACTION: OPERATOR_FIXES,
     ACCEPTANCE_CODE_COPY_REFUSAL_ACTION: OPERATOR_FIXES,
     LONG_LIVED_GIT_REFUSAL_ACTION: OPERATOR_FIXES,
     OUTCOME_INTEGRITY_REFUSAL_ACTION: OPERATOR_FIXES,
