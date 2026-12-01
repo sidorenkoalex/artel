@@ -1,20 +1,16 @@
-# Записка spec_auditor — 01M8RMM0E4VHEF5CDCE1NREY70
+# Записка spec_auditor — 01M8RMM0E4VHEF5CDCE1NREY70 (аудит 2, SPEC 0fe2dd57)
 
 ## Выяснено
-- sha SPEC = 6a835e40… совпадает (git hash-object).
-- Т5 уже в дереве: acceptance.py:64-99 long_lived_functions_manifest, :187 _long_lived_manifest_refuses; fsm_advance.py:841 сверка, :851 ёмкость — места SPEC верны. gitcmd.diff_base :2005 верно; guard._collect_qualified_test_functions :1041 верно.
-- guard.parse_long_lived_manifest (scripts/guard.py:5016-5028) НЕ отвергает повтор пути (перезапись словаря) — «тем же приёмом» + «повтор пути — ошибка» требует нового правила, не копии.
-- Опыт на 3.13: utf-7 + `+AAo-` — ast.parse(bytes) видит Import, ast.parse(str) нет; `\xff` в комментарии ast.parse(bytes) пропускает, decode падает; BOM → utf-8-sig; latin-1 → iso8859-1. detect_encoding на `# coding: foobar` и BOM+latin-1 бросает SyntaxError — SPEC шагом не называет.
-- ast.dump на 3.13 опускает пустые поля (show_empty), а минимальная версия стека 3.11 (scripts/stack_ci.py --min) — сумма зависит от версии интерпретатора; хранимые строки перечня треб. 2 протухают при смене Python пульта.
-- Тесты Т5 (tests/test_01m8q3y2…_manifest_boundaries.py:425) проходят с гейтом: третья функция в базе, правка комментария.
-- conftest.py защищён (config.PROTECTED_PATHS) — обход через conftest закрыт иначе.
-- tests/test_01m484rnv3…_gate_target_guard.py сторожит все advance_gates/*.py — новый модуль тоже.
-
-## Не сработало
-- Запись в /tmp и heredoc запрещены — опыты через `python3 -c`.
+- sha SPEC = 0fe2dd57… совпадает (git hash-object).
+- Шесть решений Оператора перенесены в SPEC: решение 1 — в требование 1, «Не входит» и «Риски»; 2 — в требование 1 и AC-1; 3 — в требование 3 (д) и AC-3; 4 — в требование 2 и AC-2; 5 — в требование 3 и AC-3; 6 — в AC-6.
+- Опыт на 3.13: `# coding: foobar` → SyntaxError из detect_encoding; BOM вместе с latin-1 → SyntaxError; `\x00` → SyntaxError («null bytes»), на 3.11 по документации ValueError. Шаги SPEC это покрывают.
+- Решение 6: pull.py:837-846 — если ветка не отстаёт, возвращается Fresh() без чекпоинта и без merge. Факт верен.
+- guard.py:5027 — повтор пути перезаписывает прежний (решение 4 верно).
+- Пути обхода (а)–(д) закрыты: новый класс, `if`/`try` с def и присваивания остаются в дереве; повторное def чужой функции ловит (д).
+- Существующие тесты: последовательностей side_effect на ls_tree_files/show в пути in_dev нет; test_guard_test_groups перебирает только re.Pattern с «Группа»; сторож gate_target_guard распространяется на новый модуль.
 
 ## Где остановился
-- SPEC-AUDIT.md сдан: status ready, verdict concerns, 7 отклонений (главные: зависимость суммы от версии Python; SyntaxError detect_encoding не описан; повторное def чужой функции обходит (в)/(г)). guard.py — ок.
+- SPEC-AUDIT.md: verdict pass, три замечания без отклонений (текст «git не ответил» на испорченном перечне; AC-6 подменяет закрытую обёртку; формулировка мутации AC-1 про advance).
 
 ## Чего не хватило
-- Нет python3.11 на машине — разницу ast.dump 3.11/3.13 подтвердил по документированному поведению 3.13 и выводу 3.13, не прогоном 3.11.
+- python3.11 на машине нет: ValueError на нулевом байте в 3.11 взят из документации.
