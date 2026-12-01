@@ -85,6 +85,12 @@ REPLACEMENT_REFUSAL_ACTION = "переход отклонён: заменяем�
 # форму функций `tests/` чинит developer; сбой git — Оператор.
 FORM_REFUSAL_ACTION = "переход отклонён: форма тестов"
 FORM_GIT_REFUSAL_ACTION = "переход отклонён: форма тестов — git не ответил"
+# Гейт кода вне тестовых функций общего файла задачи (SPEC
+# 01M8RMM0E4VHEF5CDCE1NREY70, требование 4): находки чинит developer, сбой
+# git — Оператор.
+MODULE_CODE_REFUSAL_ACTION = "переход отклонён: код вне тестовых функций"
+MODULE_CODE_GIT_REFUSAL_ACTION = ("переход отклонён: код вне тестовых функций — "
+                                  "git не ответил")
 
 # Гейт неослабления по исходам (SPEC 01M5CJVB5B5V55PQQVR2QRHWZN, требование
 # 6): только «сломан правкой» чинит developer; нестабильность, исчезновение,
@@ -127,6 +133,7 @@ REFUSAL_CLASSES = {
     OUTCOME_BROKEN_REFUSAL_ACTION: ROLE_FIXES,
     REPLACEMENT_REFUSAL_ACTION: ROLE_FIXES,
     FORM_REFUSAL_ACTION: ROLE_FIXES,
+    MODULE_CODE_REFUSAL_ACTION: ROLE_FIXES,
 
     BRANCH_UNREAD_REFUSAL_ACTION: OPERATOR_FIXES,
     NO_FAILURE_ERRORS_REFUSAL_ACTION: OPERATOR_FIXES,
@@ -134,6 +141,7 @@ REFUSAL_CLASSES = {
     SPEC_ANCHOR_REFUSAL_ACTION: OPERATOR_FIXES,
     MUTATION_CLAIM_GIT_REFUSAL_ACTION: OPERATOR_FIXES,
     FORM_GIT_REFUSAL_ACTION: OPERATOR_FIXES,
+    MODULE_CODE_GIT_REFUSAL_ACTION: OPERATOR_FIXES,
     ACCEPTANCE_CODE_COPY_REFUSAL_ACTION: OPERATOR_FIXES,
     LONG_LIVED_GIT_REFUSAL_ACTION: OPERATOR_FIXES,
     OUTCOME_INTEGRITY_REFUSAL_ACTION: OPERATOR_FIXES,

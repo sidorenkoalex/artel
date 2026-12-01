@@ -158,7 +158,8 @@ workspace, tasks, knowledge, logs). БД одна на все проекты: с
 Команды:
   init | new "<название>" [--tz <файл>] [--set <набор>] [--target <имя>]
              [--epic <id>] [--after <id>[,<id>…]]
-             [--start-after <id>[,<id>…]] [--ref <система>:<ключ>]… |
+             [--start-after <id>[,<id>…]] [--ref <система>:<ключ>]…
+             [--backlog <ключ строки бэклога>]… |
   status | show <id> |
   board --project <имя> [--json | --md | --html] |
   link [--remove] task|epic <id> <система> <ключ> [--url <url>] |
@@ -1680,7 +1681,7 @@ def _tz_arg(rest: list) -> str | None:
 _NEW_USAGE = ('new "<название>" [--tz <файл>] [--set <набор>] '
               '[--target <имя>] [--strict-tz] [--epic <id>] '
               '[--after <id>[,<id>…]] [--start-after <id>[,<id>…]] '
-              '[--ref <система>:<ключ>]…')
+              '[--ref <система>:<ключ>]… [--backlog <ключ строки бэклога>]…')
 
 
 def _parse_new_args(rest: list) -> tuple | None:
@@ -2042,8 +2043,30 @@ def _new_ref_args(rest: list) -> tuple[list, list]:
     return kept, values
 
 
+def _new_backlog_args(rest: list) -> tuple[list, list]:
+    """(argv `new` без пар `--backlog <ключ>`, ключи в порядке argv) — флаг
+    повторяется, по одному на строку бэклога (SPEC
+    01M8PZXP66P23H805J15461KDA, требование 1); ключи проверяет
+    `catalog.cmd_new` до побочных эффектов. Флаг без значения — именованный
+    отказ."""
+    kept, values = [], []
+    idx = 0
+    while idx < len(rest):
+        if rest[idx] != "--backlog":
+            kept.append(rest[idx])
+            idx += 1
+            continue
+        if idx + 1 >= len(rest) or rest[idx + 1].startswith("-"):
+            sys.exit(f"--backlog требует ключ строки docs/backlog.md "
+                     f"следующим аргументом.\n{_NEW_USAGE}")
+        values.append(rest[idx + 1])
+        idx += 2
+    return kept, values
+
+
 def _cmd_new(rest: list) -> None:
     rest, refs = _new_ref_args(rest)
+    rest, backlog = _new_backlog_args(rest)
     rest, strict_tz = _new_strict_tz_arg(rest)
     rest, model_set = _new_set_arg(rest)
     rest, target = _new_target_arg(rest)
@@ -2073,6 +2096,8 @@ def _cmd_new(rest: list) -> None:
         options["start_after"] = start_after
     if refs:
         options["refs"] = refs
+    if backlog:
+        options["backlog"] = backlog
     catalog.cmd_new(title, tz_path=tz_path, model_set=model_set, **options)
 
 

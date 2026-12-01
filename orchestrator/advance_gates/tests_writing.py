@@ -1,6 +1,7 @@
 """`_tests_writing_*`, `_origin_push_gate`, `_registry_gate`,
 `_freshness_refuses` (SPEC 01M2CYQR0357VAQFZ5VACJD9TD, требование 1) —
 перенесено дословно из `orchestrator/fsm_advance.py`."""
+import hashlib
 import os
 import re
 from pathlib import Path
@@ -13,10 +14,11 @@ from .. import (acceptance, artifact_branch, artifacts, checkpoint, config,
                 yamlmini)
 from ..reporters import outcome
 from ._base import GateRefusal
-from .acceptance import (blob_sha256, criterion_files, file_records,
-                         in_outcome_bounds, is_repeat, long_lived_manifest_rel,
-                         not_passed_kind, outcome_kind, record_criterion,
-                         record_location)
+from .acceptance import (blob_bytes, criterion_files, file_records,
+                         in_outcome_bounds, is_repeat,
+                         long_lived_functions_manifest_rel,
+                         long_lived_manifest_rel, not_passed_kind,
+                         outcome_kind, record_criterion, record_location)
 from .refusal_classes import (FAIL_TO_PASS_PREPARE_REFUSAL_ACTION,
                               FAIL_TO_PASS_REFUSAL_ACTION,
                               LONG_LIVED_GIT_REFUSAL_ACTION,
@@ -677,17 +679,32 @@ def _tests_writing_manifest_gate(conn, task_id: str, code_branch: str,
     правку ловила нынешняя сверка лока. Суммы — от байтов файлов в дереве
     головы кодовой ветки. Перечень без записей — пустой файл, тоже
     записывается: отсутствие файла в дереве лока значит «лок снят до
-    внедрения перечня», а не «файлов нет». Сбой git — отказ."""
+    внедрения перечня», а не «файлов нет». Сбой git — отказ.
+
+    У задачи артели тем же коммитом пишется перечень функций (SPEC
+    01M8Q3Y2VWRMR3QRSP3RKVEBE4, требование 1): суммы тестовых функций тех
+    же файлов; файл, который не разбирается, — отказ до записи обоих."""
     repo = workspace.task_repo(task_id)
     head = gitcmd.branch_head_sha(code_branch, repo=repo)
+    with_functions = repo_context.is_artel(workspace.task_target(task_id))
     digests: dict[str, str] = {}
+    functions: dict[str, str] = {}
     for path in paths:
-        digest = blob_sha256(head, path, repo) if head else None
-        if digest is None:
+        data = blob_bytes(head, path, repo) if head else None
+        if data is None:
             return _long_lived_git_refusal(
                 task_id, f"{path}: сумма на голове {code_branch} не "
                          f"посчитана — git не ответил, перечень не записан")
-        digests[path] = digest
+        digests[path] = hashlib.sha256(data).hexdigest()
+        if with_functions:
+            found, reason = guard.long_lived_function_digests(path, data)
+            if found is None:
+                hint = f"исправь файл и повтори artel.py advance {task_id}"
+                return GateRefusal(
+                    LONG_LIVED_ACTION,
+                    f"{reason} — перечень функций не записан\nдальше: {hint}",
+                    hint)
+            functions.update(found)
     rel = long_lived_manifest_rel(task_id)
     drift = fixation.ref_drift(conn, task_id)
     if drift is not None and drift.moved:
@@ -703,14 +720,20 @@ def _tests_writing_manifest_gate(conn, task_id: str, code_branch: str,
             f"{rel} не записан в ветку документов: {drift.text()}",
             f"восстанови {artifact_branch.branch_name(task_id)} или разбери "
             f"инцидент, затем artel.py advance {task_id}")
+    documents = {rel: guard.render_long_lived_manifest(digests)}
+    counted = ""
+    if with_functions:
+        documents[long_lived_functions_manifest_rel(task_id)] = \
+            guard.render_long_lived_functions_manifest(functions)
+        counted = f", {len(functions)} функций"
     sha = artifact_branch.commit_files(
-        task_id, {rel: guard.render_long_lived_manifest(digests)},
+        task_id, documents,
         f"{task_id}: перечень долгоживущих тестов (выход из tests_writing)")
     if not sha:
         return _long_lived_git_refusal(
             task_id, f"{rel} не записан в ветку документов — git не ответил")
     store.journal(conn, task_id, "fsm", "перечень долгоживущих тестов записан",
-                  f"{rel}: {len(digests)} файл(ов), sha {sha}")
+                  f"{rel}: {len(digests)} файл(ов){counted}, sha {sha}")
     # Запись пульта перефиксирует свой коммит сама: переход ниже сверяет
     # голову с фиксацией (SPEC 01M41AB597B330P2RCXCMVRZPE, требование 4).
     store.record_fixation(conn, task_id)
