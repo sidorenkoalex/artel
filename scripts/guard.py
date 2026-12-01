@@ -5034,9 +5034,6 @@ def parse_long_lived_manifest(text: str) -> tuple[dict[str, str] | None, str]:
 LONG_LIVED_FUNCTIONS_MANIFEST_NAME = "long_lived_functions.sha256.txt"
 _FUNCTIONS_MANIFEST_LINE = re.compile(
     r"([0-9a-f]{64})  (\S(?:(?!::).)*::[A-Za-z_]\w*(?:::[A-Za-z_]\w*)?)")
-# Одиночный возврат каретки: `ast` считает его концом строки, деление по
-# байту `\n` — нет, и номера строк узлов расходятся с байтами блоба.
-_LONE_CR = re.compile(rb"\r(?!\n)")
 
 
 def long_lived_function_digests(path: str, data: bytes) -> tuple[dict[str, str] | None, str]:
@@ -5049,7 +5046,11 @@ def long_lived_function_digests(path: str, data: bytes) -> tuple[dict[str, str] 
     байту `\\n` вместе с ним, концы строк не перекодируются: сумма не
     зависит от положения функции и от остального текста файла. Отбор
     функций — `_collect_qualified_test_functions`, своего правила нет."""
-    if _LONE_CR.search(data):
+    # Одиночный возврат каретки: `ast` считает его концом строки, деление по
+    # байту `\n` — нет, и номера строк узлов расходятся с байтами блоба.
+    # Счёт байтов, а не выражение модуля: выражения уровня модуля guard
+    # строковые (их перебирает tests/test_guard_test_groups.py).
+    if data.count(b"\r") != data.count(b"\r\n"):
         return None, f"{path}: одиночный возврат каретки вне перевода строки"
     try:
         tree = ast.parse(data.decode("utf-8"))
