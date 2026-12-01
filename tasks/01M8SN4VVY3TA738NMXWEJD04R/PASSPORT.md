@@ -8,3 +8,4 @@
 2026-12-01 20:48:46Z  tests_writing  actor=operator
 2026-12-01 20:56:09Z  in_dev  actor=fsm
 2026-12-01 21:10:50Z  verifying  actor=fsm
+2026-12-01 23:06:50Z  escalated  actor=fsm
