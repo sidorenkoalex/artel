@@ -25,7 +25,11 @@ schema_version: 5
   строки блоба — сегменты по `\n` вместе с ним, диапазон от первого
   декоратора по `end_lineno`), `render_long_lived_functions_manifest`,
   строгий `parse_long_lived_functions_manifest` (регулярка
-  `<64 hex>␣␣<путь без ::>::<имя>[::<имя>]`).
+  `<64 hex>␣␣<путь без ::>::<остаток>`, остаток делится по `::` на один
+  или два сегмента, каждый — `str.isidentifier()`: разбор принимает ровно
+  те имена Python, что пишет запись, в том числе не-ASCII вроде
+  `Проверка` — замечание ревью R1-F1; сторож —
+  `tests/test_guard_functions_manifest.py`).
 - **Чтение «чей это тест»** (`advance_gates/acceptance.py`):
   `long_lived_functions_manifest(task_id, t, target)` — из дерева
   `tests_locked_sha` через `gitcmd.ls_tree_files`/`gitcmd.show`; область —
@@ -88,6 +92,12 @@ schema_version: 5
 | 7 | 3, 4 (иных путей записи нет; лок каталога не тронут) |
 | 8 | 2, 3, 4 (имена и сигнатуры закрытых функций прежние) |
 | 9 | 5 |
+
+Итерация 2 (R1-F1): `tests/test_guard_functions_manifest.py` 4/4, проверен
+мутациями (ASCII-only разбор — красный круговой тест; разбор без проверки
+сегментов — красные три отказа); `function_digests`, `test_guard_test_groups`,
+`test_long_lived_manifest` — 58 passed; `manifest_boundaries` + `amend_functions`
+— 35 passed; карта регенерирована.
 
 Проверка: `tests/test_01m8q3y2vwrmr3qrsp3rkvebe4_function_digests.py` 20/20,
 `…_manifest_boundaries.py` 19/19, `…_amend_functions.py` 16/16 — зелёные
