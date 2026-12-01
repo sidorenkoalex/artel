@@ -1,7 +1,7 @@
 """Связь строки бэклога с задачей на настоящем git: `new --backlog`, закрытие `kill`, доставка `note --flush`.
 
 Группа: долгоживущий
-Красен до реализации: `catalog.cmd_new` не принимает именованный `backlog` (TypeError), функций `notes.backlog_link_check`, `notes.apply_expected_state`, `notes.closing_backlog_state` и `notes.hold_backlog_state` нет (AttributeError), `kill` записей состояния не удерживает, отправка не знает записей с ожидаемым началом, `note --flush` при пустом удержании вершину клона не освежает; метод `test_ac8_plain_set_state_replaces_whole_cell` зелен и до реализации — он держит прежнюю замену ячейки целиком записью `set-state` без ожидаемого начала, которую реализация обязана сохранить.
+Красен до реализации: `catalog.cmd_new` не принимает именованный `backlog` (TypeError), функций `notes.backlog_link_check`, `notes.apply_expected_state`, `notes.closing_backlog_state`, `notes.hold_backlog_state` и публичного узла закрытия `cleanup.commit_closing` нет (AttributeError), `kill` записей состояния не удерживает, отправка не знает записей с ожидаемым началом, `note --flush` при пустом удержании вершину клона не освежает; метод `test_ac8_plain_set_state_replaces_whole_cell` зелен и до реализации — он держит прежнюю замену ячейки целиком записью `set-state` без ожидаемого начала, которую реализация обязана сохранить.
 
 Связка, которую держит файл: «командная функция пульта (`catalog.cmd_new`,
 `cleanup.cmd_kill`, `notes.cmd_note`) — БД задач и журнал — удержанные
@@ -16,13 +16,11 @@ bare-origin, отвергающий запись (только `exit 1`, без 
 нет. Метки строк, идентификаторы посторонних задач и выбор строк — от
 зерна `random`; зерно печатается и входит в текст провала.
 
-Узел закрытия `done` (`fsm_merge_gate` после `_finalize_done_state`)
-публичного входа без мержа не имеет — его части AC-6, AC-7 и AC-9 вынесены
-в эскалацию ниже.
+Узел закрытия `done` (ответ Оператора ANSWER-1, вариант (а)) — публичная
+`cleanup.commit_closing` на задаче, переведённой в `done` так же, как это
+делает слияние (`store.set_state` в `done`), без `approve` на гейте
+слияния: `origin/main` и известная клону вершина не двигаются мержем.
 """
-# AC-6: escalate — узел закрытия `done` («переход в done через узел закрытия слияния») — закрытая `cleanup._commit_closing`: долгоживущий файл `tests/` не вправе её звать (guard: признак закрытого имени), а публичный путь — `approve` на `merge_gate` — сам мержит и отправляет `origin/main` и двигает известную клону вершину, что противоречит «origin/main прежний»; как проверять done-часть AC-6, AC-7 (`закрыто <id>` после `done`) и AC-9 (закрытие в `done` доходит до конца узла)? Варианты: (а) реализация выносит публичную функцию узла закрытия (например `cleanup.commit_closing`) и SPEC называет её поверхностью; (б) done-часть — в разовом файле планки с вызовом закрытой функции; (в) done-часть снимается с критериев (держит ревью по диффу). Дефолт при молчании — (а). Части `kill` этих критериев покрыты тестами ниже.
-# AC-7: escalate — done-часть (доставка `закрыто <id>` после закрытия `done`) упирается в тот же вопрос, что AC-6; часть `killed` покрыта тестами ниже.
-# AC-9: escalate — done-часть («закрытие в done доходит до конца узла закрытия») упирается в тот же вопрос, что AC-6; части `new` и `kill` покрыты тестами ниже.
 import contextlib
 import errno
 import io
@@ -249,6 +247,19 @@ def kill(task_id: str) -> tuple:
 
 def note(*argv: str) -> tuple:
     return run(notes.cmd_note, list(argv))
+
+
+def close_done(task_id: str) -> tuple:
+    """Закрытие слиянием: задача переведена в `done`, как перед узлом закрытия, затем `cleanup.commit_closing`."""
+    conn = store.db()
+    state = store.get_task(conn, task_id)["state"]
+    store.set_state(conn, task_id, "done", "orchestrator", expected_state=state,
+                    detail="смержено")
+    return run(cleanup.commit_closing, conn, task_id)
+
+
+def close(task_id: str, outcome: str) -> tuple:
+    return kill(task_id) if outcome == "killed" else close_done(task_id)
 
 
 def push_origin(box, change) -> None:
@@ -601,26 +612,74 @@ def test_ac6_kill_only_holds_closing_record(box, case, window):
     assert pending() == after, why(box, again_out)
 
 
+@pytest.mark.parametrize("window", ["закрыто", "открыто"])
+def test_ac6_done_closing_only_holds_closing_record(box, window):
+    """Узел закрытия `done` задачи со связью удерживает одну запись `закрыто <id>` с ожидаемым `в задаче <id>`; `origin` и клон прежние.
+
+    Сценарий: задача заведена `new --backlog`; в удержании посторонняя
+    запись; в `origin` коммит новее известной клону вершины; окно тишины
+    закрыто либо открыто. Задача переведена в `done`, затем
+    `cleanup.commit_closing`. Коммит закрытия записан; новая удержанная
+    запись ровно одна — `set-state`, ключ,
+    `closing_backlog_state(id, "done")`, ожидаемое `в задаче <id>`, id
+    задачи; прежние записи на месте; `origin/main`, известная клону
+    вершина и рабочее дерево клона прежние.
+
+    Ловит мутацию: запись закрытия удерживается только на пути `kill`
+    (у `done` новой записи нет); состояние `открыто` вместо `закрыто <id>`
+    у `done`; отправка из узла закрытия при закрытом окне (сдвигается
+    `origin/main`); обращение к `origin` за свежей вершиной; попутная
+    отправка удержанных.
+    """
+    key = box.keys[box.rng.choice(VALID_ROWS)]
+    task_id = linked_task(box, key)
+    foreign, _line = foreign_insert(box)
+    hold_raw(foreign, first=False)
+    if window == "открыто":
+        open_window(box)
+    newer_origin_commit(box)
+    before, held = clone_state(box), pending()
+
+    out, exc, _ = close_done(task_id)
+
+    assert exc is None, why(box, out)
+    assert store.get_task(store.db(), task_id)["state"] == "done", why(box, out)
+    assert snapshot.CLOSING_ACTION in actions(task_id), why(box, actions(task_id))
+    assert clone_state(box) == before, why(box, f"окно {window}: {out}")
+    after = pending()
+    assert all(r in after for r in held), why(box, "прежняя запись снята")
+    fresh = added(held, after)
+    assert len(fresh) == 1, why(box, f"{fresh}")
+    record = fresh[0]
+    assert record.get("kind") == "set-state" and record.get("key") == key, why(box, record)
+    assert record.get("text") == notes.closing_backlog_state(task_id, "done"), why(box, record)
+    assert f"в задаче {task_id}" in record.values() and task_id in record.values(), (
+        why(box, record))
+
+
 # --------------------------------------------------------------------- AC-7
 
-def test_ac7_pending_lists_and_flush_delivers_in_order(box):
-    """Запись заведения и запись `kill` видны в `note --pending` и уходят одной отправкой: строка `открыто` с прежним текстом условия.
+@pytest.mark.parametrize("outcome", ["killed", "done"])
+def test_ac7_pending_lists_and_flush_delivers_in_order(box, outcome):
+    """Запись заведения и запись закрытия видны в `note --pending` и уходят одной отправкой: строка с состоянием исхода и прежним текстом условия.
 
     Сценарий: строка «отложено: слияние соседней задачи»; `new --backlog`,
-    затем `kill`. `note --pending` перечисляет все удержанные записи,
-    запись заведения — со своим состоянием. `note --flush` делает один
-    `git push`; текст документа в `origin/main` равен цепочке
+    затем закрытие — `kill` либо `done` через узел закрытия
+    `cleanup.commit_closing`. `note --pending` перечисляет все удержанные
+    записи, запись заведения — со своим состоянием. `note --flush` делает
+    один `git push`; текст документа в `origin/main` равен цепочке
     `apply_expected_state` от вершины до отправки: запись заведения, затем
     запись закрытия (обе применены); строка несёт «открыто: слияние
-    соседней задачи»; удержание пусто.
+    соседней задачи» после `kill` либо «закрыто <id>: слияние соседней
+    задачи» после `done`; удержание пусто.
 
     Ловит мутацию: запись закрытия применена раньше записи заведения
     (строка остаётся «в задаче <id>»); текст условия потерян при доставке;
-    каждая запись отправляется своим push.
+    каждая запись отправляется своим push; у `done` доставлено `открыто`.
     """
     key = box.keys["отложено"]
     task_id = linked_task(box, key)
-    kill_out, kill_exc, _ = kill(task_id)
+    kill_out, kill_exc, _ = close(task_id, outcome)
     assert kill_exc is None, why(box, kill_out)
     assert len(pending()) == 2, why(box, f"{pending()}")
 
@@ -632,8 +691,8 @@ def test_ac7_pending_lists_and_flush_delivers_in_order(box):
     base = origin_text(box)
     word = notes.backlog_link_check(base, key)[0]
     first = notes.apply_expected_state(base, key, word, f"в задаче {task_id}")
-    second = notes.apply_expected_state(first["text"], key, f"в задаче {task_id}",
-                                        notes.closing_backlog_state(task_id, "killed"))
+    closing = notes.closing_backlog_state(task_id, outcome)
+    second = notes.apply_expected_state(first["text"], key, f"в задаче {task_id}", closing)
     assert first["applied"] and second["applied"], why(box, f"{first} {second}")
 
     with git_spy() as calls:
@@ -644,7 +703,9 @@ def test_ac7_pending_lists_and_flush_delivers_in_order(box):
     assert len(pushes) == 1, why(box, f"{pushes}")
     delivered = origin_text(box)
     assert delivered == second["text"], why(box, out)
-    assert "| открыто: слияние соседней задачи |" in delivered, why(box, delivered)
+    shown = {"killed": "открыто", "done": f"закрыто {task_id}"}[outcome]
+    assert closing == shown, why(box, closing)
+    assert f"| {shown}: слияние соседней задачи |" in delivered, why(box, delivered)
     assert pending() == [], why(box, f"{pending()}")
 
 
@@ -879,10 +940,43 @@ def test_ac9_hold_failure_keeps_kill_cleanup(box, kind):
     assert any(r in out for r in reasons), why(box, out)
 
 
-def test_ac9_task_without_link_touches_no_backlog(box):
-    """Задача без связи: `new` и `kill` не читают файл бэклога, не зовут удержание и записей не создают.
+@pytest.mark.parametrize("kind", ["SystemExit", "ошибка файловой системы"])
+def test_ac9_hold_failure_keeps_done_closing(box, kind):
+    """Сбой удержания в узле закрытия `done` — узел доходит до конца: коммит закрытия записан, журнал и вывод называют причину.
 
-    Сценарий: `new` без параметра и `kill` этой задачи под шпионом git и
+    Сценарий: задача заведена `new --backlog` и переведена в `done`;
+    удержание записи закрытия завершается `SystemExit` (подмена
+    `notes.hold_backlog_state`) либо ошибкой файловой системы.
+    `cleanup.commit_closing` — без `SystemExit`; задача `done`; в журнале
+    «коммит закрытия»; в журнале «строка бэклога: запись не удержана» с
+    ключом, состоянием `закрыто <id>` и причиной; вывод называет причину.
+
+    Ловит мутацию: перехват только `Exception` — `SystemExit` удержания
+    обрывает узел закрытия; удержание стоит до коммита закрытия и сбой
+    его прерывает.
+    """
+    key = box.keys[box.rng.choice(VALID_ROWS)]
+    task_id = linked_task(box, key)
+    patch, reasons = hold_failure(box, kind)
+
+    with patch:
+        out, exc, _ = close_done(task_id)
+
+    assert exc is None, why(box, out)
+    assert store.get_task(store.db(), task_id)["state"] == "done", why(box, out)
+    assert snapshot.CLOSING_ACTION in actions(task_id), why(box, actions(task_id))
+    records = details(task_id, NOT_HELD)
+    state = notes.closing_backlog_state(task_id, "done")
+    assert any(key in d and state in d and any(r in d for r in reasons) for d in records), (
+        why(box, f"{records}"))
+    assert any(r in out for r in reasons), why(box, out)
+
+
+@pytest.mark.parametrize("outcome", ["killed", "done"])
+def test_ac9_task_without_link_touches_no_backlog(box, outcome):
+    """Задача без связи: `new` и закрытие (`kill` либо узел закрытия `done`) не читают файл бэклога, не зовут удержание и записей не создают.
+
+    Сценарий: `new` без параметра и закрытие этой задачи под шпионом git и
     записывающей подменой `notes.hold_backlog_state`. Ни один git-вызов не
     называет `docs/backlog.md`, подмена не вызвана, удержание пусто.
 
@@ -892,7 +986,7 @@ def test_ac9_task_without_link_touches_no_backlog(box):
     with mock.patch.object(notes, "hold_backlog_state") as hold, git_spy() as calls:
         out, exc, task_id = new(title="Задача без связи")
         assert exc is None, why(box, out)
-        out, exc, _ = kill(task_id)
+        out, exc, _ = close(task_id, outcome)
         assert exc is None, why(box, out)
 
     touched = [c for c in calls if any(BACKLOG in a for a in c)]
