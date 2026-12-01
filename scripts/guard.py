@@ -5032,8 +5032,10 @@ def parse_long_lived_manifest(text: str) -> tuple[dict[str, str] | None, str]:
 # требования 1–3): лежит рядом с перечнем файлов, строка
 # `<sha256>␣␣<путь>::<функция>` или `<sha256>␣␣<путь>::<Класс>::<метод>`.
 LONG_LIVED_FUNCTIONS_MANIFEST_NAME = "long_lived_functions.sha256.txt"
-_FUNCTIONS_MANIFEST_LINE = re.compile(
-    r"([0-9a-f]{64})  (\S(?:(?!::).)*::[A-Za-z_]\w*(?:::[A-Za-z_]\w*)?)")
+# Имя после пути проверяется `str.isidentifier`, а не классом символов
+# регулярки: запись кладёт любое имя Python (в том числе `Проверка`), и
+# разбор обязан принять ровно его.
+_FUNCTIONS_MANIFEST_LINE = re.compile(r"([0-9a-f]{64})  (\S(?:(?!::).)*)::(.+)")
 
 
 def long_lived_function_digests(path: str, data: bytes) -> tuple[dict[str, str] | None, str]:
@@ -5082,10 +5084,11 @@ def parse_long_lived_functions_manifest(text: str) -> tuple[dict[str, str] | Non
         if not line:
             continue
         match = _FUNCTIONS_MANIFEST_LINE.fullmatch(line)
-        if match is None:
+        names = match.group(3).split(TEST_NAME_SEP) if match else []
+        if not 1 <= len(names) <= 2 or not all(name.isidentifier() for name in names):
             return None, (f"строка {n} перечня функций не по формату "
                           "«<sha256>  <путь>::<имя>[::<имя>]»")
-        digests[match.group(2)] = match.group(1)
+        digests[f"{match.group(2)}{TEST_NAME_SEP}{match.group(3)}"] = match.group(1)
     return digests, ""
 
 
