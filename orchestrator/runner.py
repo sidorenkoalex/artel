@@ -1584,7 +1584,12 @@ def _missing_required_artifact(role: str, cwd: Path, task_id: str,
                               f"{task_id}: {decision.refusal}")
             return (f"acceptance_tests/ (файл в "
                     f"tasks/{task_id}/acceptance_tests/)")
-        if _has_own_long_lived_test(cwd, task_id, profile):
+        # Файлы модуля из зон — только у задачи артели (SPEC
+        # 01M8SE352G4BYM2TDH4GHYYN86, требование 8).
+        zones = (checkpoint._declared_zones(store.get_task(conn, task_id))
+                 if conn is not None and store.task_exists(conn, task_id)
+                 and repo_context.is_artel(target) else [])
+        if own_long_lived_test(cwd, task_id, profile, zones):
             return None
         return (f"acceptance_tests/ (файл в tasks/{task_id}/acceptance_tests/ "
                 f"либо долгоживущий файл "
@@ -1624,6 +1629,36 @@ def _has_own_long_lived_test(cwd: Path, task_id: str, profile) -> bool:
     paths = changed.stdout.splitlines() + untracked.stdout.splitlines()
     return any(profile.is_long_lived(task_id, rel)
                and (cwd / rel).is_file() for rel in paths)
+
+
+def own_long_lived_test(cwd: Path, task_id: str, profile,
+                        zones: list[str]) -> bool:
+    """Обязательный артефакт test_author в рабочем каталоге роли (SPEC
+    01M8SE352G4BYM2TDH4GHYYN86, требование 8): прежний долгоживущий файл
+    задачи (`_has_own_long_lived_test`) либо файл модуля из зон `zones`
+    (`guard.module_test_files`), новый или изменённый против базы ветки, с
+    хотя бы одной добавленной функцией без ошибок правила
+    `guard.appended_test_functions`. Правка одного комментария и файл вне
+    зон артефактом не считаются. Git не ответил — `False`, как у прежнего
+    ответа."""
+    if _has_own_long_lived_test(cwd, task_id, profile):
+        return True
+    modules = [rel for rel in guard.module_test_files(zones)
+               if (cwd / rel).is_file()]
+    if not modules:
+        return False
+    base = gitcmd.diff_base("HEAD", repo=cwd)
+    if base is None:
+        return False
+    for rel in modules:
+        data, ok = checkpoint.base_file_bytes(cwd, base, rel)
+        if not ok:
+            return False
+        added, errors = guard.appended_test_functions(rel, data,
+                                                      (cwd / rel).read_bytes())
+        if added and not errors:
+            return True
+    return False
 
 
 def _resolved_task_model(role: str, t=None):
