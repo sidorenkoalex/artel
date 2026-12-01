@@ -184,6 +184,105 @@ def long_lived_manifest(task_id: str, t, target: str
     return guard.parse_long_lived_manifest(text)
 
 
+def _ident_path(target: str) -> str:
+    """Путь файла цели: часть до первого `::` (у пути файла — он сам)."""
+    return target.split(guard.TEST_NAME_SEP, 1)[0]
+
+
+def long_lived_targets(task_id: str, t, target: str
+                       ) -> tuple[list[str] | None, str]:
+    """Цели прогона долгоживущих тестов задачи (ADR-0033 пп.7, 9; SPEC
+    01M8RMM649BJKFCAQ894XBYFW5, требование 1): пути перечня файлов и
+    идентификаторы перечня функций, чей файл не в перечне файлов, —
+    отсортированным списком. Идентификатор `путь::функция` или
+    `путь::Класс::метод` — он же узел pytest: функции общего файла идут
+    узлами, а не файлом целиком (чужие функции файла задаче не судьи).
+
+    Перечня функций нет — ровно ключи перечня файлов; ошибка любого из
+    двух чтений — (None, причина)."""
+    digests, reason = long_lived_manifest(task_id, t, target)
+    if digests is None:
+        return None, reason
+    functions, reason = long_lived_functions_manifest(task_id, t, target)
+    if reason:
+        return None, reason
+    shared = {ident for ident in functions or {}
+              if _ident_path(ident) not in digests}
+    return sorted(set(digests) | shared), ""
+
+
+def _text_lines(text: str) -> list[str]:
+    """Строки текста по `\\n` вместе с ним — деление правила Т5
+    (`guard.long_lived_function_digests`), а не `str.splitlines`."""
+    parts = text.split("\n")
+    return [part + "\n" for part in parts[:-1]] + [parts[-1]]
+
+
+def _function_span(ident: str, text: str) -> tuple[int, int] | None:
+    """(первая, последняя) строка от 1 функции `ident` в тексте её файла по
+    правилу Т5: от первого декоратора (без декораторов — от `def`) по
+    `end_lineno` включительно; отбор — тестовые функции
+    (`guard.qualified_test_methods`). `None` — такой функции в тексте нет."""
+    qualname = ident.split(guard.TEST_NAME_SEP, 1)[1]
+    node = guard.qualified_test_methods(text).get(qualname)
+    if node is None:
+        return None
+    start = node.decorator_list[0].lineno if node.decorator_list else node.lineno
+    return start, node.end_lineno
+
+
+def _function_text(ident: str, text: str) -> str | None:
+    """Текст функции `ident`, вырезанный из текста её файла; `None` —
+    функции в тексте нет."""
+    span = _function_span(ident, text)
+    if span is None:
+        return None
+    return "".join(_text_lines(text)[span[0] - 1:span[1]])
+
+
+def long_lived_texts(task_id: str, t, target: str
+                     ) -> tuple[list[tuple[str, str]] | None, str]:
+    """Пары (цель, текст) долгоживущих тестов задачи с головы кодовой ветки
+    (SPEC 01M8RMM649BJKFCAQ894XBYFW5, требование 2) — по целям
+    `long_lived_targets`: у файла перечня файлов — весь текст, у функции
+    общего файла — только её строки. Пометки критериев и номера функции
+    общего файла считаются по её тексту, чужие функции файла не вносят своих.
+
+    Пометка `# AC-n` с отступом на строках функции — ошибка источников,
+    как у планки (`guard.indented_ac_marker_hits`): с колонки 0 её видит
+    `guard.AC_MARKER`, с отступом она молча выпала бы. Непрочитанный файл,
+    функция перечня, которой на голове нет, и ошибка чтения перечней —
+    (None, причина)."""
+    targets, reason = long_lived_targets(task_id, t, target)
+    if targets is None:
+        return None, f"перечень долгоживущих файлов не прочитан: {reason}"
+    repo = workspace.task_repo(task_id)
+    files: dict[str, str] = {}
+    pairs: list[tuple[str, str]] = []
+    for ident in targets:
+        path = _ident_path(ident)
+        if path not in files:
+            text, reason = gitcmd.show(t["branch"], path, repo=repo)
+            if text is None:
+                return None, (f"долгоживущий файл планки не прочитан: {path} "
+                              f"({reason})")
+            files[path] = text
+        text = files[path]
+        if ident == path:
+            pairs.append((ident, text))
+            continue
+        span = _function_span(ident, text)
+        if span is None:
+            return None, (f"функции {ident} перечня функций нет в файле {path} "
+                          f"на голове ветки {t['branch']}")
+        for lineno, why in guard.indented_ac_marker_hits(text):
+            if span[0] <= lineno <= span[1]:
+                return None, (f"функция {ident}: строка {lineno} файла "
+                              f"{path} — {why}")
+        pairs.append((ident, "".join(_text_lines(text)[span[0] - 1:span[1]])))
+    return pairs, ""
+
+
 def _long_lived_manifest_refuses(conn, task_id: str) -> bool:
     """Общий узел сверки перечня долгоживущих файлов с головой кодовой
     ветки (SPEC 01M3N3Z1ZHTGMSQZ4SNRYNJ2SJ, требование 7, рубежи Р4:
@@ -288,21 +387,31 @@ def _seed_repeats_escalate(conn, task_id: str, t, long_lived: list[str],
     долгоживущие файлы залочены, разработчик их не правит, чинит Оператор
     командой `amend-tests` (решение Оператора 06.10 на гейте SPEC).
 
-    `True` — задача переведена в `escalated` (журнал и печать сделаны)."""
+    `True` — задача переведена в `escalated` (журнал и печать сделаны).
+
+    Узел функции общего файла (SPEC 01M8RMM649BJKFCAQ894XBYFW5, требование
+    3) повторяется отдельным вызовом `run_repeat` и называется в детали
+    своим идентификатором: имя из отчёта сопоставляется с файлом, и при
+    нескольких узлах одного файла вызов назвал бы чужой узел, а при одном —
+    удвоил бы его."""
     seeded = [rel for rel in long_lived
-              if acceptance.carries_random_seed(run_cwd / rel)]
+              if acceptance.carries_random_seed(run_cwd / _ident_path(rel))]
     if not seeded:
         return False
+    files = [rel for rel in seeded if rel == _ident_path(rel)]
+    batches = ([(files, None)] if files else []) + [
+        ([rel], rel) for rel in seeded if rel != _ident_path(rel)]
     repeats = config.LONG_LIVED_SEED_REPEATS
     red: dict[str, list[str]] = {}
     for number in range(1, repeats + 1):
-        for test in acceptance.run_repeat(seeded, run_cwd, command=command,
-                                          task_id=task_id):
-            seeds = (", ".join(f"зерно: {s}" for s in test.seeds)
-                     if test.seeds else "зерно не напечатано")
-            note = f" ({test.note})" if test.note else ""
-            red.setdefault(test.node, []).append(
-                f"повтор {number}: {seeds}{note}")
+        for batch, node in batches:
+            for test in acceptance.run_repeat(batch, run_cwd, command=command,
+                                              task_id=task_id):
+                seeds = (", ".join(f"зерно: {s}" for s in test.seeds)
+                         if test.seeds else "зерно не напечатано")
+                note = f" ({test.note})" if test.note else ""
+                red.setdefault(node or test.node, []).append(
+                    f"повтор {number}: {seeds}{note}")
     if not red:
         return False
     tests = "; ".join(f"{node} — {', '.join(runs)}"
@@ -350,7 +459,10 @@ class CriterionFile:
     корня репозитория, `name` — как файл называют находки (имя файла
     планки либо путь долгоживущего), `profile` — компонент-владелец,
     `labelled` — метка `AC-<n>: `, `numbers` — критерии его тестов по
-    тексту, `green` — у файла планки маркер «Зелёный с рождения:»."""
+    тексту, `green` — у файла планки маркер «Зелёный с рождения:»,
+    `problem` — узел функции общего файла не разобран (компонента нет или
+    текст не прочитан): причина с узлом, которую называет проверка ветки
+    (SPEC 01M8RMM649BJKFCAQ894XBYFW5, требование 4)."""
     rel: str
     name: str
     profile: object
@@ -358,6 +470,7 @@ class CriterionFile:
     numbers: frozenset
     plank: bool
     green: bool = False
+    problem: str = ""
 
 
 def _plank_file_profile(name: str, rule, profiles):
@@ -386,7 +499,14 @@ def criterion_files(task_id: str, tdir: Path, run_cwd: Path, rule, profiles,
     """Тестовые файлы планки каталога `tdir/acceptance_tests` и свои
     долгоживущие файлы `long_lived` (пути от `run_cwd`) с компонентом из
     `profiles`: файл планки — по правилу планки, долгоживущий — по
-    компоненту, чьему шаблону он подходит. Файл без компонента пропущен."""
+    компоненту, чьему шаблону он подходит. Файл без компонента пропущен.
+
+    Узел функции общего файла `путь::…` (SPEC 01M8RMM649BJKFCAQ894XBYFW5,
+    требование 4) — компонент, в чьём `long_lived_dir` лежит файл узла;
+    номера — только по строкам функции, вырезанным из файла головы дерева
+    прогона (`gitcmd.show("HEAD", …, repo=run_cwd)`), а не с диска: чужие
+    функции файла и незакоммиченная правка критериев не дают. Узел без
+    компонента или без текста не пропускается — элемент с `problem`."""
     files: list[CriterionFile] = []
     tests_dir = Path(tdir) / "acceptance_tests"
     if tests_dir.is_dir():
@@ -408,6 +528,9 @@ def criterion_files(task_id: str, tdir: Path, run_cwd: Path, rule, profiles,
                 path.name, profile, labelled, frozenset(numbers), True,
                 bool(GREEN_FROM_BIRTH_MARKER.search(head))))
     for rel in long_lived:
+        if rel != _ident_path(rel):
+            files.append(_node_criterion_file(rel, run_cwd, profiles, target))
+            continue
         profile = next((p for p in profiles if p.long_lived_dir
                         and p.is_long_lived(task_id, rel)), None)
         text = _read_text(Path(run_cwd) / rel)
@@ -419,6 +542,31 @@ def criterion_files(task_id: str, tdir: Path, run_cwd: Path, rule, profiles,
         files.append(CriterionFile(rel, rel, profile, labelled,
                                    frozenset(numbers), False))
     return files
+
+
+def _node_criterion_file(node: str, run_cwd: Path, profiles,
+                         target: str) -> CriterionFile:
+    """Элемент `criterion_files` узла функции общего файла: `rel` — путь
+    файла (по нему записи отчёта находят свой файл), `name` — узел."""
+    path = _ident_path(node)
+    profile = next((p for p in profiles if p.long_lived_dir and path.startswith(
+        p.long_lived_dir.rstrip("/") + "/")), None)
+    if profile is None:
+        return CriterionFile(path, node, None, False, frozenset(), False,
+                             problem=(f"{node} — нет компонента, в чьём "
+                                      f"долгоживущем каталоге лежит {path}"))
+    text, reason = gitcmd.show("HEAD", path, repo=Path(run_cwd))
+    function = None if text is None else _function_text(node, text)
+    if function is None:
+        why = reason if text is None else "функции нет в файле"
+        return CriterionFile(path, node, profile, False, frozenset(), False,
+                             problem=(f"{node} — текст функции не прочитан "
+                                      f"с головы дерева прогона: {why}"))
+    rule_ll = project_profile.long_lived_rule(target, profile)
+    labelled = rule_ll is not None and rule_ll.is_labelled(Path(path).name)
+    numbers, _markers = guard.scan_ac_content([(path, function)], rule=rule_ll)
+    return CriterionFile(path, node, profile, labelled, frozenset(numbers),
+                         False)
 
 
 def _read_text(path: Path) -> str | None:
@@ -460,17 +608,32 @@ def record_criterion(record, cfile: CriterionFile) -> int | None:
 
 def file_records(files: list[CriterionFile], runs: dict) -> dict:
     """{файл: [записи]} — записи прогона компонента файла (`runs`: имя
-    компонента -> записи `CaseResult`) с путём файла."""
+    компонента -> записи `CaseResult`) с путём файла. Элементу узла функции
+    общего файла — только записи его функции; элемент с `problem` записей
+    не получает."""
     found: dict = {f: [] for f in files}
-    by_key = {(f.profile.component, os.path.normpath(f.rel)): f for f in files}
+    by_key: dict = {}
+    nodes: dict = {}
+    for f in files:
+        if f.problem:
+            continue
+        key = (f.profile.component, os.path.normpath(f.rel))
+        if f.plank or f.name == f.rel:
+            by_key[key] = f
+        else:
+            nodes.setdefault(key, []).append(f)
     for component, records in runs.items():
         for record in records:
             where = record_location(record)
             if where is None:
                 continue
-            cfile = by_key.get((component, os.path.normpath(where[1])))
+            key = (component, os.path.normpath(where[1]))
+            cfile = by_key.get(key)
             if cfile is not None:
                 found[cfile].append(record)
+            for node in nodes.get(key, ()):
+                if node.name == f"{node.rel}{guard.TEST_NAME_SEP}{where[2]}":
+                    found[node].append(record)
     return found
 
 
@@ -510,14 +673,16 @@ def outcome_kind(record) -> str:
 def branch_criterion_problems(files: list[CriterionFile], runs: dict) -> list[str]:
     """Находки проверки ветки (требование 6): у каждого критерия, покрытого
     тестом файлов задачи, есть запись с его меткой, и все такие записи —
-    `passed` без повторов."""
+    `passed` без повторов. Элемент с `problem` (узел функции общего файла
+    не разобран) — находка первой: критерии узла не сосчитаны, и молчать
+    о нём нельзя."""
     by_number: dict[int, list] = {}
     for cfile, records in file_records(files, runs).items():
         for record in records:
             n = record_criterion(record, cfile)
             if n is not None:
                 by_number.setdefault(n, []).append(record)
-    problems = []
+    problems = [f.problem for f in files if f.problem]
     for n in sorted(set().union(*(f.numbers for f in files)) if files else ()):
         records = by_number.get(n, [])
         if not records:
@@ -761,9 +926,12 @@ def _acceptance_run_body(conn, task_id: str, t, tdir, target: str,
         # и в повторы с зерном (SPEC 01M52EEHSRD93WMPHWB5VJYRKD,
         # 01M590GJAF0EDV4NBC4C99MFVH); `pult-pytest` — список.
         command = acceptance.place_channel(decision.profile)
-        digests, _reason = long_lived_manifest(task_id, t, target)
-        if digests is not None and t["tests_locked_sha"]:
-            long_lived = sorted(digests)
+        # Цели — файлы перечня и узлы функций общих файлов (SPEC
+        # 01M8RMM649BJKFCAQ894XBYFW5, требование 3); сбой чтения перечня
+        # функций тоже раньше отклонила сверка Т5 в `fsm_advance`.
+        targets, _reason = long_lived_targets(task_id, t, target)
+        if targets is not None and t["tests_locked_sha"]:
+            long_lived = targets
     if _missing_plank_refuses():
         return True
     kwargs = {"command": command} if command else {}
