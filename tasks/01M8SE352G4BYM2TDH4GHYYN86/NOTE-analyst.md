@@ -1,18 +1,18 @@
 # Записка analyst — 01M8SE352G4BYM2TDH4GHYYN86
 
 ## Выяснено
-- Шаг 2 (возврат с гейта SPEC, решения 1–9): все девять решений перенесены в SPEC, status: ready, guard ок. Сводка — в новом разделе SPEC «Решения Оператора на гейте SPEC» (решение → место → критерий).
-- Утверждения решений сверены: guard.py:4055 plank_file_group читает докстринг модуля, :4063 _group_of; :1059 _is_test_function; tests_writing.py:542 _long_lived_refusal; _base.py:34 — отказ пишет ровно одну запись журнала (поэтому в AC-3 «строка задачи в БД не меняется, одна запись журнала отказа», а не «БД не меняется»).
-- Опыт: на BOM и одиночном `\r` long_lived_function_digests даёт (None, причина), code_outside_tests_digest сумму считает — решение 9(2) выполнимо.
-- Решение 8 не называло функцию guard; для поверхности введено имя `guard.appended_function_shape_errors(identifier, source) -> list[str]` (AC-5), рядом `guard.function_plank_group(source) -> (группа, ошибка)` из решения 1.
-- AC-6 теперь тоже несёт строку поверхности appended_test_functions (критерий подключения).
-- Инвариант 27 — строка таблицы docs/invariants.md:57 (лок acceptance_tests/ и перечня долгоживущих).
+- Шаг 3 (второй возврат с гейта SPEC, решения 1–6): все шесть внесены, status: ready, guard ок. Сводка — вторая таблица раздела SPEC «Решения Оператора на гейте SPEC».
+- Адреса сверены: guard.py:4328 long_lived_sign_hits, :4851 STYLE_MIXED, :5217 code_outside_tests_digest; tests_writing.py:671 («; »); checkpoint.py:273 (_wip_checkpoint → _test_author_checkpoint), :289 commit_timeout_checkpoint, :735 commit_abnormal_checkpoint, :787 commit_pause_now_checkpoint, :924 успех.
+- Решение 1 не называло функцию guard для ошибки «текст добавленной функции не разбирается»; в SPEC её отдаёт также `appended_function_shape_errors` (единственный элемент ответа) — выбор аналитика, чтобы у правила была поверхность.
+- Решение 4 внесено пунктами (г)–(е) требования 5, той же функцией `appended_function_shape_errors`.
+- «Форма тестов» теперь называет function_plank_group, appended_function_shape_errors, commit_timeout_checkpoint.
 
 ## Не сработало
-- Одна большая правка через python heredoc — песочница оборвала («Parser aborted»); `$?` в команде отклоняется. Правил через Edit по кускам.
+- Edit с многострочным old_string, где перенос строк отличался от файла, — не находил; помогал короткий однострочный якорь.
+- Составные Bash-команды (cd/; ) отклоняются — только одиночный grep с абсолютным путём.
 
 ## Где остановился
 - SPEC готов; дальше — повторный аудит SPEC / гейт.
 
 ## Чего не хватило
-- Решение 8 без имени публичной функции — имя пришлось выбрать аналитику.
+- Решение 1 без имени функции guard, отдающей ошибку неразбираемого текста.
