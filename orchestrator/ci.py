@@ -2096,9 +2096,10 @@ def _rerun_ceiling_note(run_id: str, ceiling, retries: int, err: str) -> str:
             f"{retries}; последняя причина: {err[:200]}")
 
 
-# Код ответа GitHub — только сразу после слова HTTP: голое число в stderr —
-# номер строки, код выхода или id прогона, не ответ сервера.
-_HTTP_CODE = re.compile(r"\bHTTP (\d{3})\b")
+# Временный код ответа GitHub (5xx или 429) — только сразу после слова HTTP:
+# голое число в stderr — номер строки, код выхода или id прогона, не ответ
+# сервера.
+_HTTP_TRANSIENT = re.compile(r"\bHTTP (5\d\d|429)\b")
 _NETWORK_BREAKS = ("connection reset", "connection refused", "i/o timeout",
                    "tls handshake timeout", "unexpected eof", "no such host")
 
@@ -2111,10 +2112,8 @@ def gh_failure_is_transient(text: str) -> bool:
     Прочие 4xx (и ограничение скорости ответом 403) — осознанно постоянные;
     «gh молчал дольше …», пустой и нераспознанный текст — тоже.
     """
-    for match in _HTTP_CODE.finditer(text):
-        code = int(match.group(1))
-        if 500 <= code <= 599 or code == 429:
-            return True
+    if _HTTP_TRANSIENT.search(text):
+        return True
     lowered = text.lower()
     return any(phrase in lowered for phrase in _NETWORK_BREAKS)
 
