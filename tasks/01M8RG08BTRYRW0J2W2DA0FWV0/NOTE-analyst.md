@@ -1,16 +1,15 @@
 # Записка analyst
 
 ## Выяснено
-- Признак `_commit_not_found_in_origin` (orchestrator/ci.py:876) вызывают `verifying_status` (:1159) и `main_line_status` (:1818-1820). `branch_status` (:1330) его НЕ вызывает — на отказе check-runs даёт «статус CI коммита <sha[:8]> неизвестен: <причина>» (:1355); решение Оператора 3 подтвердило это толкование.
-- `main_line_status`: на ложном признаке (pending is None) — `MAIN_RUNNING`, note «GitHub ещё не видит коммит <ref[:8]> (…)»; без признака — `MAIN_UNKNOWN`, note «статус CI коммита <commit[:8]> неизвестен: <reason>».
+- Признак `_commit_not_found_in_origin` (orchestrator/ci.py:876) вызывают `verifying_status` (:1159) и `main_line_status` (:1818-1820). `branch_status` (:1330) его НЕ вызывает.
+- `main_line_status`: `note` = `_main_line_note` → «CI main <ref[:8]> не подтверждён: <why>» (:1761-1764); why — «GitHub ещё не видит коммит <ref[:8]> (…)» (:1823) или «статус CI коммита <commit[:8]> неизвестен: <reason>» (:1827).
 - `tests/test_ci_status.py::CommitNotFoundInOriginTest` зовёт закрытое имя — его нельзя убирать (AC-3); поверхность — публичное `ci.commit_not_found_in_origin`.
-- Бюджет 25 вместо «Рамки $20» ТЗ — пол калибровки.
 
 ## Не сработало
-- —
+- Визит 2: в AC-2 тексты note main_line_status были даны без префикса «CI main … не подтверждён: » — аудит fail.
 
 ## Где остановился
-- Возврат с гейта (решения 1–3) закрыт: AC-1 дополнен входами левой границы (`XHTTP 422`, `_HTTP 422`, `1HTTP 422`), AC-2 — пунктом про `main_line_status` и коротким sha. status: ready, guard ок.
+- Возврат аудита 1 закрыт: AC-2 пункт main_line_status — полный note с префиксом (403: равенство; 422: начинается с префикса + «GitHub ещё не видит коммит»). status: ready, guard ок.
 
 ## Чего не хватило
-- Карта не говорит, кто зовёт закрытую функцию — сверял grep'ом по ci.py.
+- Не проверил построение note до конца функции в прошлом визите — `_main_line_note` в конце main_line_status.
