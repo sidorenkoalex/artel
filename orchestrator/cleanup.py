@@ -687,6 +687,10 @@ def _cmd_kill(conn, task_id: str, holder_before=None,
     lease.release_any(conn, task_id, "orchestrator", "kill: lease снят")
     if won and unsynced is not None:
         _skip_closing_unsynced(conn, task_id)
+        # Ветвь без коммита закрытия удерживает запись строки бэклога сама:
+        # на прочих её удерживает узел закрытия (SPEC
+        # 01M8PZXP66P23H805J15461KDA, требование 6).
+        _hold_backlog_closing(conn, task_id)
     elif won:
         _commit_closing(conn, task_id)
     cleanup_killed_task(conn, task_id, t["branch"])
@@ -809,6 +813,14 @@ def _closing_outcome(conn, task_id: str) -> str:
 
 def _commit_closing(conn, task_id: str, merge_sha: str = "",
                     applied_appendices=None, note: str = "") -> None:
+    """Прежнее имя узла закрытия: его зовут `fsm_merge_gate`, `mr_sync` и
+    `kill` — обёртка над `commit_closing`."""
+    commit_closing(conn, task_id, merge_sha=merge_sha,
+                   applied_appendices=applied_appendices, note=note)
+
+
+def commit_closing(conn, task_id: str, merge_sha: str = "",
+                   applied_appendices=None, note: str = "") -> None:
     """Коммит закрытия (`snapshot.commit_closing`) — один узел на оба пути
     закрытия, `kill` и мерж; канарейка идёт тем же потоком (ADR-0021
     п.13). `merge_sha`/`applied_appendices` передаёт путь мержа — RETRO
@@ -817,7 +829,11 @@ def _commit_closing(conn, task_id: str, merge_sha: str = "",
     `snapshot` -> `retro` -> `cleanup` — прямой импорт на уровне модуля
     замкнул бы этот же файл в цикл. `note` — строка закрытия без мержа
     пультом (`mr-sync --confirm`, SPEC 01M6AB4VE2R0Q2V5D4MMJGNGH7,
-    требование 4): чем подтверждено нахождение правки в `base`."""
+    требование 4): чем подтверждено нахождение правки в `base`.
+
+    После коммита закрытия — удержанная запись состояния строки бэклога
+    задачи со связью (SPEC 01M8PZXP66P23H805J15461KDA, требование 6;
+    публичное имя — ответ Оператора ANSWER-1)."""
     from . import snapshot
     outcome = snapshot.commit_closing(conn, task_id,
                                       _closing_outcome(conn, task_id),
@@ -825,3 +841,21 @@ def _commit_closing(conn, task_id: str, merge_sha: str = "",
                                       applied_appendices=applied_appendices,
                                       note=note)
     print(f"  {outcome}")
+    _hold_backlog_closing(conn, task_id)
+
+
+def _hold_backlog_closing(conn, task_id: str) -> None:
+    """Запись состояния строк бэклога, привязанных к задаче при `new`
+    (требование 6): ожидаемое начало `в задаче <id>`, новое — по исходу
+    (`notes.closing_backlog_state`). Только удержание файлом: ни `origin`,
+    ни клона. Задача без связи — ни файла бэклога, ни удержания (требование
+    11); сбой удержания закрытие не прерывает (требование 10)."""
+    from . import notes
+    keys = notes.linked_backlog_keys(conn, task_id)
+    if not keys:
+        return
+    state = notes.closing_backlog_state(task_id,
+                                        _closing_outcome(conn, task_id))
+    expected = notes.linked_task_state(task_id)
+    notes.hold_task_backlog_states(conn, task_id,
+                                   [(key, expected) for key in keys], state)
