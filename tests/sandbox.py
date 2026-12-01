@@ -70,7 +70,6 @@ import io
 import json
 import os
 import shutil
-import signal
 import subprocess
 import sys
 import tempfile
@@ -84,8 +83,6 @@ from datetime import datetime, timedelta, timezone
 from contextlib import ExitStack, redirect_stdout
 from pathlib import Path
 from unittest import mock
-
-import pytest
 
 from orchestrator import (catalog, config, fsm, gitcmd, gitlab_adapter,
                           keychain, models, runner, stack, store, workspace)
@@ -2285,7 +2282,7 @@ class LightTransitionSandbox(TmpRootTest):
         return self.capture(fsm.cmd_advance, self.TASK)
 
 
-# --- Общее состояние только для чтения (ADR-0032 п. 4; SPEC 01M6XHM9QHEGDQ6FRA5Y8G12AQ)
+# --- Отпечаток состояния песочницы (SPEC 01M6XHM9QHEGDQ6FRA5Y8G12AQ)
 
 # Файлы каталога песочницы, которые меняет само чтение: sqlite в режиме WAL
 # оставляет `-wal`/`-shm`, обращение к БД может создать файл БД. Таблицы БД
@@ -2298,13 +2295,6 @@ _SNAPSHOT_SKIPPED_ENV = ("PYTEST_CURRENT_TEST",)
 _SNAPSHOT_GIT_ENV_DROP = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE",
                           "GIT_OBJECT_DIRECTORY", "GIT_COMMON_DIR")
 _MISSING = object()
-
-SharedReadonly = namedtuple("SharedReadonly", "sandbox built")
-
-
-class SharedStateError(Exception):
-    """Сторож общей фикстуры `shared_readonly`: общее состояние изменилось,
-    загрязнено раньше или не построено."""
 
 
 def _snapshot_git(repo: str, *args: str) -> str | None:
@@ -2449,7 +2439,7 @@ def _snapshot_processes() -> list:
 
 
 def shared_state_snapshot(sb) -> dict:
-    """Отпечаток общего состояния песочницы `sb` (ADR-0032 п. 4; SPEC
+    """Отпечаток общего состояния песочницы `sb` (SPEC
     01M6XHM9QHEGDQ6FRA5Y8G12AQ, требования 2-5, 8): словарь частей — таблицы
     БД пульта (`None` — файла БД нет; открытие `mode=ro` файл не создаёт),
     репозитории git по настоящему пути (под корнем и по локальным адресам
@@ -2513,105 +2503,3 @@ def _shared_state_changes(before: dict, after: dict) -> list[str]:
                 sorted(set(before["processes"]) ^ set(after["processes"]))]
     return changes
 
-
-def _kill_processes(processes) -> None:
-    for pid, _command in processes:
-        try:
-            os.kill(pid, signal.SIGKILL)
-        except ProcessLookupError:
-            continue
-        try:
-            os.waitpid(pid, 0)
-        except ChildProcessError:
-            pass
-
-
-class _SharedModuleState:
-    """Песочница общей фикстуры одного модуля и метки её сторожа."""
-
-    def __init__(self, sandbox_cls, build):
-        self.sandbox_cls = sandbox_cls
-        self.build = build
-        self.sandbox = None
-        self.built = None
-        self.failure = None
-        self.polluted_by = None
-
-    def construct(self, module, key) -> None:
-        # `tests.fixtures` — лениво: его импортирует корневой `conftest.py`,
-        # а сам он импортирует этот модуль только внутри фикстур.
-        from tests.fixtures import _cleanup_message, _run_cleanups
-        children = set(_snapshot_processes())
-        # Конструктор — внутри `try`: его падение тоже выставляет `failure`,
-        # иначе следующие тесты модуля снимают отпечаток с `None`.
-        sb = None
-        spawned = []
-        try:
-            sb = self.sandbox_cls()
-            sb.setUp()
-            self.built = self.build(sb)
-            spawned = [p for p in _snapshot_processes() if p not in children]
-            if spawned:
-                raise SharedStateError(
-                    "живой процесс общим не делается — build оставил "
-                    "дочерние процессы: " + "; ".join(
-                        f"процесс {pid} {command}" for pid, command in spawned))
-        except BaseException as exc:
-            _kill_processes(spawned)
-            errors = _run_cleanups(sb) if sb is not None else []
-            if errors:
-                exc.add_note(_cleanup_message(self.sandbox_cls, errors))
-            self.failure = f"построение общей фикстуры упало: {exc}"
-            raise
-        self.sandbox = sb
-
-        def teardown():
-            del module.stash[key]
-            errors = _run_cleanups(sb)
-            if errors:
-                raise RuntimeError(_cleanup_message(self.sandbox_cls, errors))
-
-        module.addfinalizer(teardown)
-
-
-def shared_readonly(sandbox_cls, build):
-    """Фикстура общего состояния только для чтения (ADR-0032 п. 4; SPEC
-    01M6XHM9QHEGDQ6FRA5Y8G12AQ, требования 1, 6, 7): `seeded =
-    shared_readonly(RealGitSandbox, build_seeded)` на уровне модуля.
-
-    Песочница — одна на модуль: `sandbox_cls()`, `setUp()`, `build(sb)` при
-    первой выдаче; уборка — завершителем узла модуля, ошибки действий
-    собираются (`tests.fixtures._run_cleanups`). Тесту фикстура отдаётся на
-    уровне функции (`SharedReadonly(sandbox, built)`) и снимает отпечаток
-    до теста и после него: расхождение роняет завершение теста с перечнем
-    изменившихся частей, а следующие тесты фикстуры в модуле получают
-    ошибку подготовки «общее состояние загрязнено тестом <имя>». Фикстура
-    `scope="module"` здесь не годится: она не исполняется вокруг каждого
-    теста.
-    """
-    key = pytest.StashKey()
-
-    @pytest.fixture
-    def fixture(request):
-        module = request.node.getparent(pytest.Module)
-        state = module.stash.get(key, None)
-        if state is None:
-            state = _SharedModuleState(sandbox_cls, build)
-            module.stash[key] = state
-            state.construct(module, key)
-        if state.failure is not None:
-            raise SharedStateError(state.failure)
-        if state.polluted_by is not None:
-            raise SharedStateError(
-                f"общее состояние загрязнено тестом {state.polluted_by}")
-        before = shared_state_snapshot(state.sandbox)
-        yield SharedReadonly(state.sandbox, state.built)
-        changes = _shared_state_changes(
-            before, shared_state_snapshot(state.sandbox))
-        if changes:
-            state.polluted_by = request.node.name
-            raise SharedStateError(
-                f"тест {request.node.name} изменил общее состояние: "
-                + "; ".join(changes))
-
-    return fixture

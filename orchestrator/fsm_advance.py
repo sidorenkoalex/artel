@@ -43,6 +43,7 @@ from .advance_gates.review import (_answer_gate,
                                    _review_rework_gate,
                                    _review_rework_gate_refuses,
                                    _reviewer_verdict_baseline)
+from .advance_gates.test_form import form_gate
 from .advance_gates.test_integrity import (TEST_INTEGRITY_REFUSAL_ACTION,
                                            TEST_WEAKENING_MANDATE_MARKER,
                                            _test_integrity_gate,
@@ -871,6 +872,11 @@ def in_dev(conn, task_id: str, t, tdir, target: str, state: str) -> bool:
     # (`tests/test_fsm_advance_gate_smoke.py` сверяет журнал и stdout
     # существующих сценариев байт-в-байт).
     if _test_integrity_gate_refuses(conn, task_id, t, branch):
+        return False
+    # Гейт формы тестов (SPEC 01M8Q27WA37FW8M8V5B8PPRDKK, требование 6) — за
+    # гейтом неослабления по тексту, перед гейтом по исходам: дешёвый отказ
+    # по тексту идёт раньше двух полных прогонов набора.
+    if _run_gates(conn, task_id, [lambda: form_gate(conn, task_id, t)]):
         return False
     # Гейт неослабления по исходам (SPEC 01M5CJVB5B5V55PQQVR2QRHWZN,
     # требование 1) — за гейтом по тексту: дешёвый отказ по тексту идёт
