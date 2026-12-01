@@ -1841,9 +1841,12 @@ def _cmd_amend_tests_from_branch(conn, task_id: str, reason: str | None, *,
     # AC-3: трассируемость AC по содержимому ГОЛОВЫ ветки — до сдвига
     # tests_locked_sha (копилка 11.09, тот же путь мимо проверки, что и
     # у worktree-пути AC-1).
-    trace_errors = _branch_traceability_errors(task_id, new_sha, new_snapshot,
-                                               _trace_sources(head_files, rule),
-                                               rule)
+    # Функции задачи общих файлов — тот же источник текста, что в форме из
+    # рабочей копии (SPEC 01M8RVD3ATST7NS041NSE3WMXF, требование 5).
+    trace_errors = _branch_traceability_errors(
+        task_id, new_sha, new_snapshot,
+        _trace_sources(head_files, rule) + (review.trace if review else []),
+        rule)
     if trace_errors is None:
         sys.exit(f"[{task_id}] amend-tests: отказ — git не ответил на "
                  f"tasks/{task_id}/SPEC.md")

@@ -1,5 +1,5 @@
 ---
-built_at_sha: a215aa968ab9114dc6d5cbd4ba024488791bb17a
+built_at_sha: 234fd2c0bc07574cbf09014f0129b64b03e8ab84
 ---
 
 # Codebase-map пульта
@@ -3211,7 +3211,7 @@ built_at_sha: a215aa968ab9114dc6d5cbd4ba024488791bb17a
 
 **Импортирует:** `tests/sandbox.py`
 
-**Импортируется:** `tests/test_01m5n9v4s984grrxsmbk5jx7v1_fixtures.py`, `tests/test_01m5s6m2mzv68qh9qhwy0xp0ya_vitest4.py`, `tests/test_01m5xzskk8h096fd3cpn05bqnm_ci_outcome_gate.py`, `tests/test_01m6bmg29kzv1rx21hfaxzg3cm_verifying_outcome_gate.py`, `tests/test_01m6kb0sjhda4d4gnem7pgz40p_decision_reject.py`, `tests/test_01m6pfgzheqyfezh6xacbxs7yd_decision_equals_form.py`, `tests/test_01m6tt4fkd1jwsjfvj7328k03y_ci_base_gate.py`, `tests/test_01m8q1735wy8tkfdh80narsamm_base_report_search.py`, `tests/test_01m8q3y2vwrmr3qrsp3rkvebe4_amend_functions.py`, `tests/test_01m8q3y2vwrmr3qrsp3rkvebe4_manifest_boundaries.py`, `tests/test_01m8rmm0e4vhef5cdce1nrey70_module_code_gate.py`, `tests/test_01m8rmm649bjkfcaq894xbyfw5_advance_runs.py`, `tests/test_01m8rmm649bjkfcaq894xbyfw5_targets_texts.py`, `tests/test_01m8rvd3atst7ns041nse3wmxf_amend_shared.py`, `tests/test_merge_after_module.py`, `tests/test_merge_outcome_module.py`, `tests/test_outcome_components_module.py`, `tests/test_outcome_gate_module.py`, `tests/test_outcome_prior_module.py`, `tests/test_report_outcome_module.py`
+**Импортируется:** `tests/test_01m5n9v4s984grrxsmbk5jx7v1_fixtures.py`, `tests/test_01m5s6m2mzv68qh9qhwy0xp0ya_vitest4.py`, `tests/test_01m5xzskk8h096fd3cpn05bqnm_ci_outcome_gate.py`, `tests/test_01m6bmg29kzv1rx21hfaxzg3cm_verifying_outcome_gate.py`, `tests/test_01m6kb0sjhda4d4gnem7pgz40p_decision_reject.py`, `tests/test_01m6pfgzheqyfezh6xacbxs7yd_decision_equals_form.py`, `tests/test_01m6tt4fkd1jwsjfvj7328k03y_ci_base_gate.py`, `tests/test_01m8q1735wy8tkfdh80narsamm_base_report_search.py`, `tests/test_01m8q3y2vwrmr3qrsp3rkvebe4_amend_functions.py`, `tests/test_01m8q3y2vwrmr3qrsp3rkvebe4_manifest_boundaries.py`, `tests/test_01m8rmm0e4vhef5cdce1nrey70_module_code_gate.py`, `tests/test_01m8rmm649bjkfcaq894xbyfw5_advance_runs.py`, `tests/test_01m8rmm649bjkfcaq894xbyfw5_targets_texts.py`, `tests/test_01m8rvd3atst7ns041nse3wmxf_amend_shared.py`, `tests/test_amend_shared_traceability.py`, `tests/test_merge_after_module.py`, `tests/test_merge_outcome_module.py`, `tests/test_outcome_components_module.py`, `tests/test_outcome_gate_module.py`, `tests/test_outcome_prior_module.py`, `tests/test_report_outcome_module.py`
 
 ## tests/mandate_matrix.py
 
@@ -12339,7 +12339,7 @@ built_at_sha: a215aa968ab9114dc6d5cbd4ba024488791bb17a
 
 **Импортирует:** `orchestrator/advance_gates/acceptance.py`, `orchestrator/advance_gates/module_code.py`, `orchestrator/amend.py`, `orchestrator/config.py`, `orchestrator/store.py`, `orchestrator/workspace.py`, `scripts/guard.py`, `tests/fixtures.py`, `tests/sandbox.py`, `tests/test_git_fixation.py`, `tests/test_long_lived_transitions.py`
 
-**Импортируется:** —
+**Импортируется:** `tests/test_amend_shared_traceability.py`
 
 ## tests/test_01m8rvd3atst7ns041nse3wmxf_normalize_dump.py
 
@@ -12600,6 +12600,18 @@ built_at_sha: a215aa968ab9114dc6d5cbd4ba024488791bb17a
 - `write_commit_ignoring_remove`
 
 **Импортирует:** `orchestrator/advance_gates/acceptance.py`, `orchestrator/amend.py`, `orchestrator/artifact_branch.py`, `orchestrator/catalog.py`, `orchestrator/config.py`, `orchestrator/fsm.py`, `orchestrator/gitcmd.py`, `orchestrator/store.py`, `orchestrator/workspace.py`, `tests/sandbox.py`, `tests/test_acceptance_tests_flow.py`, `tests/test_amend_long_lived.py`, `tests/test_long_lived_transitions.py`
+
+**Импортируется:** —
+
+## tests/test_amend_shared_traceability.py
+
+**Назначение:** Трассируемость `amend-tests` по функциям задачи общего файла в обеих формах команды.
+
+**Публичные функции:**
+- `box`
+- `test_criterion_covered_only_by_shared_task_function_passes`
+
+**Импортирует:** `tests/fixtures.py`, `tests/test_01m8rvd3atst7ns041nse3wmxf_amend_shared.py`, `tests/test_long_lived_transitions.py`
 
 **Импортируется:** —
 
@@ -14909,7 +14921,7 @@ built_at_sha: a215aa968ab9114dc6d5cbd4ba024488791bb17a
 
 **Импортирует:** `orchestrator/acceptance.py`, `orchestrator/advance_gates/acceptance.py`, `orchestrator/artifact_branch.py`, `orchestrator/ci.py`, `orchestrator/config.py`, `orchestrator/fsm.py`, `orchestrator/fsm_advance.py`, `orchestrator/fsm_autogate.py`, `orchestrator/fsm_merge_gate.py`, `orchestrator/gitcmd.py`, `orchestrator/github_adapter.py`, `orchestrator/store.py`, `orchestrator/workspace.py`, `tests/sandbox.py`, `tests/test_git_fixation.py`
 
-**Импортируется:** `tests/test_01m8q3y2vwrmr3qrsp3rkvebe4_amend_functions.py`, `tests/test_01m8q3y2vwrmr3qrsp3rkvebe4_manifest_boundaries.py`, `tests/test_01m8rmm0e4vhef5cdce1nrey70_module_code_gate.py`, `tests/test_01m8rmm649bjkfcaq894xbyfw5_targets_texts.py`, `tests/test_01m8rvd3atst7ns041nse3wmxf_amend_shared.py`, `tests/test_amend_long_lived.py`, `tests/test_amend_remove.py`
+**Импортируется:** `tests/test_01m8q3y2vwrmr3qrsp3rkvebe4_amend_functions.py`, `tests/test_01m8q3y2vwrmr3qrsp3rkvebe4_manifest_boundaries.py`, `tests/test_01m8rmm0e4vhef5cdce1nrey70_module_code_gate.py`, `tests/test_01m8rmm649bjkfcaq894xbyfw5_targets_texts.py`, `tests/test_01m8rvd3atst7ns041nse3wmxf_amend_shared.py`, `tests/test_amend_long_lived.py`, `tests/test_amend_remove.py`, `tests/test_amend_shared_traceability.py`
 
 ## tests/test_main_ci_fetched_repo.py
 
