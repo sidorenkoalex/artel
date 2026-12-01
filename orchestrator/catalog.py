@@ -10,7 +10,7 @@ from scripts import guard
 
 from . import (alerts, artifact_branch, board, budget, config, cycle_hint,
               epics, github_adapter, gitcmd, idgen, liveness, merge_after, merge_queue, models,
-              providers, repo_context, retro, runner,
+              notes, providers, repo_context, retro, runner,
               store, targets, tz_check, verify, workspace, zone_lock)
 from .advance_gates import spec_audit
 
@@ -795,7 +795,8 @@ def cmd_new(title: str, tz_path: str | None = None, *,
            model_set: str | None = None, strict_tz: bool = False,
            epic_id: str | None = None, after: str | None = None,
            start_after: str | None = None,
-           tz_text: str | None = None, refs: list | None = None) -> str:
+           tz_text: str | None = None, refs: list | None = None,
+           backlog: list | None = None) -> str:
     """Заводит задачу: ТЗ/SPEC рождаются сразу в её ветке (ADR-0005 п.9,
     SPEC T048) — рабочая копия main не трогается ни на одном шаге
     (требование 4): ни новых файлов на диске main, ни коммитов в main.
@@ -864,6 +865,12 @@ def cmd_new(title: str, tz_path: str | None = None, *,
     01M5TBFH5VZ7GSRXX7VNKHFCCQ, требования 7, 9-10): проверяются сразу за
     проектом, до клона, id и ссылки документов; пишутся после строки
     задачи и до заведения её ветки.
+
+    `backlog` — ключи `new --backlog <ключ>` (SPEC
+    01M8PZXP66P23H805J15461KDA, требования 2-5): только у задачи артели;
+    проверяются до клона, id и ссылки документов по известной клону вершине
+    без fetch (`notes.backlog_link_refusal`). После заведения — запись
+    журнала связи на ключ и удержанная запись состояния `в задаче <id>`.
     """
     # Проект — первым рубежом (SPEC 01M4RRW7FT1EE77EY9Y462AZKC, требование
     # 2): до ТЗ, клона, id, ссылки документов и строки БД.
@@ -874,6 +881,7 @@ def cmd_new(title: str, tz_path: str | None = None, *,
     unsupported = targets.unsupported_reason(target)
     if unsupported is not None:
         sys.exit(f"new: проект {target}: {unsupported} — задача не заведена")
+    backlog_words = _backlog_words(backlog or [], target)
     _commit_author_gate(target)
     ref_pairs = _new_refs(refs or [], target, canary)
     template = branch_template(target)
@@ -990,6 +998,8 @@ def cmd_new(title: str, tz_path: str | None = None, *,
                                         "new --start-after", "operator")
     print(f"[{task_id}] «{title}» создана (target {target}, артефактная "
          f"ветка пульта {artifact_branch.branch_name(task_id)})")
+    if backlog:
+        _link_backlog_rows(conn, task_id, backlog, backlog_words)
     if epic_id is not None:
         _warn_exhausted_envelope(conn, epic_id)
     if model_set is not None:
@@ -1006,6 +1016,34 @@ def cmd_new(title: str, tz_path: str | None = None, *,
     else:
         print(f"  затем: artel.py advance {task_id}  (SPEC status: ready)")
     return task_id
+
+
+def _backlog_words(keys: list, target: str) -> list[str]:
+    """Слова состояния строк по ключам `new --backlog` либо отказ «задача
+    не заведена» (SPEC 01M8PZXP66P23H805J15461KDA, требования 2-3). Без
+    ключей — файл бэклога не читается (требование 11)."""
+    if not keys:
+        return []
+    if target != config.DEFAULT_TARGET:
+        sys.exit(f"new: --backlog — только для задачи артели, проект "
+                 f"{target} строк {notes.BACKLOG_REL} не несёт — задача не "
+                 f"заведена")
+    words, refusal = notes.backlog_link_refusal(keys)
+    if refusal is not None:
+        sys.exit(f"new: --backlog: {refusal} — задача не заведена")
+    return words
+
+
+def _link_backlog_rows(conn, task_id: str, keys: list,
+                       words: list[str]) -> None:
+    """Связь заведённой задачи со строками бэклога (требования 4-5): запись
+    журнала на ключ, затем удержанная запись `в задаче <id>` с ожидаемым
+    словом проверки. Сбой удержания заведение не отменяет (требование 10)."""
+    for key in keys:
+        store.journal(conn, task_id, "operator", notes.BACKLOG_LINKED_ACTION,
+                      key)
+    notes.hold_task_backlog_states(conn, task_id, list(zip(keys, words)),
+                                   notes.linked_task_state(task_id))
 
 
 def _warn_exhausted_envelope(conn, epic_id: str) -> None:
