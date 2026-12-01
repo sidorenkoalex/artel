@@ -225,7 +225,7 @@ workspace, tasks, knowledge, logs). БД одна на все проекты: с
   prune [--execute] | explore-stats [--days N] [--role <роль>] |
   docs <id> [файл] | docs --fetch-all | artifact-branches-cleanup [--execute] |
   artifact-history-snapshots [--dry-run] |
-  amend-tests <id> --reason "<основание>" [--from-branch] |
+  amend-tests <id> --reason "<основание>" [--from-branch] [--accept-module-code] |
   pin-update <sha main артели> [--wait-ci] |
            --wait-ci: ждать завершения CI коммита вместо отказа |
   ci-rerun <id> --reason "<основание>" | pull-main <id> |
@@ -606,6 +606,13 @@ worktree задачи, команда коммитит правку, сдвиг�
 отличающиеся файлы и сдвигает лок на голову ветки без нового коммита
 (содержимое уже там); без расхождения отказывает («нет расхождения»).
 Без флага `--from-branch` поведение команды прежнее (сверка с worktree).
+
+`--accept-module-code` (SPEC 01M8RVD3ATST7NS041NSE3WMXF, требование 3) —
+обе формы принимают правку кода вне тестовых функций общего файла задачи
+(файла с функциями перечня задачи вне перечня файлов), закоммиченную на
+кодовой ветке: без флага такая правка — отказ до записей с путём файла.
+Правку, внесённую только в рабочую копию, форма из рабочей копии
+принимает и без флага; добавленные тестовые функции флага не требуют.
 
 `ci-rerun <id> --reason "<основание>"` (SPEC 01M3F7C2DVYCEANQ8CF1FCSD87) —
 исполняет решение Оператора «красный CI ветки на `verifying` — флейк»:
@@ -2862,7 +2869,10 @@ def main() -> None:
         "artifact-history-snapshots":
             lambda: snapshot.cmd_artifact_history_snapshots("--dry-run" in rest),
         "amend-tests": lambda: amend.cmd_amend_tests(
-            rest[0], _reason_arg(rest), from_branch="--from-branch" in rest),
+            rest[0], _reason_arg(rest), from_branch="--from-branch" in rest,
+            # Без флага — прежний вызов: значения аргументов те же.
+            **({"accept_module_code": True}
+               if "--accept-module-code" in rest else {})),
         "ci-rerun": lambda: ci_rerun.cmd_ci_rerun(rest[0], _reason_arg(rest)),
         # Подтягивает main в ветку задачи и отправляет её в origin — вне
         # белого списка ролей (SPEC 01M4PMR5EVFK4KQDPWB1KEGM7V, требование 14).

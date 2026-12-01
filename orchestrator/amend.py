@@ -28,8 +28,11 @@ review`, который сверяет лок с АРТЕФАКТНОЙ ветк
 `checkpoint._commit_external_step_artifacts`) и сдвигает `tests_locked_sha`
 на HEAD именно этой ветки — ту же, с которой сверяет лок гейт.
 """
+import ast
 import sys
+from collections import Counter
 from pathlib import Path
+from typing import NamedTuple
 
 from scripts import guard
 
@@ -37,6 +40,7 @@ from . import (acceptance, alerts, artifact_branch, checkpoint, fixation,
                gitcmd, github_adapter, lease, project_profile, repo_context,
                store, workspace, yamlmini)
 from .advance_gates import acceptance as acceptance_gates
+from .advance_gates import module_code
 
 AMEND_ACTION = "правка планки"
 DEVALUATION_ALERT_SOURCE = "amend_tests.window_threshold"
@@ -49,7 +53,8 @@ WINDOW_THRESHOLD = 1
 
 def cmd_amend_tests(task_id: str, reason: str | None,
                     session_id: str | None = None,
-                    from_branch: bool = False) -> None:
+                    from_branch: bool = False,
+                    accept_module_code: bool = False) -> None:
     """Берёт lease задачи перед работой — тем же приёмом, что и остальные
     мутирующие команды задачи (`answer.cmd_answer`/`fsm.cmd_approve`).
 
@@ -59,16 +64,24 @@ def cmd_amend_tests(task_id: str, reason: str | None,
     `from_branch` (SPEC 01M287TPG0HAVXS8CHBCY679WN, требование 3) —
     источник правки не worktree, а расхождение содержимого
     `acceptance_tests/` между `tests_locked_sha` и головой артефактной
-    ветки; `False` (дефолт) — прежнее поведение без изменений (AC-9)."""
+    ветки; `False` (дефолт) — прежнее поведение без изменений (AC-9).
+
+    `accept_module_code` (SPEC 01M8RVD3ATST7NS041NSE3WMXF, требование 3) —
+    принять правку кода вне тестовых функций общего файла задачи,
+    закоммиченную на кодовой ветке; без флага такая правка — отказ до
+    записей."""
     conn = store.db()
     task_id = store.resolve_task_id(conn, task_id)
     if from_branch:
         lease.run_locked(
             conn, task_id, session_id,
-            lambda sid: _cmd_amend_tests_from_branch(conn, task_id, reason))
+            lambda sid: _cmd_amend_tests_from_branch(
+                conn, task_id, reason, accept_module_code=accept_module_code))
         return
     lease.run_locked(conn, task_id, session_id,
-                     lambda sid: _cmd_amend_tests(conn, task_id, reason))
+                     lambda sid: _cmd_amend_tests(
+                         conn, task_id, reason,
+                         accept_module_code=accept_module_code))
 
 
 def _worktree_changed_paths(wt_path: Path) -> list[str] | None:
@@ -651,6 +664,276 @@ def _functions_note(old: dict[str, str], new: dict[str, str]) -> str:
     return "\nфункции: " + "; ".join(parts)
 
 
+class _SharedReview(NamedTuple):
+    """Итог проверки общих файлов задачи (SPEC 01M8RVD3ATST7NS041NSE3WMXF,
+    требования 1-6) — до первой записи команды.
+
+    `old` — функции общих файлов прежнего перечня функций, `functions` —
+    их место в новом (оставшиеся функции задачи и добавленные), `lines` —
+    новый перечень кода вне функций, `old_lines` — перечень лока,
+    `accepted` — принятые файлы с правкой кода вне тестовых функций,
+    `added` — добавленные тестовые функции, `nodes` — узлы прогона
+    `путь::функция` с текстом файла, `trace` — тексты функций задачи для
+    трассируемости, `changed` — общие файлы с незакоммиченной правкой
+    рабочей копии (коммитит форма из рабочей копии)."""
+    old: dict
+    functions: dict
+    lines: dict
+    old_lines: dict
+    accepted: list
+    added: list
+    nodes: dict
+    trace: list
+    changed: list
+
+    @property
+    def diverged(self) -> bool:
+        return self.functions != self.old or self.lines != self.old_lines
+
+
+def _ident_path(ident: str) -> str:
+    return ident.split(guard.TEST_NAME_SEP, 1)[0]
+
+
+def _shared_paths(conn, task_id: str, functions: dict[str, str] | None,
+                  manifest: dict[str, str] | None) -> list[str]:
+    """Общие файлы задачи: пути функций перечня функций лока, которых нет в
+    перечне файлов, — на обеих формах лока. Перечень файлов не прочитан —
+    отказ: иначе любой файл перечня функций стал бы «общим» или ни один."""
+    if not functions:
+        return []
+    if manifest is None:
+        _refuse(conn, task_id, "общие файлы задачи",
+                ["перечень долгоживущих файлов лока не прочитан"])
+    return sorted({_ident_path(ident) for ident in functions} - set(manifest))
+
+
+def _blob_if_present(rev: str, rel: str, repo: Path
+                     ) -> tuple[bytes | None, str]:
+    """(байты `rel` в дереве `rev` или None — пути там нет, "");
+    (None, причина) — git не ответил или блоб не прочитан. Байтами, тем же
+    каналом, что гейт Т6а-1: текстовое чтение переводит CRLF и меняет
+    суммы."""
+    present = gitcmd.ls_tree_files(rev, rel, repo=repo)
+    if present is None:
+        return None, f"git не ответил на дерево {rev}"
+    if rel not in present:
+        return None, ""
+    data = acceptance_gates.blob_bytes(rev, rel, repo)
+    if data is None:
+        return None, f"{rel} не прочитан в {rev}"
+    return data, ""
+
+
+def _function_sources(data: bytes, names: set[str]) -> list[str]:
+    """Тексты тестовых функций `names` (квалифицированные имена) байтов
+    `data` — строки от первого декоратора по `end_lineno`, как у суммы
+    функции: трассируемость общего файла считается по ним, не по всему
+    файлу (требование 5)."""
+    tree = ast.parse(data)
+    lines = data.decode("utf-8").split("\n")
+    sources = []
+    for name, node in guard._collect_qualified_test_functions(tree).items():
+        if name in names:
+            start = (node.decorator_list[0].lineno if node.decorator_list
+                     else node.lineno)
+            sources.append("\n".join(lines[start - 1:node.end_lineno]))
+    return sources
+
+
+def _module_code_changed(path: str, findings: list[str]) -> bool:
+    """Находка (а) Т6а-1 по файлу `path` — правка кода вне тестовых функций
+    против базы и строки лока."""
+    return any(f.startswith(f"{path}: {module_code.CHANGED}") for f in findings)
+
+
+def _review_shared(conn, t, task_id: str, functions: dict[str, str],
+                   paths: list[str], code_head: str, *,
+                   wt_path: Path | None, changed: list[str] = (),
+                   accept_module_code: bool = False) -> _SharedReview:
+    """Проверки общих файлов `paths` новой головы — до первой записи.
+
+    Новая голова — байты рабочей копии `wt_path` (форма из рабочей копии)
+    либо блоб головы кодовой ветки `code_head` (`wt_path=None`,
+    `--from-branch`). Чужая функция сравнивается с головой кодовой ветки
+    либо с базой ветки (решение 2 гейта SPEC); добавленная — тестовая
+    функция вне перечня задачи, которой там нет. Флаг `accept_module_code`
+    нужен файлу с находкой (а) Т6а-1 на голове кодовой ветки: при
+    `--from-branch` — каждому файлу с правкой кода вне функций, из рабочей
+    копии — только правке, закоммиченной до команды."""
+    repo = workspace.task_repo(task_id)
+    target = store.task_target(conn, task_id)
+    old_lines, reason = module_code.module_code_manifest(task_id, t, target)
+    if old_lines is None:
+        _refuse(conn, task_id, "перечень кода вне функций лока", [reason])
+    head_findings, reason = module_code.module_code_findings(
+        task_id, t, target, code_head)
+    if head_findings is None:
+        _refuse(conn, task_id, "проверка кода вне тестовых функций", [reason])
+    base = gitcmd.diff_base(code_head, repo=repo)
+    if base is None:
+        _refuse(conn, task_id, "проверка кода вне тестовых функций",
+                [f"база ветки {t['branch']} не определена"])
+
+    errors: list[str] = []
+    old = {i: d for i, d in functions.items() if _ident_path(i) in paths}
+    new_functions: dict[str, str] = {}
+    lines: dict[str, tuple[str, str | None]] = {}
+    accepted: list[str] = []
+    unflagged: list[str] = []
+    added: list[str] = []
+    nodes: dict[str, str] = {}
+    trace: list[str] = []
+    for path in paths:
+        own = {i for i in old if _ident_path(i) == path}
+        base_data, why = _blob_if_present(base, path, repo)
+        head_data, head_why = _blob_if_present(code_head, path, repo)
+        if why or head_why:
+            errors.append(f"{path}: {why or head_why}")
+            continue
+        if wt_path is None:
+            new_data, reference = head_data, base_data
+        else:
+            reference = head_data
+            try:
+                new_data = (wt_path / path).read_bytes()
+            except FileNotFoundError:
+                new_data = None
+            except OSError as exc:
+                errors.append(f"{path} не прочитан: {exc}")
+                continue
+        ref_functions = (guard.long_lived_function_digests(path, reference)[0]
+                         if reference is not None else None) or {}
+        if new_data is None:
+            # Файла на новой голове нет: функции задачи удалены, файл выходит
+            # из обоих перечней; чужие функции удалять нельзя.
+            errors += [f"{ident}: функция другой задачи удалена"
+                       for ident in sorted(ref_functions) if ident not in own]
+            continue
+        found, why = guard.long_lived_function_digests(path, new_data)
+        digest, digest_why = guard.code_outside_tests_digest(new_data)
+        if found is None or digest is None:
+            errors.append(why or f"{path}: {digest_why}")
+            continue
+        errors += [f"{ident}: функция другой задачи изменена, переименована "
+                   f"или удалена — её правит только её задача"
+                   for ident in sorted(ref_functions)
+                   if ident not in own and found.get(ident) != ref_functions[ident]]
+        file_added = sorted(i for i in found if i not in own
+                            and i not in ref_functions)
+        kept = sorted(i for i in found if i in own) + file_added
+        occurrences = Counter(guard.test_function_occurrences(new_data)[0])
+        prefix = f"{path}{guard.TEST_NAME_SEP}"
+        errors += [f"{path}: {ident} определён дважды" for ident in kept
+                   if occurrences[ident[len(prefix):]] > 1]
+        new_functions.update({ident: found[ident] for ident in kept})
+        added += file_added
+
+        base_digest = (guard.code_outside_tests_digest(base_data)[0]
+                       if base_data is not None else None)
+        committed = _module_code_changed(path, head_findings)
+        if wt_path is None:
+            module_changed = needs_flag = committed
+        else:
+            module_changed = _module_code_changed(path, module_code._file_findings(
+                path, new_data, base_data, old_lines.get(path), functions))
+            needs_flag = module_changed and committed
+        if needs_flag and not accept_module_code:
+            unflagged.append(path)
+        elif module_changed:
+            accepted.append(path)
+        if base_data is None or base_digest != digest:
+            lines[path] = (digest, base_digest)
+        text = new_data.decode("utf-8")
+        nodes.update({ident: text for ident in kept})
+        trace += _function_sources(new_data, {i[len(prefix):] for i in kept})
+
+    # Каждая функция задачи прежнего перечня либо в новом, либо удалена с
+    # новой головы и названа в журнале среди удалённых (`_functions_note`).
+    if not errors:
+        errors += [f"{ident}: строка перечня функций потеряна пересчётом"
+                   for ident in sorted(old) if ident not in new_functions
+                   and _present_on_new_head(ident, wt_path, code_head, repo)]
+    if errors:
+        _refuse(conn, task_id, "общий файл задачи", errors)
+    if unflagged:
+        _refuse_module_code_flag(conn, task_id, unflagged)
+    return _SharedReview(old, new_functions, lines, old_lines, accepted,
+                         sorted(added), nodes, trace,
+                         sorted(p for p in changed if p in paths))
+
+
+def _present_on_new_head(ident: str, wt_path: Path | None, code_head: str,
+                         repo: Path) -> bool:
+    """Функция `ident` есть на новой голове (диск рабочей копии либо блоб
+    головы кодовой ветки) — неразобранный файл считается её носителем."""
+    path = _ident_path(ident)
+    if wt_path is not None:
+        try:
+            data = (wt_path / path).read_bytes()
+        except FileNotFoundError:
+            return False
+        except OSError:
+            return True
+    else:
+        data, why = _blob_if_present(code_head, path, repo)
+        if data is None:
+            return bool(why)
+    found, _why = guard.long_lived_function_digests(path, data)
+    return found is None or ident in found
+
+
+def _refuse_module_code_flag(conn, task_id: str, paths: list[str]) -> None:
+    """Отказ требования 3: правка кода вне тестовых функций, закоммиченная
+    на кодовой ветке, без `--accept-module-code` — до первой записи, каждый
+    файл отдельной строкой."""
+    store.journal(conn, task_id, "operator", "amend-tests отклонён",
+                  f"код вне тестовых функций без --accept-module-code: "
+                  f"{', '.join(paths)}")
+    sys.exit(f"[{task_id}] amend-tests: отказ —\n"
+             + "".join(f"код вне тестовых функций {path} отличается от базы "
+                       f"и от лока\n" for path in paths)
+             + "если правка принимается сознательно, повтори команду с "
+               "--accept-module-code")
+
+
+def _render_module_code_manifest(lines: dict[str, tuple[str, str | None]]
+                                 ) -> str:
+    """Текст перечня кода вне функций формата Т6а-1 (требование 4)."""
+    return "".join(f"{accepted} {base or '-'}  {path}\n"
+                   for path, (accepted, base) in sorted(lines.items()))
+
+
+def _shared_docs_files(task_id: str, review: _SharedReview | None
+                       ) -> dict[str, str]:
+    """Перечень кода вне функций нового лока — только задаче с общими
+    файлами."""
+    if review is None:
+        return {}
+    return {module_code.module_code_manifest_rel(task_id):
+            _render_module_code_manifest(review.lines)}
+
+
+def _shared_note(review: _SharedReview | None) -> str:
+    """Хвост детали «правка планки»: принятые файлы с правкой кода вне
+    тестовых функций (требование 2)."""
+    if review is None or not review.accepted:
+        return ""
+    return ("\nкод вне тестовых функций принят: "
+            + ", ".join(review.accepted))
+
+
+def _print_shared(review: _SharedReview | None) -> None:
+    """Строки вывода требования 2 — по файлу и по функции."""
+    if review is None:
+        return
+    for path in review.accepted:
+        print(f"код вне тестовых функций {path} отличается от базы и от лока "
+              f"— принят")
+    for ident in review.added:
+        print(f"тестовая функция {ident} добавлена — принята")
+
+
 def _worktree_long_lived_files(wt_path: Path, task_id: str,
                                profile=None) -> dict[str, str] | None:
     """{путь: текст} долгоживущих файлов задачи, которые лежат на диске
@@ -953,7 +1236,8 @@ def _refuse_in_flight(conn, task_id: str) -> None:
         _refuse(conn, task_id, "первая отправка ветки", [why])
 
 
-def _cmd_amend_tests(conn, task_id: str, reason: str | None) -> None:
+def _cmd_amend_tests(conn, task_id: str, reason: str | None, *,
+                     accept_module_code: bool = False) -> None:
     _refuse_awaiting_human(conn, task_id)
     _refuse_in_flight(conn, task_id)
     profile = _profile_or_exit(conn, task_id)
@@ -993,8 +1277,15 @@ def _cmd_amend_tests(conn, task_id: str, reason: str | None) -> None:
     long_changed = sorted(p for p in changed
                           if profile is not None
                           and profile.is_long_lived(task_id, p))
+    # Общий файл задачи (SPEC 01M8RVD3ATST7NS041NSE3WMXF, требование 1) —
+    # третья область правки, только у задачи с общими файлами в перечне
+    # функций лока; правка иных файлов `tests/` — прежнее «за пределами».
+    functions = _lock_functions(conn, task_id, t)
+    shared = _shared_paths(conn, task_id, functions, manifest)
+    shared_changed = sorted(p for p in changed if p in shared)
     outside = [p for p in changed if not p.startswith(prefix)
-               and not (manifest and p in long_changed)]
+               and not (manifest and p in long_changed)
+               and p not in shared_changed]
     if manifest is None and long_changed:
         # Без перечня лока не отличить путь перечня от нового и не
         # проверить удаление — fail-closed (ADR-0002).
@@ -1012,13 +1303,14 @@ def _cmd_amend_tests(conn, task_id: str, reason: str | None) -> None:
     # не правка: планку в worktree материализует и выход из
     # `tests_writing`, раньше, чем пишет перечень.
     manifest_rel = acceptance_gates.long_lived_manifest_rel(task_id)
-    # Перечень функций (SPEC 01M8Q3Y2VWRMR3QRSP3RKVEBE4, требование 6)
-    # обращается как перечень файлов: его пишет только команда.
-    functions = _lock_functions(conn, task_id, t)
+    # Перечень функций (SPEC 01M8Q3Y2VWRMR3QRSP3RKVEBE4, требование 6) и
+    # перечень кода вне функций (SPEC 01M8RVD3ATST7NS041NSE3WMXF,
+    # требование 4) обращаются как перечень файлов: их пишет только команда.
     _refuse_foreign_functions_file(conn, task_id, functions, disk)
     own_rels = [manifest_rel]
     if functions is not None:
         own_rels.append(acceptance_gates.long_lived_functions_manifest_rel(task_id))
+        own_rels.append(module_code.module_code_manifest_rel(task_id))
     for rel in own_rels:
         if rel in disk and disk[rel] != baseline.get(rel):
             sys.exit(f"[{task_id}] amend-tests: отказ — {rel} изменён "
@@ -1026,7 +1318,7 @@ def _cmd_amend_tests(conn, task_id: str, reason: str | None) -> None:
                      f"(по байтам головы кодовой ветки) — верни файл как был")
     plank_same = ({p: v for p, v in disk.items() if p not in own_rels}
                   == {p: v for p, v in baseline.items() if p not in own_rels})
-    if plank_same and not (manifest and long_changed):
+    if plank_same and not (manifest and long_changed) and not shared_changed:
         # AC-2: материализация (выше) сама по себе не считается правкой —
         # сверка идёт по СОДЕРЖИМОМУ против артефактной ветки, не по
         # `git status` worktree (та всегда покажет материализованные
@@ -1038,6 +1330,16 @@ def _cmd_amend_tests(conn, task_id: str, reason: str | None) -> None:
                  f"пределами {rel_tests_dir}/: {', '.join(sorted(outside))}")
     removed = [p for p in _removed_paths(disk, baseline, manifest_rel)
                if p not in own_rels]
+    review = None
+    if shared:
+        code_head = gitcmd.branch_head_sha(t["branch"],
+                                           repo=workspace.task_repo(task_id))
+        if not code_head:
+            sys.exit(f"[{task_id}] amend-tests: отказ — git не ответил на "
+                     f"голову {t['branch']}")
+        review = _review_shared(conn, t, task_id, functions, shared, code_head,
+                                wt_path=wt_path, changed=shared_changed,
+                                accept_module_code=accept_module_code)
 
     # Планка может импортировать помощник пульта — сбор и прогон идут с
     # ним, как на гейтах (SPEC 01M4JD36367E5CG3GXDV429XTE, требование 1).
@@ -1045,22 +1347,27 @@ def _cmd_amend_tests(conn, task_id: str, reason: str | None) -> None:
         if manifest:
             _amend_with_long_lived(conn, t, task_id, reason, wt_path, disk,
                                    manifest, long_changed, removed, profile,
-                                   rule, functions=functions)
+                                   rule, functions=functions, shared=review)
         else:
             _amend_plank_only(conn, t, task_id, reason, wt_path, disk,
-                              removed, rule, functions=functions)
+                              removed, rule, functions=functions,
+                              shared=review)
 
 
 def _amend_plank_only(conn, t, task_id: str, reason: str, wt_path: Path,
                       disk: dict[str, bytes], removed: list[str],
-                      rule=None, *, functions: dict[str, str] | None = None
-                      ) -> None:
+                      rule=None, *, functions: dict[str, str] | None = None,
+                      shared: _SharedReview | None = None) -> None:
     """Правка из worktree задачи без долгоживущих файлов: проверки планки,
     сухой сбор и прогон — до записи; затем коммит в ссылку документов и
     сдвиг `tests_locked_sha`.
 
     `functions` — перечень функций лока; не `None` — новый лок несёт
-    пересчитанный перечень: файлов задачи в перечне нет, и он пуст."""
+    пересчитанный перечень: файлов задачи в перечне нет, и он несёт только
+    функции общих файлов `shared` (лок только с планкой, SPEC
+    01M8RVD3ATST7NS041NSE3WMXF, решение 3 гейта SPEC). Правка общих файлов
+    рабочей копии коммитится в кодовую ветку и уезжает в origin до записи
+    в ссылку документов, узлы их функций задачи идут в сбор и прогон."""
     old_locked = t["tests_locked_sha"]
     rel_tests_dir = f"tasks/{task_id}/acceptance_tests"
     tdir = wt_path / "tasks" / task_id
@@ -1068,7 +1375,8 @@ def _amend_plank_only(conn, t, task_id: str, reason: str, wt_path: Path,
     # коммит 33aeb202: `amend-tests` сдвигал лок мимо этой проверки).
     created_spec = _materialize_spec_if_missing(task_id, tdir)
     try:
-        trace_errors = guard.acceptance_traceability_errors(tdir, rule=rule)
+        trace_errors = guard.acceptance_traceability_errors(
+            tdir, shared.trace if shared else (), rule=rule)
     finally:
         if created_spec is not None:
             created_spec.unlink(missing_ok=True)
@@ -1095,10 +1403,18 @@ def _amend_plank_only(conn, t, task_id: str, reason: str, wt_path: Path,
     # `pult-pytest` — прежний вызов от корня пульта.
     own = acceptance.task_own_profile(conn, task_id)
     kwargs = {"cwd": wt_path, "command": own} if own is not None else {}
-    collected, collect_tail = acceptance.collect(tdir, **kwargs)
-    if not collected:
-        _refuse(conn, task_id, "сухой сбор планки не прошёл", [collect_tail])
-    green, tail = acceptance.run(tdir, **kwargs)
+    if shared is not None and shared.nodes:
+        # Узлы `путь::функция` общих файлов — из рабочей копии кода, тем же
+        # узлом, что у долгоживущих файлов.
+        tail = _collect_and_run(conn, task_id, tdir, wt_path, shared.nodes,
+                                guard.acceptance_test_files(tdir), rule)
+        green = True
+    else:
+        collected, collect_tail = acceptance.collect(tdir, **kwargs)
+        if not collected:
+            _refuse(conn, task_id, "сухой сбор планки не прошёл",
+                    [collect_tail])
+        green, tail = acceptance.run(tdir, **kwargs)
     if not green:
         # Обязательный прогон (ТЗ п.6, инцидент опечатки 03.09) — не «OK»
         # блокирует, КРОМЕ падений, промаркированных «Красен до
@@ -1112,15 +1428,29 @@ def _amend_plank_only(conn, t, task_id: str, reason: str, wt_path: Path,
                 f"{rel_tests_dir}/ не «OK», и не все падения промаркированы "
                 f"«Красен до реализации»: {'; '.join(marker_errors)}\n{tail}")
 
+    changed = shared.changed if shared is not None else []
+    if changed:
+        if not _commit_long_lived(conn, task_id, wt_path, changed,
+                                  f"правка общих файлов tests/ — {reason}"):
+            sys.exit(f"[{task_id}] amend-tests: коммит правки "
+                     f"{', '.join(changed)} в кодовую ветку не удался — "
+                     f"ничего не записано")
+        _push_code_head(conn, t, task_id)
     commit_message = f"{task_id}: правка планки приёмки — {reason}"
     docs_files = dict(disk)
     functions_note = ""
     if functions is not None:
+        new_functions = shared.functions if shared is not None else {}
         docs_files[acceptance_gates.long_lived_functions_manifest_rel(task_id)] = (
-            guard.render_long_lived_functions_manifest({}))
-        functions_note = _functions_note(functions, {})
+            guard.render_long_lived_functions_manifest(new_functions))
+        docs_files.update(_shared_docs_files(task_id, shared))
+        functions_note = _functions_note(functions, new_functions)
     new_locked, refusal = _commit_plank(task_id, docs_files, commit_message,
                                         removed)
+    if not new_locked and changed:
+        _recovery_exit(conn, task_id, f"кодовая ветка несёт правку "
+                       f"{', '.join(changed)}, но "
+                       f"{refusal or 'коммит планки в ветку документов не удался'}")
     if refusal:
         _refuse(conn, task_id, "пустой коммит правки", [refusal])
     if not new_locked:
@@ -1130,7 +1460,10 @@ def _amend_plank_only(conn, t, task_id: str, reason: str, wt_path: Path,
 
     detail = (f"старый sha={old_locked}, новый sha={new_locked}, "
              f"основание: {reason}{_removed_note(task_id, removed)}\n"
-             f"приёмочные тесты: {_run_summary(tail)}{functions_note}")
+             + (f"общие файлы: {', '.join(changed)}\n" if changed else "")
+             + f"приёмочные тесты: {_run_summary(tail)}{functions_note}"
+             f"{_shared_note(shared)}")
+    _print_shared(shared)
     _record_amend(conn, task_id, detail,
                   f"[{task_id}] {AMEND_ACTION}: {old_locked} -> {new_locked} "
                   f"(ветка {artifact_branch.branch_name(task_id)})")
@@ -1149,7 +1482,8 @@ def _amend_with_long_lived(conn, t, task_id: str, reason: str, wt_path: Path,
                            disk: dict[str, bytes], manifest: dict[str, str],
                            long_changed: list[str], removed: list[str],
                            profile=None, rule=None, *,
-                           functions: dict[str, str] | None = None) -> None:
+                           functions: dict[str, str] | None = None,
+                           shared: _SharedReview | None = None) -> None:
     """Правка из worktree задачи с непустым перечнем лока (SPEC
     01M3NSZ4YWZW9SD5Y6H62ATGRV, требования 1, 4): проверки итогового
     состояния планки и долгоживущих файлов — до любой записи; затем строго
@@ -1162,7 +1496,11 @@ def _amend_with_long_lived(conn, t, task_id: str, reason: str, wt_path: Path,
     `functions` — перечень функций лока (SPEC 01M8Q3Y2VWRMR3QRSP3RKVEBE4,
     требование 6); не `None` — файл задачи, который не разбирается, —
     отказ до коммита (а), а перечень функций пересчитывается по новой
-    голове кодовой ветки и едет в (б) тем же коммитом."""
+    голове кодовой ветки и едет в (б) тем же коммитом.
+
+    `shared` — итог проверки общих файлов задачи (SPEC
+    01M8RVD3ATST7NS041NSE3WMXF): их правка рабочей копии едет коммитом (а)
+    вместе с долгоживущими файлами, их строки — в перечни коммита (б)."""
     profile = profile or _task_profile(task_id)
     old_locked = t["tests_locked_sha"]
     rel_tests_dir = f"tasks/{task_id}/acceptance_tests"
@@ -1185,7 +1523,8 @@ def _amend_with_long_lived(conn, t, task_id: str, reason: str, wt_path: Path,
     created_spec = _materialize_spec_if_missing(task_id, tdir)
     try:
         trace_errors = guard.acceptance_traceability_errors(
-            tdir, _trace_sources(files, rule), rule=rule)
+            tdir, _trace_sources(files, rule) + (shared.trace if shared else []),
+            rule=rule)
     finally:
         if created_spec is not None:
             created_spec.unlink(missing_ok=True)
@@ -1224,15 +1563,17 @@ def _amend_with_long_lived(conn, t, task_id: str, reason: str, wt_path: Path,
                                     sandbox_sources=sandbox_sources)
     if errors:
         _refuse(conn, task_id, "долгоживущие файлы tests/", errors)
-    tail = _collect_and_run(conn, task_id, tdir, wt_path, files, plank_files,
-                            rule)
+    tail = _collect_and_run(conn, task_id, tdir, wt_path,
+                            {**files, **(shared.nodes if shared else {})},
+                            plank_files, rule)
 
-    if long_changed:
+    code_paths = long_changed + (shared.changed if shared else [])
+    if code_paths:
         if not _commit_long_lived(
-                conn, task_id, wt_path, long_changed,
+                conn, task_id, wt_path, code_paths,
                 f"правка долгоживущих тестов — {reason}"):
             sys.exit(f"[{task_id}] amend-tests: коммит правки "
-                     f"{', '.join(long_changed)} в кодовую ветку не удался — "
+                     f"{', '.join(code_paths)} в кодовую ветку не удался — "
                      f"ничего не записано")
         _push_code_head(conn, t, task_id)
         code_head = gitcmd.branch_head_sha(t["branch"],
@@ -1242,6 +1583,8 @@ def _amend_with_long_lived(conn, t, task_id: str, reason: str, wt_path: Path,
     if digests is not None and functions is not None:
         new_functions, functions_reason = acceptance_gates.head_function_digests(
             code_head, digests, workspace.task_repo(task_id))
+        if new_functions is not None and shared is not None:
+            new_functions.update(shared.functions)
     new_locked, refusal = "", ""
     if digests is not None and not functions_reason:
         docs_files = dict(disk)
@@ -1250,6 +1593,7 @@ def _amend_with_long_lived(conn, t, task_id: str, reason: str, wt_path: Path,
         if new_functions is not None:
             docs_files[acceptance_gates.long_lived_functions_manifest_rel(task_id)] = (
                 guard.render_long_lived_functions_manifest(new_functions))
+        docs_files.update(_shared_docs_files(task_id, shared))
         new_locked, refusal = _commit_plank(
             task_id, docs_files, f"{task_id}: правка планки приёмки — {reason}",
             removed)
@@ -1259,9 +1603,9 @@ def _amend_with_long_lived(conn, t, task_id: str, reason: str, wt_path: Path,
                    f"перечень функций по голове кодовой ветки не посчитан: "
                    f"{functions_reason}" if functions_reason else refusal or
                    "коммит планки и перечня в ветку документов не удался")
-        if long_changed:
+        if code_paths:
             _recovery_exit(conn, task_id, f"кодовая ветка несёт правку "
-                           f"{', '.join(long_changed)} (голова {code_head}), "
+                           f"{', '.join(code_paths)} (голова {code_head}), "
                            f"но {failure}")
         if refusal:
             _refuse(conn, task_id, "пустой коммит правки", [refusal])
@@ -1272,9 +1616,14 @@ def _amend_with_long_lived(conn, t, task_id: str, reason: str, wt_path: Path,
               f"основание: {reason}{_removed_note(task_id, removed)}\n"
               f"долгоживущие файлы: "
               f"{', '.join(long_changed) or 'без правки'}, голова кодовой "
-              f"ветки {code_head}\nприёмочные тесты: {_run_summary(tail)}"
+              f"ветки {code_head}\n"
+              + (f"общие файлы: {', '.join(shared.changed)}\n"
+                 if shared and shared.changed else "")
+              + f"приёмочные тесты: {_run_summary(tail)}"
               + (_functions_note(functions, new_functions)
-                 if new_functions is not None else ""))
+                 if new_functions is not None else "")
+              + _shared_note(shared))
+    _print_shared(shared)
     _record_amend(conn, task_id, detail,
                   f"[{task_id}] {AMEND_ACTION}: {old_locked} -> {new_locked} "
                   f"(ветка {artifact_branch.branch_name(task_id)}, кодовая "
@@ -1368,7 +1717,8 @@ def _branch_traceability_errors(task_id: str, rev: str,
                                                    markers, rule=rule)
 
 
-def _cmd_amend_tests_from_branch(conn, task_id: str, reason: str | None) -> None:
+def _cmd_amend_tests_from_branch(conn, task_id: str, reason: str | None, *,
+                                 accept_module_code: bool = False) -> None:
     """`amend-tests <id> --reason "<основание>" --from-branch` (SPEC
     01M287TPG0HAVXS8CHBCY679WN, требование 3): источник правки —
     расхождение содержимого `acceptance_tests/` МЕЖДУ `tests_locked_sha`
@@ -1386,7 +1736,12 @@ def _cmd_amend_tests_from_branch(conn, task_id: str, reason: str | None) -> None
     документов заменяется коммитом пересчитанного.
 
     Голова, сдвинутая мимо пульта, лок не получает: правку планки ролью
-    узаконивает не эта команда, а `approve <id> <sha>`."""
+    узаконивает не эта команда, а `approve <id> <sha>`.
+
+    Задача с общими файлами (SPEC 01M8RVD3ATST7NS041NSE3WMXF) — на обеих
+    формах лока: расхождение общего файла головы кодовой ветки с локом
+    (функции задачи, добавленные функции, код вне функций) — тоже правка;
+    его проверки идут вне условия расхождения долгоживущих файлов."""
     _refuse_awaiting_human(conn, task_id)
     _refuse_in_flight(conn, task_id)
     profile = _profile_or_exit(conn, task_id)
@@ -1433,7 +1788,10 @@ def _cmd_amend_tests_from_branch(conn, task_id: str, reason: str | None) -> None
     functions = _lock_functions(conn, task_id, t)
     _refuse_foreign_functions_file(conn, task_id, functions, new_snapshot)
     functions_rel = acceptance_gates.long_lived_functions_manifest_rel(task_id)
-    own_rels = {functions_rel} if functions is not None else set()
+    module_rel = module_code.module_code_manifest_rel(task_id)
+    own_rels = ({functions_rel, module_rel} if functions is not None
+                else set())
+    shared = _shared_paths(conn, task_id, functions, manifest)
     head_files: dict[str, str] = {}
     head_digests: dict[str, str] = {}
     code_head = ""
@@ -1449,8 +1807,20 @@ def _cmd_amend_tests_from_branch(conn, task_id: str, reason: str | None) -> None
     new_plank = {p: v for p, v in new_snapshot.items() if p not in own_rels}
     long_diverged = sorted(p for p in set(manifest) | set(head_digests)
                            if manifest.get(p) != head_digests.get(p))
+    review = None
+    if shared:
+        if not code_head:
+            code_head = gitcmd.branch_head_sha(
+                t["branch"], repo=workspace.task_repo(task_id))
+        if not code_head:
+            sys.exit(f"[{task_id}] amend-tests: отказ — git не ответил на "
+                     f"голову {t['branch']}")
+        review = _review_shared(conn, t, task_id, functions, shared, code_head,
+                                wt_path=None,
+                                accept_module_code=accept_module_code)
+    shared_diverged = review is not None and review.diverged
 
-    if old_plank == new_plank and not long_diverged:
+    if old_plank == new_plank and not long_diverged and not shared_diverged:
         sys.exit(f"[{task_id}] amend-tests: отказ — нет расхождения в "
                  f"{rel_tests_dir}/ между {old_locked} и головой ветки "
                  f"{branch}" + (f" и долгоживущих файлов головы "
@@ -1465,13 +1835,18 @@ def _cmd_amend_tests_from_branch(conn, task_id: str, reason: str | None) -> None
         if new_functions is None:
             _refuse(conn, task_id, "перечень функций по голове кодовой ветки",
                     [functions_reason])
+        if review is not None:
+            new_functions.update(review.functions)
 
     # AC-3: трассируемость AC по содержимому ГОЛОВЫ ветки — до сдвига
     # tests_locked_sha (копилка 11.09, тот же путь мимо проверки, что и
     # у worktree-пути AC-1).
-    trace_errors = _branch_traceability_errors(task_id, new_sha, new_snapshot,
-                                               _trace_sources(head_files, rule),
-                                               rule)
+    # Функции задачи общих файлов — тот же источник текста, что в форме из
+    # рабочей копии (SPEC 01M8RVD3ATST7NS041NSE3WMXF, требование 5).
+    trace_errors = _branch_traceability_errors(
+        task_id, new_sha, new_snapshot,
+        _trace_sources(head_files, rule) + (review.trace if review else []),
+        rule)
     if trace_errors is None:
         sys.exit(f"[{task_id}] amend-tests: отказ — git не ответил на "
                  f"tasks/{task_id}/SPEC.md")
@@ -1516,10 +1891,22 @@ def _cmd_amend_tests_from_branch(conn, task_id: str, reason: str | None) -> None
                                              sandbox_sources=sandbox_sources)
         if errors:
             _refuse(conn, task_id, "долгоживущие файлы tests/", errors)
-    if long_diverged:
+    if review is not None:
+        # Незакоммиченная правка общего файла — отказ и без расхождения
+        # долгоживущих файлов: прогон проверил бы её, а не голову ветки.
+        _refuse_dirty_shared(task_id, t, shared)
+    if long_diverged or shared_diverged:
+        nodes = review.nodes if shared_diverged else {}
+        if nodes and long_diverged and long_rule is None:
+            # Статические проверки — только по долгоживущим файлам, узлы
+            # общих файлов идут лишь в сбор и прогон.
+            _refuse_code_head_static(conn, task_id, code_head, head_files,
+                                     manifest, plank_files, profile,
+                                     locked_texts, sandbox_sources)
         _check_code_head_long_lived(
-            conn, t, task_id, branch, code_head, head_files, manifest,
-            plank_files, profile, rule, static=long_rule is None,
+            conn, t, task_id, branch, code_head, {**head_files, **nodes},
+            manifest, plank_files, profile, rule,
+            static=long_rule is None and not nodes,
             lint_base=locked_texts, sandbox_sources=sandbox_sources)
         _push_code_head(conn, t, task_id)
 
@@ -1529,6 +1916,7 @@ def _cmd_amend_tests_from_branch(conn, task_id: str, reason: str | None) -> None
     if new_functions is not None:
         recomputed[functions_rel] = guard.render_long_lived_functions_manifest(
             new_functions)
+    recomputed.update(_shared_docs_files(task_id, review))
     stale = {rel: text for rel, text in recomputed.items()
              if new_snapshot.get(rel) != text}
     if stale:
@@ -1543,6 +1931,8 @@ def _cmd_amend_tests_from_branch(conn, task_id: str, reason: str | None) -> None
     changed_files = sorted(
         p for p in set(old_plank) | set(new_plank)
         if old_plank.get(p) != new_plank.get(p)) + long_diverged
+    if shared_diverged:
+        changed_files += shared
 
     store.update_task(conn, task_id, tests_locked_sha=new_sha)
 
@@ -1550,7 +1940,9 @@ def _cmd_amend_tests_from_branch(conn, task_id: str, reason: str | None) -> None
              f"основание: {reason}\nотличаются файлы: "
              f"{', '.join(changed_files)}"
              + (_functions_note(functions, new_functions)
-                if new_functions is not None else ""))
+                if new_functions is not None else "")
+             + _shared_note(review))
+    _print_shared(review)
     _record_amend(conn, task_id, detail,
                   f"[{task_id}] {AMEND_ACTION}: {old_locked} -> {new_sha} "
                   f"(ветка {branch}, источник — голова артефактной ветки)")
@@ -1579,15 +1971,9 @@ def _check_code_head_long_lived(conn, t, task_id: str, docs_branch: str,
     песочниц головы кодовой ветки для метки размера."""
     profile = profile or _task_profile(task_id)
     if static:
-        deleted = {rel: _deleted_file_text(code_head, rel,
-                                             workspace.task_repo(task_id))
-                   for rel in manifest if rel not in head_files}
-        errors = _long_lived_errors(task_id, head_files, deleted,
-                                    [text for _rel, text in plank_files],
-                                    profile, lint_base=lint_base,
-                                    sandbox_sources=sandbox_sources)
-        if errors:
-            _refuse(conn, task_id, "долгоживущие файлы tests/", errors)
+        _refuse_code_head_static(conn, task_id, code_head, head_files,
+                                 manifest, plank_files, profile, lint_base,
+                                 sandbox_sources)
     wt_path, error = workspace.ensure(task_id, t["branch"])
     if error is not None:
         sys.exit(f"[{task_id}] amend-tests: отказ — worktree не готов: {error}")
@@ -1603,3 +1989,41 @@ def _check_code_head_long_lived(conn, t, task_id: str, docs_branch: str,
     with acceptance.plank_in_code_copy(task_id, docs_branch, wt_path) as acc_tdir:
         _collect_and_run(conn, task_id, acc_tdir, wt_path, head_files,
                          plank_files, rule)
+
+
+def _refuse_code_head_static(conn, task_id: str, code_head: str,
+                             head_files: dict[str, str],
+                             manifest: dict[str, str],
+                             plank_files: list[tuple[str, str]], profile,
+                             lint_base: dict[str, str] | None,
+                             sandbox_sources: dict[str, str] | None) -> None:
+    """Статические проверки долгоживущих файлов головы кодовой ветки для
+    `--from-branch` — отказ до записей."""
+    deleted = {rel: _deleted_file_text(code_head, rel,
+                                         workspace.task_repo(task_id))
+               for rel in manifest if rel not in head_files}
+    errors = _long_lived_errors(task_id, head_files, deleted,
+                                [text for _rel, text in plank_files],
+                                profile, lint_base=lint_base,
+                                sandbox_sources=sandbox_sources)
+    if errors:
+        _refuse(conn, task_id, "долгоживущие файлы tests/", errors)
+
+
+def _refuse_dirty_shared(task_id: str, t, shared: list[str]) -> None:
+    """Незакоммиченная правка общего файла задачи в worktree при
+    `--from-branch` — тот же отказ, что у долгоживущих файлов
+    (`_check_code_head_long_lived`; SPEC 01M8RVD3ATST7NS041NSE3WMXF,
+    требование 5)."""
+    wt_path, error = workspace.ensure(task_id, t["branch"])
+    if error is not None:
+        sys.exit(f"[{task_id}] amend-tests: отказ — worktree не готов: {error}")
+    changed = _worktree_changed_paths(wt_path)
+    if changed is None:
+        sys.exit(f"[{task_id}] amend-tests: отказ — git не ответил на "
+                 f"статус worktree {wt_path}")
+    dirty = sorted(p for p in changed if p in shared)
+    if dirty:
+        sys.exit(f"[{task_id}] amend-tests: отказ — в worktree незакоммиченная "
+                 f"правка {', '.join(dirty)}; --from-branch проверяет голову "
+                 f"кодовой ветки — закоммить правку или верни файлы как были")
