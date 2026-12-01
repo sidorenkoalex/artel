@@ -27,6 +27,7 @@ import io
 import math
 import re
 import sys
+import textwrap
 import tokenize
 from collections import Counter
 from dataclasses import dataclass
@@ -5247,6 +5248,269 @@ def test_function_occurrences(source: bytes) -> tuple[list[str] | None, str]:
     if tree is None:
         return None, reason
     return [name for name, _node in _qualified_test_nodes(tree)], ""
+
+
+# Имя начинается с `test_`: модуль тестов, импортирующий функцию по имени,
+# получил бы от pytest лишний собранный тест (SPEC
+# 01M8SE352G4BYM2TDH4GHYYN86, требование 11).
+test_function_occurrences.__test__ = False
+
+
+# --------------------------------------------------------------------------
+# Функции, дописанные автором тестов в файл тестов модуля (ADR-0033 пп.7–8;
+# SPEC 01M8SE352G4BYM2TDH4GHYYN86, требования 2, 5): одно правило на
+# чекпоинт шага, выход из `tests_writing`, артефакт шага и предпроверку.
+
+APPENDED_OUTSIDE_CHANGED = "код вне тестовых функций изменён"
+APPENDED_NOT_PARSED = "текст добавленной функции не разбирается"
+
+
+def appended_test_functions(path: str, base: bytes | None, head: bytes
+                            ) -> tuple[list[str], list[str]]:
+    """(идентификаторы `<путь>::<имя>` добавленных тестовых функций, ошибки)
+    правила «в существующем файле модуля — только добавление тестовых
+    функций» по байтам файла в базе (`None` — файла в базе нет) и на голове.
+
+    Своего разбора и своей суммы нет: сумма кода вне функций —
+    `code_outside_tests_digest`, суммы функций — `long_lived_function_digests`,
+    имена определений с повторами — `test_function_occurrences`. Байты,
+    на которых суммы функций не считаются (BOM, одиночный `\\r`), — ошибка с
+    причиной `long_lived_function_digests`, код вне функций тогда не
+    сравнивается."""
+    head_code, reason = code_outside_tests_digest(head)
+    if head_code is None:
+        return [], [f"{path}: {reason}"]
+    head_digests, reason = long_lived_function_digests(path, head)
+    if head_digests is None:
+        return [], [reason]
+    head_names, _reason = test_function_occurrences(head)
+    if base is None:
+        return [f"{path}{TEST_NAME_SEP}{name}"
+                for name in dict.fromkeys(head_names)], []
+    broken = f"{path}: база не разбирается: "
+    base_code, reason = code_outside_tests_digest(base)
+    if base_code is None:
+        return [], [f"{broken}{reason}"]
+    base_digests, reason = long_lived_function_digests(path, base)
+    if base_digests is None:
+        return [], [f"{broken}{reason.removeprefix(f'{path}: ')}"]
+    base_names, _reason = test_function_occurrences(base)
+    errors: list[str] = []
+    if head_code != base_code:
+        errors.append(f"{path}: {APPENDED_OUTSIDE_CHANGED}")
+    for ident, digest in base_digests.items():
+        if ident not in head_digests:
+            errors.append(f"{ident} удалена")
+        elif head_digests[ident] != digest:
+            errors.append(f"{ident} изменена")
+    base_counts, head_counts = Counter(base_names), Counter(head_names)
+    # Новое имя законно один раз; имя базы — столько раз, сколько в базе.
+    errors += [f"{path}{TEST_NAME_SEP}{name} определён дважды"
+               for name in head_counts
+               if head_counts[name] > max(base_counts[name], 1)]
+    added = [f"{path}{TEST_NAME_SEP}{name}" for name in head_counts
+             if name not in base_counts]
+    return added, errors
+
+
+def _appended_function_node(source: str) -> ast.AST | None:
+    """Узел единственного определения функции в тексте `source` после
+    снятия общего отступа (текст метода несёт отступ класса); `None` —
+    текст не разбирается или несёт не одно определение функции."""
+    try:
+        tree = ast.parse(textwrap.dedent(source))
+    except (SyntaxError, ValueError):
+        return None
+    if len(tree.body) != 1 or not isinstance(
+            tree.body[0], (ast.FunctionDef, ast.AsyncFunctionDef)):
+        return None
+    return tree.body[0]
+
+
+def function_plank_group(source: str) -> tuple[str | None, str | None]:
+    """(группа, ошибка) тестовой функции по строке группы её собственного
+    докстринга — тем же правилом значений, что `plank_file_group` у файла;
+    ровно одна из пары не `None`. `source` — текст функции, в том числе с
+    общим отступом метода."""
+    node = _appended_function_node(source)
+    if node is None:
+        return None, APPENDED_NOT_PARSED
+    return _group_of(ast.get_docstring(node) or "", " в докстринге функции")
+
+
+def _is_literal(node: ast.AST) -> bool:
+    try:
+        ast.literal_eval(node)
+    except (ValueError, TypeError, SyntaxError, MemoryError, RecursionError):
+        return False
+    return True
+
+
+def _is_pytest_mark(decorator: ast.AST) -> bool:
+    """`pytest.mark.<имя>` либо его вызов с аргументами-литералами."""
+    call = decorator if isinstance(decorator, ast.Call) else None
+    dotted = _dotted_name(call.func if call is not None else decorator) or ""
+    parts = dotted.split(".")
+    if len(parts) != 3 or parts[:2] != ["pytest", "mark"]:
+        return False
+    return call is None or all(
+        _is_literal(arg) for arg in [*call.args, *(kw.value for kw in call.keywords)])
+
+
+def _bound_names(node: ast.AST) -> set[str]:
+    """Имена, связанные в самой функции: параметры (и вложенных функций),
+    цели присваиваний, импорты и определения внутри тела."""
+    bound: set[str] = set()
+    for sub in ast.walk(node):
+        if isinstance(sub, ast.arg):
+            bound.add(sub.arg)
+        elif isinstance(sub, ast.Name) and isinstance(sub.ctx, (ast.Store, ast.Del)):
+            bound.add(sub.id)
+        elif isinstance(sub, (ast.Import, ast.ImportFrom)):
+            bound.update((a.asname or a.name).split(".")[0] for a in sub.names)
+        elif isinstance(sub, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) \
+                and sub is not node:
+            bound.add(sub.name)
+        elif isinstance(sub, ast.ExceptHandler) and sub.name:
+            bound.add(sub.name)
+    return bound
+
+
+def _assigned_targets(node: ast.AST) -> list[ast.AST]:
+    """Цели присваивания, составного присваивания и `del`, с распаковкой."""
+    if isinstance(node, ast.Assign):
+        pending = list(node.targets)
+    elif isinstance(node, (ast.AugAssign, ast.AnnAssign)):
+        pending = [node.target]
+    elif isinstance(node, ast.Delete):
+        pending = list(node.targets)
+    else:
+        return []
+    targets = []
+    while pending:
+        target = pending.pop(0)
+        if isinstance(target, (ast.Tuple, ast.List)):
+            pending.extend(target.elts)
+        elif isinstance(target, ast.Starred):
+            pending.append(target.value)
+        else:
+            targets.append(target)
+    return targets
+
+
+def appended_function_shape_errors(identifier: str, source: str) -> list[str]:
+    """Ошибки формы определения функции, дописанной в существующий файл
+    модуля (SPEC 01M8SE352G4BYM2TDH4GHYYN86, требование 5): каждая
+    называет `identifier` и причину; пустой список — нарушений нет.
+    `source` — текст функции, в том числе с общим отступом метода; текст не
+    разбирается — единственная ошибка `APPENDED_NOT_PARSED`.
+
+    Сумма кода вне функций не видит тел тестовых функций, поэтому всё, чем
+    дописанная функция меняет состояние модуля при сборе или прогоне вне
+    фикстуры, — ошибка: декоратор не `pytest.mark` с литералами, значение по
+    умолчанию, фикстура с именем теста, `global`/`nonlocal`, присваивание и
+    `del` атрибута или элемента имени, не связанного в функции, вызов
+    `setattr`/`delattr`."""
+    node = _appended_function_node(source)
+    if node is None:
+        return [f"{identifier}: {APPENDED_NOT_PARSED}"]
+    reasons: list[str] = []
+    for decorator in node.decorator_list:
+        if not _is_pytest_mark(decorator):
+            reasons.append("декоратор не `pytest.mark`")
+        target = decorator.func if isinstance(decorator, ast.Call) else decorator
+        if _dotted_name(target) == "pytest.fixture" and node.name.startswith("test_"):
+            reasons.append("фикстура с именем теста")
+    arguments = node.args
+    positional = [*arguments.posonlyargs, *arguments.args]
+    defaulted = positional[len(positional) - len(arguments.defaults):] \
+        if arguments.defaults else []
+    defaulted += [arg for arg, default in zip(arguments.kwonlyargs,
+                                              arguments.kw_defaults)
+                  if default is not None]
+    reasons += [f"значение по умолчанию у аргумента {arg.arg}" for arg in defaulted]
+    bound = _bound_names(node)
+    for sub in ast.walk(node):
+        if isinstance(sub, ast.Global):
+            reasons.append("`global` в добавленной функции")
+        elif isinstance(sub, ast.Nonlocal):
+            reasons.append("`nonlocal` в добавленной функции")
+        elif (isinstance(sub, ast.Call) and isinstance(sub.func, ast.Name)
+              and sub.func.id in ("setattr", "delattr")
+              and sub.func.id not in bound):
+            reasons.append(f"вызов {sub.func.id}")
+        for target in _assigned_targets(sub):
+            if not isinstance(target, (ast.Attribute, ast.Subscript)):
+                continue
+            root = _chain_root(target)
+            if isinstance(root, ast.Name) and root.id not in bound:
+                reasons.append(f"присваивание атрибуту внешнего имени {root.id}")
+    return [f"{identifier}: {reason}" for reason in dict.fromkeys(reasons)]
+
+
+def appended_function_errors(identifier: str, source: str, module_imports: str,
+                             task_id: str) -> list[str]:
+    """Проверки текста функции, дописанной в существующий файл модуля
+    (требование 5), кроме формы pytest и линта детерминизма: строка группы
+    своего докстринга (`function_plank_group`), форма определения
+    (`appended_function_shape_errors`), признаки долгоживущего файла
+    (`long_lived_sign_hits`), заявка мутации и сетевые адреса. Каждая ошибка
+    называет `identifier`.
+
+    `module_imports` — операторы импорта верхнего уровня файла по порядку:
+    признаки считаются по ним вместе с текстом функции, чтобы имена функции
+    разрешались привязками импорта модуля; находки в самих строках импорта не
+    выдаются. Текст не разбирается — единственная ошибка
+    `APPENDED_NOT_PARSED`, прочие проверки не выполняются."""
+    shape = appended_function_shape_errors(identifier, source)
+    if _appended_function_node(source) is None:
+        return shape
+    text = textwrap.dedent(source)
+    errors: list[str] = []
+    group, error = function_plank_group(source)
+    if error is not None:
+        errors.append(f"{identifier}: {error}")
+    elif group != GROUP_LONG_LIVED:
+        errors.append(f"{identifier}: группа «{group}» — в файл модуля "
+                      f"дописывается только «Группа: {GROUP_LONG_LIVED}»")
+    errors += shape
+    prefix = module_imports + "\n" if module_imports else ""
+    offset = prefix.count("\n")
+    for lineno, sign in long_lived_sign_hits(prefix + text, task_id):
+        if lineno > offset:
+            errors.append(f"{identifier}:{lineno - offset}: признак «{sign}» — "
+                          f"{_SIGN_EXPLANATIONS[sign]}")
+    errors += [f"{identifier}: функция без «Ловит мутацию: …» в докстринге"
+               for _name in test_functions_without_mutation_claim(None, text)]
+    errors += network_address_errors_from_files([(identifier, text)])
+    return errors
+
+
+def qualified_function_text(source: str, identifier: str) -> str | None:
+    """Строки тестовой функции `identifier` (`<путь>::<имя>` или
+    `<путь>::<Класс>::<метод>`) в тексте её файла по правилу строк
+    `long_lived_function_digests`: от первого декоратора (без декораторов —
+    от `def`) по `end_lineno` включительно, деление по `\\n` вместе с ним,
+    отступ метода сохранён. `None` — такой функции в тексте нет."""
+    qualname = identifier.split(TEST_NAME_SEP, 1)[-1]
+    node = qualified_test_methods(source).get(qualname)
+    if node is None:
+        return None
+    start = node.decorator_list[0].lineno if node.decorator_list else node.lineno
+    parts = source.split("\n")
+    lines = [part + "\n" for part in parts[:-1]] + [parts[-1]]
+    return "".join(lines[start - 1:node.end_lineno])
+
+
+def module_imports_text(source: str) -> str:
+    """Операторы `import` и `from … import` верхнего уровня текста модуля
+    по порядку, каждый своей строкой; текст не разбирается — пусто."""
+    tree = _parse_or_none(source)
+    if tree is None:
+        return ""
+    return "\n".join(ast.get_source_segment(source, node) or ""
+                     for node in tree.body
+                     if isinstance(node, (ast.Import, ast.ImportFrom)))
 
 
 # Перечень кода вне функций, принятого при локе (SPEC

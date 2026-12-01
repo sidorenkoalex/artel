@@ -13,8 +13,8 @@ from pathlib import Path
 
 from scripts import guard
 
-from . import (config, fixation, gitcmd, project_profile, store, targets,
-               workspace, yamlmini, zone_lock)
+from . import (config, fixation, gitcmd, project_profile, repo_context, store,
+               targets, workspace, yamlmini, zone_lock)
 
 # Критерий допустимости файла первого уровня `acceptance_tests/` (SPEC
 # 01M1SAA01YRRTWAVADT2F81RRQ, AC-1): планка приёмки несёт только эти
@@ -400,7 +400,15 @@ def _test_author_own_paths(conn, task_id: str, wt: Path,
     Каталог и шаблон своих файлов — из профиля проекта задачи `profile`
     (SPEC 01M551W0TFCT2XRQ71XFXJDKB9, требование 2); `None` — профиля нет
     (проект без `test_profile`): своих файлов нет, умолчания артели не
-    подставляются."""
+    подставляются.
+
+    У задачи артели свой ещё и файл модуля из её зон (ADR-0033 пп.7–8; SPEC
+    01M8SE352G4BYM2TDH4GHYYN86, требование 3), изменённый или новый в
+    worktree, если `guard.appended_test_functions` от байтов базы ветки и
+    worktree не даёт ошибок и добавляет хотя бы одну функцию: база — база
+    ветки, а не голова, поэтому своя функция, закоммиченная прошлым шагом,
+    остаётся добавленной. Прочая правка файла модуля откатывается тем же
+    откатом вне мандата."""
     if profile is None:
         return set()
     t = store.get_task(conn, task_id)
@@ -410,13 +418,19 @@ def _test_author_own_paths(conn, task_id: str, wt: Path,
                             "--untracked-files=all")
     if status.returncode != 0:
         return None
+    modules = (guard.module_test_files(_declared_zones(t))
+               if repo_context.is_artel(store.task_target(conn, task_id))
+               else [])
     candidates: set[str] = set()
+    changed_modules: list[str] = []
     for line in status.stdout.splitlines():
         rel = line[3:]
         paths = rel.split(" -> ", 1) if line[:1] == "R" and " -> " in rel else [rel]
         if all(profile.is_long_lived(task_id, p) for p in paths):
             candidates.update(paths)
-    if not candidates:
+        elif len(paths) == 1 and rel in modules and (wt / rel).is_file():
+            changed_modules.append(rel)
+    if not candidates and not changed_modules:
         return set()
     repo = workspace.task_repo(task_id)
     base = gitcmd.diff_base(t["branch"], repo=repo)
@@ -425,7 +439,32 @@ def _test_author_own_paths(conn, task_id: str, wt: Path,
     in_base = gitcmd.ls_tree_files(base, profile.long_lived_dir, repo=repo)
     if in_base is None:
         return None
-    return candidates - set(in_base)
+    own = candidates - set(in_base)
+    for rel in changed_modules:
+        base_data, ok = base_file_bytes(repo, base, rel)
+        if not ok:
+            return None
+        added, errors = guard.appended_test_functions(
+            rel, base_data, (wt / rel).read_bytes())
+        if added and not errors:
+            own.add(rel)
+    return own
+
+
+def base_file_bytes(repo: Path, base: str, rel: str) -> tuple[bytes | None, bool]:
+    """(байты файла `rel` в дереве ревизии `base`, git ответил): `(None,
+    True)` — файла там нет; `(None, False)` — git не ответил. Вход правила
+    `guard.appended_test_functions` для чекпоинта, артефакта шага и
+    предпроверки — байты блоба без декодирования."""
+    listed = gitcmd.ls_tree_files(base, rel, repo=repo)
+    if listed is None:
+        return None, False
+    if rel not in listed:
+        return None, True
+    res = gitcmd.carpentry(repo, ["show", f"{base}:{rel}"], None, text=False)
+    if res is None or res.returncode != 0:
+        return None, False
+    return res.stdout, True
 
 
 def _test_author_checkpoint(conn, task_id: str, role: str, wt: Path,
@@ -1617,12 +1656,16 @@ def _zone_paths(conn, task_id: str) -> list[str]:
     несёт `fsm_advance._zones_gate` («задача без заявленной зоны вовсе —
     гейт не звонится») — иначе любой путь старой задачи, ничего не
     заявившей, стал бы посторонним."""
-    t = store.get_task(conn, task_id)
-    raw = ",".join(p for p in (t["zones"], t["zones_extension"]) if p)
-    declared = [p.strip() for p in raw.split(",") if p.strip()]
+    declared = _declared_zones(store.get_task(conn, task_id))
     if not declared:
         return []
     return declared + list(config.COMMON_ZONES) + [task_dir_zone(task_id)]
+
+
+def _declared_zones(t) -> list[str]:
+    """Заявленные зоны строки задачи: `zones` и `zones_extension`."""
+    raw = ",".join(p for p in (t["zones"], t["zones_extension"]) if p)
+    return [p.strip() for p in raw.split(",") if p.strip()]
 
 
 def _stray_staged_paths(wt: Path, zones: list[str]) -> list[str] | None:
