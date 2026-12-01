@@ -4,7 +4,7 @@ type: spec
 author_role: analyst
 status: ready
 schema_version: 5
-zones: orchestrator/fsm_merge_gate.py, docs/codebase-map.md, tests/test_01m8rja4kvbfvn2kktyk71zbm3_*.py, tests/test_01m5mvsp9yw0dya4yq1ksg0ahf_test_lint.py, tests/test_01m4jn2edqp8q3wvyk0ts95zvc_network_address.py, tests/test_01m5aqh8m2dkbv30nby86j34a7_fail_to_pass.py, tests/test_01m5k11k3vv23vk177ywmwkj14_kill_reason.py, tests/test_merge_gate_ci_wait.py, tests/test_01m4x4wfb01a18x6srs0jf3g2y_delivery_preserved.py, tests/test_01m70ryn0gmsvjrfk5y96n8mwp_wait_lock_clock.py
+zones: orchestrator/fsm_merge_gate.py, docs/codebase-map.md, tests/test_01m8rja4kvbfvn2kktyk71zbm3_*.py, tests/test_01m5mvsp9yw0dya4yq1ksg0ahf_test_lint.py, tests/test_01m4jn2edqp8q3wvyk0ts95zvc_network_address.py, tests/test_01m5aqh8m2dkbv30nby86j34a7_fail_to_pass.py, tests/test_01m5k11k3vv23vk177ywmwkj14_kill_reason.py, tests/test_merge_gate_ci_wait.py, tests/test_full_suite_reuse.py, tests/test_01m4x4wfb01a18x6srs0jf3g2y_delivery_preserved.py, tests/test_01m70ryn0gmsvjrfk5y96n8mwp_wait_lock_clock.py
 budget_usd: 35
 ---
 
@@ -53,6 +53,14 @@ budget_usd: 35
    где есть действие гейта и его деталь (для формы — функция, строка и правило;
    для сетевых адресов — файл и адрес); слияния нет. Возврат из такой
    эскалации — в `in_dev`, как у гейта неослабления на гейте мержа.
+   Порядок двух гейтов (решение Оператора 3 на гейте SPEC): сначала гейт
+   сетевых адресов, затем гейт формы — цепочкой через каркас `_run_gates`
+   (`orchestrator/advance_gates/_base.py:21-39`), первый отказ останавливает
+   цепочку. Находка гейта сетевых адресов — эскалация по этому требованию,
+   гейт формы не вызывается; сбой git гейта сетевых адресов — отказ без
+   эскалации по требованию 4, гейт формы не вызывается; находка гейта формы
+   после чистого гейта сетевых адресов — эскалация. Исход «находка одного и
+   сбой git другого» в одном вызове невозможен.
 4. Сбой git (отказ любого из двух гейтов с действием, оканчивающимся на
    «— git не ответил») — отказ без эскалации тем же приёмом, что
    `_ensure_branch_head_published` (`orchestrator/fsm_merge_gate.py:730`):
@@ -87,13 +95,27 @@ budget_usd: 35
    изменений `tests/` (допустим помощник модуля). Тела тестовых методов, их
    утверждения, подмены прежних шагов гейта и общий `setUp` класса
    `MergeGateCiWaitUnitTest` не меняются; новую проверку не подменять.
+   В `tests/test_full_suite_reuse.py::MergeGateFreshSuiteTest::test_fresh_flag_reaches_appendix_suite_through_cycle`
+   (решение Оператора 1 на гейте SPEC; тест подменяет поимённо каждый шаг
+   тела гейта и передаёт `object()` вместо `conn`, поэтому краснеет от
+   требования 1 — `store.get_task(object(), …)` даёт `AttributeError`,
+   `orchestrator/store.py:1515`) — только перечень подмен
+   (`tests/test_full_suite_reuse.py:65-80`): добавляется подмена
+   `(fsm_merge_gate, "_test_form_diff_gate", False)`; тело теста и его
+   утверждения не меняются. Подмена новой проверки здесь — штатная форма
+   этого теста, а не обход.
 7. Приложением к PLAN: в разделе «Тесты» `skills/coding-standards.md` снять
    фразу о перечне исключений обхода дерева (`_EXCEPTIONS` в
    `tests/test_invariants.py`), который гейт формы не читает; других правок
    файла нет (путь защищён, `orchestrator/config.py:861-867`).
 8. Карта `docs/codebase-map.md` перегенерирована (`python3 scripts/codebase_map.py`).
-9. Тесты критериев — в новых долгоживущих файлах задачи
-   (`tests/test_01m8rja4kvbfvn2kktyk71zbm3_*.py`). Проверка требований 1–4 —
+9. Тесты критериев AC-1…AC-6 и AC-8 — в новых долгоживущих файлах задачи
+   (`tests/test_01m8rja4kvbfvn2kktyk71zbm3_*.py`). AC-7 и AC-9 — не
+   долгоживущие файлы, а планка приёмки задачи (`acceptance_tests/`, группа
+   «разовый») и доказательство мутацией при приёмке (`mutation-run`) — по
+   ADR-0033 пп.13–14 (`docs/adr/0033-test-suite-rules.md`: постоянных тестов о
+   тестах нет; мутация доказывается при приёмке; решение Оператора 2 на гейте
+   SPEC). Проверка требований 1–4 —
    на функции `_test_form_diff_gate` с подменами `diff_base`,
    `diff_name_status`, `show` модуля `orchestrator/gitcmd.py` по образцу
    `tests/test_test_integrity_gate.py` (класс `MergeGateTest`), без настоящей
@@ -110,7 +132,8 @@ budget_usd: 35
 AC-1…AC-6 и AC-8 — подключение этих решений к маршруту мержа (последовательность
 действий с БД, журналом и git) через закрытую функцию, имя которой задаёт ТЗ
 по образцу `_test_integrity_diff_gate`, поэтому строки поверхности решения у них
-нет. AC-7 и AC-9 — факты задачи о правленых тестах, тоже без поверхности.
+нет. AC-7 и AC-9 — факты задачи о правленых тестах (разовая группа планки
+приёмки и `mutation-run`, требование 9), тоже без поверхности.
 
 AC-1. Форма на гейте мержа: ветка добавила функцию с `time.sleep(1)` в
 существующий файл `tests/` — `_test_form_diff_gate` возвращает `True`, задача в
@@ -127,19 +150,26 @@ AC-2. Сетевые адреса на гейте мержа: ветка доб�
 
 AC-3. Одна реализация: подмена `form_findings` модуля гейта формы, отдающая одну
 находку-метку, даёт эскалацию с этой меткой в детали; подмена функции guard
-`network_address_errors_from_files`, отдающая метку, — то же. Ловит: копия
-правил или разбора диффа в модуле гейта мержа.
+`network_address_errors_from_files`, отдающая метку, — то же. Порядок
+(требование 3): при находке гейта сетевых адресов (подменой guard) гейт формы
+не вызывается — подменённая `form_findings` не вызвана, в детали нет её метки;
+при чистом гейте сетевых адресов находка гейта формы даёт эскалацию. Ловит:
+копия правил или разбора диффа в модуле гейта мержа. Ловит мутацию: порядок
+гейтов перевёрнут; после отказа первого вызывается второй.
 
 AC-4. Сбой git: в каждом из случаев — `diff_base` вернул `None`;
 `diff_name_status` вернул `None`; `show` не прочитал путь, названный диффом;
-гейт формы прошёл, а гейт сетевых адресов (подменой) отказал с действием
-«переход отклонён: сетевые адреса tests/ — git не ответил» — `_test_form_diff_gate`
-возвращает `True`, задача в `merge_gate` (не `escalated`), ровно одна новая
-запись журнала с действием «approve отклонён: проверка формы невозможна: git не
-ответил», вывод содержит тот же текст; затем подмены сняты, ветка чистая —
-повторный вызов `False`, новых записей журнала нет. Ловит мутацию: сбой git
-пропускается (`False`, ветка в обход перехода уходит в `main` без проверки);
-сбой git эскалирует задачу; отказ не пишет журнал.
+гейт сетевых адресов (подменой) отказал с действием «переход отклонён: сетевые
+адреса tests/ — git не ответил»; гейт сетевых адресов прошёл (подменой), а гейт
+формы (подменой) отказал с действием «переход отклонён: форма тестов — git не
+ответил» — `_test_form_diff_gate` возвращает `True`, задача в `merge_gate` (не
+`escalated`), ровно одна новая запись журнала с действием «approve отклонён:
+проверка формы невозможна: git не ответил», вывод содержит тот же текст; в
+случае отказа гейта сетевых адресов гейт формы не вызван; затем подмены сняты,
+ветка чистая — повторный вызов `False`, новых записей журнала нет. Ловит
+мутацию: сбой git пропускается (`False`, ветка в обход перехода уходит в `main`
+без проверки); сбой git эскалирует задачу; отказ не пишет журнал; порядок
+гейтов перевёрнут; после отказа первого вызывается второй.
 
 AC-5. Вне области: для задачи внешнего проекта и для канареечной задачи
 `_test_form_diff_gate` возвращает `False`, `diff_base` не вызван. Ловит: снято
@@ -168,22 +198,36 @@ AC-7. Правленые тесты держат свои свойства: по
 `tests/test_01m4p4zp37wv81410ytzhkqc8d_preflight.py::SentryTest::test_ac9_transition_guard_calls_equal_preflight_and_not_checked`,
 методы `tests/test_kill_live_cycle_refusal.py::KillDispatchYesFlagTest`,
 `tests/test_suite_lock.py::WaitAcquireTest::test_wait_reports_holder_once_per_holder_and_gives_up_at_limit`),
-зелёные без правок. Мутации — в памяти отдельного процесса, не правкой файлов
-на диске.
+зелёные без правок. Проверка — планкой приёмки задачи (`acceptance_tests/`,
+группа «разовый») и доказательством мутацией при приёмке (`mutation-run`), не
+долгоживущим файлом (требование 9, ADR-0033 пп.13–14). Ловит мутацию: по
+формулировке критерия (три мутации выше).
 
 AC-8. Строка задачи из базы: `_cmd_approve_merge_gate` вызван с аргументом `t`,
 равным `{"branch": <ветка>}` (только ветка), на задаче артели, в ветке которой
 добавлена функция с `time.sleep(1)` в `tests/`, — `KeyError` нет, задача в
-`escalated`, деталь называет функцию; на чистой ветке тот же вызов идёт по
-маршруту дальше. Ловит мутацию: гейтам передаётся аргумент `t` тела гейта
-мержа — `KeyError: 'is_canary'`.
+`escalated`, деталь называет функцию; на чистой ветке после того же вызова
+(`t={"branch": <ветка>}`) в журнале задачи нет записи эскалации и записи
+«approve отклонён: проверка формы невозможна: git не ответил», задача не в
+`escalated`, а следующая по маршруту функция `_ensure_branch_head_published`
+(подменённая в тесте) вызвана — факт вызова проверяется. Ловит мутацию:
+гейтам передаётся аргумент `t` тела гейта мержа — `KeyError: 'is_canary'`;
+на чистой ветке маршрут обрывается после новых проверок.
 
-AC-9. Девять тестов требования 6: все тесты `tests/test_merge_gate_ci_wait.py`
-зелёные вместе с новой проверкой; дифф файла против базы — только в `setUp`
-классов `MovedMainRetryInCycleTest` и `FreshPathDefersToWaitLoopTest` и в
-помощнике модуля, тела тестовых методов совпадают с базой. Ловит мутацию: новая
-проверка в этих тестах подменена вместо рабочего git либо изменены утверждения
-тестов.
+AC-9. Тесты требования 6: все тесты `tests/test_merge_gate_ci_wait.py` и
+`tests/test_full_suite_reuse.py` зелёные вместе с новой проверкой; дифф
+`tests/test_merge_gate_ci_wait.py` против базы — только в `setUp` классов
+`MovedMainRetryInCycleTest` и `FreshPathDefersToWaitLoopTest` и в помощнике
+модуля, тела тестовых методов совпадают с базой; дифф
+`tests/test_full_suite_reuse.py` против базы — только добавленная подмена
+`(fsm_merge_gate, "_test_form_diff_gate", False)` в перечне подмен
+`MergeGateFreshSuiteTest::test_fresh_flag_reaches_appendix_suite_through_cycle`.
+Проверка — планкой приёмки задачи (`acceptance_tests/`, группа «разовый») и
+доказательством мутацией при приёмке (`mutation-run`), не долгоживущим файлом
+(требование 9). Ловит мутацию: новая проверка в девяти тестах
+`tests/test_merge_gate_ci_wait.py` подменена вместо рабочего git либо изменены
+утверждения тестов; новая проверка не подменена в цикле гейта мержа — тест
+свежести полного набора краснеет.
 
 ## Оценка объёма и деление
 
@@ -198,8 +242,9 @@ AC-9. Девять тестов требования 6: все тесты `tests
 гейте мержа (требования 1–4, 6) снятие оставит ветку в обход перехода
 `in_dev → verifying` непроверенной; без снятия зависимых тестов (требование 5)
 `main` после коммита Оператора краснеет (ТЗ, факт 6: 16 красных). Правка
-`setUp` девяти тестов (требование 6) атомарна с новой проверкой: без неё эти
-тесты красные от самой проверки. Объём кода невелик — одна функция и её вызов в
+`setUp` девяти тестов и перечня подмен `tests/test_full_suite_reuse.py`
+(требование 6) атомарна с новой проверкой: без неё эти тесты красные от самой
+проверки. Объём кода невелик — одна функция и её вызов в
 `orchestrator/fsm_merge_gate.py`; остальные файлы `tests/` — механические
 удаления по перечню мандата. Возможная нарезка (если Оператор предпочтёт):
 часть 1 — требования 1–4, 6, 8 (гейт мержа и `setUp`), часть 2 — требования
@@ -252,12 +297,25 @@ AC-9. Девять тестов требования 6: все тесты `tests
   - `tests/test_01m4x4wfb01a18x6srs0jf3g2y_delivery_preserved.py`, `tests/test_01m70ryn0gmsvjrfk5y96n8mwp_wait_lock_clock.py` — удаление файлов;
   - `tests/test_01m5aqh8m2dkbv30nby86j34a7_fail_to_pass.py::Ac18BanPlacesTest::test_ac18_preflight_sentinel_green_unchanged` — удаление;
   - `tests/test_01m5k11k3vv23vk177ywmwkj14_kill_reason.py::KillDispatchReasonTest::test_ac16_reason_kwarg_only_with_the_flag` — сужение;
-  - `tests/test_merge_gate_ci_wait.py::MovedMainRetryInCycleTest` (восемь методов) и `::FreshPathDefersToWaitLoopTest::test_fresh_with_no_confirmed_note_returns_wait_without_polling_ci` — правка `setUp`.
+  - `tests/test_merge_gate_ci_wait.py::MovedMainRetryInCycleTest` (восемь методов) и `::FreshPathDefersToWaitLoopTest::test_fresh_with_no_confirmed_note_returns_wait_without_polling_ci` — правка `setUp`;
+  - `tests/test_full_suite_reuse.py::MergeGateFreshSuiteTest::test_fresh_flag_reaches_appendix_suite_through_cycle` — только перечень подмен (`:65-80`): добавить `(fsm_merge_gate, "_test_form_diff_gate", False)`; тело и утверждения не меняются (решение Оператора 1 на гейте SPEC). Строка мандата на этот тест входит в мандат Оператора вместе с перечнем выше; без мандата разработка этой правки не начинается.
+- Каркас `_run_gates` (`orchestrator/advance_gates/_base.py:21-39`, требование 3)
+  на отказе сам пишет одну запись журнала с действием `refusal.action` и
+  печатает `[<id>] переход отклонён: <detail>`; ровно одна запись журнала
+  требования 4 с действием «approve отклонён: проверка формы невозможна: git
+  не ответил» (AC-4) должна держаться и при этом каркасе.
 - Образцы: `orchestrator/fsm_merge_gate.py:126` `_test_integrity_diff_gate`,
   `:730` `_ensure_branch_head_published`;
   `orchestrator/advance_gates/test_integrity.py:1817` `merge_gate_escalates`;
   `tests/test_test_integrity_gate.py` (`MergeGateTest`);
   `tests/test_01m45fk56dwmnbrka1vwm12h19_merge_gate.py`.
+- Решения Оператора на гейте SPEC (первое решение гейта, по вердикту
+  SPEC-AUDIT `concerns`, О1–О4): 1 — `tests/test_full_suite_reuse.py` в зонах,
+  требование 6, AC-9; 2 — AC-7 и AC-9 планкой «разовый» и `mutation-run`,
+  требование 9; 3 — порядок «сетевые адреса — форма» через `_run_gates`,
+  требование 3, AC-3, AC-4; 4 — наблюдаемый признак второй половины AC-8.
+  Проверка каждого — временным дублёром в тесте критерия, не настоящим
+  репозиторием.
 - Бюджет: рамка Оператора в ТЗ — $35.
 - Приложением к PLAN (защищённый путь, требование 7): `skills/coding-standards.md`.
 - Только чтение (из ТЗ): `orchestrator/advance_gates/test_form.py` и
