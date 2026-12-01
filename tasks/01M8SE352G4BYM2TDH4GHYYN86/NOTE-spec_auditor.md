@@ -1,18 +1,18 @@
-# Записка spec_auditor — 01M8SE352G4BYM2TDH4GHYYN86
+# Записка spec_auditor — 01M8SE352G4BYM2TDH4GHYYN86 (аудит 2-й редакции, spec_sha 78d15746)
 
 ## Выяснено
-- Проводка выхода (orchestrator/fsm_advance.py:566-658) гонит один словарь `long_lived` из `_tests_writing_code_diff` в покрытие, `extra` сухого сбора и `paths` гейта перечня. Требования 6–7 при неизменной проводке выполнимы только ключами-узлами `путь::функция` в этом словаре; зон у `_tests_writing_code_diff` нет (нет conn).
-- `guard.plank_file_group` (scripts/guard.py:4042-4060) читает докстринг МОДУЛЯ — к тексту функции напрямую неприменима.
-- Ни один тест в tests/ не зовёт `test_function_occurrences` (grep пуст).
-- Опыт: `__test__ = False` у функции снимает лишний сбор; вложенный `pytest.main --collect-only` в процессе теста работает (pytest 9.1.1).
-- Подсказку `_long_lived_refusal` у артели держит tests/test_01m5aa5ts90rdj2afxb882wtpd_labelled_gates.py:1043-1046.
-- Сторож tests/test_01m4p4zp37wv81410ytzhkqc8d_preflight.py:1079 требует, чтобы функции guard из тела `_tests_writing_long_lived_gate` совпадали с теми, что называет preflight.
+- Адреса guard подтверждены: plank_file_group :4042, _group_of :4063, _is_test_function :1059, module_test_files :5030, long_lived_function_digests :5093, code_outside_tests_digest :5217, test_function_occurrences :5241.
+- Опыт: BOM и одиночный \r — long_lived_function_digests отдаёт ошибку, code_outside_tests_digest считает (решение 9 верно).
+- Опыт: метод с многострочной строкой с колонки 0 после textwrap.dedent не разбирается; long_lived_sign_hits на нём молча даёт [] (В-1).
+- Детали отказа гейта склеиваются «; » (tests_writing.py:671); долгоживущий гейт стоит раньше гейта перечня, _run_gates стоп на первом отказе.
+- _test_author_checkpoint зовут _wip_checkpoint (таймаут/авария/pause --now, checkpoint.py:271-274) и commit_success_checkpoint (:924) — AC-6 называет только успех (В-3).
+- Добавление функции верхнего уровня в файл классового стиля даёт STYLE_MIXED (guard.py:4850).
 
 ## Не сработало
-- Bash с `$VAR` и f-строками в heredoc отклоняется песочницей — опыт делал через `python3 -` с %-форматом.
+- Heredoc и $VAR в Bash отклоняются песочницей; запись в /tmp — тоже. Опыт — скриптом в каталоге документов, потом task-rm.
 
 ## Где остановился
-- SPEC-AUDIT.md записан: verdict concerns, status ready.
+- SPEC-AUDIT.md записан: verdict concerns, status ready, guard ок.
 
 ## Чего не хватило
-- Канал, по которому новые данные проходят неизменную проводку fsm_advance, пришлось выводить из кода — в SPEC его нет.
+- Список всех команд, где чекпоинт test_author принимает решение, пришлось искать по коду checkpoint.py.
