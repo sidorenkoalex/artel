@@ -1,29 +1,29 @@
 # Записка spec_auditor
 
 ## Выяснено
-- Второй аудит (spec_sha 8069cef7…): решения Оператора 1–6 перенесены в SPEC,
-  их утверждения о коде подтверждены (acceptance.py:339-344, :83-84;
-  pull.py:735-740; plank_run.py:102, :298; orchestrator/acceptance.py:3338,
-  :3508; tests/test_fsm_autogate_long_lived.py:15-35).
-- Остаток: у `criterion_files` (подпись без t/conn) не задан канал имени
-  кодовой ветки для `gitcmd.show(branch, rel, repo=)` — store.db() или "HEAD"
-  в run_cwd (run_cwd в бою — рабочая копия или временный worktree
-  appendix_tree.suite_tree:272-288, оба — git). Риск теста AC-3,
-  навязывающего канал.
-- `CriterionFile` строится позиционно 6 аргументами в
-  tests/test_guard_plank_bans.py:105-106; узел-проблема в результате
-  `criterion_files` требует поля с умолчанием (profile None уронит
-  file_records :465).
-- `_long_lived_arg` тесты не зовут (grep) — смена подписи безопасна.
-
-## Не сработало
-- `ls` нет в шелле; циклы `for` с `$f` отклоняются — один grep -E.
+- Третий аудит (spec_sha dcb889d0…): решения гейта №2 (канал HEAD в
+  run_cwd, поле CriterionFile с умолчанием, тестовые имена/отсутствующая
+  функция) перенесены в SPEC.
+- Опытом (python3, без git): `_junit_node` (orchestrator/acceptance.py:3538)
+  на целях-узлах путает имя: файлы [S::test_a, S::test_b], красный test_b →
+  "S::test_a::test_b"; `_junit_file_times` (:3338) не пуст на узлах —
+  всё время файла на последний узел ({S::test_b: 3.5}). Утверждение
+  решения Оператора 1.3 «пустой исход на узле» верно только для
+  carries_random_seed (:3508).
+- AC_MARKER (scripts/guard.py:199) заякорен `^#`: пометка в тексте
+  функции видна только комментарием с колонки 0 внутри тела; комментарий
+  над `def` в текст функции не входит. SPEC форму пометки не задаёт.
+- tests/test_fsm_autogate_long_lived.py:50-58 требует путь файла в детали
+  при сбое чтения — SPEC требование 2 не обязывает причину называть путь;
+  и частичный сбор текстов (fsm_autogate.py:142-149) становится (None, …).
+- Порядок in_dev: подтяжка (fsm_advance.py:834) до прогона (:915) — AC-4
+  выполним; AC-2 требует main не впереди.
 
 ## Где остановился
-- SPEC-AUDIT.md сдан: verdict concerns (О-1 канал ветки в criterion_files,
-  О-2 поле CriterionFile с умолчанием, О-3 имена/отсутствующая функция),
-  status ready, guard ок. Аудит завершён.
+- SPEC-AUDIT.md сдан: verdict concerns (О-1 форма пометки в тексте функции
+  и обход автогейта; О-2 ложный факт решения №1.3 — _junit_node и
+  _junit_file_times на узлах; О-3 причина сбоя чтения без пути ломает
+  tests/test_fsm_autogate_long_lived.py:50-58), status ready, guard ок.
 
 ## Чего не хватило
-- Канал «голова кодовой ветки» внутри функций без строки задачи — искал,
-  откуда `criterion_files` взял бы имя ветки (store.task_branch требует conn).
+- Нет.
