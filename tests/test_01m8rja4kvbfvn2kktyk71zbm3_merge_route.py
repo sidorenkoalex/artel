@@ -42,6 +42,9 @@ ALPHABET = "abcdefghijklmnopqrstuvwxyz"
 GATE_BODY = "_cmd_approve_merge_gate"
 PEOPLE_BODY = "_approve_for_project_people"
 NEW_CHECK = "_test_form_diff_gate"
+# Публичное имя той же проверки (решение Оператора, вариант «В»): закрытое
+# имя остаётся ссылкой на него или заменяется его вызовами.
+NEW_CHECK_NAMES = (NEW_CHECK, "test_form_diff_gate")
 
 PLAN_TEXT = """---
 task: {task}
@@ -97,17 +100,18 @@ def function_node(tree: ast.Module, name: str) -> ast.FunctionDef:
     return found[0] if found else None
 
 
-def first_call_line(fn: ast.FunctionDef, callee: str):
-    """Номер строки первого вызова `callee(...)` в теле `fn`; нет — `None`."""
+def first_call_line(fn: ast.FunctionDef, *callees: str):
+    """Номер строки первого вызова любого из `callees(...)` в теле `fn`;
+    нет — `None`."""
     lines = [node.lineno for node in ast.walk(fn)
              if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
-             and node.func.id == callee]
+             and node.func.id in callees]
     return min(lines) if lines else None
 
 
-def first_arg_is_conn(fn: ast.FunctionDef, callee: str) -> bool:
+def first_arg_is_conn(fn: ast.FunctionDef, *callees: str) -> bool:
     return any(isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
-               and node.func.id == callee and node.args
+               and node.func.id in callees and node.args
                and isinstance(node.args[0], ast.Name)
                and node.args[0].id == "conn"
                for node in ast.walk(fn))
@@ -117,7 +121,8 @@ def test_ac6_call_sits_after_integrity_and_before_publish_and_merge():
     """В теле гейта мержа вызов новой проверки — после гейта неослабления, до публикации головы и слияния; в маршруте людей проекта его нет.
 
     Сценарий: дерево разбора исходного текста модуля гейта мержа. В
-    `_cmd_approve_merge_gate` есть вызов `_test_form_diff_gate(conn, …)`, и
+    `_cmd_approve_merge_gate` есть вызов `_test_form_diff_gate(conn, …)`
+    (или его публичного имени `test_form_diff_gate`), и
     его строка больше строки `_test_integrity_diff_gate(conn, …)` и меньше
     строк `_ensure_branch_head_published(…)` и `_perform_carpentry_merge(…)`.
     В `_approve_for_project_people` вызова нет.
@@ -133,14 +138,16 @@ def test_ac6_call_sits_after_integrity_and_before_publish_and_merge():
     people = function_node(tree, PEOPLE_BODY)
     assert body is not None and people is not None, "тела гейта мержа нет"
     lines = {name: first_call_line(body, name) for name in (
-        NEW_CHECK, "_test_integrity_diff_gate", "_ensure_branch_head_published",
+        "_test_integrity_diff_gate", "_ensure_branch_head_published",
         "_perform_carpentry_merge")}
+    lines[NEW_CHECK] = first_call_line(body, *NEW_CHECK_NAMES)
     assert lines[NEW_CHECK] is not None, f"вызова {NEW_CHECK} нет: {lines}"
-    assert first_arg_is_conn(body, NEW_CHECK), f"{NEW_CHECK} вызван не с conn"
+    assert first_arg_is_conn(body, *NEW_CHECK_NAMES), \
+        f"{NEW_CHECK} вызван не с conn"
     assert lines["_test_integrity_diff_gate"] < lines[NEW_CHECK], lines
     assert lines[NEW_CHECK] < lines["_ensure_branch_head_published"], lines
     assert lines[NEW_CHECK] < lines["_perform_carpentry_merge"], lines
-    assert first_call_line(people, NEW_CHECK) is None, \
+    assert first_call_line(people, *NEW_CHECK_NAMES) is None, \
         f"{NEW_CHECK} вызван в {PEOPLE_BODY}"
 
 

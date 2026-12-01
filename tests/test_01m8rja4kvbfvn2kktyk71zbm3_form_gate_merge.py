@@ -1,14 +1,15 @@
-"""Гейты формы тестов и сетевых адресов на гейте мержа: функция
-`_test_form_diff_gate(conn, task_id, state)` модуля
-`orchestrator.fsm_merge_gate` и её место в теле `_cmd_approve_merge_gate`.
+"""Гейты формы тестов и сетевых адресов на гейте мержа: публичная функция
+`test_form_diff_gate(conn, task_id, state)` модуля
+`orchestrator.fsm_merge_gate` (`True` — задача остановлена).
 
 Группа: долгоживущий
-Красен до реализации: функции `_test_form_diff_gate` в модуле гейта мержа ещё нет — обращение к ней по имени падает `AttributeError`; тело гейта мержа на ветке с паузой в `tests/` не эскалирует задачу (AC-8).
+Красен до реализации: функции `test_form_diff_gate` в модуле гейта мержа ещё нет — обращение к ней падает `AttributeError`.
 
-Закрытые имена модуля гейта мержа (`_test_form_diff_gate`,
-`_cmd_approve_merge_gate` и подменяемые шаги тела гейта до новой проверки)
-берутся по имени строкой (`getattr`/`mock.patch.object` с именем-константой):
-их задаёт SPEC требованиями 1 и 9 как поверхность проверки.
+Поверхность — публичное имя проверки (решение Оператора, вариант «В»:
+закрытая `_test_form_diff_gate` остаётся ссылкой на неё или заменяется её
+вызовами); третий аргумент — состояние задачи, как у закрытой функции
+требования 1. Место проверки в теле гейта мержа с аргументом `t`, несущим
+только ветку, держит разовая планка задачи.
 
 Git не запускается: `orchestrator.gitcmd.diff_base`, `diff_name_status` и
 `show` подменены строкой `mock.patch`; подмена `show` отдаёт текст головы
@@ -19,10 +20,10 @@ Git не запускается: `orchestrator.gitcmd.diff_base`, `diff_name_sta
 собирается по частям (`SEP`). Имена и паузы — от зерна; зерно печатается и
 входит в текст каждого провала.
 
-Провалидировано временным стабом `_test_form_diff_gate` (строка задачи из
+Провалидировано временным стабом `test_form_diff_gate` (строка задачи из
 базы, цепочка `_run_gates` «сетевые адреса — форма» с обёрткой действия и
-подсказки, эскалация находки, отказ сбоя git) и его вызовом за гейтом
-неослабления: все методы зелёные; стаб удалён, не закоммичен.
+подсказки, эскалация находки, отказ сбоя git): все методы зелёные; стаб
+удалён, не закоммичен.
 """
 import contextlib
 import io
@@ -42,13 +43,6 @@ BASE_REV = "zbase0000rev"
 SEP = ":" + "//"
 HEADER = "import time\n\nimport pytest\n\n\n"
 ALPHABET = "abcdefghijklmnopqrstuvwxyz"
-CHECK = "_test_form_diff_gate"
-BODY = "_cmd_approve_merge_gate"
-# Шаги тела гейта мержа до новой проверки и следующий за ней шаг.
-EARLIER_STEPS = (("_profile_refusal_exit", None), ("_docs_ref_unsynced", False),
-                 ("_protected_path_diff_gate", False),
-                 ("_test_integrity_diff_gate", False))
-NEXT_STEP = "_ensure_branch_head_published"
 
 
 class Inputs:
@@ -138,10 +132,10 @@ def task(tmp_root):
 
 
 def check(conn, task_id: str) -> tuple[bool, str]:
-    """(возврат `_test_form_diff_gate`, весь вывод)."""
+    """(возврат `test_form_diff_gate`, весь вывод)."""
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
-        result = getattr(fsm_merge_gate, CHECK)(conn, task_id, "merge_gate")
+        result = fsm_merge_gate.test_form_diff_gate(conn, task_id, "merge_gate")
     return result, buf.getvalue()
 
 
@@ -381,58 +375,3 @@ def test_ac5_out_of_scope_skips_git(inputs, task, case):
     assert result is False, inputs.note(f"{case}: {out}")
     assert git.base_calls == 0, inputs.note(f"{case}: diff_base вызван")
 
-
-# ------------------------------------------------------------------ AC-8
-
-
-def test_ac8_body_reads_task_row_not_branch_only_argument(inputs, task):
-    """Тело гейта мержа с `t={"branch": …}` эскалирует ветку с паузой без `KeyError`, на чистой ветке доходит до публикации головы.
-
-    Сценарий: `_cmd_approve_merge_gate(conn, id, "merge_gate", {"branch":
-    <ветка>})`; шаги тела до новой проверки подменены проходом, следующий
-    шаг `_ensure_branch_head_published` подменён и отвечает отказом.
-    Ветка с добавленной функцией `time.sleep(1)` — исключения нет, задача
-    в `escalated`, деталь называет функцию. Чистая ветка — в журнале нет
-    эскалации и записи «approve отклонён: проверка формы невозможна: git
-    не ответил», задача не в `escalated`, подменённый следующий шаг вызван.
-
-    Ловит мутацию: гейтам передаётся аргумент `t` тела гейта мержа —
-    `KeyError: 'is_canary'`; на чистой ветке маршрут обрывается после
-    новых проверок (следующий шаг не вызван).
-    """
-    conn, task_id = task
-    branch = store.get_task(conn, task_id)["branch"]
-    path, slow = inputs.path(), f"test_{inputs.word()}"
-    base = HEADER + inputs.clean_fn(f"test_{inputs.word()}")
-    dirty = base + "\n\n" + inputs.slow_fn(slow)
-    clean = base + "\n\n" + inputs.clean_fn(f"test_{inputs.word()}")
-
-    def run(head: str):
-        publish = mock.Mock(return_value="refused")
-        with contextlib.ExitStack() as stack:
-            stack.enter_context(Git([("M", path, None)], {path: head},
-                                    {path: base}).patched())
-            for name, value in EARLIER_STEPS:
-                stack.enter_context(mock.patch.object(
-                    fsm_merge_gate, name, return_value=value))
-            stack.enter_context(mock.patch.object(fsm_merge_gate, NEXT_STEP,
-                                                  publish))
-            buf = io.StringIO()
-            with contextlib.redirect_stdout(buf):
-                getattr(fsm_merge_gate, BODY)(conn, task_id, "merge_gate",
-                                              {"branch": branch})
-        return publish, buf.getvalue()
-
-    publish, out = run(dirty)
-    assert state(conn, task_id) == "escalated", inputs.note(
-        f"{out}\n{steps(conn, task_id)}")
-    assert slow in escalation_detail(conn, task_id), inputs.note(steps(conn, task_id))
-
-    store.update_task(conn, task_id, state="merge_gate")
-    before = len(steps(conn, task_id))
-    publish, out = run(clean)
-    new = steps(conn, task_id)[before:]
-    assert state(conn, task_id) != "escalated", inputs.note(new)
-    assert not [a for a, _d in new if ESCALATED in a or a == GIT_ACTION], \
-        inputs.note(new)
-    assert publish.called, inputs.note(f"{NEXT_STEP} не вызван: {out}\n{new}")
