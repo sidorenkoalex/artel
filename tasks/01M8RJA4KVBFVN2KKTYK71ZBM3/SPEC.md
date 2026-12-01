@@ -2,169 +2,277 @@
 task: 01M8RJA4KVBFVN2KKTYK71ZBM3
 type: spec
 author_role: analyst
-status: draft        # draft | ready | approved
-schema_version: 5    # версия формата артефакта, см. scripts/guard.py
-# Зоны задачи (01M1NKVPD2A79PQ6K0JVV1B2Q1) — список путей/масок (файлы/
-# каталоги), которые задача трогает: заполни из ТЗ, через запятую. guard
-# требует поле для schema_version >= 4. Общие зоны (пути, которые трогают
-# все задачи — orchestrator/config.py::COMMON_ZONES) не в счёт.
-# zones: orchestrator/store.py, orchestrator/config.py
-# Зависимости мержа (SPEC 01M44EP0D47F498TEE08MNGBYT) — необязательное
-# поле: id задач (полные или префиксы) через запятую, которые обязаны попасть
-# в main (done) раньше этой. Заполни ТОЛЬКО из ТЗ — строки «Порядок: после
-# …»; без основания поля нет. guard проверяет форму, approve на spec_gate —
-# что задачи есть, не killed, того же target и не замыкают цикл; approve на
-# merge_gate не пустит задачу в main, пока зависимости не в done.
-# Заявленные Оператором строкой ТЗ «Порядок: после …» — в поле все без
-# исключения (approve на spec_gate отказывает при потере); заявленную
-# снять может только Оператор (эскалация с вопросом); своя добавка — только с
-# обоснованием в разделе «## Обоснование зависимостей мержа».
-# merge_after: <id1>, <id2>
-# Потолок задачи, $ — ОБЯЗАТЕЛЬНОЕ поле (ADR-0014): guard отказывает
-# SPEC без него. Класс задачи и ориентир по нему — калибровка
-# orchestrator/config.py::BUDGET_CALIBRATION_TABLE (её уровни и правило
-# выбора разобраны прозой в skills/spec-authoring.md, раздел про
-# budget_usd); числа здесь намеренно не повторяются — повторённые, они
-# остаются от прежней таблицы и калибруют аналитика по устаревшему
-# ориентиру (так и вышло при пересчёте 21.09.2026). Значение применяется
-# потолком задачи в ОБЕ стороны (и выше, и ниже дефолта оркестратора) в
-# пределах потолка ролей (ROLE_BUDGET_CAP, $100 сегодня) — выше потолка
-# ролей guard отказывает, поднять его вправе только Оператор командой
-# budget.
-budget_usd: 25
-# Стадия tests_writing (приёмочные тесты до кода, роль test_author,
-# refs/artifacts/T023) пропускается только с явной причиной — без поля SPEC
-# проходит spec_gate -> tests_writing -> in_dev, и раздел «Критерии
-# приёмки» ниже обязан нести AC-разметку.
-# skip_tests: <причина>
+status: ready
+schema_version: 5
+zones: orchestrator/fsm_merge_gate.py, docs/codebase-map.md, tests/test_01m8rja4kvbfvn2kktyk71zbm3_*.py, tests/test_01m5mvsp9yw0dya4yq1ksg0ahf_test_lint.py, tests/test_01m4jn2edqp8q3wvyk0ts95zvc_network_address.py, tests/test_01m5aqh8m2dkbv30nby86j34a7_fail_to_pass.py, tests/test_01m5k11k3vv23vk177ywmwkj14_kill_reason.py, tests/test_merge_gate_ci_wait.py, tests/test_01m4x4wfb01a18x6srs0jf3g2y_delivery_preserved.py, tests/test_01m70ryn0gmsvjrfk5y96n8mwp_wait_lock_clock.py
+budget_usd: 35
 ---
 
-# SPEC: снятие постоянных тестов о тестах; проверка формы и сетевых адресов на гейте мержа
+# SPEC: гейт формы и сетевых адресов на гейте мержа; снятие постоянных тестов о тестах
 
 ## Контекст
-<Зачем это нужно. Что сейчас не так. 2–5 предложений.>
+Решение Оператора 30.11.2026 (ADR-0033 п.13): постоянных тестов о тестах нет,
+форму добавленных и изменённых функций `tests/` проверяет пульт. Сейчас гейт
+формы тестов (`orchestrator/advance_gates/test_form.py`, `form_gate`) и гейт
+сетевых адресов (`_network_address_gate`,
+`orchestrator/advance_gates/tests_writing.py:214-259`) стоят только на
+переходе `in_dev → verifying`. Ветка доходит до гейта мержа и в обход этого
+перехода с последней головой: возврат из эскалации (`approve` в
+`escalated_from`, `orchestrator/fsm.py:1877`), коммит Оператора или принятая
+голова сервера (`orchestrator/fsm.py:1882`) — тот же довод уже записан у гейта
+неослабления на гейте мержа (`orchestrator/fsm_merge_gate.py:126-133`). Такую
+ветку сегодня ловят обходы всего дерева `tests/` в `tests/test_invariants.py`
+(инвариант 35 `NoNetworkAddressesInTestsTest` и обход
+`DeterministicTestsLintTest` с перечнем `_EXCEPTIONS`) через CI; коммит
+Оператора после слияния этой задачи их снимет. Задача ставит оба гейта на
+гейт мержа и снимает тесты, которые от снимаемого зависят или лишь
+перепрогоняют чужие настоящие тесты (их свойство держит сам исполняемый тест
+и гейт неослабления).
 
 ## Требования
-<Нумерованный список. Каждое требование — проверяемое утверждение.>
 
-1. ...
+1. На гейте мержа задачи артели, кроме канареечной, пульт проверяет ветку теми
+   же гейтами формы тестов (`form_gate` модуля
+   `orchestrator/advance_gates/test_form.py`) и сетевых адресов
+   (`_network_address_gate` модуля `orchestrator/advance_gates/tests_writing.py`),
+   что стоят на переходе `in_dev → verifying`, — вызовом этих функций, без
+   копий правил и разбора диффа. Проверка — функцией модуля гейта мержа
+   `orchestrator/fsm_merge_gate.py` `_test_form_diff_gate(conn, task_id, state) -> bool`
+   (`True` — задача остановлена). Гейтам передаётся строка задачи из базы
+   (`store.get_task(conn, task_id)`), а не аргумент `t` тела гейта мержа: в
+   существующих тестах он несёт только ключ `branch`
+   (`orchestrator/fsm_merge_gate.py:1522-1525`,
+   `tests/test_merge_gate_ci_wait.py:640`, `tests/test_plan_appendix.py:320`).
+2. Место: в теле `_cmd_approve_merge_gate` (`orchestrator/fsm_merge_gate.py:1486`)
+   сразу за гейтом неослабления (`_test_integrity_diff_gate`, вызов `:1568`) и
+   до публикации головы ветки (`_ensure_branch_head_published`, `:1570`),
+   подтяжки `main` и попытки слияния (`_perform_carpentry_merge`, `:1583`).
+   Маршрут проекта с мержем людьми (`_approve_for_project_people`, `:1630`)
+   не меняется. Порядок и тексты прежних гейтов мержа не меняются.
+3. Находка любого из двух гейтов — эскалация задачи из `merge_gate` с деталью,
+   где есть действие гейта и его деталь (для формы — функция, строка и правило;
+   для сетевых адресов — файл и адрес); слияния нет. Возврат из такой
+   эскалации — в `in_dev`, как у гейта неослабления на гейте мержа.
+4. Сбой git (отказ любого из двух гейтов с действием, оканчивающимся на
+   «— git не ответил») — отказ без эскалации тем же приёмом, что
+   `_ensure_branch_head_published` (`orchestrator/fsm_merge_gate.py:730`):
+   одна запись журнала с действием
+   «approve отклонён: проверка формы невозможна: git не ответил» и деталью
+   гейта, строка вывода с тем же текстом, задача остаётся в `merge_gate`,
+   слияния нет, возврат `True`; повторный `approve` после починки git
+   проверяет ветку заново. Без находок проверка ничего не пишет в журнал и не
+   печатает.
+5. По мандату Оператора удалить тесты, зависящие от снимаемого коммитом
+   Оператора или перепрогоняющие чужие настоящие тесты:
+   - в `tests/test_01m5mvsp9yw0dya4yq1ksg0ahf_test_lint.py` — метод
+     `LintBaseParameterTest::test_ac8_exceptions_list_not_read`, помощник
+     `exception_keys` и ставший лишним импорт `Path`;
+   - в `tests/test_01m4jn2edqp8q3wvyk0ts95zvc_network_address.py` — помощник
+     `invariant_catches`, импорт модуля `tests/test_invariants.py`, ставшие
+     лишними импорты; в `test_ac6_guard_and_invariant_agree` и
+     `test_ac7_guard_sees_dns_address` — половину, сверяющую инвариант
+     (проверка ответа guard с ожиданием каждого случая остаётся);
+   - файлы `tests/test_01m4x4wfb01a18x6srs0jf3g2y_delivery_preserved.py` и
+     `tests/test_01m70ryn0gmsvjrfk5y96n8mwp_wait_lock_clock.py` целиком;
+   - метод `tests/test_01m5aqh8m2dkbv30nby86j34a7_fail_to_pass.py::Ac18BanPlacesTest::test_ac18_preflight_sentinel_green_unchanged`;
+   - в `tests/test_01m5k11k3vv23vk177ywmwkj14_kill_reason.py::KillDispatchReasonTest::test_ac16_reason_kwarg_only_with_the_flag`
+     — часть, исполняющую тесты `tests/test_kill_live_cycle_refusal.py`
+     (проверки диспетчера остаются).
+   Строки документации этих файлов, где названы снятые проверки,
+   исправляются. Других правок существующих тестов, кроме требования 6, нет.
+6. По мандату Оператора — правка `setUp` девяти тестов
+   `tests/test_merge_gate_ci_wait.py`: `setUp` класса `MovedMainRetryInCycleTest`
+   и новый `setUp` класса `FreshPathDefersToWaitLoopTest` готовят рабочий git —
+   в клоне задачи песочницы коммит `main` и ветка задачи `task/t001-zadacha` без
+   изменений `tests/` (допустим помощник модуля). Тела тестовых методов, их
+   утверждения, подмены прежних шагов гейта и общий `setUp` класса
+   `MergeGateCiWaitUnitTest` не меняются; новую проверку не подменять.
+7. Приложением к PLAN: в разделе «Тесты» `skills/coding-standards.md` снять
+   фразу о перечне исключений обхода дерева (`_EXCEPTIONS` в
+   `tests/test_invariants.py`), который гейт формы не читает; других правок
+   файла нет (путь защищён, `orchestrator/config.py:861-867`).
+8. Карта `docs/codebase-map.md` перегенерирована (`python3 scripts/codebase_map.py`).
+9. Тесты критериев — в новых долгоживущих файлах задачи
+   (`tests/test_01m8rja4kvbfvn2kktyk71zbm3_*.py`). Проверка требований 1–4 —
+   на функции `_test_form_diff_gate` с подменами `diff_base`,
+   `diff_name_status`, `show` модуля `orchestrator/gitcmd.py` по образцу
+   `tests/test_test_integrity_gate.py` (класс `MergeGateTest`), без настоящей
+   базы пульта и сети; маршрут целиком — на песочнице с настоящим git по
+   образцу `tests/test_01m45fk56dwmnbrka1vwm12h19_merge_gate.py`. Образцы
+   нарушений — строками-литералами внутри теста; сетевой адрес собирается по
+   частям. Каждый новый тест несёт строку «Ловит мутацию: …».
 
 ## Критерии приёмки
-<Каждый критерий размечен `AC-<n>.` — из этой разметки роль test_author
-пишет приёмочный тест до кода (refs/artifacts/T023). Нумерация сквозная с 1, без
-пропусков. Каждый пункт — проверяемое утверждение: «система работает
-корректно» — нельзя, это не тест. Критерий-правило несёт строку
-«Поверхность решения: <модуль>.<имя>(<вход>) -> <выход>» (ADR-0032,
-skills/spec-authoring.md, раздел «Поверхность решения (ADR-0032)»).>
 
-AC-1. ...
-Поверхность решения: <модуль>.<имя>(<вход>) -> <выход>
+Правила формы и сетевых адресов решают существующие публичные функции вне
+зон задачи (`orchestrator.advance_gates.test_form.form_gate`/`form_findings`,
+`scripts.guard.network_address_errors_from_files`, только чтение); критерии
+AC-1…AC-6 и AC-8 — подключение этих решений к маршруту мержа (последовательность
+действий с БД, журналом и git) через закрытую функцию, имя которой задаёт ТЗ
+по образцу `_test_integrity_diff_gate`, поэтому строки поверхности решения у них
+нет. AC-7 и AC-9 — факты задачи о правленых тестах, тоже без поверхности.
 
-## Меняемое поведение
-<Необязательный раздел: нужен, только когда требования меняют ожидание
-существующего тестового метода `tests/` (было «не блокирует» — стало
-«блокирует», другой текст отказа, другое число). Каждый такой метод —
-строкой списка с конкретными значениями «было → стало» в обратных
-кавычках и номером пункта «Требования»; пар через `; ` может быть
-несколько:
+AC-1. Форма на гейте мержа: ветка добавила функцию с `time.sleep(1)` в
+существующий файл `tests/` — `_test_form_diff_gate` возвращает `True`, задача в
+`escalated`, деталь называет функцию и правило; та же ветка, где пауза — в
+неизменённой функции, а добавленная функция чистая, — `False`, задача в
+`merge_gate`, новых записей журнала нет. Ловит: проверка не зовёт гейт формы;
+проверяется весь файл вместо изменённых функций; находка докладывается без
+эскалации.
 
-  - `tests/<файл>.py::<Класс>::<метод>`: `<было>` → `<стало>` (требование <N>)
+AC-2. Сетевые адреса на гейте мержа: ветка добавила файл `tests/` с адресом
+`http(s)://<DNS-имя>` — `True`, задача в `escalated`, деталь называет файл и
+адрес; с адресом `127.0.0.1` — `False`. Ловит: проверка сетевых адресов не
+подключена к гейту мержа.
 
-Строка, начинающаяся с `- `, — пункт раздела (guard проверяет форму),
-прочие строки — свободный текст. Перечень сверяет с main `approve` гейта
-SPEC, рубежи `in_dev -> verifying` и мержа пропускают только смену,
-совпавшую с ним, со строгостью не ниже прежней и с двусторонним
-прогоном. Ослабление (утверждение удалено или заменено слабее,
-допуск шире, якорь регулярного выражения снят) этим разделом не
-оформляется — только вопросом Оператору.
+AC-3. Одна реализация: подмена `form_findings` модуля гейта формы, отдающая одну
+находку-метку, даёт эскалацию с этой меткой в детали; подмена функции guard
+`network_address_errors_from_files`, отдающая метку, — то же. Ловит: копия
+правил или разбора диффа в модуле гейта мержа.
 
-Раздел — только смена значения при том же виде утверждения. Смена
-вида (`assertIn` ↔ `assertNotIn`, `assertTrue` ↔ `assertFalse`,
-`assertEqual` → `assertIn` и т.п.), удаление, переименование, пропуск и
-смягчение сюда не входят: это вопрос Оператору в батче с матрицей
-последствий, мандат «Ослабление тестов разрешено» даёт Оператор.
-«было» и «стало» — скалярные литералы Python (`1`, `-1`, `'текст'`,
-`True`, `None`), не слова, не выражения, не имена и не контейнеры;
-«было» — литерал, который стоит в утверждении названного метода или его
-помощника первого уровня на main. `approve` гейта SPEC отказывает
-строке, нарушающей это правило. Раздел не нужен — удали его.>
+AC-4. Сбой git: в каждом из случаев — `diff_base` вернул `None`;
+`diff_name_status` вернул `None`; `show` не прочитал путь, названный диффом;
+гейт формы прошёл, а гейт сетевых адресов (подменой) отказал с действием
+«переход отклонён: сетевые адреса tests/ — git не ответил» — `_test_form_diff_gate`
+возвращает `True`, задача в `merge_gate` (не `escalated`), ровно одна новая
+запись журнала с действием «approve отклонён: проверка формы невозможна: git не
+ответил», вывод содержит тот же текст; затем подмены сняты, ветка чистая —
+повторный вызов `False`, новых записей журнала нет. Ловит мутацию: сбой git
+пропускается (`False`, ветка в обход перехода уходит в `main` без проверки);
+сбой git эскалирует задачу; отказ не пишет журнал.
 
-## Заменяемые тесты
-<Необязательный раздел: нужен, только когда требование заменяет
-существующий тест компонента с отчётом (запись `components:` с полем
-`report`) тестом критерия, а не меняет его ожидание. «Меняемое
-поведение» — только Python-тесты артели. Каждый заменяемый тест —
-строкой списка с идентификатором целиком в обратных кавычках, номером
-критерия из «Критерии приёмки» и причиной:
+AC-5. Вне области: для задачи внешнего проекта и для канареечной задачи
+`_test_form_diff_gate` возвращает `False`, `diff_base` не вызван. Ловит: снято
+условие артели или канарейки.
 
-  - `<компонент>:<путь>::<полное имя>[#<n>]` → AC-<n>: <причина>
+AC-6. Место в маршруте: в исходном тексте `_cmd_approve_merge_gate` вызов
+`_test_form_diff_gate(conn` стоит после `_test_integrity_diff_gate(conn` и до
+`_ensure_branch_head_published(` и `_perform_carpentry_merge(`; в
+`_approve_for_project_people` его нет. Сквозной сценарий на песочнице с
+настоящим git: задача артели на `merge_gate`, в ветке которой после перехода
+`in_dev → verifying` появился коммит с добавленной функцией `time.sleep(1)` в
+`tests/`, — `approve` переводит задачу в `escalated`, `main` в `origin` не
+сдвинулся. Ловит: проверка не подключена к маршруту мержа либо стоит после
+слияния.
 
-Только смена поведения по требованию; ослабление сюда не входит. Каждая
-непустая строка раздела — пункт (guard проверяет форму). На каждый
-идентификатор SPEC несёт строку раздела «## Матрица неослабления»
-(таблица пяти столбцов docs/operator-gates.md): «Что меняется» называет
-идентификатор целиком между одинарными обратными кавычками. `approve`
-гейта SPEC сверяет компонент, маски `tests`, файл в main и матрицу и
-записывает перечень решением Оператора. Раздел не нужен — удали его.>
+AC-7. Правленые тесты держат свои свойства: после требования 5 тесты
+`tests/test_01m4jn2edqp8q3wvyk0ts95zvc_network_address.py` зелёные; мутация
+«guard сравнивает хост префиксом» делает `test_ac6_guard_and_invariant_agree`
+красным; мутация «правило guard на тексте с DNS-адресом отдаёт пусто» делает
+`test_ac7_guard_sees_dns_address` красным; мутация «диспетчер `kill` передаёт
+`reason=None` всегда» делает `test_ac16_reason_kwarg_only_with_the_flag`
+красным. Тесты, которые исполняли удалённые проверки
+(`tests/test_suite_run_deferred_journal.py::DeferredJournalTest`,
+`tests/test_01m4s0k2mjrmvmqwkatame3rhr_knowledge_journal.py::DeliveryLimitTest`,
+исполнявшийся метод `tests/test_01m4s0k2mjrmvmqwkatame3rhr_knowledge_command.py`,
+`tests/test_01m4p4zp37wv81410ytzhkqc8d_preflight.py::SentryTest::test_ac9_transition_guard_calls_equal_preflight_and_not_checked`,
+методы `tests/test_kill_live_cycle_refusal.py::KillDispatchYesFlagTest`,
+`tests/test_suite_lock.py::WaitAcquireTest::test_wait_reports_holder_once_per_holder_and_gives_up_at_limit`),
+зелёные без правок. Мутации — в памяти отдельного процесса, не правкой файлов
+на диске.
+
+AC-8. Строка задачи из базы: `_cmd_approve_merge_gate` вызван с аргументом `t`,
+равным `{"branch": <ветка>}` (только ветка), на задаче артели, в ветке которой
+добавлена функция с `time.sleep(1)` в `tests/`, — `KeyError` нет, задача в
+`escalated`, деталь называет функцию; на чистой ветке тот же вызов идёт по
+маршруту дальше. Ловит мутацию: гейтам передаётся аргумент `t` тела гейта
+мержа — `KeyError: 'is_canary'`.
+
+AC-9. Девять тестов требования 6: все тесты `tests/test_merge_gate_ci_wait.py`
+зелёные вместе с новой проверкой; дифф файла против базы — только в `setUp`
+классов `MovedMainRetryInCycleTest` и `FreshPathDefersToWaitLoopTest` и в
+помощнике модуля, тела тестовых методов совпадают с базой. Ловит мутацию: новая
+проверка в этих тестах подменена вместо рабочего git либо изменены утверждения
+тестов.
 
 ## Оценка объёма и деление
-<Заполняется, если сработал хотя бы один сигнал «подозрения на большой
-объём» (пороги — именованные константы в orchestrator/config.py; guard
-называет сработавший сигнал в отказе): число затрагиваемых модулей/
-файлов зоны ≥ 5; число критериев приёмки ≥ 10; в тексте встречаются
-«ориентировочно», «весь оркестратор» или «по факту затронутых мест»;
-`budget_usd` ≥ $30; прогноз диффа (`diff_forecast_kib` во frontmatter
-либо строка «Прогноз диффа: N КиБ» здесь) выше половины потолка гейта
-ёмкости; зона задевает механизм, на который опирается запись в
-`docs/invariants.md`. Без единого сигнала секция может быть пустой или
-отсутствовать — guard её не потребует.
 
-При срабатывании перечисли сработавшие сигналы и дай ОДНО из двух:
-- **нарезка** на 2–4 подзадачи: границы каждой части — по границам зон,
-  порядок — по зависимостям (первой идёт часть с механикой, на которую
-  опираются остальные), обоснование, что каждая часть самостоятельно
-  мержима с зелёной планкой (skills/spec-authoring.md);
-- **обоснование монолита**: что именно нельзя разрезать (атомарная смена
-  механики) и почему промежуточное состояние неработоспособно.
+Сработавшие сигналы: число файлов зоны ≥ 5 (один модуль кода, карта, пять
+правок и два удаления в `tests/`, новые долгоживущие файлы); `budget_usd` ≥ $30
+(рамка Оператора $35); зона задевает механизм гейта мержа, на который опираются
+инварианты 35 и 42 `docs/invariants.md`.
 
-Решение утверждает Оператор на гейте SPEC (docs/operator-gates.md).>
-
-## Деление
-<Заполняется ТОЛЬКО при решении «нарезка» секции выше — заявка на
-деление, не команда: роль не вправе звать команды пульта из своего
-worktree (T056), заводит подзадачи сам пульт при `approve` на этом же
-гейте (docs/operator-gates.md, гейт SPEC). 2–4 подраздела `### <название
-подзадачи>`, один на каждую часть нарезки. Каждый подраздел несёт:
-
-- `Зоны:` — список путей/масок через запятую; каждая зона обязана
-  входить либо в зоны родителя (frontmatter zones: этого SPEC), либо в
-  общие зоны (orchestrator/config.py::COMMON_ZONES) — guard отказывает
-  подразделу, режущему зону родителя поперёк;
-- `Порядок:` — для первой части буквально «первая, без зависимостей»;
-  для остальных — «после части N»;
-- `Рамка: $N` — необязательно, рамка бюджета будущей подзадачи;
-- текст ТЗ подзадачи — свободный текст после полей, до следующего
-  `###` или конца секции; станет TZ.md подзадачи с добавленной первой
-  строкой-ссылкой на эту задачу.
-
-### <название первой подзадачи>
-
-Зоны: ...
-Порядок: первая, без зависимостей
-
-<текст ТЗ первой подзадачи>
-
-### <название второй подзадачи>
-
-Зоны: ...
-Порядок: после части 1
-
-<текст ТЗ второй подзадачи>>
+**Обоснование монолита** (материал для решения Оператора). Смысл задачи —
+подготовить коммит Оператора, снимающий обходы дерева `tests/` из
+`tests/test_invariants.py`. Для него нужны обе половины сразу: без гейта на
+гейте мержа (требования 1–4, 6) снятие оставит ветку в обход перехода
+`in_dev → verifying` непроверенной; без снятия зависимых тестов (требование 5)
+`main` после коммита Оператора краснеет (ТЗ, факт 6: 16 красных). Правка
+`setUp` девяти тестов (требование 6) атомарна с новой проверкой: без неё эти
+тесты красные от самой проверки. Объём кода невелик — одна функция и её вызов в
+`orchestrator/fsm_merge_gate.py`; остальные файлы `tests/` — механические
+удаления по перечню мандата. Возможная нарезка (если Оператор предпочтёт):
+часть 1 — требования 1–4, 6, 8 (гейт мержа и `setUp`), часть 2 — требования
+5, 7 (снятия и приложение); каждая мержима отдельно, но коммит Оператора
+возможен только после обеих.
 
 ## Не входит
-<Явные границы: что НЕ делаем в этой задаче.>
 
-- ...
+- Правка `tests/test_invariants.py` (снятие `NoNetworkAddressesInTestsTest`,
+  обхода дерева и перечня `_EXCEPTIONS` в `DeterministicTestsLintTest`,
+  самопроверка защищённых файлов `tests/`) и строки 35 `docs/invariants.md` —
+  коммит Оператора после слияния этой задачи по заготовке.
+- Проверка Оператора на гейте мержа (наложить пакет коммита Оператора на голову
+  ветки, прогнать `tests/test_invariants.py` и файлы требований 5–6, убедиться в
+  отсутствии обращений к `NoNetworkAddressesInTestsTest`,
+  `DeterministicTestsLintTest`, `_EXCEPTIONS` вне `tests/test_invariants.py`) —
+  не критерий роли и не постоянный тест (ADR-0033 п.13).
+- Инвариант 42 и его тесты — остаются по решению Оператора 01.12.2026.
+- Сторожа `tests/test_01m443hpzbmjgchvgv4jqn88rs_sleep_guard.py`,
+  `tests/test_01m48wt5x7zc7332drh85vy19d_excluded_reads.py`, проверка
+  `NoGlobalSleepPatchInInvariantsTest`, инвариант 37
+  (`SandboxPatchedAttrsCoverWorktreesInvariantTest`), тесты линта на образцах
+  (`_RULE_CORPUS`, классы `TestLintModuleTest` и `LintBaseParameterTest`, кроме
+  метода требования 5).
+- `tests/test_01m4fytb8qwjnhycp35k8qc4e3_db_readers.py` (класс
+  `NamedTestsWithEmptyDbTest`), `tests/test_agent_failure_cli_isolation.py`,
+  `tests/test_01m48wt5x7zc7332drh85vy19d_profile_timeout.py`.
+- Изменение гейта формы, гейта сетевых адресов, guard и
+  `orchestrator/test_lint.py`; упоминания снятых проверок в строках документации
+  `scripts/guard.py` и `orchestrator/test_lint.py`.
+- Правка кода уровня модуля, из-за которой неизменённая функция начинает
+  нарушать правило формы, — её видит ревьювер, механической проверки нет.
+- Маршрут `_approve_for_project_people`, задачи внешних проектов и канарейка.
+- Правки существующих тестов, кроме перечисленных в требованиях 5–6.
+  Существующий тест вне требования 6, краснеющий от новой проверки (находка или
+  сбой git), — эскалация, а не правка теста. Совместимость с `GateWiringTest`
+  (`tests/test_test_integrity_gate.py:840`, порядок «защищённые пути —
+  неослабление — слияние») сохраняется местом требования 2.
+- Полный зелёный набор `tests/`, зелёный CI ветки и свежесть карты на `main`,
+  неизменность защищённых путей, непревышение бюджета — их держит пульт.
 
 ## Материалы
-<Ссылки, примеры, обсуждения. Опционально.>
+
+- ТЗ: `tasks/01M8RJA4KVBFVN2KKTYK71ZBM3/TZ.md`, разделы «Факты» 1–11 и «Мандат».
+- Мандат на удаление и сужение тестов требования 5 и правку `setUp` требования 6
+  подаётся ответом Оператора на гейте SPEC; строка мандата и матрица
+  неослабления — в `NOTES-T8.md` Оператора. Перечень мандата (из ТЗ):
+  - `tests/test_01m5mvsp9yw0dya4yq1ksg0ahf_test_lint.py::LintBaseParameterTest::test_ac8_exceptions_list_not_read` — удаление (с помощником `exception_keys` и импортом `Path`);
+  - `tests/test_01m4jn2edqp8q3wvyk0ts95zvc_network_address.py::NetworkAddressRuleTest::test_ac6_guard_and_invariant_agree`, `::test_ac7_guard_sees_dns_address` — сужение;
+  - `tests/test_01m4x4wfb01a18x6srs0jf3g2y_delivery_preserved.py`, `tests/test_01m70ryn0gmsvjrfk5y96n8mwp_wait_lock_clock.py` — удаление файлов;
+  - `tests/test_01m5aqh8m2dkbv30nby86j34a7_fail_to_pass.py::Ac18BanPlacesTest::test_ac18_preflight_sentinel_green_unchanged` — удаление;
+  - `tests/test_01m5k11k3vv23vk177ywmwkj14_kill_reason.py::KillDispatchReasonTest::test_ac16_reason_kwarg_only_with_the_flag` — сужение;
+  - `tests/test_merge_gate_ci_wait.py::MovedMainRetryInCycleTest` (восемь методов) и `::FreshPathDefersToWaitLoopTest::test_fresh_with_no_confirmed_note_returns_wait_without_polling_ci` — правка `setUp`.
+- Образцы: `orchestrator/fsm_merge_gate.py:126` `_test_integrity_diff_gate`,
+  `:730` `_ensure_branch_head_published`;
+  `orchestrator/advance_gates/test_integrity.py:1817` `merge_gate_escalates`;
+  `tests/test_test_integrity_gate.py` (`MergeGateTest`);
+  `tests/test_01m45fk56dwmnbrka1vwm12h19_merge_gate.py`.
+- Бюджет: рамка Оператора в ТЗ — $35.
+- Приложением к PLAN (защищённый путь, требование 7): `skills/coding-standards.md`.
+- Только чтение (из ТЗ): `orchestrator/advance_gates/test_form.py` и
+  долгоживущие тесты задачи 01M8Q27WA37FW8M8V5B8PPRDKK, `orchestrator/mr_sync.py`,
+  `orchestrator/ci.py`, `orchestrator/advance_gates/tests_writing.py`,
+  `orchestrator/advance_gates/test_integrity.py`, `orchestrator/fsm_advance.py`,
+  `orchestrator/fsm.py`, `orchestrator/runner.py`, `orchestrator/store.py`,
+  `orchestrator/budget.py`, `orchestrator/gitcmd.py`, `orchestrator/repo_context.py`,
+  `orchestrator/config.py`, `orchestrator/test_lint.py`, `scripts/guard.py`,
+  `scripts/codebase_map.py`, `tests/test_invariants.py`, `tests/sandbox.py`,
+  `tests/test_test_integrity_gate.py`, `tests/test_plan_appendix.py`,
+  `tests/test_01m45fk56dwmnbrka1vwm12h19_merge_gate.py`,
+  `tests/test_network_address_gate.py`, `tests/test_suite_run_deferred_journal.py`,
+  `tests/test_01m4s0k2mjrmvmqwkatame3rhr_knowledge_journal.py`,
+  `tests/test_01m4s0k2mjrmvmqwkatame3rhr_knowledge_command.py`,
+  `tests/test_01m4p4zp37wv81410ytzhkqc8d_preflight.py`,
+  `tests/test_kill_live_cycle_refusal.py`, `tests/test_suite_lock.py`,
+  `docs/adr/0033-test-suite-rules.md`.
