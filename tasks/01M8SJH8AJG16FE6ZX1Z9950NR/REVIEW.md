@@ -2,52 +2,51 @@
 task: 01M8SJH8AJG16FE6ZX1Z9950NR
 type: review
 author_role: reviewer
-status: changes_requested
-iteration: 1
+status: approved
+iteration: 2
 schema_version: 5
 ---
 
 # REVIEW: ci-rerun — ожидание повтора CI переживает временный ответ GitHub
 
 ## Фаза A — план
-- Таблица покрытия полна (требования 1–6 → шаги 1–3); шаги размера MR.
-- Подход (единый помощник `_watch_rerun` на оба пути) не конфликтует с
-  архитектурой; `ci_rerun.py`/`fsm_merge_gate.py` не тронуты, как требует
-  «Не входит».
-- План не упоминает ANSWER-1 (указания Оператора к коду) — и п.3 ANSWER-1
-  в коде не выполнен (см. R1-F1).
+- Таблица покрытия полна: требования 1–6 и теперь отдельные строки ANSWER-1 п.1–3 (замечание итерации 1 о молча выпавшем п.3 закрыто). Шаг 4 — исправление R1-F1, размер MR.
+- Подход не изменился и не конфликтует с архитектурой; «Влияние на систему» соответствует инкрементальному diff (`orchestrator/ci.py` — две строки цикла, новый `tests/test_ci_rerun_watch_limit.py`).
 
 ## Соответствие SPEC
 
 | Требование | Вердикт | Комментарий |
 |---|---|---|
-| 1 | OK | Цикл в `_watch_rerun`, зовётся с обоих путей (`ci.py:2047`); потолок от `time.monotonic()` перед первым `watch`; первый предел — `CI_RERUN_WAIT_SEC`, повторные — остаток. Но форма остатка не та, что задал ANSWER-1 п.3 — R1-F1 |
-| 2 | OK | `\bHTTP (5\d\d|429)\b` + шесть фраз без учёта регистра; классифицируется только stderr (`err = watch.stderr`) |
-| 3 | OK | `ci.gh_failure_is_transient(text) -> bool` публична |
-| 4 | OK | Тексты: прежний без повторов; «; повторов ожидания: N, последний временный ответ: …»; «потолок ожидания 1200 с истёк, повторов ожидания: N; последняя причина: …»; «не запущен» нет. ANSWER-1 п.2 (502, затем 404) — код даёт «повторов ожидания: 1» и текст 404 (разбор ветки `break` → `detail`) |
-| 5 | OK | `config.CI_RERUN_WATCH_RETRY_PAUSE_SEC = 15`; только `time.sleep`/`time.monotonic` модуля `ci` |
+| 1 | OK | Цикл `_watch_rerun` (`orchestrator/ci.py:2050`) на обоих путях; первый предел — `CI_RERUN_WAIT_SEC`, повторные — остаток от `time.monotonic()` первого ожидания |
+| 2 | OK | `\bHTTP (5\d\d|429)\b` + шесть фраз; классифицируется только stderr |
+| 3 | OK | `ci.gh_failure_is_transient` публична |
+| 4 | OK | Тексты итога без «не запущен»; сравнение `err == f"gh молчал дольше {limit} с"` (`ci.py:2072`) согласовано с форматом `ci.py:83` и теперь с целым `limit` |
+| 5 | OK | `CI_RERUN_WATCH_RETRY_PAUSE_SEC = 15`; только `time.sleep`/`time.monotonic` модуля `ci` |
 | 6 | OK | Ранние выходы не тронуты; `test_ci_status.py`, `test_ci_rerun_command.py` зелёные без правки |
-| ANSWER-1 п.1 | OK | 403 — `False` (нет в регулярке) |
-| ANSWER-1 п.3 | не реализовано | R1-F1 |
+| ANSWER-1 п.1 | OK | 403 — `False` |
+| ANSWER-1 п.2 | OK | `test_retry_then_permanent_failure_names_retries_and_last_failure`: два `watch`, «повторов ожидания: 1», «HTTP 404: Not Found» |
+| ANSWER-1 п.3 | OK | `ci.py:2080-2081`: `limit = int(остаток)`, `if limit < 1` → итог потолка; остаток положителен до проверки, `int` здесь = floor |
 
 ## Замечания
 
-- major — orchestrator/ci.py:2078-2080 (`limit = ceiling - (time.monotonic() - started)`; `if limit <= 0`) — ANSWER-1 п.3 требует: предел повторного `watch` передаётся в `ci.gh` целым числом секунд — остаток, округлённый вниз, не меньше 1; при остатке < 1 с повтор не запускается, итог «потолок истёк». Код передаёт дробный остаток как есть и запускает `watch` при остатке 0 < x < 1. Проверено исполнением (подделанные `gh`/`ci.time`, дробные часы): первый `watch` длился 12.7 с → второй `timeout=1172.3` (ждалось 1172); остаток 0.5 с → второй `watch` запущен с `timeout=0.5` (ждался итог «потолок ожидания 1200 с истёк»). Последствие: на живых `time.monotonic()` (всегда дробных) указание Оператора нарушено в каждом повторе; `subprocess.run(timeout=0.5)` фактически гарантированно даёт «gh молчал дольше 0.5 с» — лишний запуск `gh`. Также текст «gh молчал дольше 1172.3… с» (риск, который PLAN сам отметил) уходит при целом пределе. Предложение: `limit = int(ceiling - (time.monotonic() - started))` (floor для положительных), условие `if limit < 1: return _rerun_ceiling_note(...)`; сравнение `err == f"gh молчал дольше {limit} с"` останется согласованным. Добавить тест в `tests/` (не в залоченные файлы задачи) на дробные подделанные часы: предел — целое `floor(остатка)`, при остатке < 1 — второго `watch` нет и итог «потолок … истёк». Заодно уместно закрыть тестом ANSWER-1 п.2 (502 → 404: два `watch`, «повторов ожидания: 1» и «HTTP 404» в итоге) — сейчас его не держит ни один тест.
+Нет замечаний уровня blocker/major/minor.
+
+Наблюдение (не замечание): новый файл `tests/test_ci_rerun_watch_limit.py` лежит вне шаблона зоны SPEC `tests/test_01m8sjh8ajg16fe6zx1z9950nr_*.py` — это прямое следствие предложения итерации 1 (долгоживущие файлы задачи залочены, правка только `amend-tests`); тест в `tests/` — долгоживущий сторож п.2–3 ANSWER-1, как требует ADR-0018 п.3.
 
 ## Реестр замечаний
 
 | id | статус | файл/строка | суть | последствие | решение |
 |---|---|---|---|---|---|
-| R1-F1 | fixed | orchestrator/ci.py:2078-2080 | Предел повторного `watch` — дробный остаток без floor; при остатке 0<x<1 повтор запускается (ANSWER-1 п.3 требует целое ≥1 и итог «потолок истёк» при остатке < 1) | Указание Оператора нарушено на каждом живом повторе; лишний запуск `gh` с пределом < 1 с | `limit = int(остаток)`, `if limit < 1` → `_rerun_ceiling_note`; тест в `tests/` на дробные часы (и на ANSWER-1 п.2). Разработчик (итерация 2): `ci.py` — `limit = int(ceiling - (time.monotonic() - started))`, `if limit < 1` → итог потолка; новый `tests/test_ci_rerun_watch_limit.py` — предел 12.7 с → целое вниз, остаток 0.5 с → нет второго `watch` и «потолок … истёк», ANSWER-1 п.2 (502 → 404: два `watch`, «повторов ожидания: 1», «HTTP 404»); мутация к прежнему коду красит два первых теста |
+| R1-F1 | accepted | orchestrator/ci.py:2080-2081 | Предел повторного `watch` был дробным, при остатке 0<x<1 повтор запускался | — | Исправлено: `int(...)` и `< 1`; закрыто тестами `tests/test_ci_rerun_watch_limit.py`, временная мутация к прежнему коду красит два из трёх тестов (проверено исполнением) |
 
 ## Вердикт
-changes_requested: исправить R1-F1 (ANSWER-1 п.3) и закрыть его тестом в `tests/`. Остальное — требования 1–6, ANSWER-1 п.1–2 — реализовано верно.
+approved: R1-F1 исправлен и закрыт тестом в `tests/`; требования 1–6 и ANSWER-1 п.1–3 реализованы.
 
 ## Проверено исполнением
-- `python3 -m pytest -q -p no:cacheprovider tests/test_01m8sjh8ajg16fe6zx1z9950nr_ci_rerun_cmd.py tests/test_01m8sjh8ajg16fe6zx1z9950nr_watch_retry.py tests/test_ci_status.py tests/test_ci_rerun_command.py` — 117 passed, 33 subtests passed.
-- `artel.py plank-run 01M8SJH8AJG16FE6ZX1Z9950NR` — отказ «планки нет: … нет файлов test_*.py»: критерии закрыты только долгоживущими файлами задачи (прогнаны выше).
-- Зонд R1-F1: `ci.trigger_rerun("task/x", "123")` под подделанными `ci.gh` и `ci.time` (дробные часы) — пределы `[1200, 1172.3]` и `[1200, 0.5]`, во втором случае итог без «потолок … истёк».
-- `python3 scripts/codebase_map.py` — карта совпадает с закоммиченной, кроме строки `built_at_sha` (файл возвращён `git checkout`).
+- `python3 -m pytest -q -p no:cacheprovider tests/test_ci_rerun_watch_limit.py tests/test_01m8sjh8ajg16fe6zx1z9950nr_ci_rerun_cmd.py tests/test_01m8sjh8ajg16fe6zx1z9950nr_watch_retry.py tests/test_ci_status.py tests/test_ci_rerun_command.py` — 120 passed, 33 subtests passed.
+- Временная мутация `orchestrator/ci.py:2080-2081` обратно к `limit = ceiling - (...)`, `if limit <= 0` → `tests/test_ci_rerun_watch_limit.py`: 2 failed (`test_retry_limit_is_whole_seconds_rounded_down`, `test_remainder_below_one_second_ends_with_ceiling_expiry`), 1 passed (тест ANSWER-1 п.2 от этой мутации не зависит — его заявка о другом); код возвращён `git checkout`, дерево чистое.
+- `python3 scripts/codebase_map.py` — diff карты без строки `built_at_sha` пуст (карта свежая, включает новый файл); возвращено `git checkout`.
+- Планки нет (итерация 1: `plank-run` — «нет файлов test_*.py»); критерии держат долгоживущие файлы задачи, прогнанные выше. CI коммита 424a6586 зелёный (16 проверок).
 
 ## Предложения системе
-- Пакет ревьювера несёт ANSWER-n, но PLAN разработчика не обязан ссылаться на них в таблице покрытия: указание Оператора к коду (здесь ANSWER-1 п.3) выпало молча. Строка «ANSWER-n п.k» в таблице покрытия `templates/PLAN.md` закрыла бы класс.
+- Замечание ревью, требующее нового теста при залоченных долгоживущих файлах задачи, неизбежно выводит разработчика за шаблон зоны SPEC `tests/test_<id>_*.py` (здесь `tests/test_ci_rerun_watch_limit.py`). Стоит явно разрешить в `skills/review-checklist.md`/зонах SPEC новый файл `tests/` под замечание ревью, чтобы это не читалось как выход за зону.
