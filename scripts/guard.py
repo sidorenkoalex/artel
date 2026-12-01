@@ -5170,6 +5170,50 @@ def _parse_python_bytes(source: bytes) -> tuple[ast.Module | None, str]:
         return None, f"не разбирается как Python: {exc}"
 
 
+# Поле дампа с пустым списком вне строковых литералов: `, имя=[]` за
+# предыдущим полем либо `имя=[]` первым полем узла, с разделителем после.
+_DUMP_EMPTY_FIELD = re.compile(r", [A-Za-z_][A-Za-z0-9_]*=\[\]")
+_DUMP_FIRST_EMPTY_FIELD = re.compile(r"\([A-Za-z_][A-Za-z0-9_]*=\[\](?:, )?")
+
+
+def normalize_ast_dump(text: str) -> str:
+    """Текст `ast.dump(…, include_attributes=False)` в нормальной форме —
+    форме Python 3.13 (SPEC 01M8RVD3ATST7NS041NSE3WMXF, требование 7): без
+    полей с пустым списком, в том числе `type_params=[]` 3.12. Необязательные
+    поля со значением `None` `ast.dump` не печатает с 3.9, обязательные
+    (`Constant(value=None)`) остаются. На форме 3.13 тождественна.
+
+    Строковые и байтовые литералы (`'…'`, `"…"` в форме `repr`) копируются
+    как есть: правится только текст между ними, и два различных дерева
+    одной формы не склеиваются."""
+    out: list[str] = []
+    segment: list[str] = []
+    i, size = 0, len(text)
+    while i < size:
+        char = text[i]
+        if char not in "'\"":
+            segment.append(char)
+            i += 1
+            continue
+        out.append(_normalize_dump_segment("".join(segment)))
+        segment = []
+        end = i + 1
+        while end < size and text[end] != char:
+            end += 2 if text[end] == "\\" else 1
+        out.append(text[i:end + 1])
+        i = end + 1
+    out.append(_normalize_dump_segment("".join(segment)))
+    return "".join(out)
+
+
+def _normalize_dump_segment(segment: str) -> str:
+    """Пустые поля одного отрезка дампа между строковыми литералами: поле
+    узла и его открывающая скобка в один отрезок попадают всегда — литерал
+    стоит только значением поля."""
+    segment = _DUMP_EMPTY_FIELD.sub("", segment)
+    return _DUMP_FIRST_EMPTY_FIELD.sub("(", segment)
+
+
 def code_outside_tests_digest(source: bytes) -> tuple[str | None, str]:
     """(SHA-256 кода вне тестовых функций, "") байтов файла `source`;
     (None, причина) — файл не разбирается (`_parse_python_bytes`).
@@ -5180,8 +5224,9 @@ def code_outside_tests_digest(source: bytes) -> tuple[str | None, str]:
     классы с их декораторами и нетестовыми методами, операторы, подменяющие
     имя тестовой функции, — остаётся. Сумма — от `ast.dump` без позиций:
     комментарии, пустые строки, перенос тестовых функций и объявление utf-8
-    её не меняют. Форма дампа зависит от версии Python: сумма — той
-    версией, которой исполняется пульт (SPEC, решение Оператора 1)."""
+    её не меняют. Дамп приводится к нормальной форме `normalize_ast_dump`:
+    сумма одного файла одна на Python 3.11–3.13 (SPEC
+    01M8RVD3ATST7NS041NSE3WMXF, требование 7)."""
     tree, reason = _parse_python_bytes(source)
     if tree is None:
         return None, reason
@@ -5189,7 +5234,7 @@ def code_outside_tests_digest(source: bytes) -> tuple[str | None, str]:
     for node in tree.body:
         if isinstance(node, ast.ClassDef):
             node.body = [sub for sub in node.body if not _is_test_function(sub)]
-    dump = ast.dump(tree, include_attributes=False)
+    dump = normalize_ast_dump(ast.dump(tree, include_attributes=False))
     return hashlib.sha256(dump.encode("utf-8")).hexdigest(), ""
 
 
