@@ -1,5 +1,5 @@
 ---
-built_at_sha: b37424ead1102b47aef17023de8ff49987430fdb
+built_at_sha: a919dc3bb832be94da40fc803240d11d4ffa4b05
 ---
 
 # Codebase-map пульта
@@ -648,6 +648,7 @@ built_at_sha: b37424ead1102b47aef17023de8ff49987430fdb
 - `check_runs`
 - `check_runs_page`
 - `checks_forbidden`
+- `commit_not_found_in_origin`
 - `failed_check_names`
 - `find_run_id`
 - `first_parent_line`
@@ -671,7 +672,7 @@ built_at_sha: b37424ead1102b47aef17023de8ff49987430fdb
 
 **Импортирует:** `orchestrator/config.py`, `orchestrator/forge.py`, `orchestrator/gitcmd.py`, `orchestrator/repo_context.py`, `orchestrator/targets.py`, `orchestrator/workspace.py`, `scripts/ci_push_class.py`
 
-**Импортируется:** `orchestrator/acceptance.py`, `orchestrator/advance_gates/outcome_integrity.py`, `orchestrator/auto.py`, `orchestrator/ci_rerun.py`, `orchestrator/cleanup.py`, `orchestrator/doctor/__init__.py`, `orchestrator/forge.py`, `orchestrator/fsm.py`, `orchestrator/fsm_advance.py`, `orchestrator/fsm_autogate.py`, `orchestrator/fsm_merge_gate.py`, `orchestrator/github_adapter.py`, `orchestrator/pin.py`, `orchestrator/suite_cost.py`, `orchestrator/watch.py`, `tests/merge_outcome_sandbox.py`, `tests/test_01m3rwa2786hcac8pt3xsbkqt4_autogate.py`, `tests/test_01m3xtf1cebxt4j7p0ekg5j342_plan_escalation_marker.py`, `tests/test_01m3y75c9ty76083cg1pk00em4_stuck_check.py`, `tests/test_01m3y75gcresc2kds9vprjk4ps_stale_cycles.py`, `tests/test_01m3yqb4kmady0bet5n8279n6b_start_precision.py`, `tests/test_01m443hv9sjyvyqthjsq87qv68_merge_gate_applied.py`, `tests/test_01m44enqcrk02t2mwzb9hc3xhh_origin_push.py`, `tests/test_01m44ep0d47f498tee08mngbyt_merge_gate_merge_after.py`, `tests/test_01m45fk56dwmnbrka1vwm12h19_merge_gate.py`, `tests/test_01m46c776szemypbqgpnjn1txy_appendix_gates.py`, `tests/test_01m46d5t8sz9d6s34tzfx8s46v_full_suite_lock.py`, `tests/test_01m46d5zzqy7gbew5tbvq0p3zv_ci_event.py`, `tests/test_01m484rnv3qbdy3b0m16j916zp_artel_predicate.py`, `tests/test_01m484rnv3qbdy3b0m16j916zp_external_flow.py`, `tests/test_01m48wre8bhfdy011q0hqgq91b_full_suite_limit_runs.py`, `tests/test_01m49b90t16ar81etfeyy164h1_full_suite_once.py`, `tests/test_01m4begqavvwchfcw6bebb0xvt_ci_acceptance.py`, `tests/test_01m4jd3srn66sd6bm63xaghb11_merge_gate_in_base.py`, `tests/test_01m4jmmh70nwjg72g422bfy1kc_postmerge_map_interpreter.py`, `tests/test_01m4pmqsypr2kd6n1jcvg9zabv_branch_verdict.py`, `tests/test_01m52eehsrd93wmphwb5vjyrkd_profile_callers.py`, `tests/test_01m545edths47hsb59akc1ez9c_project_token.py`, `tests/test_01m55v7wb94c9bzxtxtth83ywv_project_gh.py`, `tests/test_01m574a6yqhapass9716z11g4q_actions_verdict.py`, `tests/test_01m5k9m5dgpdrxg2m5b4kkgq54_pin_update_wait_ci.py`, `tests/test_01m5m675f6k2te7ttjn3aet4pp_pin_prune_refs.py`, `tests/test_01m5rwnjezt6ya2vp7jk6f3rxs_one_push_per_command.py`, `tests/test_01m5t19041xe2kb6a52f0at0nf_wrapper_gates.py`, `tests/test_01m5wcxbm7wcmrwcbwnchmar3t_gitlab_forge.py`, `tests/test_01m5wdb7jy0vjghvkcaba2qc5t_rewrite_flow.py`, `tests/test_01m5xz9z68xe2ekpdhycak25kf_mr_delivery.py`, `tests/test_01m5xzskk8gzteca2kwafhe029_ci_full_suite.py`, `tests/test_01m6ab4ve2r0q2v5d4mmjgngh7_mr_sync.py`, `tests/test_01m6ezxvfg405y1btfdsgbks8e_pair_support.py`, `tests/test_01m6ezxvfgh5z2876xwmqg35fp_gitlab_doctor_lines.py`, `tests/test_01m6ezxvfgxc6wbda9qjesazrw_hosting_registry.py`, `tests/test_01m6f3dkm3kb2jymd0j50yrbpe_verify_flow.py`, `tests/test_01m6m1799ycy5hxmhhd71shjet_github_mr_gate.py`, `tests/test_01m6m1799ycy5hxmhhd71shjet_github_mr_units.py`, `tests/test_01m6n7cykdamakenx60cbk7vqx_entry_checks.py`, `tests/test_01m6n7cykdamakenx60cbk7vqx_pair_open.py`, `tests/test_01m6n7cykdamakenx60cbk7vqx_people_flow.py`, `tests/test_01m6p1z0zhvndywn3fzszwbcg3_submodule_tokens.py`, `tests/test_01m6rjdrr027g50d81w8t3t8ak_mr_title.py`, `tests/test_01m6rn8ey72k25gz60nsjvvegg_template_commits.py`, `tests/test_01m6trky1a41qszmcxy9tkyxg7_ci_result.py`, `tests/test_01m6trm2ekzjv2fxp6c5yne9fc_main_ci_wait.py`, `tests/test_01m6trm6h57tn8v14hgfv0nqxj_github_ci_report.py`, `tests/test_01m6y44zpxpqcnydxqg6fmzpk5_suite_cost.py`, `tests/test_01m8q1735wy8tkfdh80narsamm_base_report_search.py`, `tests/test_acceptance.py`, `tests/test_auto_cycle.py`, `tests/test_ci_actions_fallback.py`, `tests/test_ci_callers_project_repo.py`, `tests/test_ci_job_full_suite.py`, `tests/test_ci_project_gh_address.py`, `tests/test_ci_publication_parse.py`, `tests/test_ci_rerun_command.py`, `tests/test_ci_status.py`, `tests/test_ci_status_kind_gate.py`, `tests/test_ci_stuck_check_run.py`, `tests/test_fsm_autogate.py`, `tests/test_fsm_merge_gate_done_snapshot.py`, `tests/test_fsm_merge_gate_remote_branch_cleanup.py`, `tests/test_invariants.py`, `tests/test_long_lived_transitions.py`, `tests/test_main_ci_fetched_repo.py`, `tests/test_main_ci_line.py`, `tests/test_merge_gate_ci_wait.py`, `tests/test_pin.py`, `tests/test_pin_prune_orphan_guards.py`, `tests/test_plan_appendix.py`, `tests/test_pull_conflict_marker_states.py`, `tests/test_suite_cost_units.py`, `tests/test_verifying_ceiling.py`
+**Импортируется:** `orchestrator/acceptance.py`, `orchestrator/advance_gates/outcome_integrity.py`, `orchestrator/auto.py`, `orchestrator/ci_rerun.py`, `orchestrator/cleanup.py`, `orchestrator/doctor/__init__.py`, `orchestrator/forge.py`, `orchestrator/fsm.py`, `orchestrator/fsm_advance.py`, `orchestrator/fsm_autogate.py`, `orchestrator/fsm_merge_gate.py`, `orchestrator/github_adapter.py`, `orchestrator/pin.py`, `orchestrator/suite_cost.py`, `orchestrator/watch.py`, `tests/merge_outcome_sandbox.py`, `tests/test_01m3rwa2786hcac8pt3xsbkqt4_autogate.py`, `tests/test_01m3xtf1cebxt4j7p0ekg5j342_plan_escalation_marker.py`, `tests/test_01m3y75c9ty76083cg1pk00em4_stuck_check.py`, `tests/test_01m3y75gcresc2kds9vprjk4ps_stale_cycles.py`, `tests/test_01m3yqb4kmady0bet5n8279n6b_start_precision.py`, `tests/test_01m443hv9sjyvyqthjsq87qv68_merge_gate_applied.py`, `tests/test_01m44enqcrk02t2mwzb9hc3xhh_origin_push.py`, `tests/test_01m44ep0d47f498tee08mngbyt_merge_gate_merge_after.py`, `tests/test_01m45fk56dwmnbrka1vwm12h19_merge_gate.py`, `tests/test_01m46c776szemypbqgpnjn1txy_appendix_gates.py`, `tests/test_01m46d5t8sz9d6s34tzfx8s46v_full_suite_lock.py`, `tests/test_01m46d5zzqy7gbew5tbvq0p3zv_ci_event.py`, `tests/test_01m484rnv3qbdy3b0m16j916zp_artel_predicate.py`, `tests/test_01m484rnv3qbdy3b0m16j916zp_external_flow.py`, `tests/test_01m48wre8bhfdy011q0hqgq91b_full_suite_limit_runs.py`, `tests/test_01m49b90t16ar81etfeyy164h1_full_suite_once.py`, `tests/test_01m4begqavvwchfcw6bebb0xvt_ci_acceptance.py`, `tests/test_01m4jd3srn66sd6bm63xaghb11_merge_gate_in_base.py`, `tests/test_01m4jmmh70nwjg72g422bfy1kc_postmerge_map_interpreter.py`, `tests/test_01m4pmqsypr2kd6n1jcvg9zabv_branch_verdict.py`, `tests/test_01m52eehsrd93wmphwb5vjyrkd_profile_callers.py`, `tests/test_01m545edths47hsb59akc1ez9c_project_token.py`, `tests/test_01m55v7wb94c9bzxtxtth83ywv_project_gh.py`, `tests/test_01m574a6yqhapass9716z11g4q_actions_verdict.py`, `tests/test_01m5k9m5dgpdrxg2m5b4kkgq54_pin_update_wait_ci.py`, `tests/test_01m5m675f6k2te7ttjn3aet4pp_pin_prune_refs.py`, `tests/test_01m5rwnjezt6ya2vp7jk6f3rxs_one_push_per_command.py`, `tests/test_01m5t19041xe2kb6a52f0at0nf_wrapper_gates.py`, `tests/test_01m5wcxbm7wcmrwcbwnchmar3t_gitlab_forge.py`, `tests/test_01m5wdb7jy0vjghvkcaba2qc5t_rewrite_flow.py`, `tests/test_01m5xz9z68xe2ekpdhycak25kf_mr_delivery.py`, `tests/test_01m5xzskk8gzteca2kwafhe029_ci_full_suite.py`, `tests/test_01m6ab4ve2r0q2v5d4mmjgngh7_mr_sync.py`, `tests/test_01m6ezxvfg405y1btfdsgbks8e_pair_support.py`, `tests/test_01m6ezxvfgh5z2876xwmqg35fp_gitlab_doctor_lines.py`, `tests/test_01m6ezxvfgxc6wbda9qjesazrw_hosting_registry.py`, `tests/test_01m6f3dkm3kb2jymd0j50yrbpe_verify_flow.py`, `tests/test_01m6m1799ycy5hxmhhd71shjet_github_mr_gate.py`, `tests/test_01m6m1799ycy5hxmhhd71shjet_github_mr_units.py`, `tests/test_01m6n7cykdamakenx60cbk7vqx_entry_checks.py`, `tests/test_01m6n7cykdamakenx60cbk7vqx_pair_open.py`, `tests/test_01m6n7cykdamakenx60cbk7vqx_people_flow.py`, `tests/test_01m6p1z0zhvndywn3fzszwbcg3_submodule_tokens.py`, `tests/test_01m6rjdrr027g50d81w8t3t8ak_mr_title.py`, `tests/test_01m6rn8ey72k25gz60nsjvvegg_template_commits.py`, `tests/test_01m6trky1a41qszmcxy9tkyxg7_ci_result.py`, `tests/test_01m6trm2ekzjv2fxp6c5yne9fc_main_ci_wait.py`, `tests/test_01m6trm6h57tn8v14hgfv0nqxj_github_ci_report.py`, `tests/test_01m6y44zpxpqcnydxqg6fmzpk5_suite_cost.py`, `tests/test_01m8q1735wy8tkfdh80narsamm_base_report_search.py`, `tests/test_01m8rg08btryrw0j2w2da0fwv0_http422.py`, `tests/test_acceptance.py`, `tests/test_auto_cycle.py`, `tests/test_ci_actions_fallback.py`, `tests/test_ci_callers_project_repo.py`, `tests/test_ci_job_full_suite.py`, `tests/test_ci_project_gh_address.py`, `tests/test_ci_publication_parse.py`, `tests/test_ci_rerun_command.py`, `tests/test_ci_status.py`, `tests/test_ci_status_kind_gate.py`, `tests/test_ci_stuck_check_run.py`, `tests/test_fsm_autogate.py`, `tests/test_fsm_merge_gate_done_snapshot.py`, `tests/test_fsm_merge_gate_remote_branch_cleanup.py`, `tests/test_invariants.py`, `tests/test_long_lived_transitions.py`, `tests/test_main_ci_fetched_repo.py`, `tests/test_main_ci_line.py`, `tests/test_merge_gate_ci_wait.py`, `tests/test_pin.py`, `tests/test_pin_prune_orphan_guards.py`, `tests/test_plan_appendix.py`, `tests/test_pull_conflict_marker_states.py`, `tests/test_suite_cost_units.py`, `tests/test_verifying_ceiling.py`
 
 ## orchestrator/ci_rerun.py
 
@@ -11869,6 +11870,35 @@ built_at_sha: b37424ead1102b47aef17023de8ff49987430fdb
 - `test_ac5_setup_reads_targets_source_and_ac18_delivers_two_texts`
 
 **Импортирует:** `orchestrator/config.py`, `orchestrator/project_profile.py`, `orchestrator/targets.py`, `tests/sandbox.py`
+
+**Импортируется:** —
+
+## tests/test_01m8rg08btryrw0j2w2da0fwv0_http422.py
+
+**Назначение:** Признак «GitHub не нашёл коммит» — по коду `HTTP 422` отдельным словом, а не по подстроке «422».
+
+**Публичные функции:**
+- `answer`
+- `branch_outcomes`
+- `digits`
+- `fake_gh`
+- `gh_why`
+- `limit_stderr`
+- `main_outcome`
+- `new_rng`
+- `random_branch`
+- `random_sha`
+- `test_ac1_public_sign_by_http_422_word`
+- `test_ac1_public_sign_on_random_texts`
+- `test_ac2_branch_status_rate_limit_unknown`
+- `test_ac2_main_line_status_rate_limit_with_422_is_unknown`
+- `test_ac2_main_line_status_real_422_is_running`
+- `test_ac2_real_422_outcomes_unchanged`
+- `test_ac2_verifying_status_rate_limit_with_422_in_user_id`
+- `user_id_with_422`
+- `user_id_without_422`
+
+**Импортирует:** `orchestrator/ci.py`
 
 **Импортируется:** —
 
