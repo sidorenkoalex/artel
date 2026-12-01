@@ -15,7 +15,8 @@ from pathlib import Path
 from scripts import guard
 
 from .. import (acceptance, agent_log, appendix_tree, artifact_branch, config,
-               fsm, gitcmd, project_profile, store, workspace, yamlmini)
+               fsm, gitcmd, project_profile, repo_context, store, workspace,
+               yamlmini)
 from ..reporters import outcome
 from .plan_appendix import (PLAN_APPENDIX_GATE_FAILURE_ACTION,
                             PLAN_APPENDIX_INAPPLICABLE_REFUSAL_ACTION)
@@ -44,13 +45,107 @@ def blob_sha256(rev: str, rel: str, repo: Path | None = None) -> str | None:
     перекодировкой концов строк); `None` — git не ответил или пути нет.
     `gitcmd.carpentry` — единственный вход git пульта, отдающий байты;
     `repo` — клон проекта задачи (ADR-0021 п.1); не назван — клон артели."""
+    data = blob_bytes(rev, rel, repo)
+    return None if data is None else hashlib.sha256(data).hexdigest()
+
+
+def blob_bytes(rev: str, rel: str, repo: Path | None = None) -> bytes | None:
+    """Байты файла `rel` в дереве `rev`; `None` — git не ответил или пути
+    нет. Тот же вход git, что у `blob_sha256`."""
     if repo is None:
         repo = workspace.repo(config.DEFAULT_TARGET)
     res = gitcmd.carpentry(repo, ["show", f"{rev}:{rel}"], None,
                            text=False)
     if res is None or res.returncode != 0:
         return None
-    return hashlib.sha256(res.stdout).hexdigest()
+    return res.stdout
+
+
+def long_lived_functions_manifest_rel(task_id: str) -> str:
+    return (f"tasks/{task_id}/acceptance_tests/"
+            f"{guard.LONG_LIVED_FUNCTIONS_MANIFEST_NAME}")
+
+
+def long_lived_functions_manifest(task_id: str, t, target: str
+                                  ) -> tuple[dict[str, str] | None, str]:
+    """Перечень функций задачи — единственный ответ на вопрос «чей это
+    тест» (ADR-0033 п.9; SPEC 01M8Q3Y2VWRMR3QRSP3RKVEBE4, требование 4):
+    тестовая функция принадлежит задаче тогда и только тогда, когда её
+    идентификатор есть в этом перечне.
+
+    ({идентификатор: sha256}, "") — перечень есть (пустой словарь — пустой
+    перечень); (None, "") — перечня функций нет: лока нет, проект не
+    артель или лок записан до перечня функций; (None, причина) — git не
+    ответил или перечень испорчен. Читается из дерева коммита лока, как
+    `long_lived_manifest`: правку головы ветки документов ловит лок
+    каталога приёмочных тестов, и задним числом расширить перечень нельзя."""
+    locked = t["tests_locked_sha"]
+    if not locked or not repo_context.is_artel(target):
+        return None, ""
+    rel = long_lived_functions_manifest_rel(task_id)
+    repo = workspace.task_repo(task_id)
+    listed = gitcmd.ls_tree_files(locked, rel, repo=repo)
+    if listed is None:
+        return None, f"git не ответил на дерево лока {locked}"
+    if not listed:
+        return None, ""
+    text, reason = gitcmd.show(locked, rel, repo=repo)
+    if text is None:
+        return None, (f"перечень функций в дереве лока {locked} не прочитан: "
+                      f"{reason}")
+    digests, reason = guard.parse_long_lived_functions_manifest(text)
+    if digests is None:
+        return None, f"перечень функций в дереве лока {locked} испорчен: {reason}"
+    return digests, ""
+
+
+def head_function_digests(head: str, paths, repo: Path | None
+                          ) -> tuple[dict[str, str] | None, str]:
+    """Перечень функций файлов `paths` по блобам дерева `head` — правило
+    выхода из `tests_writing` для `amend-tests` (SPEC
+    01M8Q3Y2VWRMR3QRSP3RKVEBE4, требование 6); (None, причина) — git не
+    отдал файл или файл не разбирается."""
+    functions: dict[str, str] = {}
+    for rel in sorted(paths):
+        data = blob_bytes(head, rel, repo)
+        if data is None:
+            return None, f"{rel} не прочитан на голове {head}"
+        found, reason = guard.long_lived_function_digests(rel, data)
+        if found is None:
+            return None, reason
+        functions.update(found)
+    return functions, ""
+
+
+def _function_problems(functions: dict[str, str], head: str,
+                       repo: Path | None) -> tuple[list[str], str]:
+    """(расхождения, причина сбоя) сверки перечня функций с головой
+    кодовой ветки: каждый идентификатор обязан быть среди тестовых функций
+    своего файла с той же суммой. Читаются только файлы, названные
+    перечнем; удалённый файл — все его функции «удалена»."""
+    by_path: dict[str, list[str]] = {}
+    for ident in functions:
+        by_path.setdefault(ident.split(guard.TEST_NAME_SEP, 1)[0], []).append(ident)
+    problems: list[str] = []
+    for path in sorted(by_path):
+        present = gitcmd.ls_tree_files(head, path, repo=repo)
+        if present is None:
+            return problems, f"git не ответил на дерево головы {head}"
+        if path not in present:
+            problems.extend(f"{ident} удалена" for ident in sorted(by_path[path]))
+            continue
+        data = blob_bytes(head, path, repo)
+        if data is None:
+            return problems, f"{path} не прочитан на голове {head}"
+        actual, reason = guard.long_lived_function_digests(path, data)
+        if actual is None:
+            return problems, reason
+        for ident in sorted(by_path[path]):
+            if ident not in actual:
+                problems.append(f"{ident} удалена")
+            elif actual[ident] != functions[ident]:
+                problems.append(f"{ident} изменена")
+    return problems, ""
 
 
 def long_lived_manifest(task_id: str, t, target: str
@@ -136,18 +231,48 @@ def _long_lived_manifest_refuses(conn, task_id: str) -> bool:
                     break
                 if actual != digest:
                     problems.append(f"{path} изменён")
+    details: list[str] = []
     if reason:
-        detail = (f"долгоживущие файлы задачи не сверены с перечнем: "
-                  f"{reason} — сверка невозможна")
+        details.append(f"долгоживущие файлы задачи не сверены с перечнем: "
+                       f"{reason} — сверка невозможна")
     elif problems:
-        detail = (f"долгоживущие файлы задачи расходятся с перечнем лока "
-                  f"{t['tests_locked_sha']}: {'; '.join(problems)} — "
-                  f"{LONG_LIVED_MANIFEST_HINT}")
-    else:
+        details.append(f"долгоживущие файлы задачи расходятся с перечнем лока "
+                       f"{t['tests_locked_sha']}: {'; '.join(problems)} — "
+                       f"{LONG_LIVED_MANIFEST_HINT}")
+    function_detail = _functions_detail(task_id, t, target)
+    if function_detail:
+        details.append(function_detail)
+    if not details:
         return False
+    detail = "; ".join(details)
     store.journal(conn, task_id, "fsm", LONG_LIVED_MANIFEST_ACTION, detail)
     print(f"[{task_id}] переход отклонён: {detail}")
     return True
+
+
+def _functions_detail(task_id: str, t, target: str) -> str:
+    """Причина отказа сверки перечня функций задачи (SPEC
+    01M8Q3Y2VWRMR3QRSP3RKVEBE4, требование 5); пустая строка — функции
+    перечня на голове кодовой ветки прежние либо перечня функций нет.
+    Исполняется независимо от перечня файлов; сбой git, неразбираемый
+    файл головы и испорченный перечень — «сверка невозможна»."""
+    functions, reason = long_lived_functions_manifest(task_id, t, target)
+    problems: list[str] = []
+    if functions:
+        repo = workspace.task_repo(task_id)
+        head = gitcmd.branch_head_sha(t["branch"], repo=repo)
+        if not head:
+            reason = f"голова кодовой ветки {t['branch']} не прочитана"
+        else:
+            problems, reason = _function_problems(functions, head, repo)
+    if reason:
+        return (f"тестовые функции задачи не сверены с перечнем функций: "
+                f"{reason} — сверка невозможна")
+    if problems:
+        return (f"тестовые функции задачи расходятся с перечнем функций лока "
+                f"{t['tests_locked_sha']}: {'; '.join(problems)} — "
+                f"{LONG_LIVED_MANIFEST_HINT}")
+    return ""
 
 
 def _seed_repeats_escalate(conn, task_id: str, t, long_lived: list[str],
