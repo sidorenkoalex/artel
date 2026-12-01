@@ -182,7 +182,10 @@ def note_call(st: Stand, kind: str) -> tuple[list, dict, str]:
     if kind == "set-state":
         return (["--set-state", key, "--text", token],
                 {"kind": "set-state", "key": key, "text": token}, section)
-    priority = st.rng.choice(["1", "3", "4"])
+    # Приоритет — отличный от текущего у строки ключа (`_row`): тот же
+    # приоритет не меняет документа, коммита нет — это не путь отправки.
+    current = _row(section, "").split(" | ", 1)[0]
+    priority = st.rng.choice([p for p in ("1", "3", "4") if p != current])
     return (["--set-priority", key, "--text", priority],
             {"kind": "set-priority", "key": key, "text": priority}, section)
 
