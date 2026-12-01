@@ -1,0 +1,36 @@
+---
+task: 01M8RJA4KVBFVN2KKTYK71ZBM3
+type: answer
+author_role: operator
+status: ready
+schema_version: 2
+---
+
+# ANSWER-1: ответ Оператора
+
+## Ответы
+
+Основание: решение Оператора 01.12.2026 по Т8 — в сессии анализа «Даю мандат» на 17 позиций (строка М-Т8 `decisions.md`) и в сессии заведения задачи, дословно: «Да, даю мандат» на тот же состав (NOTES-T8 §12 с позицией 17); решения Т8-1…Т8-5. Этот ответ несёт только мандат тестов.
+
+1. Что разрешено — 17 позиций строки мандата ниже: удаление двух файлов и двух методов, сужение трёх тестов, правка `setUp` девяти тестов `tests/test_merge_gate_ci_wait.py`, правка перечня подмен в `tests/test_full_suite_reuse.py`.
+
+2. Что не разрешено. Утверждения оставшихся тестов не меняются. Инвариант 42 и `tests/test_01m5nhxja3x7c66xtjn4j3e25w_shared_fixtures.py` не снимаются (Т8-2); правки `tests/test_invariants.py` и `docs/invariants.md` — коммитом Оператора.
+
+## Мандат
+
+Ослабление тестов разрешено: tests/test_01m5mvsp9yw0dya4yq1ksg0ahf_test_lint.py::LintBaseParameterTest::test_ac8_exceptions_list_not_read, tests/test_01m4jn2edqp8q3wvyk0ts95zvc_network_address.py::NetworkAddressRuleTest::test_ac6_guard_and_invariant_agree, tests/test_01m4jn2edqp8q3wvyk0ts95zvc_network_address.py::NetworkAddressRuleTest::test_ac7_guard_sees_dns_address, tests/test_01m4x4wfb01a18x6srs0jf3g2y_delivery_preserved.py, tests/test_01m5aqh8m2dkbv30nby86j34a7_fail_to_pass.py::Ac18BanPlacesTest::test_ac18_preflight_sentinel_green_unchanged, tests/test_01m5k11k3vv23vk177ywmwkj14_kill_reason.py::KillDispatchReasonTest::test_ac16_reason_kwarg_only_with_the_flag, tests/test_01m70ryn0gmsvjrfk5y96n8mwp_wait_lock_clock.py, tests/test_merge_gate_ci_wait.py::MovedMainRetryInCycleTest::test_body_returns_moved_on_moved_main, tests/test_merge_gate_ci_wait.py::MovedMainRetryInCycleTest::test_moved_path_pauses_a_poll_interval_before_reentry, tests/test_merge_gate_ci_wait.py::MovedMainRetryInCycleTest::test_wait_path_does_not_get_the_moved_pause, tests/test_merge_gate_ci_wait.py::MovedMainRetryInCycleTest::test_persistently_moved_main_exits_by_ceiling_with_real_wait_loop, tests/test_merge_gate_ci_wait.py::MovedMainRetryInCycleTest::test_moved_after_exhausted_ceiling_exits_on_first_retry, tests/test_merge_gate_ci_wait.py::MovedMainRetryInCycleTest::test_cycle_retries_the_body_and_keeps_the_ceiling, tests/test_merge_gate_ci_wait.py::MovedMainRetryInCycleTest::test_repeated_moved_main_shares_one_ceiling_across_retries, tests/test_merge_gate_ci_wait.py::MovedMainRetryInCycleTest::test_network_failure_in_cycle_exits_without_retry, tests/test_merge_gate_ci_wait.py::FreshPathDefersToWaitLoopTest::test_fresh_with_no_confirmed_note_returns_wait_without_polling_ci, tests/test_full_suite_reuse.py::MergeGateFreshSuiteTest::test_fresh_flag_reaches_appendix_suite_through_cycle
+
+## Матрица неослабления
+
+| Что меняется | Какое свойство сейчас держит (тест, гейт, лимит, проверка — файл:строка) | Остаётся ли свойство после изменения | Чем покрыто после (тест файл:строка) или «не покрыто» | Решение |
+|---|---|---|---|---|
+| удаление `tests/test_01m5mvsp9yw0dya4yq1ksg0ahf_test_lint.py::LintBaseParameterTest::test_ac8_exceptions_list_not_read` | guard не прощает нарушение по перечню исключений `_EXCEPTIONS` | нет — перечень снимается (решение Т7-1: гейт формы перечня не читает), прощать нечем | не нужно — предмета нет | ок |
+| сужение `tests/test_01m4jn2edqp8q3wvyk0ts95zvc_network_address.py::NetworkAddressRuleTest::test_ac6_guard_and_invariant_agree` и `tests/test_01m4jn2edqp8q3wvyk0ts95zvc_network_address.py::NetworkAddressRuleTest::test_ac7_guard_sees_dns_address` | guard и класс инварианта 35 согласны в находке сетевого адреса | да для guard — сверка guard с ожиданием остаётся; сверка с классом инварианта 35 снимается вместе с обходом | те же тесты `tests/test_01m4jn2edqp8q3wvyk0ts95zvc_network_address.py:185`, `tests/test_01m4jn2edqp8q3wvyk0ts95zvc_network_address.py:223`; `tests/test_network_address_gate.py` | ок |
+| удаление `tests/test_01m4x4wfb01a18x6srs0jf3g2y_delivery_preserved.py` | прежние тесты доставки проходят (дублирующий прогон чужих тестов) | да — сами тесты доставки в наборе | те тесты в наборе; гейт неослабления; `tests/test_01m44enqcrk02t2mwzb9hc3xhh_origin_push.py` | ок |
+| удаление `tests/test_01m5aqh8m2dkbv30nby86j34a7_fail_to_pass.py::Ac18BanPlacesTest::test_ac18_preflight_sentinel_green_unchanged` | прежний тест-сторож preflight зелёный (дублирующий прогон) | да — сам тест в наборе | тот тест в наборе; гейт неослабления `tests/test_01m5aqh8m2dkbv30nby86j34a7_fail_to_pass.py` | ок |
+| сужение `tests/test_01m5k11k3vv23vk177ywmwkj14_kill_reason.py::KillDispatchReasonTest::test_ac16_reason_kwarg_only_with_the_flag` | прогон двух методов `KillDispatchYesFlagTest` внутри теста | да — проверки диспетчера остаются, методы `KillDispatchYesFlagTest` идут в наборе сами | `tests/test_01m5k11k3vv23vk177ywmwkj14_kill_reason.py` | ок |
+| удаление `tests/test_01m70ryn0gmsvjrfk5y96n8mwp_wait_lock_clock.py` | постоянное доказательство мутацией силы `WaitAcquireTest` против двух мутаций | нет — постоянное доказательство мутацией снимается (ADR-0033 п.13, вариант 3Б); утверждения держит гейт неослабления, часы — гейт формы | не покрыто постоянным тестом; доказательство мутацией — при приёмке задач | ок — принято решением Оператора (мандат Т8, 01.12) |
+| правка `setUp`: `tests/test_merge_gate_ci_wait.py::MovedMainRetryInCycleTest::test_body_returns_moved_on_moved_main`, `tests/test_merge_gate_ci_wait.py::MovedMainRetryInCycleTest::test_moved_path_pauses_a_poll_interval_before_reentry`, `tests/test_merge_gate_ci_wait.py::MovedMainRetryInCycleTest::test_wait_path_does_not_get_the_moved_pause`, `tests/test_merge_gate_ci_wait.py::MovedMainRetryInCycleTest::test_persistently_moved_main_exits_by_ceiling_with_real_wait_loop`, `tests/test_merge_gate_ci_wait.py::MovedMainRetryInCycleTest::test_moved_after_exhausted_ceiling_exits_on_first_retry`, `tests/test_merge_gate_ci_wait.py::MovedMainRetryInCycleTest::test_cycle_retries_the_body_and_keeps_the_ceiling`, `tests/test_merge_gate_ci_wait.py::MovedMainRetryInCycleTest::test_repeated_moved_main_shares_one_ceiling_across_retries`, `tests/test_merge_gate_ci_wait.py::MovedMainRetryInCycleTest::test_network_failure_in_cycle_exits_without_retry`, `tests/test_merge_gate_ci_wait.py::FreshPathDefersToWaitLoopTest::test_fresh_with_no_confirmed_note_returns_wait_without_polling_ci` | цикл ожидания CI и путь «main сдвинулся» тела гейта мержа | да — утверждения тестов не меняются, рабочий git в `setUp` ведёт тело гейта настоящим путём через новую проверку | те же тесты `tests/test_merge_gate_ci_wait.py` | ок при условии: дифф файла — только `setUp` двух классов и помощник модуля, тела тестовых методов как в базе (AC-9) |
+| правка `tests/test_full_suite_reuse.py::MergeGateFreshSuiteTest::test_fresh_flag_reaches_appendix_suite_through_cycle` | флаг свежести полного набора доходит до прогона приложений через цикл гейта мержа | да — в перечень подмен (`:65-80`) добавляется подмена новой проверки гейта мержа, тело теста и утверждения не меняются | тот же тест `tests/test_full_suite_reuse.py:60` | ок при условии: правка — только перечень подмен |
+
+Независимая проверка: CHECK-T8 и RECHECK-T8 (01.12, «годно»); четыре аудита SPEC задачи — состав мандата сверен, 17-я позиция добавлена аудитом.
