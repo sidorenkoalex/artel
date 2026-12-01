@@ -25,8 +25,10 @@ from pathlib import Path
 
 from scripts import guard
 
-from . import (artifact_branch, config, project_profile, repo_context, store,
-               workspace, yamlmini)
+from . import (artifact_branch, checkpoint, config, gitcmd, project_profile,
+               repo_context, store, workspace, yamlmini)
+from .advance_gates import test_form, tests_writing
+from .advance_gates.mandate import _split_zone_paths
 
 STATE = "tests_writing"
 PLANK_DIR = "acceptance_tests"
@@ -154,6 +156,51 @@ def _long_lived_files(task_id: str, code_copy: Path,
     return files, errors
 
 
+def _module_files(task_id: str, code_copy: Path, modules: list[str]
+                  ) -> tuple[list[tuple[str, str]], list[tuple[str, str]],
+                             list[str]]:
+    """(новые файлы модуля, тексты покрытия изменённых, находки) по файлам
+    модуля из зон задачи на диске рабочей копии против базы ветки — те же
+    находки, что `_tests_writing_long_lived_gate` даёт записи `M` (SPEC
+    01M8SE352G4BYM2TDH4GHYYN86, требование 9): ошибки правила
+    `guard.appended_test_functions`, при их отсутствии — проверки каждой
+    добавленной функции и форма. Тексты покрытия — строки добавленных
+    функций, при ошибках правила — текст файла целиком, как у перехода."""
+    new, texts, errors = [], [], []
+    present = [rel for rel in modules if (code_copy / rel).is_file()]
+    base = gitcmd.diff_base("HEAD", repo=code_copy) if present else None
+    for rel in present:
+        base_data, ok = (checkpoint.base_file_bytes(code_copy, base, rel)
+                         if base else (None, False))
+        if not ok:
+            errors.append(f"{rel}: база ветки не прочитана — git не ответил")
+            continue
+        head_data = (code_copy / rel).read_bytes()
+        head_text = head_data.decode("utf-8", errors="replace")
+        if base_data is None:
+            new.append((rel, head_text))
+            continue
+        if base_data == head_data:
+            continue
+        added, rule_errors = guard.appended_test_functions(rel, base_data,
+                                                           head_data)
+        if rule_errors or not added:
+            errors += rule_errors or [f"{tests_writing.MODULE_FILE_NO_ADDED}{rel}"]
+            texts += [(rel, head_text)] if rule_errors else []
+            continue
+        imports = guard.module_imports_text(head_text)
+        found = []
+        for ident in added:
+            text = guard.qualified_function_text(head_text, ident) or ""
+            texts.append((ident, text))
+            found += guard.appended_function_errors(ident, text, imports, task_id)
+        errors += found
+        if not any(e.endswith(guard.APPENDED_NOT_PARSED) for e in found):
+            errors += test_form.form_findings(
+                [(rel, base_data.decode("utf-8"), head_text)])
+    return new, texts, errors
+
+
 def _traceability(task_id: str, docs: Path, plank: list[tuple[str, str]],
                   long_lived: list[tuple[str, str]], rule,
                   by_template: bool = False) -> list[str]:
@@ -259,19 +306,31 @@ def cmd_preflight(arg: str) -> None:
     # Модули песочниц для метки размера (ADR-0032 п. 2) — с того же диска
     # рабочей копии кода, что долгоживущие файлы.
     sandbox_sources: dict[str, str] = {}
+    # Файлы модуля из зон задачи артели (SPEC 01M8SE352G4BYM2TDH4GHYYN86,
+    # требование 9): новый — как долгоживущий файл, изменённый — находки
+    # и тексты покрытия `_module_files`.
+    modules = (guard.module_test_files(_split_zone_paths(row["zones"])
+                                       + _split_zone_paths(row["zones_extension"]))
+               if repo_context.is_artel(target) else [])
+    module_texts: list[tuple[str, str]] = []
+    module_errors: list[str] = []
     if profile is not None:
         code_copy = workspace.path(task_id, target)
         if code_copy.is_dir():
             sandbox_sources = guard.sandbox_sources_from_dir(code_copy)
             long_lived, long_lived_read_errors = _long_lived_files(
                 task_id, code_copy, profile)
+            new_modules, module_texts, module_errors = _module_files(
+                task_id, code_copy, modules)
+            long_lived += new_modules
         else:
             print(f"рабочей копии кода {code_copy} нет — долгоживущих файлов нет")
 
     plank = _plank_py_files(docs, rule)
     by_template = profile is not None and bool(profile.long_lived_template)
     refused |= _report(CHECK_TRACEABILITY,
-                       _traceability(task_id, docs, plank, long_lived, rule,
+                       _traceability(task_id, docs, plank,
+                                     long_lived + module_texts, rule,
                                      by_template))
     refused |= _report(CHECK_REDNESS, guard.redness_marker_errors_from_files(
         [(_plank_label(task_id, rel), text) for rel, text in plank
@@ -293,7 +352,7 @@ def cmd_preflight(arg: str) -> None:
         long_lived_rule = project_profile.long_lived_rule(target, profile)
         refused |= _report(CHECK_LONG_LIVED, long_lived_read_errors + _long_lived(
             task_id, long_lived, profile, long_lived_rule, network_addresses,
-            project_imports, sandbox_sources))
+            project_imports, sandbox_sources) + module_errors)
         refused |= _report(CHECK_GROUPS, _groups(task_id, docs, profile, rule,
                                                  network_addresses,
                                                  project_imports,
