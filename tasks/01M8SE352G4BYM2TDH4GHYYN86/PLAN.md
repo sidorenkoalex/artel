@@ -2,7 +2,7 @@
 task: 01M8SE352G4BYM2TDH4GHYYN86
 type: plan
 author_role: developer
-status: draft
+status: ready
 schema_version: 5
 ---
 
@@ -127,7 +127,14 @@ schema_version: 5
 - Чекпоинт: решение о файле модуля одно на всех путях автора тестов;
   база сравнения — база ветки. Откат прежний.
 - Прогнаны долгоживущие файлы задачи (appended_rule 63, module_exit 42,
-  module_checkpoint 15 — зелёные) и тесты затронутых модулей.
+  module_checkpoint 15 — зелёные) и тесты затронутых модулей (`-p
+  no:xdist`): labelled_gates, preflight (в т.ч. сторож равенства вызовов
+  guard), required_artifact, profile_checkpoint/required_artifact,
+  zones_long_lived, long_lived_imports, функции/перечни Т5, Т6а-1, Т6б,
+  long_lived_transitions/step_end_to_end, dry_collect, test_groups,
+  long_lived_manifest, network_address_gate, checkpoint_zone_*,
+  timeout_checkpoint, test_author_long_lived_artifact — 282 теста, все
+  зелёные, существующие тесты не правились.
 - Откат: revert коммита задачи; данных/схемы БД задача не меняет.
 
 ## Риски

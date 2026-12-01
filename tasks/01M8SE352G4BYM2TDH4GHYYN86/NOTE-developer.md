@@ -16,6 +16,8 @@
 - runner.own_long_lived_test и preflight._module_files готовы; все 3 долгоживущих файла задачи зелёные (63+42+15). Карта регенерирована. PLAN.md (status draft) с 4 приложениями skills/*, git apply --check прошёл (собран python-скриптом через difflib + строка diff --git).
 
 ## Где остановился
-- Идёт прогон ~30 соседних файлов tests/ (preflight, long_lived_*, labelled_gates, profile_*, checkpoint_*, 01m8*); после — PLAN status: ready.
+- Шаг 2 (01.12): код уже закоммичен пультом (73b4c277c). Долгоживущие задачи 120/120 зелёные; long_lived_transitions/step_end_to_end/dry_collect/test_groups/manifest/advance_runs — 49 зелёных; guard по PLAN — ок. Соседние тесты (282) зелёные. PLAN.md — status: ready, guard ок. Шаг завершён; в worktree незакоммичен только built_at_sha карты.
+- Прогон 17 файлов одним вызовом не укладывается в 10 минут — делить по 6–8 файлов.
 
 ## Чего не хватило
+- Пачка тестов labelled_gates+preflight тяжёлая (>5 минут) — заранее не видно.
