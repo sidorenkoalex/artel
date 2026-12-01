@@ -132,21 +132,15 @@ def _plank_sources(task_id: str, branch: str, *, conn=None, t=None,
     if (t is None or "tests_locked_sha" not in t.keys()
             or not t["tests_locked_sha"]):
         return sources, bool(py_paths), None
-    digests, reason = acceptance_gates.long_lived_manifest(
+    # Тексты долгоживущих тестов — файлы перечня целиком и функции общих
+    # файлов только своими строками (SPEC 01M8RMM649BJKFCAQ894XBYFW5,
+    # требование 5): пометки чужих функций файла приёмку задачи не держат.
+    pairs, reason = acceptance_gates.long_lived_texts(
         task_id, t, store.task_target(conn, task_id))
-    if digests is None:
-        return sources, bool(py_paths), ("перечень долгоживущих файлов не "
-                                         f"прочитан: {reason}")
-    error = None
-    repo = workspace.task_repo(task_id)
-    for path in sorted(digests):
-        text, reason = gitcmd.show(t["branch"], path, repo=repo)
-        if text is None:
-            if error is None:
-                error = f"долгоживущий файл планки не прочитан: {path} ({reason})"
-        else:
-            sources.append(text)
-    return sources, bool(py_paths or digests), error
+    if pairs is None:
+        return sources, bool(py_paths), reason
+    sources.extend(text for _target, text in pairs)
+    return sources, bool(py_paths or pairs), None
 
 
 def _acceptance_manual_criteria(task_id: str, branch: str, *, conn=None,

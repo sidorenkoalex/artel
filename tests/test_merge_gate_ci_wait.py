@@ -370,6 +370,26 @@ class PushMergedMainMovedMainTest(MergeGateCiWaitUnitTest):
         self.assertNotIn("сдвинулся", self.journal_blob())
 
 
+def _init_task_clone(branch: str) -> None:
+    """Рабочий git тела гейта: клон артели песочницы с коммитом `main` и
+    веткой задачи `branch` без изменений `tests/` — проверки формы и
+    сетевых адресов `tests/` гейта мержа читают настоящий дифф ветки, а
+    не подмену (SPEC 01M8RJA4KVBFVN2KKTYK71ZBM3, требование 6)."""
+    clone = repo_context.clone_path(config.DEFAULT_TARGET)
+    clone.mkdir(parents=True, exist_ok=True)
+
+    def git(*args: str) -> None:
+        subprocess.run(["git", "-C", str(clone), *args], check=True,
+                       capture_output=True)
+
+    git("init", "-q", "-b", config.MAIN_BRANCH)
+    git("config", "user.email", "artel@example.invalid")
+    git("config", "user.name", "artel tests")
+    git("config", "commit.gpgsign", "false")
+    git("commit", "-q", "--allow-empty", "-m", "init")
+    git("branch", branch)
+
+
 class MovedMainRetryInCycleTest(MergeGateCiWaitUnitTest):
     """Тело гейта на `"moved"` возвращает `("moved", branch)`, и внешний
     цикл повторяет заход в том же вызове `approve`, не сбрасывая потолок
@@ -390,6 +410,7 @@ class MovedMainRetryInCycleTest(MergeGateCiWaitUnitTest):
 
     def setUp(self):
         super().setUp()
+        _init_task_clone(self.BRANCH)
         self.push_results: list = []
         self.push_always = None
         self.push_calls = 0
@@ -636,6 +657,10 @@ class FreshPathDefersToWaitLoopTest(MergeGateCiWaitUnitTest):
     отказать) целиком переехали в `_wait_for_branch_ci_green` вызывающего
     цикла, как и на пути "pulled".
     """
+
+    def setUp(self):
+        super().setUp()
+        _init_task_clone("task/t001-zadacha")
 
     def test_fresh_with_no_confirmed_note_returns_wait_without_polling_ci(self):
         """Путь "fresh" без `confirmed_ci_note` возвращает `("wait",

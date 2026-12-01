@@ -667,10 +667,12 @@ def _materialize_and_run_plank(conn, task_id: str, t, branch: str,
         # без неё даёт pytest «collected 0 items» и ложную эскалацию.
         # Импорт здесь, не наверху: `advance_gates.acceptance` импортирует
         # `fsm`, а `fsm` — этот модуль.
+        # Цели — файлы перечня и узлы функций общих файлов (SPEC
+        # 01M8RMM649BJKFCAQ894XBYFW5, требование 3).
         from .advance_gates import acceptance as acceptance_gates
-        digests, reason = acceptance_gates.long_lived_manifest(
+        targets_, reason = acceptance_gates.long_lived_targets(
             task_id, t, t["target"] or config.DEFAULT_TARGET)
-        if digests is None:
+        if targets_ is None:
             # Сбой чтения — отказ, не прогон одной разовой группы
             # (ADR-0002, fail-closed): иначе зелёная разовая группа молча
             # пропустила бы непрогнанные долгоживущие файлы.
@@ -682,7 +684,7 @@ def _materialize_and_run_plank(conn, task_id: str, t, branch: str,
                 detail)
             print(f"[{task_id}] переход отклонён: {detail}")
             return Refused(detail)
-        long_lived = sorted(digests) if t["tests_locked_sha"] else []
+        long_lived = targets_ if t["tests_locked_sha"] else []
         # Профиль `pytest-own` проекта задачи — каналом `command` (SPEC
         # 01M52EEHSRD93WMPHWB5VJYRKD); иначе — прежний вызов без него.
         from . import project_profile, targets
