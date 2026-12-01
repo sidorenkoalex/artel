@@ -1,26 +1,29 @@
 # Записка spec_auditor
 
 ## Выяснено
-- SPEC-AUDIT.md сдан: verdict concerns, status ready, guard ок.
-- Главное (О-1): профиль артели (targets.yaml:45-56, test_profile без
-  components) вне `in_outcome_bounds` (advance_gates/acceptance.py:339-344),
-  поэтому `_branch_criteria_refuses` у артели не вызывается (:773-776,
-  :802-805). Перечень функций есть только у артели (:83-84) — половина AC-3
-  через cmd_advance невыполнима.
-- О-2: красный прогон после подтяжки — эскалация Conflict (pull.py:735-740),
-  а не «отказ подтяжки».
-- О-3: carries_random_seed/summary/_junit_file_times (orchestrator/acceptance.py,
-  только чтение) на узле `S::f` молча пусты; повторы/время/карточка без AC.
-- О-4: tests/test_fsm_autogate_long_lived.py:15-35 закрепляет чтение через
-  gitcmd.show(t["branch"], path).
+- Второй аудит (spec_sha 8069cef7…): решения Оператора 1–6 перенесены в SPEC,
+  их утверждения о коде подтверждены (acceptance.py:339-344, :83-84;
+  pull.py:735-740; plank_run.py:102, :298; orchestrator/acceptance.py:3338,
+  :3508; tests/test_fsm_autogate_long_lived.py:15-35).
+- Остаток: у `criterion_files` (подпись без t/conn) не задан канал имени
+  кодовой ветки для `gitcmd.show(branch, rel, repo=)` — store.db() или "HEAD"
+  в run_cwd (run_cwd в бою — рабочая копия или временный worktree
+  appendix_tree.suite_tree:272-288, оба — git). Риск теста AC-3,
+  навязывающего канал.
+- `CriterionFile` строится позиционно 6 аргументами в
+  tests/test_guard_plank_bans.py:105-106; узел-проблема в результате
+  `criterion_files` требует поля с умолчанием (profile None уронит
+  file_records :465).
+- `_long_lived_arg` тесты не зовут (grep) — смена подписи безопасна.
 
 ## Не сработало
-- Bash с `cd …;`, переменными и пайпами требует подтверждения — только
-  одиночные команды с абсолютными путями.
+- `ls` нет в шелле; циклы `for` с `$f` отклоняются — один grep -E.
 
 ## Где остановился
-- Аудит завершён.
+- SPEC-AUDIT.md сдан: verdict concerns (О-1 канал ветки в criterion_files,
+  О-2 поле CriterionFile с умолчанием, О-3 имена/отсутствующая функция),
+  status ready, guard ок. Аудит завершён.
 
 ## Чего не хватило
-- Знания, что артель вне границы проверки исходов (in_outcome_bounds), —
-  ни ТЗ, ни SPEC его не упоминают; нашёл по коду.
+- Канал «голова кодовой ветки» внутри функций без строки задачи — искал,
+  откуда `criterion_files` взял бы имя ветки (store.task_branch требует conn).
