@@ -1,20 +1,19 @@
 # Записка test_author 01M8RJA4KVBFVN2KKTYK71ZBM3
 
 ## Выяснено
-- Конфликт → эскалация: SPEC требование 9 велит проверять AC-1…5 и AC-8 в долгоживущих файлах на закрытых `_test_form_diff_gate`/`_cmd_approve_merge_gate`; guard `long_lived_sign_hits` (scripts/guard.py:4338 «закрытый атрибут», :4270-4277 «patch закрытого») это запрещает. Пометки `# AC-1…5, AC-8: escalate` — в acceptance_tests/test_ac7_narrowed_tests_hold.py (блок комментариев сверху). Варианты: А (дефолт) — обращение по имени-строке как есть; Б — разовая планка; В — открыть имя правкой SPEC.
-- Черновик AC-1…5, AC-8: tests/test_01m8rja4kvbfvn2kktyk71zbm3_form_gate_merge.py (getattr/patch.object по имени-константе; guard статически не видит). Со стабом 12/12 зелёные; перевёрнутый порядок гейтов в стабе — 4 красных. Без кода: 11× AttributeError, AC-8 — AssertionError (не escalated).
-- AC-6: tests/test_01m8rja4kvbfvn2kktyk71zbm3_merge_route.py (inspect.getsource + ast; сквозной approve на real_git). Со стабом зелёный; без кода красный (задача done).
-- AC-7 (зелёный с рождения, 11 тестов), AC-9 (красен только тест диффа test_full_suite_reuse.py) — acceptance_tests/, общий _run.py. AC-9 провалидирован временными правками tests/ (откачены).
-- preflight: все пункты «пройдена».
-- Стаб (откачен): t = store.get_task; _run_gates([wrap(network), wrap(form)]); обёртка: action на «— git не ответил» → GIT_ACTION, hint ""; находка → set_state escalated detail=f"{action}: {detail}"; сбой → print GIT_ACTION.
+- Визит 2, по ANSWER-2: AC-1…AC-5 — вариант В, AC-8 — вариант Б. Пометки escalate из acceptance_tests/test_ac7_narrowed_tests_hold.py сняты; других пометок в планке нет.
+- tests/test_01m8rja4kvbfvn2kktyk71zbm3_form_gate_merge.py (долгоживущий, AC-1…5): зовёт публичную `fsm_merge_gate.test_form_diff_gate(conn, task_id, "merge_gate")` — третий аргумент позиционно, состояние (как у закрытой функции требования 1; в ANSWER-2 он назван `t`, «с тем же поведением»). AC-8 и закрытые имена из файла убраны. Без кода: 11× AttributeError.
+- acceptance_tests/test_ac8_body_reads_task_row.py (разовый): `_cmd_approve_merge_gate(conn, id, "merge_gate", {"branch": …})`, подменены `_profile_refusal_exit`, `_docs_ref_unsynced`, `_protected_path_diff_gate`, `_test_integrity_diff_gate`, `_ensure_branch_head_published`; gitcmd подменён. Без кода красен (не escalated).
+- Стаб (откачен): публичная функция + `_test_form_diff_gate = test_form_diff_gate`, вызов за `_test_integrity_diff_gate` в теле: 11/11 и AC-8 зелёные; без вызова в теле AC-8 красен.
+- plank-run: 2 failed (AC-8, AC-9 test_full_suite_reuse diff — ожидаемо), 14 passed. preflight: все пункты «пройдена».
+- AC-6 (tests/…_merge_route.py): сверка места в теле гейта принимает вызов `_test_form_diff_gate(conn` или публичного `test_form_diff_gate(conn` (ANSWER-2 п.1 разрешает заменить закрытое имя вызовами публичного). Стаб с вызовом публичного имени в теле: AC-6 2/2, AC-1…5 11/11, AC-8 1/1 зелёные; откачен.
+- AC-7, AC-9 не трогались.
 
 ## Не сработало
-- `ls` в Bash отсутствует в PATH — используй find.
-- Мутации AC-7 в дочернем `python -c`: нужен `sys.argv = ["pytest", node…]`, иначе сторож роли conftest.py считает это полным прогоном (код 2).
-- В AC-8 подмена `repo_context.resolve` ломала set_state (fixation читает ctx.path) — убрана, настоящий resolve в tmp_root работает.
+- `cd X; …` с несколькими операциями в Bash требует подтверждения — используй абсолютные пути.
 
 ## Где остановился
-- Всё написано, рабочая копия чистая (только два новых файла tests/). Жду ответа Оператора на эскалацию; при ответе А — снять 6 пометок escalate в test_ac7_narrowed_tests_hold.py (блок сверху), больше ничего.
+- Шаг закончен.
 
 ## Чего не хватило
-- Правило «долгоживущий файл — только публичный интерфейс» не учтено в SPEC, где поверхность названа закрытой функцией; искал прецедент — его нет.
+- —

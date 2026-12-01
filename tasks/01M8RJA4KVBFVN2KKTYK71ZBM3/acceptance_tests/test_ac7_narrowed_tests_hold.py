@@ -21,26 +21,6 @@ from _run import run_pytest, run_python  # noqa: E402
 
 pytestmark = pytest.mark.size("large")
 
-# Эскалация (один вопрос на AC-1…AC-5, AC-8): SPEC, требование 9, велит
-# проверять их в долгоживущих файлах на закрытых `_test_form_diff_gate` и
-# `_cmd_approve_merge_gate` (AC-8 — ещё и с подменой закрытых шагов тела
-# гейта), а правило долгоживущих файлов (scripts/guard.py::
-# long_lived_sign_hits, признаки «закрытый атрибут» и «patch закрытого») это
-# запрещает. Черновик tests/test_01m8rja4kvbfvn2kktyk71zbm3_form_gate_merge.py
-# берёт эти имена строкой (`getattr(fsm_merge_gate, CHECK)`,
-# `mock.patch.object(fsm_merge_gate, name, …)` с именем из константы) — guard
-# статически это не видит; провалидирован стабом (12 зелёных, перевёрнутый
-# порядок гейтов — 4 красных). AC-6 и AC-7, AC-9 от вопроса не зависят.
-# Варианты: (А, дефолт) принять обращение по имени-строке как есть;
-# (Б) перенести эти тесты в планку `acceptance_tests/` группой «разовый»;
-# (В) сделать поверхность публичной (имя без подчёркивания) правкой SPEC.
-# AC-1: escalate — SPEC треб. 9 (долгоживущий файл на закрытой _test_form_diff_gate) против запрета закрытых имён guard long_lived_sign_hits: принять обращение getattr по имени-строке (А, дефолт), перенести в разовую планку (Б) или открыть имя правкой SPEC (В)?
-# AC-2: escalate — тот же вопрос, что AC-1 (закрытая _test_form_diff_gate в долгоживущем файле)
-# AC-3: escalate — тот же вопрос, что AC-1 (закрытая _test_form_diff_gate в долгоживущем файле)
-# AC-4: escalate — тот же вопрос, что AC-1 (закрытая _test_form_diff_gate в долгоживущем файле)
-# AC-5: escalate — тот же вопрос, что AC-1 (закрытая _test_form_diff_gate в долгоживущем файле)
-# AC-8: escalate — тот же вопрос, что AC-1, плюс вызов закрытого _cmd_approve_merge_gate с t={"branch": …} и подмена закрытых шагов тела гейта до новой проверки и _ensure_branch_head_published
-
 NETWORK = "tests/test_01m4jn2edqp8q3wvyk0ts95zvc_network_address.py"
 KILL = "tests/test_01m5k11k3vv23vk177ywmwkj14_kill_reason.py"
 AC6 = f"{NETWORK}::NetworkAddressRuleTest::test_ac6_guard_and_invariant_agree"
