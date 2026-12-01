@@ -72,8 +72,10 @@ from typing import NamedTuple
 
 from .. import acceptance
 from .. import artifact_branch as docs_ref
-from .. import (artifact_source, config, forge, gitcmd, liveness,
-               project_profile, store, targets, workspace)
+from scripts import ci_push_class
+
+from .. import (artifact_source, ci, config, forge, gitcmd, liveness,
+               project_profile, repo_context, store, targets, workspace)
 from ..reporters import outcome
 from . import refusal_classes
 from ._base import GateRefusal, _run_gates
@@ -1066,6 +1068,12 @@ _CI_PENDING_STATUSES = ("created", "pending", "running",
                         "waiting_for_resource", "preparing", "scheduled")
 BASE_REPORT_ACTION = "гейт исходов: отчёт базы"
 BASE_REPORT_LINE = "отчёт базы: задание {job} коммита {sha} (дерево совпадает с {point})"
+# Отчёт у предка точки ответвления с тем же деревом кода (SPEC
+# 01M8Q1735WY8TKFDH80NARSAMM, требование 7) — отличима от строки родителя.
+BASE_ANCESTOR_LINE = ("отчёт базы: задание {job} коммита {sha} (дерево кода "
+                      "совпадает с {point})")
+# Статус задания, которое хостинг отдаёт, когда исполненных попыток нет.
+_SKIPPED_STATUS = "skipped"
 NO_BASE_REPORT = "нет отчёта базы"
 NO_HEAD_REPORT = "нет отчёта головы"
 BASE_AMBIGUOUS = "отчёт базы неоднозначен: {ids}"
@@ -1162,11 +1170,81 @@ def _rev(repo: Path, *args: str) -> str:
     return res.stdout.strip()
 
 
-def _ci_base_report(conn, task_id: str, repo: Path, target: str,
-                    point: str, job: str) -> tuple:
-    """(`_CiReport` базы, строка о родителе или "") — требование 4: отчёт
-    точки ответвления, иначе родителя (`rev-list --parents`) с тем же
-    деревом; поиск только чтением git и `forge`. Не найден —
+def _not_executed(attempt: _CiAttempt) -> bool | None:
+    """Задание коммита не исполнялось (SPEC 01M8Q1735WY8TKFDH80NARSAMM,
+    требование 3): `True` — попыток задания нет или хостинг отдаёт
+    `skipped` (у него это значит «исполненных попыток нет»); `False` —
+    исполнялось; `None` — неизвестно: конвейер или статус не прочитан,
+    перезапуск во время чтения."""
+    if attempt.unread:
+        return None
+    if attempt.job is None:
+        return True
+    if attempt.status is None:
+        return None
+    return attempt.status == _SKIPPED_STATUS
+
+
+def _first_code_path(repo: Path, ancestor: str, point: str) -> str | None:
+    """Первый недокументный путь диффа `ancestor` с `point` целиком ("" —
+    дерево кода то же; `None` — git не ответил). Перенос виден обоими
+    путями (`--no-renames`), пути — в настоящем написании (`-z`); правило
+    документа — функция классификатора пушей, не копия."""
+    res = gitcmd.in_repo(repo, "-c", "core.quotePath=false", "diff",
+                         "--no-renames", "--name-only", "-z", ancestor, point)
+    if res is None or res.returncode != 0:
+        return None
+    return next((p for p in res.stdout.split("\0")
+                 if p and not ci_push_class.is_doc_path(p)), "")
+
+
+def _ancestor_report(repo: Path, target: str, point: str,
+                     job: str) -> tuple:
+    """(`_CiReport`, строка требования 7) ближайшего предка точки по первой
+    родительской линии с тем же деревом кода либо (`None`, причина
+    остановки поиска) — требования 2-5 SPEC 01M8Q1735WY8TKFDH80NARSAMM.
+    Единственный кандидат — первый предок с тем же деревом кода, у которого
+    задание исполнялось; неизвестное и другое дерево кода поиск
+    останавливают."""
+    limit = ci.MAIN_LINE_MAX_COMMITS
+    commits = ci.first_parent_line(point, limit, repo=repo)
+    if commits is None:
+        return None, (f"первая родительская линия {point[:12]} не "
+                      f"прочитана git")
+    for sha in commits[1:]:
+        code = _first_code_path(repo, sha, point)
+        if code is None:
+            return None, f"предок {sha[:12]}: дифф с точкой не прочитан git"
+        if code:
+            return None, f"предок {sha[:12]}: дерево кода другое — {code}"
+        attempt = _ci_attempt(target, sha, job)
+        state = _not_executed(attempt)
+        if state is None:
+            return None, (f"предок {sha[:12]}: исполнение задания не "
+                          f"установлено — {attempt.why}")
+        if state:
+            continue
+        if attempt.report is None:
+            return None, f"предок {sha[:12]}: {attempt.why}"
+        return attempt.report, BASE_ANCESTOR_LINE.format(
+            job=attempt.report.job_id, sha=sha, point=point)
+    if len(commits) >= limit:
+        res = gitcmd.in_repo(repo, "rev-list", "--parents", "-n1",
+                             commits[-1])
+        if res is None or res.returncode != 0 or len(res.stdout.split()) > 1:
+            return None, (f"достигнут предел первой родительской линии — "
+                          f"{limit} коммитов (MAIN_LINE_MAX_COMMITS)")
+    return None, (f"достигнуто начало истории — коммит {commits[-1][:12]}, "
+                  f"коммитов на линии {len(commits)}")
+
+
+def _find_base_report(repo: Path, target: str, point: str, job: str,
+                      ancestors: bool) -> tuple:
+    """(`_CiReport` базы, строка о родителе или предке или "") — требование
+    4: отчёт точки ответвления, иначе родителя (`rev-list --parents`) с тем
+    же деревом; поиск только чтением git и `forge`. `ancestors` — запись
+    пульта без `ci_base: branch`: при задании точки, которое не
+    исполнялось, — ещё поиск у предков (`_ancestor_report`). Не найден —
     `_NoBaseReport` «нет отчёта базы» с исходом точки ответвления."""
     at_point = _ci_attempt(target, point, job)
     if at_point.report is not None:
@@ -1182,11 +1260,45 @@ def _ci_base_report(conn, task_id: str, repo: Path, target: str,
         if found is None:
             reasons.append(f"родитель {parent[:12]}: {why}")
             continue
-        line = BASE_REPORT_LINE.format(job=found.job_id, sha=parent,
-                                       point=point)
-        store.journal(conn, task_id, "fsm", BASE_REPORT_ACTION, line)
-        return found, line
+        return found, BASE_REPORT_LINE.format(job=found.job_id, sha=parent,
+                                              point=point)
+    if ancestors and _not_executed(at_point):
+        found, text = _ancestor_report(repo, target, point, job)
+        if found is not None:
+            return found, text
+        reasons.append(f"поиск по предкам остановлен: {text}")
     raise _NoBaseReport(f"{NO_BASE_REPORT}: {'; '.join(reasons)}", at_point)
+
+
+def _ci_base_report(conn, task_id: str, repo: Path, target: str,
+                    point: str, job: str, ancestors: bool = False) -> tuple:
+    """`_find_base_report` с записью журнала строки о родителе или предке
+    (`BASE_REPORT_ACTION`)."""
+    found, line = _find_base_report(repo, target, point, job, ancestors)
+    if line:
+        store.journal(conn, task_id, "fsm", BASE_REPORT_ACTION, line)
+    return found, line
+
+
+def base_report_search(repo, target: str, point: str, job: str,
+                       ancestors: bool) -> dict:
+    """Поверхность решения поиска отчёта базы (SPEC
+    01M8Q1735WY8TKFDH80NARSAMM): тот же поиск, что у гейта, без записи
+    журнала. `sha`, `job_id`, `outcomes` — найденного отчёта (иначе
+    `None`), `line` — строка журнала ("" — отчёт самой точки), `reason` —
+    "" либо причина «нет отчёта базы…»."""
+    try:
+        found, line = _find_base_report(Path(repo), target, point, job,
+                                        ancestors)
+    except _NoBaseReport as exc:
+        reason = str(exc)
+    except _Prepare as exc:
+        reason = f"{NO_BASE_REPORT}: {exc}"
+    else:
+        return {"sha": found.sha, "job_id": found.job_id,
+                "outcomes": dict(found.outcomes), "line": line, "reason": ""}
+    return {"sha": None, "job_id": None, "outcomes": None, "line": "",
+            "reason": reason}
 
 
 # Источник отчёта базы `ci_base: branch` (SPEC 01M6TT4FKD1JWSJFVJ7328K03Y):
@@ -1432,9 +1544,13 @@ def _judge_ci(conn, task_id: str, branch: str, artifact_branch: str, profile,
         raise (_Pending if pending else _Prepare)(
             f"{NO_HEAD_REPORT}: голова {head_sha[:12]}: {why}")
     entry, ci_base = _ci_base_entry(target, profile)
+    # Поиск у предков точки ответвления — только запись пульта без
+    # `ci_base: branch` (SPEC 01M8Q1735WY8TKFDH80NARSAMM, требование 1).
+    ancestors = repo_context.is_artel(target) and not ci_base
     try:
         base_report, parent_line = _ci_base_report(conn, task_id, repo,
-                                                   target, base_sha, job)
+                                                   target, base_sha, job,
+                                                   ancestors)
     except _NoBaseReport as missing:
         if not ci_base:
             raise
