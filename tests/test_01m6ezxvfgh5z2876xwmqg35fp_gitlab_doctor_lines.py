@@ -614,7 +614,8 @@ def test_ac10_gitlab_data_gives_ok_without_github_words(hosting, gh_spy, seed):
     for kind in ("base-protection", "ci-token", "ci-pull-request", "token"):
         line = checks[f"project-{kind}-{sc.name}"]
         assert line.status == "ok", f"{kind}; {note}"
-        for bad in ("gh:", "Bad credentials", "Actions", "pull_request"):
+        assert not re.search(r"(?<!\w)gh:", line.detail), f"{kind}: gh:; {note}"
+        for bad in ("Bad credentials", "Actions", "pull_request"):
             assert bad not in line.detail, f"{kind}: {bad}; {note}"
 
 
@@ -685,7 +686,8 @@ def test_ac13_project_token_gitlab(hosting, gh_spy, monkeypatch, seed, how, stat
     note = sc.note(checks, f"{how}; вызовы gh {gh_spy}")
     assert line.status == status, note
     if status == "ok":
-        assert "gh" in line.detail and "сверк" in line.detail.lower(), note
+        assert re.search(r"(?<!\w)gh(?!\w)", line.detail), note
+        assert "сверк" in line.detail.lower(), note
         assert re.search(r"\bне\b", line.detail), note
         assert "отличен от токена gh" not in line.detail, note
     assert not [c for c in gh_spy if "auth" in c[1:3]], note
