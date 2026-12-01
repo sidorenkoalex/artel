@@ -1,15 +1,13 @@
-# Записка spec_auditor
+# Записка spec_auditor (аудит 2, spec_sha 6b46c67c)
 
 ## Выяснено
-- Факты SPEC о местах в коде сходятся: ci.py:2005 trigger_rerun, :2047 watch, :2054 rerun_started, :2027 _pipeline_project, :18 import time; config.py:222.
-- Сигнатура на main: trigger_rerun(branch, run_id="", repo=None) — строка поверхности SPEC без repo и без умолчания.
-- AC-5 зелен на текущем коде: старый итог «запущен, ожидание завершения: HTTP 502» -> rerun_started истинно, подделанный статус зелёный -> «стал зелёным». Ловимой мутации нет.
-- AC-2/AC-4 проверяют предел только сверху («не больше остатка»): мутация «второй watch с timeout=60» проходит, а это ровно случай 01.12.
-- Существующие тесты с настоящим trigger_rerun отдают watch код 0 — не ломаются.
-- docs/codebase-map.md и tests/ — в COMMON_ZONES (config.py:983).
+- Номера строк SPEC верны: ci.py:18/2005/2027/2033/2047/2054, config.py:222, ci_rerun.py:119-126/238/315. Гейт мержа зовёт trigger_rerun на fsm_merge_gate.py:373 (ТЗ: :312 — устарело).
+- time.* в ci.py только в gh_bytes; gh использует subprocess timeout — подмена ci.time безопасна.
+- Существующие тесты с настоящим trigger_rerun отдают watch код 0; подделки с HTTP 502 обрывают путь до watch — ничего не ломается.
+- Журнал 01.12 согласуется: текст 502 был в stderr.
 
 ## Где остановился
-SPEC-AUDIT.md: вердикт concerns.
+SPEC-AUDIT.md: concerns, 3 мелких отклонения: AC-1 не покрывает «connection refused»/«TLS handshake timeout»/«unexpected EOF»; текст итога при «gh молчал» последнего watch не задан; итог одиночного не временного отказа не закреплён тестом.
 
 ## Чего не хватило
-Формулировок итога (число повторов, истёкший потолок) и имён функций часов (monotonic/sleep) в SPEC — тест пишется до кода.
+Опыта с настоящим gh (stderr против stdout) — без сети не проверить.
