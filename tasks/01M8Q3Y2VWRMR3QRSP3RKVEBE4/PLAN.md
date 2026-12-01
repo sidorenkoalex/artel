@@ -16,7 +16,11 @@ schema_version: 5
 
 - **Формат и сумма** (`scripts/guard.py`, рядом с `render/parse_long_lived_manifest`):
   `LONG_LIVED_FUNCTIONS_MANIFEST_NAME`, `long_lived_function_digests(path, data)`
-  (одиночный `\r` вне `\r\n` → отказ с путём; `ast.parse` текста → отказ с
+  (одиночный `\r` вне `\r\n` → отказ с путём — проверка счётом байтов
+  `data.count(b"\r") != data.count(b"\r\n")` внутри функции, без байтового
+  выражения уровня модуля: `tests/test_guard_test_groups.py::GroupLineTest::test_single_group_pattern_in_guard`
+  перебирает выражения модуля guard как строковые — возврат из verifying,
+  CI 46607384752; `ast.parse` текста → отказ с
   путём; отбор — `_collect_qualified_test_functions` на том же дереве;
   строки блоба — сегменты по `\n` вместе с ним, диапазон от первого
   декоратора по `end_lineno`), `render_long_lived_functions_manifest`,
@@ -88,7 +92,7 @@ schema_version: 5
 Проверка: `tests/test_01m8q3y2vwrmr3qrsp3rkvebe4_function_digests.py` 20/20,
 `…_manifest_boundaries.py` 19/19, `…_amend_functions.py` 16/16 — зелёные
 (`python3 -m pytest <файл> -p no:cacheprovider -p timeout -o timeout=300`);
-прежние модули `tests/test_amend*.py`, `tests/test_01m*_amend_*.py`,
+`tests/test_guard_test_groups.py` — зелёный после возврата (байтовое выражение снято с уровня модуля guard); прежние модули `tests/test_amend*.py`, `tests/test_01m*_amend_*.py`,
 `tests/test_long_lived_{manifest,transitions,step_end_to_end}.py`,
 `tests/test_fsm_autogate_long_lived.py`, `tests/test_tests_writing_new_module_dir.py`,
 `tests/test_pull_long_lived_plank.py` — зелёные без правки (140 passed, 67 subtests passed, ~14 мин).

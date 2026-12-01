@@ -8,6 +8,8 @@
 - Тесты задачи: 20 + 19 + 16 зелёные; прежние модули amend/long_lived — 140 passed.
 - docs/deferred/long-lived-ownership-by-manifest*.md удалены; приложение docs/adr/README.md в PLAN проверено `git apply --check`; карта регенерирована.
 
+- Возврат из verifying (CI 46607384752): байтовый `_LONE_CR = re.compile(rb...)` на уровне модуля guard ронял tests/test_guard_test_groups.py (перебирает re.Pattern модуля, `"Группа" in value.pattern`). Заменён счётом байтов `data.count(b"\r") != data.count(b"\r\n")` внутри long_lived_function_digests. test_guard_test_groups + function_digests 40 passed, manifest_boundaries 19 passed; карта регенерирована.
+
 ## Не сработало
 - `pytest -n` в шаге: все воркеры «node down» — гонять последовательно.
 - Перенаправление `> $D/...` в Bash отклоняется — файлы писать через python.
