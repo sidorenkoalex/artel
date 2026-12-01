@@ -873,15 +873,26 @@ def stuck_check_ids(note: str) -> list[str]:
     return list(dict.fromkeys(_STUCK_NOTE_ID_RE.findall(note)))
 
 
-def _commit_not_found_in_origin(why: str) -> bool:
+_HTTP_422_RE = re.compile(r"\bHTTP 422\b")
+
+
+def commit_not_found_in_origin(why: str) -> bool:
     """`why` из `check_runs`/`check_runs_page` называет HTTP 422 — GitHub
     не нашёл коммит вовсе, а не «CI ещё не ответил» (SPEC
     01M1GS5HZ1JXFGKVR95HEW0AEZ, требование 4, AC-6): голова ветки задачи
     не в origin, опрос CI по её sha структурно не может дать ответа.
-    Сверка по подстроке "422" в сыром тексте `gh` — тот же приём, что
-    `verifying_is_red`/`status_kind` уже применяют к своим `note`.
+
+    Признак — код ответа `HTTP 422` отдельным словом (`HTTP 422:`,
+    `(HTTP 422)`), не подстрока «422»: сырой текст `gh` несёт произвольные
+    числа (идентификатор пользователя в отказе 403 лимита запросов, sha),
+    и подстрока читала лимит как «голова ветки не в origin» (SPEC
+    01M8RG08BTRYRW0J2W2DA0FWV0).
     """
-    return "422" in why
+    return _HTTP_422_RE.search(why) is not None
+
+
+# Прежнее закрытое имя: на нём стоит `tests/test_ci_status.py`.
+_commit_not_found_in_origin = commit_not_found_in_origin
 
 
 # Отказ чтения check-runs правами токена (SPEC 01M574A6YQHAPASS9716Z11G4Q,
@@ -1156,7 +1167,7 @@ def verifying_status(branch: str, repo: Path | None = None) -> tuple[str, str]:
     project = _project_kwargs(repo)
 
     runs, why = check_runs(sha, **project)
-    if runs is None and _commit_not_found_in_origin(why):
+    if runs is None and commit_not_found_in_origin(why):
         return VERIFYING_NONE, (
             f"{HEAD_NOT_IN_ORIGIN_NOTE} — GitHub не нашёл коммит {short} "
             f"({why}); пульт сам отправит голову ветки {branch} в origin "
@@ -1817,7 +1828,7 @@ def main_line_status(sha: str, repo: Path | None = None) -> MainLineStatus:
     for commit in line:
         runs, reason = check_runs(commit, **project)
         if runs is None and pending is None \
-                and _commit_not_found_in_origin(reason):
+                and commit_not_found_in_origin(reason):
             # Сразу после push GitHub ещё не знает голову — CI не начался,
             # а не «gh недоступен».
             why = f"GitHub ещё не видит коммит {ref[:8]} ({reason})"
