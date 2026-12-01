@@ -70,9 +70,18 @@ passed), `tests/test_01m8rvd3atst7ns041nse3wmxf_normalize_dump.py` +
 (28 passed), `test_01m5gxzk..._amend_labelled.py`,
 `test_01m5hj3y..._amend_plank_only.py`, `test_01m4jd36..._amend_pult.py`,
 `test_01m4kaj0..._amend_network_scope.py`, `test_01m5mvsp..._amend_lint.py`,
-`test_01m42nbc..._amend_cleanup.py` (48 passed). Своих тестов сверх
-долгоживущих файлов задачи не добавлено: AC-1–AC-4 покрывают все
-требования, а файлы задачи под локом.
+`test_01m42nbc..._amend_cleanup.py` (48 passed).
+
+Итерация 2 (ревью R1-F1): `_cmd_amend_tests_from_branch` передаёт тексты
+функций задачи общих файлов (`review.trace`) в трассируемость
+`_branch_traceability_errors` — требование 5 теперь выполнено в обеих
+формах. Свойство не покрыто залоченными файлами задачи (их тест
+трассируемости — только форма из рабочей копии), поэтому добавлен свой
+тест `tests/test_amend_shared_traceability.py`: AC-2 покрыт лишь
+добавленной функцией общего файла, обе формы команды × обе формы лока —
+4 passed; мутация «`review.trace` не передан» краснит оба случая
+`--from-branch`. Вместе с `amend_shared`, `test_amend_long_lived.py`,
+`..._amend_functions.py` — 71 passed.
 
 ## Влияние на систему
 - Сужается отказ «за пределами» (`_cmd_amend_tests`): правка общего файла

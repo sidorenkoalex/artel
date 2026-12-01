@@ -1,17 +1,16 @@
 # Записка developer — 01M8RVD3ATST7NS041NSE3WMXF
 
 ## Выяснено
-- Реализация целиком в WIP-коммите a215aa968 (шаг 1 оборвался таймаутом): guard.normalize_ast_dump, флаг в artel.py, `_review_shared` в amend.py для обеих форм.
-- Шаг 2: все долгоживущие файлы задачи зелёные (amend_shared 39, normalize_dump + Т6а-1 gate 52); соседние amend-тесты зелёные (100 + 28 + 48), artel CLI тесты 19.
-- Карта кодовой базы регенерирована (незакоммичено — коммитит пульт).
-- PLAN.md status: ready, guard ок.
+- Итерация 2: R1-F1 закрыт — `_cmd_amend_tests_from_branch` (orchestrator/amend.py ~1846) добавляет `review.trace` к `extra_sources` `_branch_traceability_errors`.
+- Новый тест `tests/test_amend_shared_traceability.py` (переиспользует `AmendSharedSandbox` из залоченного файла задачи): 4 passed; мутация снятия `review.trace` — 2 случая `--from-branch` красные.
+- amend_shared + amend_long_lived + amend_functions + новый — 71 passed (8 мин).
+- REVIEW.md: R1-F1 размечен `fixed`. PLAN.md status: ready, карта регенерирована.
 
 ## Не сработало
-- `pytest -n` и фоновый прогон отклоняет сторож роли — только передний план, последовательно (amend_shared ~4 мин).
-- `tests/test_01m5hj3y..._amend_plank_only.py` первым в сборе падает циклическим импортом checkpoint→fixation (не от этой задачи); в паре с другим файлом впереди — зелёный.
+- `pytest -n` и фоновый прогон отклоняет сторож роли; составные bash-команды с cp/sed требуют подтверждения — мутацию делал через Edit.
 
 ## Где остановился
-Сдано на ревью.
+Сдано на ревью (итерация 2).
 
 ## Чего не хватило
 -

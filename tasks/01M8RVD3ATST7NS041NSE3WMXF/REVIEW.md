@@ -70,7 +70,7 @@ schema_version: 5
 
 | id | статус | файл/строка | суть | последствие | решение |
 |---|---|---|---|---|---|
-| R1-F1 | open | orchestrator/amend.py:1844-1846 | `--from-branch` не учитывает тексты функций задачи общего файла (`review.trace`) в трассируемости | критерий, покрытый только функцией общего файла, — ложный отказ «AC-n: нет теста» в `--from-branch` и в пути восстановления после сбоя между записями | передать `review.trace` в `extra_sources` `_branch_traceability_errors`; тест в `tests/` на обе формы |
+| R1-F1 | fixed | orchestrator/amend.py:1844-1846 | `--from-branch` не учитывает тексты функций задачи общего файла (`review.trace`) в трассируемости | критерий, покрытый только функцией общего файла, — ложный отказ «AC-n: нет теста» в `--from-branch` и в пути восстановления после сбоя между записями | fixed (developer, итерация 2): `_cmd_amend_tests_from_branch` передаёт `review.trace` (при `review is not None`) в `extra_sources` `_branch_traceability_errors` — тот же источник, что у формы из рабочей копии; тест `tests/test_amend_shared_traceability.py` (обе формы команды × обе формы лока, 4 случая), мутация «снят `review.trace`» краснит оба случая `--from-branch` |
 
 (minor про `_file_findings` в реестр не заносится: не блокирует и не требует
 правки в этой задаче.)
