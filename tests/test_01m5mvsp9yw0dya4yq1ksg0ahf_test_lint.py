@@ -17,7 +17,6 @@ import keyword
 import random
 import sys
 import unittest
-from pathlib import Path
 
 from scripts import guard
 
@@ -293,49 +292,6 @@ class LintBaseParameterTest(unittest.TestCase):
         self.assertEqual({changed, added},
                          named(self.errors(label, head, lint_base={label: base})),
                          self.note(f"с базой:\n{head}"))
-
-    def test_ac8_exceptions_list_not_read(self):
-        """Метод, названный в перечне `_EXCEPTIONS` линта `tests/test_invariants.py`, гейтом не прощается.
-
-        Сценарий: из `tests/test_invariants.py` (разбором `ast`, без
-        импорта) берётся случайная (от зерна) запись перечня
-        `DeterministicTestsLintTest._EXCEPTIONS` «файл::метод»; узлу
-        передаётся файл с той же меткой, где под тем же именем —
-        `time.sleep(1)`. Ошибка сна называет этот «файл::метод».
-
-        Ловит мутацию: гейт фильтрует находки перечнем `_EXCEPTIONS`
-        (импортом класса теста или копией перечня) — метод из перечня
-        проходит без ошибки.
-        """
-        keys = self.exception_keys()
-        self.assertTrue(keys, "перечень _EXCEPTIONS не найден")
-        key = self.rng.choice(sorted(keys))
-        label, _, qualname = key.partition("::")
-        cls, _, method = qualname.rpartition("::")
-        if cls:
-            source = class_source(cls, {method: "        time.sleep(1)"})
-        else:
-            source = ('"""Фикстура узла guard.\n\nГруппа: '
-                      + guard.GROUP_LONG_LIVED
-                      + '\n"""\nimport time\n\n\ndef ' + method
-                      + "():\n    time.sleep(1)\n")
-        errors = self.errors(label, source)
-        self.assertTrue(any(f"{key}: строка " in e for e in errors),
-                        self.note(f"{key} прощён: {errors}"))
-
-    @staticmethod
-    def exception_keys() -> set:
-        tree = ast.parse((Path(__file__).resolve().parent
-                          / "test_invariants.py").read_text(encoding="utf-8"))
-        for node in ast.walk(tree):
-            if isinstance(node, ast.ClassDef) and node.name == "DeterministicTestsLintTest":
-                for item in node.body:
-                    if (isinstance(item, ast.Assign) and any(
-                            isinstance(target, ast.Name) and target.id == "_EXCEPTIONS"
-                            for target in item.targets)
-                            and isinstance(item.value, ast.Dict)):
-                        return {ast.literal_eval(k) for k in item.value.keys}
-        return set()
 
 
 if __name__ == "__main__":

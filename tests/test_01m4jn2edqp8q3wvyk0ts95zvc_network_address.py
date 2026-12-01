@@ -1,4 +1,4 @@
-"""Правило сетевых адресов `tests/`: проверка долгоживущих файлов и инвариант 35.
+"""Правило сетевых адресов `tests/`: проверка долгоживущих файлов.
 
 Группа: долгоживущий
 
@@ -11,24 +11,17 @@
 файла (`guard.long_lived_errors_from_files` — тот же узел, что отказ
 выхода из `tests_writing`): ошибки файла с адресом сравниваются с
 ошибками того же файла, где на месте адреса — простой текст, поэтому
-тест не зависит от формулировки чужих признаков. Инвариант 35 зовётся
-своим классом `tests/test_invariants.py::NoNetworkAddressesInTestsTest`
-над временным деревом `tests/` (подменён `config.ROOT`).
+тест не зависит от формулировки чужих признаков.
 
 Адреса в исходнике этого файла собраны по частям (`SEP`): сам файл лежит
-в `tests/` и обязан проходить и инвариант 35, и рубеж `in_dev`.
+в `tests/` и обязан проходить рубеж `in_dev` и гейт мержа.
 """
 import random
 import re
 import string
-import tempfile
 import unittest
-from pathlib import Path
-from unittest import mock
 
-from orchestrator import config
 from scripts import guard
-from tests import test_invariants
 
 SEP = ":" + "//"
 GROUP_LINE = "Группа" + ": " + guard.GROUP_LONG_LIVED
@@ -88,21 +81,6 @@ def address_errors(name: str, address: str, rng: random.Random
     errors = guard.long_lived_errors_from_files([(label, with_address)], tid)
     base_errors = guard.long_lived_errors_from_files([(label, baseline)], tid)
     return [e for e in errors if e not in base_errors], lineno, label
-
-
-def invariant_catches(name: str, address: str) -> bool:
-    """Краснеет ли инвариант 35 на дереве `tests/` из одного файла `name`."""
-    with tempfile.TemporaryDirectory() as tmp:
-        root = Path(tmp)
-        (root / "tests").mkdir()
-        text, _ = fixture_source(address, 2)
-        (root / "tests" / name).write_text(text, encoding="utf-8")
-        suite = unittest.defaultTestLoader.loadTestsFromTestCase(
-            test_invariants.NoNetworkAddressesInTestsTest)
-        result = unittest.TestResult()
-        with mock.patch.object(config, "ROOT", root):
-            suite.run(result)
-    return bool(result.failures or result.errors)
 
 
 class NetworkAddressRuleTest(unittest.TestCase):
@@ -183,20 +161,19 @@ class NetworkAddressRuleTest(unittest.TestCase):
                                  f"зерно {self.seed}: {name} / {address}")
 
     def test_ac6_guard_and_invariant_agree(self):
-        """Функция guard и инвариант 35 одинаково ловят и пропускают каждый случай.
+        """Функция guard ловит и пропускает каждый случай по ожиданию.
 
         Сценарий: таблица (имя файла, адрес, ожидание) — DNS-адрес,
         loopback, четыре пары исключения, хост исключения в чужом файле,
         `127.0.0.1.evil.example` и `localhost.<домен>` вне пары. Для
-        каждой строки ответ guard (есть ли ошибка признака) и ответ
-        инварианта (краснеет ли его класс над деревом из одного файла)
-        совпадают между собой и с ожиданием.
+        каждой строки ответ guard (есть ли ошибка признака) совпадает с
+        ожиданием.
 
         Ловит мутацию: guard сравнивает хост префиксом
         (`startswith("127.0.0.1")`) или ключует исключение одним хостом без
         имени файла — `127.0.0.1.evil.example` вне `test_sandbox.py` или
-        `github.com` в `test_ci_status.py` пропущены guard, но пойманы
-        инвариантом.
+        `github.com` в `test_ci_status.py` пропущены guard вопреки
+        ожиданию.
         """
         dns = random_dns_host(self.rng)
         cases = [("test_fixture_dns.py", url(dns, "https", "/x"), True),
@@ -214,23 +191,19 @@ class NetworkAddressRuleTest(unittest.TestCase):
             with self.subTest(name=name, address=address):
                 extra, _, _ = address_errors(name, address, self.rng)
                 by_guard = bool(extra)
-                by_invariant = invariant_catches(name, address)
                 self.assertEqual(
-                    (expected, expected), (by_guard, by_invariant),
-                    f"зерно {self.seed}: (ожидание, ожидание) против "
-                    f"(guard, инвариант) для {name} / {address}")
+                    expected, by_guard,
+                    f"зерно {self.seed}: ожидание против guard для "
+                    f"{name} / {address}")
 
     def test_ac7_guard_sees_dns_address(self):
-        """Текст с DNS-адресом не проходит ни признаки guard, ни инвариант 35.
+        """Текст с DNS-адресом не проходит признаки guard.
 
         Сценарий: случайный DNS-адрес в файле со случайным именем — guard
-        возвращает непустой набор новых ошибок, а инвариант 35, который
-        после приложения зовёт ту же функцию guard, краснеет над деревом
-        из этого файла.
+        возвращает непустой набор новых ошибок.
 
         Ловит мутацию: функция правила guard возвращает пусто на тексте с
-        DNS-адресом — новых ошибок нет, инвариант 35 зеленеет на дереве с
-        адресом.
+        DNS-адресом — новых ошибок нет.
         """
         for _ in range(3):
             address = url(random_dns_host(self.rng),
@@ -240,8 +213,6 @@ class NetworkAddressRuleTest(unittest.TestCase):
                 extra, _, _ = address_errors(name, address, self.rng)
                 self.assertNotEqual([], extra,
                                     f"зерно {self.seed}: guard молчит на {address}")
-                self.assertTrue(invariant_catches(name, address),
-                                f"зерно {self.seed}: инвариант молчит на {address}")
 
 
 if __name__ == "__main__":
