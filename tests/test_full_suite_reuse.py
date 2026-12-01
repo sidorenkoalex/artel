@@ -71,6 +71,7 @@ class MergeGateFreshSuiteTest(unittest.TestCase):
             (fsm_merge_gate, "_docs_ref_unsynced", False),
             (fsm_merge_gate, "_protected_path_diff_gate", False),
             (fsm_merge_gate, "_test_integrity_diff_gate", False),
+            (fsm_merge_gate, "_test_form_diff_gate", False),
             (fsm_merge_gate, "_ensure_branch_head_published", "ok"),
             (fsm_merge_gate, "_sync_main_or_wait", "fresh"),
             (fsm_merge_gate, "_acceptance_locks_refuse", False),

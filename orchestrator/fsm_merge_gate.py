@@ -34,7 +34,9 @@ from . import (acceptance, alerts, appendix_tree, artifact_branch,
               workspace)
 from .advance_gates.acceptance import (_acceptance_lock_refuses,
                                        _long_lived_manifest_refuses)
-from .advance_gates import outcome_integrity, plan_appendix
+from .advance_gates import (outcome_integrity, plan_appendix, test_form,
+                            tests_writing)
+from .advance_gates._base import GateRefusal, _run_gates
 from .advance_gates.test_integrity import merge_gate_escalates
 
 _fresh_suite_for_cycle: ContextVar[bool] = ContextVar(
@@ -160,6 +162,65 @@ def _test_integrity_diff_gate(conn, task_id: str, state: str, branch: str,
     return merge_gate_escalates(conn, task_id, state, branch,
                                 artifact_branch_name,
                                 scope=decision.profile.in_weakening_scope)
+
+
+# Сбой git гейтов формы и сетевых адресов на гейте мержа (SPEC
+# 01M8RJA4KVBFVN2KKTYK71ZBM3, требование 4): отказ без эскалации.
+FORM_GIT_REFUSAL_ACTION = ("approve отклонён: проверка формы невозможна: "
+                           "git не ответил")
+# Окончание действия отказа сбоя git у обоих гейтов перехода.
+_GATE_GIT_FAILURE_SUFFIX = "— git не ответил"
+
+
+def test_form_diff_gate(conn, task_id: str, state: str) -> bool:
+    """Гейты сетевых адресов и формы `tests/` перехода `in_dev -> verifying`
+    на гейте мержа (SPEC 01M8RJA4KVBFVN2KKTYK71ZBM3, требования 1-4): ветка
+    доходит сюда и в обход перехода — возврат из эскалации, коммит
+    Оператора, принятая голова сервера, — тот же довод, что у
+    `_test_integrity_diff_gate`. Правила и разбор диффа — в самих гейтах.
+
+    Гейтам — строка задачи из базы, не `t` тела гейта: в части тестов он
+    несёт только `branch`. Порядок «сетевые адреса — форма» цепочкой
+    `_run_gates`: первый отказ останавливает её, запись журнала — одна, от
+    каркаса. Совет `advance` гейтов здесь не к месту — подсказка снята.
+    Находка — эскалация (возврат в `in_dev`); сбой git — отказ без
+    эскалации, задача остаётся на гейте, повторный `approve` проверит
+    заново (ADR-0002: не пропуск).
+
+    `True` — задача остановлена, вызывающий код обязан остановиться.
+    """
+    row = store.get_task(conn, task_id)
+    refusals: list[GateRefusal] = []
+
+    def on_merge_gate(gate):
+        def run() -> GateRefusal | None:
+            refusal = gate(conn, task_id, row)
+            if refusal is None:
+                return None
+            if refusal.action.endswith(_GATE_GIT_FAILURE_SUFFIX):
+                refusal = GateRefusal(FORM_GIT_REFUSAL_ACTION,
+                                      refusal.detail, "")
+            else:
+                refusal = refusal._replace(hint="")
+            refusals.append(refusal)
+            return refusal
+        return run
+
+    if not _run_gates(conn, task_id,
+                      [on_merge_gate(tests_writing._network_address_gate),
+                       on_merge_gate(test_form.form_gate)]):
+        return False
+    refusal = refusals[-1]
+    if refusal.action == FORM_GIT_REFUSAL_ACTION:
+        print(f"[{task_id}] {FORM_GIT_REFUSAL_ACTION}")
+        return True
+    store.set_state(conn, task_id, "escalated", "fsm", expected_state=state,
+                    detail=f"{refusal.action}: {refusal.detail}")
+    return True
+
+
+# Закрытое имя шага тела гейта — его подменяют тесты цикла гейта мержа.
+_test_form_diff_gate = test_form_diff_gate
 
 
 def _origin_main_sha(ctx: repo_context.RepoContext) -> str | None:
@@ -1493,6 +1554,7 @@ def _cmd_approve_merge_gate(conn, task_id: str, state: str, t,
     композиция шагов — защищённые пути в диффе (SPEC
     01M27JPEGCGMDDRX5A98QWJW0Z, требование 3/AC-5) -> неослабление тестов
     в диффе (SPEC 01M3FQ2V77QNK95Z599DM124QN, требование 7/AC-12) ->
+    сетевые адреса и форма `tests/` (SPEC 01M8RJA4KVBFVN2KKTYK71ZBM3) ->
     публикация головы ->
     свежесть main -> гейт неослабления по исходам (SPEC
     01M5DDTVZEA40ZB9BHEH4YDEE7) -> зелёный CI -> плотницкий merge в scratch-worktree
@@ -1566,6 +1628,8 @@ def _cmd_approve_merge_gate(conn, task_id: str, state: str, t,
     if _protected_path_diff_gate(conn, task_id, state, branch, ctx):
         return ("stopped",)
     if _test_integrity_diff_gate(conn, task_id, state, branch, ctx):
+        return ("stopped",)
+    if _test_form_diff_gate(conn, task_id, state):
         return ("stopped",)
     if _ensure_branch_head_published(conn, task_id, branch) != "ok":
         return ("stopped",)
