@@ -21,6 +21,7 @@
 """
 import ast
 import copy
+import hashlib
 import math
 import re
 import sys
@@ -5023,6 +5024,66 @@ def parse_long_lived_manifest(text: str) -> tuple[dict[str, str] | None, str]:
         match = _MANIFEST_LINE.fullmatch(line)
         if match is None:
             return None, f"строка {n} перечня не по формату «<sha256>  <путь>»"
+        digests[match.group(2)] = match.group(1)
+    return digests, ""
+
+
+# Перечень функций задачи (ADR-0033 п.9; SPEC 01M8Q3Y2VWRMR3QRSP3RKVEBE4,
+# требования 1–3): лежит рядом с перечнем файлов, строка
+# `<sha256>␣␣<путь>::<функция>` или `<sha256>␣␣<путь>::<Класс>::<метод>`.
+LONG_LIVED_FUNCTIONS_MANIFEST_NAME = "long_lived_functions.sha256.txt"
+_FUNCTIONS_MANIFEST_LINE = re.compile(
+    r"([0-9a-f]{64})  (\S(?:(?!::).)*::[A-Za-z_]\w*(?:::[A-Za-z_]\w*)?)")
+# Одиночный возврат каретки: `ast` считает его концом строки, деление по
+# байту `\n` — нет, и номера строк узлов расходятся с байтами блоба.
+_LONE_CR = re.compile(rb"\r(?!\n)")
+
+
+def long_lived_function_digests(path: str, data: bytes) -> tuple[dict[str, str] | None, str]:
+    """({`<путь>::<имя>`: sha256}, "") — суммы тестовых функций файла
+    `path` по байтам `data`; (None, причина с путём) — файл не разбирается
+    как Python или несёт одиночный `\\r` вне перевода строки.
+
+    Сумма — SHA-256 строк блоба от первого декоратора (без декораторов — от
+    строки `def`) по `end_lineno` узла включительно; строки — сегменты по
+    байту `\\n` вместе с ним, концы строк не перекодируются: сумма не
+    зависит от положения функции и от остального текста файла. Отбор
+    функций — `_collect_qualified_test_functions`, своего правила нет."""
+    if _LONE_CR.search(data):
+        return None, f"{path}: одиночный возврат каретки вне перевода строки"
+    try:
+        tree = ast.parse(data.decode("utf-8"))
+    except (SyntaxError, ValueError) as exc:
+        return None, f"{path}: не разбирается как Python ({exc})"
+    lines = data.split(b"\n")
+    lines = [line + b"\n" for line in lines[:-1]] + [lines[-1]]
+    digests = {}
+    for name, node in _collect_qualified_test_functions(tree).items():
+        start = node.decorator_list[0].lineno if node.decorator_list else node.lineno
+        body = b"".join(lines[start - 1:node.end_lineno])
+        digests[f"{path}{TEST_NAME_SEP}{name}"] = hashlib.sha256(body).hexdigest()
+    return digests, ""
+
+
+def render_long_lived_functions_manifest(digests: dict[str, str]) -> str:
+    """Текст перечня функций из {идентификатор: sha256}: строка
+    `<sha256>␣␣<идентификатор>\\n`, строки по идентификатору; пустой
+    словарь — пустой файл."""
+    return "".join(f"{digests[ident]}  {ident}\n" for ident in sorted(digests))
+
+
+def parse_long_lived_functions_manifest(text: str) -> tuple[dict[str, str] | None, str]:
+    """({идентификатор: sha256}, "") — перечень функций разобран; (None,
+    причина) — строка не вида `<sha256>␣␣<путь>::<имя>[::<имя>]`. Разбор
+    строгий, как у перечня файлов: перечень пишет только пульт."""
+    digests: dict[str, str] = {}
+    for n, line in enumerate(text.split("\n"), start=1):
+        if not line:
+            continue
+        match = _FUNCTIONS_MANIFEST_LINE.fullmatch(line)
+        if match is None:
+            return None, (f"строка {n} перечня функций не по формату "
+                          "«<sha256>  <путь>::<имя>[::<имя>]»")
         digests[match.group(2)] = match.group(1)
     return digests, ""
 
