@@ -1639,9 +1639,12 @@ def _commit_on_batch(work_dir: Path, request: dict, new_text: str,
     return gitcmd.head_sha(work_dir) or None
 
 
-def _sent_line(request: dict, section_key: str, sha: str) -> str:
-    """Строка об отправке записи пакета (требование 7): у `doc-commit` и
-    `--apply` — та же, что у их немедленной отправки, у заметок — новая."""
+def sent_line(request: dict, section_key: str, sha: str) -> str:
+    """Строка об отправке записи (требование 7): у `doc-commit` и
+    `--apply` — та же, что у их немедленной отправки, у заметок — новая.
+    Её же печатают одна новая заметка (`_run`) и правка конфигурации при
+    явном флаше (SPEC 01M8SN4VVY3TA738NMXWEJD04R): пустой вывод успеха
+    принимали за сбой и повторяли вызов."""
     main = f"origin/{config.MAIN_BRANCH}"
     if request["kind"] == DOC_COMMIT_KIND:
         return f"{request['path']} закоммичен в {main}: {sha}"
@@ -1751,7 +1754,7 @@ def _flush_batch(held: list[tuple[Path, dict]]) -> None:
                 path.unlink(missing_ok=True)
                 _journal_commit(request, section_key, observation,
                                 _target_rel(request), sha)
-                print(_sent_line(request, section_key, sha))
+                print(sent_line(request, section_key, sha))
             _drop_mismatched(mismatched)
             return
     print(f"удержанные записи не отправлены: push пакета отказал "
@@ -1844,6 +1847,7 @@ def _flush_pending(explicit: bool = False) -> None:
             continue
         if sha is not None:
             path.unlink(missing_ok=True)
+            print(sent_line(request, request["path"], sha))
 
 
 def _run(request: dict, bypass_window: bool = False) -> str | None:
@@ -1859,8 +1863,10 @@ def _run(request: dict, bypass_window: bool = False) -> str | None:
     требование 3/AC-9) и печатает причину, ничего не коммитя и не пушя.
 
     Возвращает sha коммита в origin (его называет вывод `doc-commit`,
-    требование 7 её SPEC) либо `None` при удержании окном; `note`
-    результат не использует. Тексты удержания и финального отказа
+    требование 7 её SPEC) либо `None` при удержании окном. Строку итога
+    заметки печатает сам `_run` — раздел, в который легла правка, известен
+    только здесь; у `doc-commit` и `--apply` её по-прежнему печатает
+    вызывающий код. Тексты удержания и финального отказа
     названы по виду записи (`заметка`/`note` против `doc-commit`), у
     `note` — буквально прежние.
     """
@@ -1888,6 +1894,8 @@ def _run(request: dict, bypass_window: bool = False) -> str | None:
         sha = _commit_and_push(work_dir, request, new_text, section_key,
                                observation)
         if sha is not None:
+            if request["kind"] not in (DOC_COMMIT_KIND, APPLY_KIND):
+                print(sent_line(request, section_key, sha))
             return sha
     _hold_pending(request, known)
     sys.exit(
