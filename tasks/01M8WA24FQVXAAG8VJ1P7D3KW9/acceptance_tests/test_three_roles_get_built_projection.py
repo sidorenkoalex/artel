@@ -55,9 +55,10 @@ def stale_pult(real_git, monkeypatch):
                       encoding="utf-8")
     real_git.git("add", "orchestrator/m0.py")
     real_git.git("commit", "-q", "-m", "правка модуля после карты")
-    (config.TASKS / TASK).mkdir(parents=True, exist_ok=True)
+    sandbox_task = root / "tasks" / TASK
+    sandbox_task.mkdir(parents=True, exist_ok=True)
     for name in ("SPEC.md", "TZ.md"):
-        (config.TASKS / TASK / name).write_text(
+        (sandbox_task / name).write_text(
             f"# {name}\n\nМаркер-текста-{name}.\n", encoding="utf-8")
     store.create_schema(store.db())
     monkeypatch.setattr(gitcmd, "show", disk_backed_show)

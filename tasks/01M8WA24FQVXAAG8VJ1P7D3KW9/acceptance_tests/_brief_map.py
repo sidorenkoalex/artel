@@ -12,7 +12,7 @@
 """
 import subprocess
 
-from orchestrator import config, store
+from orchestrator import store
 from tests.sandbox import strip_dash_c
 
 TASK = "T001"
@@ -56,8 +56,12 @@ def seed_unit_pult(root) -> None:
         '"""Модуль песочницы."""\n\n\ndef act():\n    return 1\n',
         encoding="utf-8")
     (root / "CLAUDE.md").write_text("# Конвенции проекта\n", encoding="utf-8")
-    (config.TASKS / TASK).mkdir(parents=True, exist_ok=True)
-    (config.TASKS / TASK / "SPEC.md").write_text(
+    # Каталог задач песочницы: `TmpRootTest` подменяет `config.TASKS` на
+    # `root / "tasks"` — документ песочничной задачи T001 кладётся туда
+    # от временного корня, не от корня пульта.
+    sandbox_task = root / "tasks" / TASK
+    sandbox_task.mkdir(parents=True, exist_ok=True)
+    (sandbox_task / "SPEC.md").write_text(
         "# SPEC\n\nМаркер-текста-SPEC.\n", encoding="utf-8")
     store.create_schema(store.db())
 
