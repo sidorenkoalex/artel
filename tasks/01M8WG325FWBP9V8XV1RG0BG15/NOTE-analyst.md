@@ -1,13 +1,13 @@
 # NOTE-analyst
 
 ## Выяснено
-- Шаг 3 (второй возврат с гейта SPEC, решения 1–4): SPEC поправлен, guard: ок, status: ready, budget_usd 30.
-- Куда легли решения: 1 → AC-1 (`f.txt` → `b.txt`, `os.utime(f.txt,(1000,1000),follow_symlinks=False)`); опыт в tempfile: верный код [a.txt], мутант «lstat» [a.txt, f.txt], мутант «по цели» [a.txt, e.txt] — оба ловятся. 2 → AC-3, сбой правами каталога 0o500 (прецедент test_01m5m675…_worktrees_prune.py:285). 3 → AC-4, двухсуточный/часовой `artel-pycache-*` командой. 4 → требование 3в (только обычные файлы формы `targets-<метка>[-<n>].yaml`) + сценарии AC-3 отдельными песочницами (единственная старая; ссылка; имя другой формы; `-2`/`-10`).
-- Сверено: projects.py:1060 — имя `targets-{stamp}{suffix}.yaml`, суффикс с 1.
+- Шаг 4 (третий возврат с гейта SPEC, решения 1–3): SPEC поправлен, guard: ок, status: ready, budget_usd 30.
+- Куда легли решения: 1 → требование 6 (строки «оставлен — есть .git» не отменяют «нечего убирать», образец prune.py:306) + AC-4 отдельная песочница с единственным carpentry-каталогом с .git; 2 → требование 5 + AC-5 случай ссылки в .artel/runners на каталог вне пульта; 3 → преамбула «Критерии приёмки»: AC-3/4/5 второй строкой `prune.temp_root() != tempfile.gettempdir()` до `--execute`.
+- Сверено: prune.py:306 — `if not (...): print("  нечего убирать"); return`; sandbox.py:1633 — TmpRootTest.setUp, :1644 isolate_orphan_sweep, :1947 RealGitSandbox.setUp.
 - Мандат на tests/sandbox.py — ANSWER-1.md, упомянут в «Материалах».
 
 ## Не сработало
-- Edit по блоку «Материалы» без учёта отступа в два пробела — не нашёл строку.
+- `ls`/`cat` в Bash недоступны (command not found) — только Read и python/sed/grep.
 
 ## Где остановился
 - Готово.
