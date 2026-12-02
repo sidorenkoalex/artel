@@ -61,6 +61,23 @@ pytest, отчёт не junit, поля компонента) сохраняют
 - Поля компонента читаются вторым вызовом `targets.target` — та же проверка
   записи, что у `profile_of`; при ошибке чтения отказ приходит прежним
   текстом «не прочитан» из `_profile_command`.
+- Запись годна для `targets.target`, но `profile_of` её профиль не читает
+  (у компонента нет `weakening_scope`/`mutation_claim_scope`) — ветка
+  компонента такую запись не берёт: `_reported_component` отдаёт `None`
+  при исходе `profile_of` не `PROFILE_PRESENT`, и отказ «не прочитан»
+  приходит из `_profile_command`, как на базе (REVIEW итерации 1, R1-F1).
+
+## Итерация 2 (REVIEW, R1-F1)
+- `orchestrator/mutation_run.py::_reported_component` — первой строкой
+  проверка `repo_context.profile_of(target).outcome == PROFILE_PRESENT`;
+  так согласованы и `profile_refusal`, и `run_command`.
+- Тест `tests/test_mutation_run_profile.py` (файл задачи в `tests/`
+  залочен): компонент без `weakening_scope` — без `runner` и с
+  `runner: pytest-own` — отказ «не прочитан»; прочитанный профиль с
+  `pytest-own` — «не поддержан». Мутация (условие снято) — 2 из 3 красные.
+- Прогон: `tests/test_mutation_run_profile.py`,
+  `tests/test_01m8w8rhpjddjjdb2xf663v843_mutation_run.py` — 15 passed;
+  карта регенерирована.
 
 ## Предложения системе
 - `tests/test_01m5npkpwfewtymbywvr797am6_mutation_run.py` в среде роли

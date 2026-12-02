@@ -1,16 +1,15 @@
 # Записка developer — 01M8W8RHPJDDJJDB2XF663V843
 
 ## Выяснено
-- Код (orchestrator/mutation_run.py: profile_refusal, run_command, _reported_component) — в коммите 95a6aeead; не менялся.
-- ANSWER-1: вариант (а) — Оператор поставил pytest-timeout/pytest-xdist/execnet в pyenv 3.13.12 пульта; AC-4 не правится.
-- После подтяжки main (c6a643db4) карта docs/codebase-map.md была несвежей (built_at_sha) — регенерирована в этом шаге.
-- tests/test_01m8w8rhpjddjjdb2xf663v843_mutation_run.py — 12 passed (4.2 с).
+- Итерация 2, R1-F1: `mutation_run._reported_component` теперь отдаёт `None`, если `repo_context.profile_of` не `PROFILE_PRESENT` — запись без `weakening_scope`/`mutation_claim_scope` уходит в `suite_run._profile_command` с отказом «не прочитан» (как на базе).
+- Новый тест `tests/test_mutation_run_profile.py` (3 случая); мутация (условие снято) — 2 красных. Вместе с файлом задачи — 15 passed.
+- Карта регенерирована; REVIEW: R1-F1 размечен `fixed`.
 
 ## Не сработало
-- `mv` нет в PATH роли; составные команды с `$?` песочница отклоняет — правка файлов через python/Write.
+- Составная команда cp+python+pytest отклонена песочницей — мутацию делал через Edit.
 
 ## Где остановился
-- PLAN status: ready, guard ок; секция «Эскалация» заменена «Ответ на эскалацию (ANSWER-1)».
+- PLAN status: ready, guard ок.
 
 ## Чего не хватило
 - Ничего существенного.
