@@ -224,6 +224,10 @@ def all_checks(conn) -> list[doctor.Check]:
         # Дрейф конвенций проекта (SPEC 01M5T18K1YFBYA7MM1BBRV869A,
         # требование 8) — следом: предмет тот же, база клона проекта.
         checks.extend(doctor.check_project_conventions(name))
+        # Объём исходников справочника ядра против пределов чтения (SPEC
+        # 01M8WG2WDARPD4T1A32PAVNYN4, требование 5) — следом: предмет тот
+        # же, коммит базы клона проекта.
+        checks.extend(doctor.check_core_reference_volume(conn, name, entry))
         checks.extend(doctor.recovery_check(conn, name))
     # Одна строка на все проекты, вне ветки годного `targets.load()`: при
     # сломанном слое она есть со `skip` (SPEC 01M6KBD9FC36WARWSY9Z0JDMG5,
