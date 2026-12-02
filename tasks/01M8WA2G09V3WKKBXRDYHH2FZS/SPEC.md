@@ -103,8 +103,13 @@ hook declined)`) сейчас попадает в «прочее rejected» и �
    - `tests/test_01m5rwnjezt6ya2vp7jk6f3rxs_one_push_per_command.py::test_rejected_origin_one_failure_per_command_then_success`
      — `:346`: `startswith(PUSH_REASON_NON_FAST_FORWARD)` →
      `startswith(PUSH_REASON_HOOK)`; `:347`: `endswith("— свести merge-коммитом")`
-     → `endswith(PUSH_HOOK_ADVICE)`; прочие утверждения функции (одна запись
-     отказа на команду, одна запись успеха после снятия хука) не меняются.
+     → `endswith(PUSH_HOOK_ADVICE)`; докстринг функции (`:334–335`, «одна
+     запись отказа прежнего текста») правится под тем же мандатом — только
+     слова о прежнем тексте отказа (решение 2 третьего возврата гейта SPEC,
+     ANSWER-2); прочие утверждения функции (одна запись отказа на команду,
+     одна запись успеха после снятия хука) не меняются.
+   Под мандатом ANSWER-2 оба докстринга (`:334–335` и `:111–112`) меняются
+   только в словах о прежней причине отказа.
 
 ## Критерии приёмки
 
@@ -167,16 +172,20 @@ AC-2. Текст сервера из потока ошибок: `HOOK` → ро�
 
 AC-3. Запись журнала об отказе причины `PUSH_REASON_HOOK` при
 `stderr = HOOK`: соединение с БД и запись журнала подменены записывающими
-заглушками (`monkeypatch` на модуль `store`); все пути вызова git модуля —
-`artifact_branch._git`, `gitcmd.git`, а также `gitcmd.branch_head_sha` и
-`gitcmd.remote_branch_sha` — заглушками-провалами, которые валят тест при
-любом вызове (требование 4 «git не вызывается»). Ровно одна запись, действие
+заглушками (`monkeypatch` на модуль `store`); порождение процесса git —
+`gitcmd.subprocess.run` (единая точка запуска процессов модуля `gitcmd`: через
+неё идут `gitcmd.git`, `gitcmd.read` в обход `gitcmd.git`, функции sha и
+`artifact_branch._git`) — заглушкой-провалом, которая валит тест при любом
+вызове (требование 4 «git не вызывается»); если реализация введёт в
+`orchestrator/artifact_branch.py` собственный вызов `subprocess.run`, тем же
+провалом заглушается и `artifact_branch.subprocess.run` (на коде базы модуль
+`subprocess` не импортирует). Ровно одна запись, действие
 «push артефактной ветки FAILED», текст равен
 `f"{PUSH_REASON_HOOK}: {hook_refusal_text(HOOK)} — {PUSH_HOOK_ADVICE}"`; в
 тексте нет «свести», «merge», «origin sha»; в `PUSH_HOOK_ADVICE` нет «свести»,
 «merge», «force». Ловит мутацию: отказ хука журналируется веткой
-non-fast-forward (опрос origin, совет свести историю); запись отказа хука зовёт
-git любым путём, кроме двух заглушённых функций sha; текст сервера не
+non-fast-forward (опрос origin, совет свести историю); запись отказа хука
+порождает процесс git любым путём модуля `gitcmd`; текст сервера не
 попадает в запись.
 Поверхность решения: orchestrator.artifact_branch.journal_push_outcome(task_id: str, branch: str, ok: bool, reason: str, stderr: str, repo: Path, attempts: int = 1) -> None (выход — записи журнала задачи)
 
@@ -232,7 +241,7 @@ AC-6. Неизменность записи «non-fast-forward» (требова
 «— свести merge-коммитом». Ловит мутацию: ветка хука поглотила
 non-fast-forward (совет хука или без sha); совет «свести merge-коммитом»
 пропал. Свойство держит и неизменный
-`tests/test_artifact_branch_push.py:161–176`; критерий дублирует его в файле
+`tests/test_artifact_branch_push.py:162–178`; критерий дублирует его в файле
 тестов модуля — см. «Матрица неослабления».
 Поверхность решения: orchestrator.artifact_branch.journal_push_outcome(task_id: str, branch: str, ok: bool, reason: str, stderr: str, repo: Path, attempts: int = 1) -> None (выход — записи журнала задачи)
 
@@ -244,9 +253,10 @@ non-fast-forward (совет хука или без sha); совет «свес�
 | то же `:120` | отказ хука классифицируется как «non-fast-forward» — `tests/test_artifact_branch_server_retry.py:120` | исчезает вместе с механизмом (требование 2 меняет классификацию намеренно) | — | ок |
 | `tests/test_01m5rwnjezt6ya2vp7jk6f3rxs_one_push_per_command.py::test_rejected_origin_one_failure_per_command_then_success` `:346`: `startswith(PUSH_REASON_NON_FAST_FORWARD)` → `startswith(PUSH_REASON_HOOK)` | причина в записи отказа при настоящем хуке origin — `tests/test_01m5rwnjezt6ya2vp7jk6f3rxs_one_push_per_command.py:346` | остаётся | та же функция `:346` в новом значении; AC-1, AC-3 | ок (мандат на гейте SPEC, ANSWER-1) |
 | то же, `:347`: `endswith("— свести merge-коммитом")` → `endswith(PUSH_HOOK_ADVICE)` | совет в записи отказа при настоящем хуке — `:347` | остаётся | та же функция `:347` в новом значении; AC-3 | ок (мандат на гейте SPEC, ANSWER-1) |
-| то же, `:347` | совет «свести merge-коммитом» в записи «non-fast-forward» — `tests/test_01m5rwnjezt6ya2vp7jk6f3rxs_one_push_per_command.py:347` (при настоящем хуке) и `tests/test_artifact_branch_push.py:161–176` (`test_journals_both_sha_direction_and_the_merge_hint`: пара sha и «merge-коммитом» при отказе `fetch first`) | остаётся (требование 7) | `tests/test_artifact_branch_push.py:161–176` без изменений; AC-6 (`tests/test_artifact_branch.py`) его дублирует | ок |
+| то же, `:347` | совет «свести merge-коммитом» в записи «non-fast-forward» — `tests/test_01m5rwnjezt6ya2vp7jk6f3rxs_one_push_per_command.py:347` (при настоящем хуке) и `tests/test_artifact_branch_push.py:162–178` (`test_journals_both_sha_direction_and_the_merge_hint`: пара sha и «merge-коммитом» при отказе `fetch first`) | остаётся (требование 7) | `tests/test_artifact_branch_push.py:162–178` без изменений; AC-6 (`tests/test_artifact_branch.py`) его дублирует | ок |
 | `tests/test_artifact_branch_server_retry.py::AttemptPushRetryTest::test_server_then_other_reason_stops_retry` докстринг `:111–112`: «(non-fast-forward)» → новая причина | описание метода, утверждений нет | остаётся (текст следует за `:120`) | тот же метод `:120` | ок (мандат на гейте SPEC, решение 6) |
-| то же, прочие утверждения функции | одна запись отказа на команду, одна запись успеха после снятия хука — `:345`, далее по функции | остаётся | та же функция без изменений | ок |
+| `tests/test_01m5rwnjezt6ya2vp7jk6f3rxs_one_push_per_command.py::test_rejected_origin_one_failure_per_command_then_success` докстринг `:334–335`: «одна запись отказа прежнего текста» — только слова о прежнем тексте отказа | описание функции, утверждений нет | остаётся (текст следует за `:346–347`) | та же функция `:346–347` | ок (мандат ANSWER-2; решение 2 третьего возврата гейта SPEC) |
+| `tests/test_01m5rwnjezt6ya2vp7jk6f3rxs_one_push_per_command.py::test_rejected_origin_one_failure_per_command_then_success`, прочие утверждения функции | одна запись отказа на команду, одна запись успеха после снятия хука — `:345`, далее по функции | остаётся | та же функция без изменений | ок |
 
 ## Оценка объёма и деление
 
@@ -286,7 +296,7 @@ non-fast-forward (совет хука или без sha); совет «свес�
 
 ## Материалы
 
-- ТЗ: `tasks/01M8WA2G09V3WKKBXRDYHH2FZS/TZ.md`; ответ Оператора: `ANSWER-1.md`.
+- ТЗ: `tasks/01M8WA2G09V3WKKBXRDYHH2FZS/TZ.md`; ответы Оператора: `ANSWER-1.md`, `ANSWER-2.md` (мандат тестов).
 - Решения Оператора на гейте SPEC (первый возврат) — где исполнены, сверены с
   кодом базы: 1 — требование 2 (закрытое имя сохраняется; держат неизменные
   `tests/test_artifact_branch_push.py:23`, `tests/test_artifact_branch_server_retry.py:25`);
@@ -305,6 +315,19 @@ non-fast-forward (совет хука или без sha); совет «свес�
   настоящем репозитории. 2 — верх итерации цикла `auto` с проверкой команды
   stop — `orchestrator/auto.py:1119` (требование 6); `orchestrator/auto.py:153`
   — сон ожидания зоны, SPEC на него не опирается; AC-5 без изменений.
+- Решения Оператора на гейте SPEC (третий возврат), сверены с кодом базы:
+  1 — AC-3: заглушка-провал на `gitcmd.subprocess.run` вместо заглушек
+  отдельных функций; `gitcmd.read` (`orchestrator/gitcmd.py:1750`, запуск
+  `:1774`) зовёт процесс в обход `gitcmd.git`, прямые `subprocess.run` модуля
+  `gitcmd` — также `:457`, `:679`, `:697`, `:961`, `:1490`, `:1680`, `:1904`;
+  `orchestrator/artifact_branch.py` на базе `subprocess` не импортирует
+  (заглушка `artifact_branch.subprocess.run` — только если реализация введёт
+  свой вызов). Тест на временной заглушке, не на настоящем репозитории.
+  2 — требование 9 и «Матрица неослабления» называют правку обоих
+  докстрингов (`:334–335`, `:111–112`) под мандатом ANSWER-2; адрес теста
+  совета merge-коммитом — `tests/test_artifact_branch_push.py:162–178`
+  (`test_journals_both_sha_direction_and_the_merge_hint`, строка `:162`);
+  AC-6 по существу без изменений.
 - Признаки хука в других местах пульта: `fsm_merge_gate._MAIN_MOVED_PUSH_MARKERS`
   (`:1358`), `advance_gates/tests_writing._SERVER_REJECT_MARKERS` (`:119`).
 - Образец счёта «одно основание подряд»: `orchestrator/auto.py:813`
