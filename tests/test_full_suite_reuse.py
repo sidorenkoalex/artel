@@ -79,7 +79,9 @@ class MergeGateFreshSuiteTest(unittest.TestCase):
             (fsm_merge_gate, "_refuse_if_main_red", None),
             (fsm_merge_gate, "_perform_carpentry_merge", ("ok", Path("/scratch"))),
         )
+        from tests.sandbox import declared_artel_profile
         with ExitStack() as stack:
+            stack.enter_context(declared_artel_profile())
             for module, name, result in patches:
                 stack.enter_context(mock.patch.object(module, name, return_value=result))
             stack.enter_context(mock.patch.object(

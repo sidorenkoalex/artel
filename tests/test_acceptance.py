@@ -439,6 +439,8 @@ class AcceptanceSuiteTreeFailureTest(unittest.TestCase):
         self.addCleanup(conn.close)
         local_result = acceptance.FullSuiteRun(
             True, acceptance.FULL_SUITE_GREEN, "зелёный", None, "зелёный")
+        from tests.sandbox import declared_artel_profile
+        self.enterContext(declared_artel_profile())
         for failed_tree in ("gate", "head"):
             with self.subTest(failed_tree=failed_tree):
                 values = ([OSError("дерево гейта не прочитано")]

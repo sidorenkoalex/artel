@@ -39,6 +39,8 @@ class _AutogateConditionsUnitTest(unittest.TestCase):
 
     def setUp(self):
         isolate_pult_db(self)
+        from tests.sandbox import declared_artel_profile
+        self.enterContext(declared_artel_profile())
 
     def call(self, *, ls_tree_files=None, show_map=None, acc_tdir=None,
              iteration=1, verifying_status=(ci.VERIFYING_GREEN, "зелёный")):
