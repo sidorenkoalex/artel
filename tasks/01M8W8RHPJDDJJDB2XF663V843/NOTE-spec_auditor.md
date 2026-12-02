@@ -1,13 +1,13 @@
-# Записка spec_auditor — 01M8W8RHPJDDJJDB2XF663V843 (аудит 2, SPEC 62a27fcf)
+# Записка spec_auditor — 01M8W8RHPJDDJJDB2XF663V843 (аудит 3, SPEC 5cc3a021)
 
 ## Выяснено
-- Ссылки SPEC сверены: mutation_run.py:380-395, :398-400 (`_command`), :515-519, :563, :926; suite_run.py:333-361; project_profile.py:547-557; acceptance.py:4272-4276; targets.py:104, :110, :114, :1681-1688; repo_context.py:189-190 — верны.
-- Решения Оператора 1–3 перенесены в SPEC (требование 1, 2; AC-1, AC-3).
-- Пустые значения: `select`, `report_args` — вид list0 (targets.py:143-144, :2009-2015), пустой список годен; `tools: {}` годно (:1876-1883); `install` у test_profile — list0 (:67), в песочнице 01m5npk `install: []` у КАЖДОЙ записи (тест:102). SPEC «не задано ни одно из полей» не говорит, считается ли пустое значение заданным → реализация «ключ есть — отказ» роняет AC-2/существующие тесты, если её применить к test_profile. Отклонение concerns.
-- compose: AC-3 без случая compose, но запись compose всегда несёт workdir (targets.py:1389) — отказ дублирован; замечание, не отклонение.
+- ГЛАВНОЕ: у КОМПОНЕНТА поле `install` — вид "command" (targets.py:138 → `_profile_value_error("list")`), пустой список отвергается: опыт `targets.check` на записи пульта + `install: []` → TargetsError «поле 'install' — пустой список»; то же сказано в targets.yaml:51-52. Тогда `repo_context.profile_of` → PROFILE_UNREAD (repo_context.py:169-172) → отказ «не прочитан». AC-1 (SPEC.md:66-72) и AC-4 («запись вида AC-1») невыполнимы. `list0` (targets.py:67) — вид поля у test_profile, не у компонента. Ошибка пришла из решения Оператора №2.1.
+- Опыт: на компоненте годны `select: []`, `report_args: []`, `tools: {}`, `runner: pult-pytest`, `report: pult-vitest`, команда не pytest, `runner: pytest-own`, непустые select/report_args/install. Значит AC-3 случаи представимы; замена `install: []` на `select: []`/`report_args: []` в AC-1 сохраняет цель решения.
+- Зоны: docs/codebase-map.md и tests/ — в COMMON_ZONES (config.py:988).
+- Существующие тесты (01m5npk, 01m5pwfg texts) не ломаются.
 
 ## Где остановился
-- SPEC-AUDIT.md: verdict concerns.
+- SPEC-AUDIT.md: verdict concerns, status ready.
 
 ## Чего не хватило
-- Виды полей компонента — targets.COMPONENT_FIELDS (:136) и _profile_value_error (:2009).
+- Вид поля компонента отличается от вида поля профиля: COMPONENT_FIELDS (targets.py:136-153) переопределяет `install` на "command".
