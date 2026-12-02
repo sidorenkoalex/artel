@@ -1,16 +1,16 @@
 # NOTE-analyst
 
 ## Выяснено
-- Шаг 2 (возврат с гейта SPEC, решения 1–7): SPEC переписан, guard: ок, status: ready, budget_usd 30.
-- Сверено с кодом: `fsm_merge_gate.py:268` — `mkdtemp` + `git worktree add --detach` (есть `.git`); `projects._backup_copy`:1050 — имя `targets-<stamp>[-<n>].yaml`, суффикс с 1; классы `tests/test_prune.py` на `TmpRootTest` (:28) / `InitializedTmpRootTest`.
-- Куда легли решения: 1 → требования 4 и 8 (ограничение carpentry в docs/retention.md); 2 → требование 3в + случай `-2`/`-10` в AC-3; 3, 4 → AC-1 (метод класса, `f.txt` mtime 3000 lstat, `.g.tmp`; ожидание [`.g.tmp`, `a.txt`, `c.json`]); 5 → AC-3 (сверка с `aged_files`, подкаталог, ссылки, `.x.tmp`, сбой `OSError`); 6 → AC-4 (цель `l` mtime 1000); 7 → Материалы (мандат — ANSWER задачи на гейте SPEC) и потолок $30.
-- Потолок $30 включает сигнал «budget_usd ≥ $30» — он назван в «Оценке объёма».
+- Шаг 3 (второй возврат с гейта SPEC, решения 1–4): SPEC поправлен, guard: ок, status: ready, budget_usd 30.
+- Куда легли решения: 1 → AC-1 (`f.txt` → `b.txt`, `os.utime(f.txt,(1000,1000),follow_symlinks=False)`); опыт в tempfile: верный код [a.txt], мутант «lstat» [a.txt, f.txt], мутант «по цели» [a.txt, e.txt] — оба ловятся. 2 → AC-3, сбой правами каталога 0o500 (прецедент test_01m5m675…_worktrees_prune.py:285). 3 → AC-4, двухсуточный/часовой `artel-pycache-*` командой. 4 → требование 3в (только обычные файлы формы `targets-<метка>[-<n>].yaml`) + сценарии AC-3 отдельными песочницами (единственная старая; ссылка; имя другой формы; `-2`/`-10`).
+- Сверено: projects.py:1060 — имя `targets-{stamp}{suffix}.yaml`, суффикс с 1.
+- Мандат на tests/sandbox.py — ANSWER-1.md, упомянут в «Материалах».
 
 ## Не сработало
-- Bash с `$15`/`$?` (даже в кавычках heredoc) отклоняется песочницей («simple_expansion») — правки с `$` делать инструментом Edit.
+- Edit по блоку «Материалы» без учёта отступа в два пробела — не нашёл строку.
 
 ## Где остановился
-- Готово. Мандат на `tests/sandbox.py` Оператор подаст отдельным ответом на следующем гейте SPEC.
+- Готово.
 
 ## Чего не хватило
 - Ничего существенного.
