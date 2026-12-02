@@ -1,20 +1,22 @@
 # Записка developer — 01M8W8RHPJDDJJDB2XF663V843
 
 ## Выяснено
-- Реализация в orchestrator/mutation_run.py: `_reported_component` (поля единственного компонента
-  с `report` из targets.target), `profile_refusal` (мульти/чужой раннер — как прежде; у компонента
-  с отчётом — отказ при непустом workdir/install/env/tools/report_args/select, report не junit-xml,
-  команде не pytest), `run_command` (список `command` компонента, иначе suite_run._profile_command).
-  `_profile_refusal` — синоним. Карта регенерирована.
-- Долгоживущий файл задачи: 12/12 зелёные (6.8 с).
-- tests/test_01m5pwfg…_mutation_run_texts.py, tests/test_01m6yhh8…_poll_step.py — зелёные.
+- Код (orchestrator/mutation_run.py: profile_refusal, run_command, _reported_component) — в коммите 95a6aeead; 12/12 долгоживущих зелёные в среде роли.
+- Отказ гейта (AC-4 «контрольный прогон — итог неизвестен») — среда: гейт гоняет долгоживущий файл
+  интерпретатором pyenv 3.13.12 без pytest-timeout (в выводе гейта «Unknown config option: timeout»,
+  «[stack] venv не найден»). Внутри теста config.VENV_DIR — песочница, stack._main_copy_root() из
+  worktree проекта даёт .artel/projects/artel/repo (там нет .artel/venv) → sys.executable = pyenv →
+  внутренний pytest с `-p timeout -p xdist` не стартует → отчёта нет → «итог неизвестен».
+- Воспроизведено в шаге: подмена stack.pytest_python_executable на /usr/bin/python3 даёт тот же текст провала.
+- Внешний прогон гейта идёт pyenv-питоном потому, что запись пульта теперь компонент с report
+  (_run_full_suite_reported берёт `python3` команды как есть, по PATH пульта), а не через _pytest_command.
 
 ## Не сработало
-- tests/test_01m5npkp…_mutation_run.py в среде роли: 17/17 таймаут (и тест регистрации команды) —
-  среда (обёртка git роли), не правка; проверять CI/suite-run.
+- Починить в зоне нельзя: run_command обязан отдавать ["python3","-m","pytest"] (AC-1), канал прогона —
+  acceptance._pytest_command (вне зон, требование 4/«Не входит»).
 
 ## Где остановился
-- PLAN ready, guard прогнан. Шаг сдан.
+- PLAN status: escalate с батчем вопросов Оператору.
 
 ## Чего не хватило
-- Способа прогнать песочницы RealGitSandbox в среде роли без зависания.
+- Лога контрольного прогона гейта (во временном каталоге, удалён) — пришлось воспроизводить подменой интерпретатора.
