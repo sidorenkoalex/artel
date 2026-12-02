@@ -15,8 +15,9 @@ import time
 from dataclasses import dataclass, field
 
 from . import (agent_log, alerts, artifact_branch, budget, ci, config,
-              cycle_hint, fixation, fsm, lease, merge_after, models, parallel_limit, pause, pull,
-              rounds, runner, session, store, verify, zone_lock)
+              cycle_hint, fixation, fsm, lease, merge_after, models,
+              parallel_limit, pause, pull, rounds, runner, session, store,
+              verify, zone_lock)
 from .advance_gates import refusal_classes, spec_audit
 
 # Флаг «пришёл SIGTERM (команда `stop`, SPEC 01M1NWCHVTYQ0M8PCJ1YJ2N78P,
