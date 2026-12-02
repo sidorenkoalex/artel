@@ -26,6 +26,10 @@ schema_version: 5
 ветки `verifying`, зовёт стоп-кран `_hook_refusal_stop`: непустой исход —
 штатная остановка `auto_stop` с алертом attention, подсказка называет
 `artel.py log <id>` и `artel.py auto <id>`; состояние не меняется.
+Строка повторного запуска в подсказке собирается
+`cycle_hint.launch_text(conn, task_id, "auto")`, как у прочих остановок
+`auto.py` (возврат из verifying: f-строка мимо `cycle_hint` нарушала
+`tests/test_01m3xtfjcc5tg63fhw907gqm4d_launch_hint.py::LaunchHintTest::test_ac7_no_bare_cycle_hint_literals_outside_cycle_hint`).
 
 Бюджет SPEC ($45) не переоценивается: два модуля кода, две правки тестов
 по мандату.
@@ -54,6 +58,8 @@ tests/test_auto_escalated_return_rework_gate.py
 tests/test_01m44enqcrk02t2mwzb9hc3xhh_origin_push.py
 tests/test_01m5qr7kgyznvwdp5h86s9py04_origin_push_checks.py
 tests/test_artifact_branch_new_parent.py` — 144 passed.
+После возврата из verifying: `tests/test_01m3xtfjcc5tg63fhw907gqm4d_launch_hint.py
+tests/test_auto_cycle.py` — 71 passed; `plank-run` — 29 passed.
 
 ## Покрытие требований
 

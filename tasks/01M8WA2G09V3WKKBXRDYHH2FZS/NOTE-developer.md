@@ -1,17 +1,14 @@
 # Записка developer — 01M8WA2G09V3WKKBXRDYHH2FZS
 
 ## Выяснено
-- Реализация: `orchestrator/artifact_branch.py` — PUSH_REASON_HOOK, PUSH_HOOK_ADVICE, classify_push_failure (+ псевдоним _classify_push_failure), hook_refusal_text, repeated_hook_refusal, journal_push_outcome (переименована из _journal_push_outcome; внешних вызовов не было). `orchestrator/auto.py` — `_hook_refusal_stop`, `journaled_since` после записи старта, вызов сразу после проверки stop (до ветки verifying).
-- Тесты по мандату правлены: test_artifact_branch_server_retry.py:111–112,120; test_01m5rwnjezt6ya2vp7jk6f3rxs_one_push_per_command.py:334–335,346–347.
-- plank-run: 29 passed. Затронутые модули (8 файлов tests/) — 144 passed. Карта регенерирована.
-- PLAN.md status: ready, guard ок.
+- Реализация: `orchestrator/artifact_branch.py` — PUSH_REASON_HOOK, PUSH_HOOK_ADVICE, classify_push_failure (+ псевдоним), hook_refusal_text, repeated_hook_refusal, journal_push_outcome. `orchestrator/auto.py` — `_hook_refusal_stop`, вызов сразу после проверки stop.
+- Возврат из verifying (CI: test_ac7_no_bare_cycle_hint_literals_outside_cycle_hint): подсказка `_hook_refusal_stop` теперь собирает строку запуска через `cycle_hint.launch_text(conn, task_id, "auto")`. launch_hint + auto_cycle — 71 passed, plank-run — 29 passed. Карта регенерирована.
 
 ## Не сработало
-- `pytest -n 4` в шаге роли падает (воркеры «node down») — гонял последовательно.
-- `sed -i` и `ls` в оболочке роли требуют подтверждения/недоступны — правки через Edit, список файлов — `git ls-files`.
+- `pytest -n 4` в шаге роли падает (node down) — гонять последовательно.
 
 ## Где остановился
-- Шаг завершён, код не закоммичен (закоммитит пульт).
+- Шаг завершён, PLAN ready; код не закоммичен (закоммитит пульт).
 
 ## Чего не хватило
-- Ничего существенного.
+- Знания о сторожевом тесте AC-7 (tests/test_01m3xtfjcc5tg63fhw907gqm4d_launch_hint.py): любая строка «artel.py auto/run <id>» вне cycle_hint запрещена.
