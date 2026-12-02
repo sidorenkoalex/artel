@@ -33,12 +33,16 @@ budget_usd: 25
    `report_args`, `select`, команда `mutation-run` не отказывает и гонит
    патчи той же командой компонента в виде списка — тем же каналом, что у
    записи `test_profile` прежнего вида. Свои ключи pytest и свой отчёт junit
-   команда передаёт как сейчас.
+   команда передаёт как сейчас. Поле с пустым значением (`install: []`,
+   `select: []`, `report_args: []`, `tools: {}`) равносильно незаданному
+   полю: отказа требования 2 оно не даёт (записи песочницы образца
+   `tests/test_01m5npkpwfewtymbywvr797am6_mutation_run.py:102` несут
+   `install: []`, вид поля — `list0`, `targets.py:67`).
 2. Отказ с текстом «профиль проекта не поддержан командой mutation-run»
    остаётся у записи из нескольких компонентов, у раннера `pytest-own` и
    `compose`, у отчёта не `junit-xml`, у команды не pytest и у компонента с
    любым из полей требования 1 (`workdir`, `install`, `env`, `tools`,
-   `report_args`, `select`). Проверка полей читает поля компонента записи
+   `report_args`, `select`) с непустым значением. Проверка полей читает поля компонента записи
    проекта, а не только ответ `repo_context.profile_of`: тот не отдаёт
    `select`, `tools` и `report_args`. Поля `workdir` и `env` у единственного
    компонента допустимы только при раннере `pytest-own` или `compose`
@@ -61,13 +65,18 @@ budget_usd: 25
 
 AC-1. На записи того же вида, что запись пульта (один компонент `default`,
 команда `[python3, -m, pytest]`, `report: junit-xml`, `long_lived_dir`,
-`failure_errors`, `full_suite: ci`, `ci_job`), `profile_refusal` возвращает
-пустую строку, а `run_command` — список `["python3", "-m", "pytest"]`.
-Отдельный случай — та же запись с явным `runner: pult-pytest`: тот же исход
-(пустая строка и тот же список).
+`failure_errors`, `full_suite: ci`, `ci_job`, `install: []`),
+`profile_refusal` возвращает пустую строку, а `run_command` — список
+`["python3", "-m", "pytest"]`. Отдельный случай — та же запись с явным
+`runner: pult-pytest`: тот же исход (пустая строка и тот же список). Поле
+`install: []` в записи обязательно: пустое значение равносильно незаданному
+полю (требование 1), и реализация «ключ есть — отказ» на этом критерии
+краснеет.
 Поверхность решения: orchestrator.mutation_run.profile_refusal(target: str) -> str; orchestrator.mutation_run.run_command(target: str) -> list[str]
 
-AC-2. На записи прежнего вида `test_profile` с `report: junit-xml`
+AC-2. На записи прежнего вида `test_profile` с `report: junit-xml` и
+`install: []` (как записи песочницы образца,
+`tests/test_01m5npkpwfewtymbywvr797am6_mutation_run.py:102`)
 `profile_refusal` возвращает пустую строку, а `run_command` — тот же список
 `["python3", "-m", "pytest"]`, как сейчас.
 Поверхность решения: orchestrator.mutation_run.profile_refusal(target: str) -> str; orchestrator.mutation_run.run_command(target: str) -> list[str]
@@ -75,8 +84,9 @@ AC-2. На записи прежнего вида `test_profile` с `report: jun
 AC-3. `profile_refusal` возвращает отказ с прежним текстом «профиль проекта
 не поддержан командой mutation-run» — отдельным случаем на каждую запись:
 два компонента; компонент с `runner: pytest-own`; компонент с отчётом не
-`junit-xml`; компонент с командой не pytest; компонент с `select`;
-компонент с `tools`; компонент с `install`; компонент с `report_args`.
+`junit-xml`; компонент с командой не pytest; компонент с непустым
+`select`; компонент с непустым `tools`; компонент с непустым `install`;
+компонент с непустым `report_args`.
 Случаи `select`, `tools` и `report_args` — поля, которых нет в ответе
 `repo_context.profile_of`; каждый из них обязан дать отказ.
 Поверхность решения: orchestrator.mutation_run.profile_refusal(target: str) -> str
@@ -124,6 +134,12 @@ AC-4. Сценарий на песочнице команды (образец �
   равносильно незаданному) — AC-1, отдельный случай; отказ через команду при
   `runner: pytest-own` держит существующий тест
   (`tests/test_01m5npkpwfewtymbywvr797am6_mutation_run.py:1081`), в AC-4
-  отдельного случая нет. Сверено с кодом: `targets.py:104` (умолчание
+  отдельного случая нет. Решение второго возврата (поле с пустым значением
+  равносильно незаданному) — требования 1, 2; AC-1 и AC-2 (записи с
+  `install: []` обязаны дать пустую строку), AC-3 (отказ — только на
+  непустых значениях); сверено: `targets.py:67` (`install` — вид `list0`),
+  `repo_context.py:189-190`,
+  `tests/test_01m5npkpwfewtymbywvr797am6_mutation_run.py:102`; существующие
+  тесты не меняются. Сверено с кодом: `targets.py:104` (умолчание
   раннера `pult-pytest`), `targets.py:110`, `:1681-1688`,
   `repo_context.py:189-190`.
