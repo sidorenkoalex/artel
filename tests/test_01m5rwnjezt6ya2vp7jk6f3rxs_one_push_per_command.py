@@ -332,7 +332,7 @@ def _reject(sb, on: bool) -> None:
 
 def test_rejected_origin_one_failure_per_command_then_success(env):
     """origin отвергает запись: три коммита в команде — одна запись отказа
-    прежнего текста; следующая команда — одна запись успеха (AC-8).
+    серверной проверки; следующая команда — одна запись успеха (AC-8).
 
     Ловит мутацию: коммит в команде отправляется сразу — три записи отказа.
     Ловит мутацию: досылка без правила `_last_send_failed` — успеха после
@@ -343,8 +343,8 @@ def test_rejected_origin_one_failure_per_command_then_success(env):
     area(lambda: [commit(TASK, n) for n in ("A.md", "B.md", "C.md")])
     failed = journal(TASK, PUSH_FAILED)[failed0:]
     assert len(failed) == 1
-    assert failed[0].startswith(artifact_branch.PUSH_REASON_NON_FAST_FORWARD)
-    assert failed[0].endswith("— свести merge-коммитом")
+    assert failed[0].startswith(artifact_branch.PUSH_REASON_HOOK)
+    assert failed[0].endswith(artifact_branch.PUSH_HOOK_ADVICE)
     _reject(env.sb, False)
     ok0 = len(journal(TASK, PUSH_OK))
     area(lambda: commit(TASK, "D.md"))
