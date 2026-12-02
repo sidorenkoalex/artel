@@ -447,8 +447,10 @@ _JUNIT_NAME_SEP = "::"
 
 def in_outcome_bounds(profile) -> bool:
     """Профиль в границе проверок исхода тестов критериев (требование 2):
-    компонент записи `components:` с `report`. Артель, `test_profile` (в
-    том числе `pytest-own` с `report`) и компоненты без `report` — вне."""
+    компонент записи `components:` с `report` — у пульта с 02.12 (запись
+    `artel` — компонент `default`, ADR-0033 п.4) и у внешних проектов.
+    `test_profile` (в том числе `pytest-own` с `report`) и компоненты без
+    `report` — вне."""
     return (profile is not None and project_profile.reported(profile)
             and bool(getattr(profile, "from_components", False)))
 
