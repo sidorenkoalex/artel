@@ -38,8 +38,13 @@ hook declined)`) сейчас попадает в «прочее rejected» и �
    «прочее `rejected` — non-fast-forward». Слова `hook`, `declined`, `rejected`
    вне скобок строки `[remote rejected]` (в строках `remote:` сервера)
    признаком не считаются. Сеть не опрашивается. Классификатор доступен
-   публичным именем `artifact_branch.classify_push_failure` (решение ANSWER-1;
-   закрытое имя может остаться внутренним вызовом модуля).
+   публичным именем `artifact_branch.classify_push_failure` (решение ANSWER-1).
+   Закрытое имя `artifact_branch._classify_push_failure` сохраняется —
+   псевдонимом или обёрткой публичной функции с тем же поведением; удалять или
+   переименовывать его нельзя, его вызовы в существующих тестах
+   (`tests/test_artifact_branch_push.py:23`, помощник `classify`
+   `tests/test_artifact_branch_server_retry.py:25`) не правятся (решение 1
+   гейта SPEC).
 3. Новая публичная функция `artifact_branch.hook_refusal_text(stderr: str) -> str`
    — текст сервера: строки потока ошибок, начинающиеся с `remote:`, без этого
    префикса и без пробелов по краям, пустые пропускаются; затем — текст в
@@ -90,7 +95,10 @@ hook declined)`) сейчас попадает в «прочее rejected» и �
    - `tests/test_artifact_branch_server_retry.py::AttemptPushRetryTest::test_server_then_other_reason_stops_retry`
      — `:120`: ожидаемое значение `artifact_branch.PUSH_REASON_NON_FAST_FORWARD`
      → `artifact_branch.PUSH_REASON_HOOK` при том же `assertEqual`; число
-     попыток и пауз (`:121–123`) не меняется;
+     попыток и пауз (`:121–123`) не меняется; докстринг метода (`:111–112`,
+     «причина — последнего ответа (non-fast-forward)») правится вместе с
+     `:120` под тем же мандатом и называет новую причину (решение 6 гейта
+     SPEC);
    - `tests/test_01m5rwnjezt6ya2vp7jk6f3rxs_one_push_per_command.py::test_rejected_origin_one_failure_per_command_then_success`
      — `:346`: `startswith(PUSH_REASON_NON_FAST_FORWARD)` →
      `startswith(PUSH_REASON_HOOK)`; `:347`: `endswith("— свести merge-коммитом")`
@@ -121,7 +129,9 @@ git.
 AC-1. Классификатор отказа отправки на переборе литералов (`parametrize`)
 возвращает: `PUSH_REASON_HOOK` — для `HOOK`;
 `" ! [remote rejected] a -> a (hook declined)"`;
-`" ! [remote rejected] a -> a (protected branch hook declined)"`.
+`" ! [remote rejected] a -> a (protected branch hook declined)"`;
+`" ! [remote rejected] main -> main (Pre-Receive Hook Declined)"` (прописные
+буквы — «регистр не важен», требование 2).
 `PUSH_REASON_NON_FAST_FORWARD` — для
 `" ! [rejected]        a -> a (fetch first)\nerror: failed to push some refs"`;
 `"non-fast-forward updates"`;
@@ -137,18 +147,21 @@ AC-1. Классификатор отказа отправки на перебо
 `"fatal: unable to access '../origin.git': could not resolve host"`.
 Ловит мутацию: признак хука проверяется раньше локального отказа git или
 раньше признаков 5xx; признак ищется подстрокой `hook` в любом месте текста;
-ветка хука убрана (отказ хука снова «non-fast-forward»).
+ветка хука убрана (отказ хука снова «non-fast-forward»); признак хука
+сопоставляется с неприведённым текстом — прописные буквы дают другую причину.
 Поверхность решения: orchestrator.artifact_branch.classify_push_failure(stderr: str) -> str
 
 AC-2. Текст сервера из потока ошибок: `HOOK` → ровно
 `"=== COMMIT REJECTED ===; Error: commit author does not match the pushing account; pre-receive hook declined"`;
 40 строк вида `remote: ` и 30 знаков `x` после префикса, без строки
-`[remote rejected]` → длина итога ровно 500 и итог не оканчивается пустым
-элементом (`"; "` в конце нет); две строки `[remote rejected]` с
+`[remote rejected]` → длина итога ровно 500; две строки `[remote rejected]` с
 `(pre-receive hook declined)` и `(hook declined)` без строк `remote:` → ровно
-`"pre-receive hook declined; hook declined"`. Ловит мутацию: префикс `remote:`
-или хвостовые пробелы остаются; текст в скобках не добавлен или берётся только
-из первой строки отказа; обрезки нет.
+`"pre-receive hook declined; hook declined"`; `"remote: a\nremote: \nremote: b"`
+(без строки `[remote rejected]`) → ровно `"a; b"`. Ловит мутацию: префикс
+`remote:` или хвостовые пробелы остаются; текст в скобках не добавлен или
+берётся только из первой строки отказа; обрезки нет; пустая строка `remote:`
+даёт пустой элемент или при отсутствии `[remote rejected]` добавляется пустая
+часть — итог не равен `a; b`.
 Поверхность решения: orchestrator.artifact_branch.hook_refusal_text(stderr: str) -> str
 
 AC-3. Запись журнала об отказе причины `PUSH_REASON_HOOK` при
@@ -175,23 +188,36 @@ AC-4. Повтор отказа хука по журналу на перебор
 двумя отказами хука не сбрасывает счёт; хватает одного отказа.
 Поверхность решения: orchestrator.artifact_branch.repeated_hook_refusal(rows: list[dict], since: int) -> str | None
 
-AC-5. Сценарий подключения (требование 6): песочница цикла `auto` без агента
-и сети — подмена запуска шага роли заготовленным шагом, как класс `FakeRun` в
-`tests/test_auto_cycle.py`, либо фикстура `light_transition`
-(`tests/fixtures.py`). Задача в состоянии с ролью; в журнале до старта — две
-записи отказа `H`; подменённый шаг роли пишет в журнал ещё одну запись `H` и
-состояние не меняет. Команда `auto` задачи запускает ровно один шаг роли и
-останавливается: последняя запись «auto остановлен» содержит «серверной
+AC-5. Сценарий подключения (требование 6) в двух состояниях задачи, где цикл
+`auto` принимает это решение: состояние с агентской ролью и `verifying`.
+Песочница цикла `auto` без агента и сети — подмена запуска шага роли
+заготовленным шагом, как класс `FakeRun` в `tests/test_auto_cycle.py`, либо
+фикстура `light_transition` (`tests/fixtures.py`); статус CI — подмена
+`ci.verifying_status`, паузы опроса — без настоящего сна.
+(а) Задача в состоянии с ролью; в журнале до старта — две записи отказа `H`;
+подменённый шаг роли пишет в журнал ещё одну запись `H` и состояние не
+меняет. Команда `auto` задачи запускает ровно один шаг роли и останавливается.
+(б) Задача в `verifying`; в журнале до старта — одна запись `H`; подменённый
+статус CI на первом опросе пишет в журнал запись `H` и возвращает «проверки
+идут» (задача остаётся в `verifying`). Команда `auto` останавливается на верху
+следующей итерации до ветки `verifying` (`orchestrator/auto.py:1131`): статус
+CI опрошен ровно один раз (повторный опрос валит тест, а не уходит в ожидание
+CI).
+В обоих вариантах: последняя запись «auto остановлен» содержит «серверной
 проверкой» и строку, которую сам тест получает вызовом
 `artifact_branch.repeated_hook_refusal` на журнале задачи (записи до этой
-остановки, `since` — индекс записи сразу после записи старта `auto`); открыт
-алерт `attention` задачи; состояние задачи прежнее. Ловит мутацию: проверка не
-вызвана из цикла (шагов больше одного, до лимита); `since` не передан
-(остановка до первого шага); текст отказа не попал в причину остановки;
-остановка без алерта. Строки поверхности нет: критерий проверяет связку
-цикла с уже названной поверхностью AC-4 — последовательность шагов цикла и
-записей журнала, отдельного нового решения в нём нет; цикл — единственная
-команда, принимающая это решение (команда `run` вне цикла — «Не входит»).
+остановки, `since` — индекс записи сразу после записи старта `auto`); вывод
+команды (подсказка остановки) содержит `artel.py log <id>` и
+`artel.py auto <id>` с номером этой задачи; открыт алерт `attention` задачи;
+состояние задачи прежнее. Ловит мутацию: проверка не вызвана из цикла
+(шагов больше одного, до лимита); `since` не передан (остановка до первого
+шага); текст отказа не попал в причину остановки; остановка без алерта;
+проверка повтора стоит после ветки `verifying` или рядом с пределом шагов —
+задача в `verifying` не останавливается; подсказка остановки потеряна или
+без номера задачи. Строки поверхности нет: критерий проверяет связку цикла с
+уже названной поверхностью AC-4 — последовательность шагов цикла и записей
+журнала, отдельного нового решения в нём нет; цикл — единственная команда,
+принимающая это решение (команда `run` вне цикла — «Не входит»).
 
 AC-6. Неизменность записи «non-fast-forward» (требование 7): запись журнала
 об отказе причины `PUSH_REASON_NON_FAST_FORWARD` при
@@ -202,10 +228,9 @@ AC-6. Неизменность записи «non-fast-forward» (требова
 содержит «локальный sha aaa, origin sha bbb» и оканчивается
 «— свести merge-коммитом». Ловит мутацию: ветка хука поглотила
 non-fast-forward (совет хука или без sha); совет «свести merge-коммитом»
-пропал. Критерий заменяет покрытие, которое правка `:347`
-(требование 9) снимает с функции из
-`tests/test_01m5rwnjezt6ya2vp7jk6f3rxs_one_push_per_command.py`, — см.
-«Матрица неослабления».
+пропал. Свойство держит и неизменный
+`tests/test_artifact_branch_push.py:161–176`; критерий дублирует его в файле
+тестов модуля — см. «Матрица неослабления».
 Поверхность решения: orchestrator.artifact_branch.journal_push_outcome(task_id: str, branch: str, ok: bool, reason: str, stderr: str, repo: Path, attempts: int = 1) -> None (выход — записи журнала задачи)
 
 ## Матрица неослабления
@@ -216,7 +241,8 @@ non-fast-forward (совет хука или без sha); совет «свес�
 | то же `:120` | отказ хука классифицируется как «non-fast-forward» — `tests/test_artifact_branch_server_retry.py:120` | исчезает вместе с механизмом (требование 2 меняет классификацию намеренно) | — | ок |
 | `tests/test_01m5rwnjezt6ya2vp7jk6f3rxs_one_push_per_command.py::test_rejected_origin_one_failure_per_command_then_success` `:346`: `startswith(PUSH_REASON_NON_FAST_FORWARD)` → `startswith(PUSH_REASON_HOOK)` | причина в записи отказа при настоящем хуке origin — `tests/test_01m5rwnjezt6ya2vp7jk6f3rxs_one_push_per_command.py:346` | остаётся | та же функция `:346` в новом значении; AC-1, AC-3 | ок (мандат на гейте SPEC, ANSWER-1) |
 | то же, `:347`: `endswith("— свести merge-коммитом")` → `endswith(PUSH_HOOK_ADVICE)` | совет в записи отказа при настоящем хуке — `:347` | остаётся | та же функция `:347` в новом значении; AC-3 | ок (мандат на гейте SPEC, ANSWER-1) |
-| то же, `:347` | совет «свести merge-коммитом» и пара sha в записи «non-fast-forward» — единственное покрытие `tests/test_01m5rwnjezt6ya2vp7jk6f3rxs_one_push_per_command.py:347` (иных утверждений с этим советом в `tests/` нет) | остаётся (требование 7) | AC-6 (`tests/test_artifact_branch.py`) | ок при условии: AC-6 |
+| то же, `:347` | совет «свести merge-коммитом» в записи «non-fast-forward» — `tests/test_01m5rwnjezt6ya2vp7jk6f3rxs_one_push_per_command.py:347` (при настоящем хуке) и `tests/test_artifact_branch_push.py:161–176` (`test_journals_both_sha_direction_and_the_merge_hint`: пара sha и «merge-коммитом» при отказе `fetch first`) | остаётся (требование 7) | `tests/test_artifact_branch_push.py:161–176` без изменений; AC-6 (`tests/test_artifact_branch.py`) его дублирует | ок |
+| `tests/test_artifact_branch_server_retry.py::AttemptPushRetryTest::test_server_then_other_reason_stops_retry` докстринг `:111–112`: «(non-fast-forward)» → новая причина | описание метода, утверждений нет | остаётся (текст следует за `:120`) | тот же метод `:120` | ок (мандат на гейте SPEC, решение 6) |
 | то же, прочие утверждения функции | одна запись отказа на команду, одна запись успеха после снятия хука — `:345`, далее по функции | остаётся | та же функция без изменений | ок |
 
 ## Оценка объёма и деление
@@ -258,6 +284,16 @@ non-fast-forward (совет хука или без sha); совет «свес�
 ## Материалы
 
 - ТЗ: `tasks/01M8WA2G09V3WKKBXRDYHH2FZS/TZ.md`; ответ Оператора: `ANSWER-1.md`.
+- Решения Оператора на гейте SPEC (первый возврат) — где исполнены, сверены с
+  кодом базы: 1 — требование 2 (закрытое имя сохраняется; держат неизменные
+  `tests/test_artifact_branch_push.py:23`, `tests/test_artifact_branch_server_retry.py:25`);
+  2 — AC-2 (случай `a; b`, снято не различающее утверждение); 3 — AC-5 (б),
+  ветка `verifying` `orchestrator/auto.py:1131`; 4 — AC-5, подсказка печатается
+  `auto_stop` (`orchestrator/auto.py:625`) строкой «дальше:» вывода, в журнал
+  не пишется — проверяется по выводу; 5 — AC-1 (прописные буквы); 6 —
+  «Матрица неослабления» и требование 9 (докстринг `:111–112`). Все тесты —
+  на временных дублёрах (заглушки `store`/`gitcmd`, песочница цикла), не на
+  настоящем репозитории.
 - Признаки хука в других местах пульта: `fsm_merge_gate._MAIN_MOVED_PUSH_MARKERS`
   (`:1358`), `advance_gates/tests_writing._SERVER_REJECT_MARKERS` (`:119`).
 - Образец счёта «одно основание подряд»: `orchestrator/auto.py:813`
