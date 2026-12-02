@@ -7,7 +7,8 @@
 брифа тем же способом, каким уже пользуется CI-джоба `codebase-map`
 (`.github/workflows/ci.yml`, tasks/T027): диапазон `built_at_sha..HEAD`
 по путям `orchestrator/*.py`, `scripts/*.py`, `tests/*.py`. Расхождение —
-регенерация до сборки; сбой регенерации или самой сверки — алерт и честная
+сборка карты в памяти до сборки брифа, без записи в главную копию; сбой
+сборки или самой сверки — алерт и честная
 пометка в тексте, не молчаливая выдача стухшей карты (ADR-0003 §3б,
 «никогда молчаливое доверие»).
 """
@@ -16,7 +17,6 @@ import hashlib
 import posixpath
 import re
 import secrets
-import subprocess
 import sys
 from pathlib import Path
 
@@ -336,13 +336,13 @@ def _stale_paths(base_sha: str) -> list[str] | None:
     Не путать с пустым списком: пустой список — сверка прошла и
     расхождений нет (требование 6). `None` — сверка не прошла, и молчаливо
     трактовать её как «расхождений нет» запрещает ADR-0003 §3б ровно тем
-    же способом, что и отказ регенерации (требование 7) — вызывающий код
+    же способом, что и отказ сборки карты (требование 7) — вызывающий код
     обязан завести тот же алерт и пометку, не тихо отдать карту как
     свежую (REVIEW T028 итерация 1, замечание major).
 
-    Сверка — в `config.ROOT` (главная копия пульта), явно: генератор
-    карты (`_regenerate_map`) пишет и коммитит именно туда, не в клон
-    задачи."""
+    Сверка — в `config.ROOT` (главная копия пульта), явно: закоммиченная
+    карта пульта и дерево, от которого строится свежая (`_built_map_text`),
+    — главная копия, не клон задачи."""
     res = gitcmd.in_repo(config.ROOT, "diff", "--name-only", base_sha,
                          "HEAD", "--", *MAP_WATCH_GLOBS)
     if res.returncode != 0:
@@ -350,45 +350,42 @@ def _stale_paths(base_sha: str) -> list[str] | None:
     return [p for p in res.stdout.splitlines() if p]
 
 
-def _regenerate_map(conn, task_id: str) -> tuple[str | None, str]:
-    """Перегон `scripts/codebase_map.py` в корне пульта — тот же генератор,
-    которым уже пользуется CI-джоба `codebase-map` (tasks/T027).
+# Сборка карты в памяти на время процесса по ключу (корень главной копии,
+# sha её HEAD): повторная сборка брифа при том же HEAD карту не строит
+# (SPEC 01M8WA24FQVXAAG8VJ1P7D3KW9, требование 4). Сбой сборки сюда не
+# кладётся — следующий бриф попробует снова.
+_MAP_BUILD_CACHE: dict[tuple[str, str], str] = {}
 
-    Пишет файл на диск в `config.ROOT` (контракт генератора, tasks/T027) —
-    в главную копию пульта; с worktree-нормой (T045) это НЕ cwd роли
-    (тот — worktree задачи): текст карты читается в память для брифа,
-    а правка в главной копии — побочный след генератора, не изменение
-    для агента. Оставлять её незакоммиченной всё равно нельзя (грязная
-    главная копия — ложные срабатывания сверок целостности; REVIEW T028
-    итерация 1, blocker) — поэтому сразу после чтения регенерированного
-    текста в память рабочее дерево возвращается к закоммиченному
-    состоянию (`git checkout --`), и это происходит здесь же, до старта
-    агента (`runner.cmd_run` зовёт сборку брифа раньше `run_agent_once`).
-    Откат не удался — использованный текст всё равно возвращается (он уже
-    прочитан), но заводится отдельный алерт: тихо оставить рабочее дерево
-    грязным запрещает тот же принцип, что и молчаливую выдачу стухшей
-    карты.
 
-    Возвращает (текст_карты, причина_отказа) — текст `None` при отказе
-    самой регенерации.
-    """
-    # Интерпретатор процесса пульта, не `python3` из PATH (SPEC
-    # 01M4JMMH70NWJG72G422BFY1KC, требование 1).
-    regen = subprocess.run([sys.executable, "scripts/codebase_map.py"],
-                           cwd=config.ROOT, capture_output=True, text=True)
-    if regen.returncode != 0:
-        reason = regen.stderr.strip()[:200] or f"код возврата {regen.returncode}"
-        return None, reason
-    text = (config.ROOT / MAP_REL).read_text(encoding="utf-8")
-    restore = gitcmd.in_repo(config.ROOT, "checkout", "--", MAP_REL)
-    if restore.returncode != 0:
-        alerts.raise_alert(
-            conn, store.task_target(conn, task_id), "incident",
-            "brief.codebase_map_restore",
-            f"{MAP_REL} регенерирован в рабочем дереве {config.ROOT}, но "
-            f"откат правки (git checkout --) не удался — файл остаётся "
-            f"незакоммиченным в общем рабочем дереве пульта")
-    return text, ""
+def reset_map_build_cache() -> None:
+    """Сброс кэша сборки карты (`_MAP_BUILD_CACHE`)."""
+    _MAP_BUILD_CACHE.clear()
+
+
+def _built_map_text(root: Path, sha: str) -> str:
+    """Текст карты `root` при HEAD `sha`, собранный в памяти генератором
+    (`codebase_map.build_text`) — без дочернего процесса и без записи
+    `docs/codebase-map.md` в главную копию (SPEC 01M8WA24FQVXAAG8VJ1P7D3KW9,
+    требование 1: прежняя запись с откатом `git checkout --` оставляла
+    главную копию грязной при сбое отката и гонке двух сборок).
+    Исключение сборки пробрасывается вызывающему и в кэш не попадает."""
+    key = (str(root), sha)
+    if key not in _MAP_BUILD_CACHE:
+        _MAP_BUILD_CACHE[key] = codebase_map.build_text(root, sha)
+    return _MAP_BUILD_CACHE[key]
+
+
+def _root_head_sha() -> tuple[str, str]:
+    """(sha HEAD главной копии, причина отказа). Ненулевой код или пустой
+    вывод `rev-parse HEAD` — отказ: строить карту от пустого sha значило бы
+    отдать роли карту с ложным `built_at_sha`."""
+    res = gitcmd.in_repo(config.ROOT, "rev-parse", "HEAD")
+    sha = res.stdout.strip() if res.returncode == 0 else ""
+    if sha:
+        return sha, ""
+    detail = (res.stderr or "").strip()[:200] or "пустой вывод"
+    return "", (f"HEAD главной копии не прочитан (rev-parse HEAD, код "
+                f"{res.returncode}: {detail})")
 
 
 def _stale_note(conn, task_id: str, base_sha: str, message: str,
@@ -401,12 +398,16 @@ def _stale_note(conn, task_id: str, base_sha: str, message: str,
 
 
 def _fresh_map_text_and_note(conn, task_id: str) -> tuple[str, str]:
-    """(текст карты — как есть на диске/после регенерации, БЕЗ пометки;
-    пометка стухлости или пустая строка).
+    """(текст карты — как есть на диске либо собранный в памяти, БЕЗ
+    пометки; пометка стухлости или пустая строка).
 
     Расхождение по `MAP_WATCH_GLOBS` в диапазоне `built_at_sha..HEAD` —
-    регенерация до сборки брифа (требование 5, 6, AC-5, AC-6); сбой
-    регенерации, как и сбой самой сверки свежести, — алерт
+    сборка карты в памяти от HEAD главной копии до сборки брифа (требование
+    5, 6, AC-5, AC-6 задачи T028; SPEC 01M8WA24FQVXAAG8VJ1P7D3KW9,
+    требование 3): совпадение с закоммиченной по содержимому без
+    `built_at_sha` — роль получает закоммиченный текст, отличие —
+    построенный. Сбой сборки или чтения HEAD, как и сбой самой сверки
+    свежести, — алерт
     (`alerts.raise_alert`, дедуп по (target, kind, source, message) уже
     встроен) и явная пометка с использованным `built_at_sha` и путями
     расхождения, карта — прежняя, непереписанная версия (требование 7,
@@ -430,11 +431,21 @@ def _fresh_map_text_and_note(conn, task_id: str) -> tuple[str, str]:
             "(diff --name-only)", ["неизвестно — git не ответил"])
     if not stale:
         return text, ""
-    regenerated, reason = _regenerate_map(conn, task_id)
-    if regenerated is not None:
-        return regenerated, ""
-    message = f"регенерация {MAP_REL} не удалась: {reason}"
-    return text, _stale_note(conn, task_id, base_sha, message, stale)
+    sha, reason = _root_head_sha()
+    if not sha:
+        return text, _stale_note(
+            conn, task_id, base_sha,
+            f"сборка {MAP_REL} не удалась: {reason}", stale)
+    try:
+        built = _built_map_text(config.ROOT, sha)
+    except Exception as exc:  # noqa: BLE001 — любой сбой сборки — пометка и алерт
+        message = (f"сборка {MAP_REL} не удалась: "
+                   f"{type(exc).__name__}: {str(exc)[:200]}")
+        return text, _stale_note(conn, task_id, base_sha, message, stale)
+    if (codebase_map.content_without_sha(built)
+            == codebase_map.content_without_sha(text)):
+        return text, ""
+    return built, ""
 
 
 def fresh_map_text(conn, task_id: str) -> str:
@@ -1216,7 +1227,7 @@ def developer_brief(conn, task_id: str) -> str:
 
     Карта — облегчённой проекцией (SPEC 01M1RFQ52S0VD22J628TXX96XS,
     требования 2/3): `codebase_map.project_for_brief`, применённая к
-    тексту ПОСЛЕ сверки свежести/регенерации (`_fresh_map_text_and_note`)
+    тексту ПОСЛЕ сверки свежести/сборки в памяти (`_fresh_map_text_and_note`)
     — единственное место правил проекции остаётся в `scripts/
     codebase_map.py`, этот модуль их не дублирует.
 
@@ -1610,7 +1621,7 @@ def analyst_map_component(conn, task_id: str) -> str:
     Карта — той же облегчённой проекцией, тем же способом, что у
     developer (SPEC 01M1RFQ52S0VD22J628TXX96XS, требование 3, AC-10):
     `codebase_map.project_for_brief` поверх `fresh_map_text` (сверка
-    свежести/регенерация — как есть, порядок «пометка стухлости раньше
+    свежести/сборка в памяти — как есть, порядок «пометка стухлости раньше
     заголовка компонента» у analyst не меняется — `fresh_map_text` уже
     отдаёт пометку и текст одной строкой, проекция применяется к ней
     целиком: пометка не начинается с «## », поэтому в шапку проекции
