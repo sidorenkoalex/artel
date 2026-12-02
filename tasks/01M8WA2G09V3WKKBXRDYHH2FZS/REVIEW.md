@@ -2,98 +2,72 @@
 task: 01M8WA2G09V3WKKBXRDYHH2FZS
 type: review
 author_role: reviewer
-status: changes_requested
-iteration: 1
+status: approved
+iteration: 2
 schema_version: 5
 ---
 
 # REVIEW: отказ серверной проверки при отправке документов — своя причина и остановка на повторе
 
 ## Фаза A — план
-- Таблица покрытия PLAN полна: требования 1–9 → шаги 1–3 (+ шаг 4 — карта).
-- Шаги размера MR, подход согласован с архитектурой (новая ветка классификатора
-  между 5xx и «прочим rejected», ранний `return` в `journal_push_outcome`,
-  стоп-кран в цикле по образцу `_step_limit_stop`).
-- «Влияние на систему» совпадает с diff (4 файла кода/тестов + карта). Но
-  утверждение PLAN «собственных тестов в `tests/` не добавлено — непокрытых
-  планкой свойств задача не вводит» противоречит ADR-0018 п.3: планка разовая,
-  после мержа её не гоняет никто — см. R1-F1.
+- Таблица покрытия полна: требования 1–9 → шаги 1–3, требование 6 — шаги 2 и 5
+  (шаг 5 — сторож R1-F1), шаг 4 — карта.
+- «Влияние на систему» обновлено и совпадает с diff итерации
+  (`git diff 00ec49d51 HEAD --stat`: `orchestrator/auto.py` — только перенос
+  импорта, новый `tests/test_auto.py`, карта). Прежнее утверждение «непокрытых
+  планкой свойств нет» снято, назван сторож после мержа.
 
 ## Соответствие SPEC
 
 | Требование | Вердикт | Комментарий |
 |---|---|---|
-| 1 | OK | `orchestrator/artifact_branch.py:86` |
-| 2 | OK | `_HOOK_PATTERN` (`:108`) — текст последних скобок строки `[remote rejected]`, `\bhook declined\)`, `IGNORECASE`; проверка после локального отказа и 5xx, до «прочего rejected» (`:500`); `_classify_push_failure` — псевдоним (`:508`). Случаи AC-1 (в т.ч. `remote: hook declined …` + `(failed to update ref)`) зелёные |
-| 3 | OK | `hook_refusal_text` (`:512`): `remote:` без префикса/пробелов, пустые пропущены, затем скобки каждой `[remote rejected]`, `; `, `[:500]` |
-| 4 | OK | ветка хука до ветки non-fast-forward (`:604–610`), git/sha не вызываются (AC-3 с провалом на `gitcmd.subprocess.run` зелёный); `PUSH_HOOK_ADVICE` без «свести/merge/force» |
-| 5 | OK | `repeated_hook_refusal` (`:526`): два последних исхода — отказы хука, последний на индексе ≥ `since`; `detail or ""` защищает от NULL |
-| 6 | OK | `journaled_since` после записи старта (`auto.py:1113`); проверка сразу после stop, до ветки `verifying` (`auto.py:1150`); `Stop(..., alert=True)`, подсказка через `cycle_hint.launch_text`, состояние не меняется. Но после мержа свойство без сторожа — R1-F1 |
-| 7 | OK | ветки «сервер», «non-fast-forward» (sha + «свести merge-коммитом»), повтор 5xx, правило досылки не тронуты; `tests/test_artifact_branch_push.py` зелёный |
-| 8 | OK | докстринг модуля (`:37–42`) и классификатора называют новую причину |
-| 9 | OK | правки ровно по ANSWER-2: `test_artifact_branch_server_retry.py:112,120`, `test_01m5rwnjezt6ya2vp7jk6f3rxs_one_push_per_command.py:335,346,347`; вид утверждений прежний, прочие утверждения/фикстуры не тронуты; гейт исходов — «покрыто мандатом ANSWER-2» |
+| 1 | OK | без изменений с итерации 1 (`orchestrator/artifact_branch.py:86`) |
+| 2 | OK | без изменений; AC-1 планки зелёный |
+| 3 | OK | без изменений; AC-2 зелёный |
+| 4 | OK | без изменений; AC-3/AC-6 зелёные |
+| 5 | OK | без изменений; AC-4 зелёный |
+| 6 | OK | `orchestrator/auto.py:786–801,1114,1151` без изменений; теперь держит долгоживущий `tests/test_auto.py::test_auto_stops_on_second_hook_refusal` (три случая: `in_dev` 2 отказа до старта → 1 шаг; `in_dev` 0 → 2 шага; `verifying` 1 → один опрос CI) |
+| 7 | OK | без изменений; `tests/test_artifact_branch_push.py` зелёный |
+| 8 | OK | без изменений |
+| 9 | OK | правки тестов по мандату ANSWER-2 не менялись в этой итерации; гейт исходов — «покрыто мандатом ANSWER-2» |
 
-Сверка изменённых утверждений с base: `git diff a2ee7b283...HEAD -- tests/` —
-ровно 3 строки утверждений + 2 строки докстрингов, все в мандате ANSWER-2;
-сужения данных, переноса под условие, правки помощников/фикстур нет.
+Тесты итерации: новый `tests/test_auto.py` — без импорта
+`orchestrator.artifact_branch`/`orchestrator.gitcmd` (рамка ANSWER-3 соблюдена),
+состояние меняется только через `monkeypatch` и песочницу `light_transition`;
+заявка «Ловит мутацию» называет наблюдаемые расхождения (лишний шаг роли/опрос
+CI валит заготовку, остановка до первого шага, отсутствие алерта, подсказка без
+номера). Существующие тесты не тронуты; `TimeWithSleep` — уже существующий
+помощник `tests/sandbox.py:472`, новых функций в sandbox нет.
 
 ## Замечания
 
-- major — `orchestrator/auto.py:785–800,1113,1150` и `orchestrator/artifact_branch.py:512–539` —
-  долгоживущие свойства задачи закрыты только разовой планкой: остановку `auto`
-  на втором подряд отказе хука (требование 6), `repeated_hook_refusal`
-  (требование 5, учёт `since`, разрыв пары успехом/другой причиной) и текст
-  сервера в записи (`hook_refusal_text`, требования 3–4) в `tests/` не держит
-  ни один тест (обе группы планки — `Группа: разовый`; правленные по мандату
-  тесты держат только причину и совет). Сценарий: последующая правка цикла
-  переносит/удаляет вызов `_hook_refusal_stop` или ломает учёт `since` — CI и
-  все гейты зелёные, `auto` снова оплачивает 11 одинаковых отказов, как
-  06.11. ANSWER-3 разрешил увести в планку AC-5 только «если без импортов
-  `orchestrator.artifact_branch`/`orchestrator.gitcmd` не собрать»; препятствие
-  — лишь формулировка AC-5 (ожидаемая строка вызовом `repeated_hook_refusal`),
-  а само свойство сторожем собирается без этих импортов: записи отказа через
-  `store.journal` с литералами действия `"push артефактной ветки FAILED"` и
-  текста `"отказ серверной проверки: …"`, ожидаемый `detail` — тот же литерал.
-  Предложение: долгоживущий тест в `tests/test_auto.py` (в зонах SPEC) —
-  песочница `light_transition`, два состояния (агентская роль и `verifying`),
-  без импорта `artifact_branch`/`gitcmd`, с заявкой «Ловит мутацию» (проверка
-  не вызвана из цикла; `since` не учтён; проверка после ветки `verifying`).
-  Сторож `hook_refusal_text` в существующих тестах отправки поставить нельзя
-  (ANSWER-2 п.2 запрещает их трогать), поэтому обязательный минимум — сторож
-  цикла; если и это противоречит рамке ANSWER-3 по мнению
-  разработчика — `rejected` с обоснованием либо эскалация Оператору.
-- minor — `orchestrator/auto.py:17–19` — импорт перекомпонован с переполнением
-  строки (`cycle_hint, fixation, … pause, pull,` ~94 знака) при том, что
-  соседние строки выровнены по ~79 — переразбить перенос, как было.
+Новых замечаний нет.
 
 ## Реестр замечаний
 
 | id | статус | файл/строка | суть | последствие | решение |
 |---|---|---|---|---|---|
-| R1-F1 | fixed | orchestrator/auto.py:785–800,1113,1150; orchestrator/artifact_branch.py:512–539 | остановка `auto` на повторе отказа хука и `repeated_hook_refusal` держатся только разовой планкой, сторожа в `tests/` нет | регрессия стоп-крана после мержа не ловится CI — повторяется ущерб 06.11 | fixed: новый `tests/test_auto.py::test_auto_stops_on_second_hook_refusal` — песочница `light_transition`, без импорта `artifact_branch`/`gitcmd` (отказы — литералы журнала через `store.journal`), три случая: `in_dev` с двумя отказами до старта (один шаг), `in_dev` без отказов до старта (два шага — одного отказа мало), `verifying` с одним отказом (один опрос CI); заявка «Ловит мутацию». Проверено временными мутациями — красный на каждой: вызов убран; `since`=0; проверка после ветки `verifying`; хватает одного отказа (`repeated_hook_refusal`); текст отказа не в причине; `alert=False` |
-| R1-F2 | fixed | orchestrator/auto.py:17–19 | строка импорта ~94 знака после перекомпоновки | только читаемость | fixed: импорт переразбит по ~79 знаков (`orchestrator/auto.py:17–20`) |
+| R1-F1 | accepted | orchestrator/auto.py:786–801,1114,1151; orchestrator/artifact_branch.py:512–539 | остановка `auto` на повторе отказа хука держалась только разовой планкой | регрессия стоп-крана после мержа не ловилась CI | accepted: `tests/test_auto.py::test_auto_stops_on_second_hook_refusal` — зелёный; временная мутация `journaled_since` → `0` в `auto.py:1151` даёт красный `[in_dev-2-1]` (код возвращён); случай `in_dev-0-2` держит «хватает одного отказа», `verifying-1-0` — положение проверки до ветки `verifying` |
+| R1-F2 | accepted | orchestrator/auto.py:17–20 | строка импорта ~94 знака | читаемость | accepted: импорт переразбит, строки ≤ 79 знаков |
 
 ## Вердикт
-changes_requested — R1-F1 (major): добавить долгоживущий сторож остановки
-`auto` на втором подряд отказе серверной проверки в `tests/`; R1-F2 (minor) —
-перенос строки импорта. Функционально код соответствует SPEC по всем 9
-требованиям, планка и тесты файлов задачи зелёные.
+approved — R1-F1 и R1-F2 закрыты, функционально код соответствует требованиям
+1–9, планка и тесты файлов задачи зелёные, карта свежая.
 
 ## Проверено исполнением
-- `python3 …/artel.py plank-run 01M8WA2G09V3WKKBXRDYHH2FZS` — 29 passed, код выхода 0
-  (`test_artifact_branch_hook.py` AC-1–4,6; `test_auto_hook_stop.py` AC-5 в двух состояниях).
-- `python3 -m pytest -q -p no:cacheprovider tests/test_artifact_branch_server_retry.py
-  tests/test_01m5rwnjezt6ya2vp7jk6f3rxs_one_push_per_command.py
-  tests/test_artifact_branch_push.py tests/test_auto_cycle.py
-  tests/test_01m3xtfjcc5tg63fhw907gqm4d_launch_hint.py` — 121 passed, 55 subtests passed.
-- `python3 scripts/codebase_map.py` → diff карты только в `built_at_sha`, содержимое
-  свежее (файл возвращён `git checkout`).
-- `grep` по `scripts/guard.py:4113–4279`: признак «git-модуль» срабатывает только на
-  импорт `orchestrator.gitcmd`/`orchestrator.artifact_branch` — основание
-  выполнимости R1-F1 без этих импортов.
+- `python3 -m pytest -q -p no:cacheprovider tests/test_auto.py tests/test_auto_cycle.py
+  tests/test_01m3xtfjcc5tg63fhw907gqm4d_launch_hint.py tests/test_artifact_branch_server_retry.py
+  tests/test_01m5rwnjezt6ya2vp7jk6f3rxs_one_push_per_command.py tests/test_artifact_branch_push.py`
+  — 124 passed, 55 subtests passed.
+- `python3 …/artel.py plank-run 01M8WA2G09V3WKKBXRDYHH2FZS` — 29 passed, код выхода 0.
+- Временная мутация `orchestrator/auto.py:1151` (`journaled_since` → `0`):
+  `tests/test_auto.py` — 1 failed (`in_dev-2-1`), 2 passed; код возвращён,
+  `git status` чистый.
+- `python3 scripts/codebase_map.py` → diff карты без строки `built_at_sha` пуст;
+  файл возвращён `git checkout`.
 
 ## Предложения системе
-- Связка ANSWER-3 «AC в разовую планку» → разработчик читает её как «долгоживущих
-  тестов не нужно» (PLAN: «непокрытых планкой свойств задача не вводит»). Стоит,
-  чтобы шаблон ответа о переносе в планку явно называл, кто и где ставит сторож
+- Связка ANSWER-3 «AC в разовую планку» → разработчик сначала читал её как
+  «долгоживущих тестов не нужно»; потребовалась итерация ревью. Шаблону ответа
+  о переносе AC в планку стоит явно называть, где ставится сторож
   долгоживущего свойства (`skills/` разработчика / шаблон ANSWER).
