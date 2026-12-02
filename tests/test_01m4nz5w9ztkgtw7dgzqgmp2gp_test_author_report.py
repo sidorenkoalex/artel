@@ -229,8 +229,8 @@ class AuthorReportTest(AuthorReportSandbox):
             section = self.section()
         context = self.note(f"числа: {v}\nраздел:\n{section}")
         self.assertTrue(section, context)
-        self.assertIn(f"{v['cost']:.2f}", section, context)
-        self.assertNotIn(f"{old['cost']:.2f}", section, context)
+        self.assertTrue(standalone(section, f"{v['cost']:.2f}"), context)
+        self.assertFalse(standalone(section, f"{old['cost']:.2f}"), context)
         for kind in ("Read", "Bash", "Edit", "Write"):
             self.assertIn(kind, section, context)
         for key in ("n", "r", "b", "e", "w", "p", "s", "wt", "wa", "ft", "fa",
