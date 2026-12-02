@@ -1,0 +1,603 @@
+# Исходы замера: мутация × зерно → красные тесты
+#
+# Тесты файла по номеру (tNN):
+# t00	test_ac11_parse_outcome_independent_of_template_file	5.8 с
+# t01	test_ac11_parser_module_has_no_templates_and_no_file_reads	0.0 с
+# t02	test_ac12_decision_without_value_refused	1.4 с
+# t03	test_ac13_missing_or_unreadable_file_refused	2.8 с
+# t04	test_ac14_decision_with_positional_reason_refused	2.7 с
+# t05	test_ac15_decision_outside_spec_gate_refused	1.7 с
+# t06	test_ac1_accepted_decision_returns_task_with_full_text	2.9 с
+# t07	test_ac2_blank_lines_and_spaces_before_header_pass	3.0 с
+# t08	test_ac2_header_section_and_numbering_refused	1.6 с
+# t09	test_ac3_empty_missing_or_repeated_field_refused[Зоны]	2.0 с
+# t10	test_ac3_empty_missing_or_repeated_field_refused[Прежние решения]	2.8 с
+# t11	test_ac3_empty_missing_or_repeated_field_refused[Существующие тесты]	3.1 с
+# t12	test_ac3_empty_missing_or_repeated_field_refused[Текст]	2.5 с
+# t13	test_ac3_empty_missing_or_repeated_field_refused[Утверждения о коде и поведении]	1.8 с
+# t14	test_ac3_empty_missing_or_repeated_field_refused[Чем проверяется]	3.3 с
+# t15	test_ac3_free_order_multiline_and_mid_line_label_pass	2.8 с
+# t16	test_ac4_field_in_form_passes[Зоны-values2]	4.0 с
+# t17	test_ac4_field_in_form_passes[Существующие тесты-values1]	5.4 с
+# t18	test_ac4_field_in_form_passes[Утверждения о коде и поведении-values0]	5.4 с
+# t19	test_ac4_field_not_in_form_refused[Зоны-values3]	1.8 с
+# t20	test_ac4_field_not_in_form_refused[Существующие тесты-values2]	2.4 с
+# t21	test_ac4_field_not_in_form_refused[Утверждения о коде и поведении-values0]	2.6 с
+# t22	test_ac4_field_not_in_form_refused[Чем проверяется-values1]	2.1 с
+# t23	test_ac5_nested_fragment_angle_brackets_and_comment_pass[angle_id]	3.4 с
+# t24	test_ac5_nested_fragment_angle_brackets_and_comment_pass[comment]	2.5 с
+# t25	test_ac5_nested_fragment_angle_brackets_and_comment_pass[nested_experience]	2.7 с
+# t26	test_ac5_nested_mandate_fragment_not_a_stub	1.6 с
+# t27	test_ac5_template_stub_refused	2.7 с
+# t28	test_ac6_all_prior_numbers_with_noise_or_punctuation_pass[punctuation]	5.2 с
+# t29	test_ac6_all_prior_numbers_with_noise_or_punctuation_pass[with_noise]	5.2 с
+# t30	test_ac6_first_decision_without_prior_returns_passes	2.7 с
+# t31	test_ac6_prior_decisions_refused	4.3 с
+# t32	test_ac7_id_mandate_prefix_before_comma_refused	2.5 с
+# t33	test_ac7_id_mandate_with_comma_passes_only_after_answer	4.1 с
+# t34	test_ac7_non_test_mandate_refused	1.4 с
+# t35	test_ac7_text_after_mandate_line_is_part_of_it	2.8 с
+# t36	test_ac7_two_mandate_lines_each_checked[both]	3.0 с
+# t37	test_ac7_two_mandate_lines_each_checked[one]	2.6 с
+# t38	test_ac8_command_refusals_print_no_list	3.3 с
+# t39	test_ac8_help_names_decision_form	0.3 с
+# t40	test_ac8_prior_decisions_listed[auto]	5.3 с
+# t41	test_ac8_prior_decisions_listed[refusal]	4.8 с
+# t42	test_ac9_text_reason_with_decision_header_refused	1.6 с
+# t43	test_ac9_text_reject_still_returns_with_warning	3.1 с
+#
+# прогон	мутация	файл	функция	вид	строка	замена	зерно	исполнено тестов	красные (номера тестов файла либо число красных тестов других файлов)
+файл	0	orchestrator/advance_gates/mandate.py	_backtick_spans	возврат None	571	'None'	s1	3	t32,t33,t36
+файл	0	orchestrator/advance_gates/mandate.py	_backtick_spans	возврат None	571	'None'	s2	3	t32,t33,t36
+файл	0	orchestrator/advance_gates/mandate.py	_backtick_spans	возврат None	571	'None'	s3	3	t32,t33,t36
+файл	1	orchestrator/advance_gates/mandate.py	_names_test_id	возврат None	577	'None'	s1	3	t32,t33,t36
+файл	1	orchestrator/advance_gates/mandate.py	_names_test_id	возврат None	577	'None'	s2	3	t32,t33,t36
+файл	1	orchestrator/advance_gates/mandate.py	_names_test_id	возврат None	577	'None'	s3	3	t32,t33,t36
+файл	2	orchestrator/advance_gates/mandate.py	_names_test_id	сравнение наоборот	577	'(element not in _backtick_spans(cell))'	s1	3	t32,t33,t36
+файл	2	orchestrator/advance_gates/mandate.py	_names_test_id	сравнение наоборот	577	'(element not in _backtick_spans(cell))'	s2	3	t32,t33,t36
+файл	2	orchestrator/advance_gates/mandate.py	_names_test_id	сравнение наоборот	577	'(element not in _backtick_spans(cell))'	s3	3	t32,t33,t36
+файл	3	orchestrator/advance_gates/mandate.py	_record_test_id_refusal	возврат None	368	'None'	s1	3	—
+файл	3	orchestrator/advance_gates/mandate.py	_record_test_id_refusal	возврат None	368	'None'	s2	3	—
+файл	3	orchestrator/advance_gates/mandate.py	_record_test_id_refusal	возврат None	368	'None'	s3	3	—
+файл	4	orchestrator/advance_gates/mandate.py	_record_test_id_refusal	условие наоборот	371	'not (not profile.in_weakening_scope(path))'	s1	3	t32,t33,t36
+файл	4	orchestrator/advance_gates/mandate.py	_record_test_id_refusal	условие наоборот	371	'not (not profile.in_weakening_scope(path))'	s2	3	t32,t33,t36
+файл	4	orchestrator/advance_gates/mandate.py	_record_test_id_refusal	условие наоборот	371	'not (not profile.in_weakening_scope(path))'	s3	3	t32,t33,t36
+файл	5	orchestrator/advance_gates/mandate.py	_record_test_id_refusal	сравнение наоборот	364	'(profile is not None)'	s1	3	t32,t33,t36
+файл	5	orchestrator/advance_gates/mandate.py	_record_test_id_refusal	сравнение наоборот	364	'(profile is not None)'	s2	3	t32,t33,t36
+файл	5	orchestrator/advance_gates/mandate.py	_record_test_id_refusal	сравнение наоборот	364	'(profile is not None)'	s3	3	t32,t33,t36
+файл	6	orchestrator/advance_gates/mandate.py	_record_test_id_refusal	возврат None	365	'None'	s1	3	—
+файл	6	orchestrator/advance_gates/mandate.py	_record_test_id_refusal	возврат None	365	'None'	s2	3	—
+файл	6	orchestrator/advance_gates/mandate.py	_record_test_id_refusal	возврат None	365	'None'	s3	3	—
+файл	7	orchestrator/advance_gates/mandate.py	_record_test_id_refusal	условие наоборот	364	'not (profile is None)'	s1	3	t32,t33,t36
+файл	7	orchestrator/advance_gates/mandate.py	_record_test_id_refusal	условие наоборот	364	'not (profile is None)'	s2	3	t32,t33,t36
+файл	7	orchestrator/advance_gates/mandate.py	_record_test_id_refusal	условие наоборот	364	'not (profile is None)'	s3	3	t32,t33,t36
+файл	8	orchestrator/advance_gates/mandate.py	_record_test_id_refusal	возврат None	361	'None'	s1	3	—
+файл	8	orchestrator/advance_gates/mandate.py	_record_test_id_refusal	возврат None	361	'None'	s2	3	—
+файл	8	orchestrator/advance_gates/mandate.py	_record_test_id_refusal	возврат None	361	'None'	s3	3	—
+файл	9	orchestrator/advance_gates/mandate.py	_record_test_id_refusal	условие наоборот	367	'not (not in_outcome_bounds(profile))'	s1	3	t32,t33,t36
+файл	9	orchestrator/advance_gates/mandate.py	_record_test_id_refusal	условие наоборот	367	'not (not in_outcome_bounds(profile))'	s2	3	t32,t33,t36
+файл	9	orchestrator/advance_gates/mandate.py	_record_test_id_refusal	условие наоборот	367	'not (not in_outcome_bounds(profile))'	s3	3	t32,t33,t36
+файл	10	orchestrator/advance_gates/mandate.py	_record_test_id_refusal	возврат None	373	'None'	s1	3	—
+файл	10	orchestrator/advance_gates/mandate.py	_record_test_id_refusal	возврат None	373	'None'	s2	3	—
+файл	10	orchestrator/advance_gates/mandate.py	_record_test_id_refusal	возврат None	373	'None'	s3	3	—
+файл	11	orchestrator/advance_gates/mandate.py	_test_id_refusal	возврат None	328	'None'	s1	3	—
+файл	11	orchestrator/advance_gates/mandate.py	_test_id_refusal	возврат None	328	'None'	s2	3	—
+файл	11	orchestrator/advance_gates/mandate.py	_test_id_refusal	возврат None	328	'None'	s3	3	—
+файл	12	orchestrator/advance_gates/mandate.py	_test_id_refusal	сравнение наоборот	323	"('|' not in element)"	s1	3	t32,t33,t36
+файл	12	orchestrator/advance_gates/mandate.py	_test_id_refusal	сравнение наоборот	323	"('|' not in element)"	s2	3	t32,t33,t36
+файл	12	orchestrator/advance_gates/mandate.py	_test_id_refusal	сравнение наоборот	323	"('|' not in element)"	s3	3	t32,t33,t36
+файл	13	orchestrator/advance_gates/mandate.py	_test_id_refusal	условие наоборот	323	'not ("`" in element or "|" in element)'	s1	3	t32,t33,t36
+файл	13	orchestrator/advance_gates/mandate.py	_test_id_refusal	условие наоборот	323	'not ("`" in element or "|" in element)'	s2	3	t32,t33,t36
+файл	13	orchestrator/advance_gates/mandate.py	_test_id_refusal	условие наоборот	323	'not ("`" in element or "|" in element)'	s3	3	t32,t33,t36
+файл	14	orchestrator/advance_gates/mandate.py	_test_id_refusal	возврат None	330	'None'	s1	3	—
+файл	14	orchestrator/advance_gates/mandate.py	_test_id_refusal	возврат None	330	'None'	s2	3	—
+файл	14	orchestrator/advance_gates/mandate.py	_test_id_refusal	возврат None	330	'None'	s3	3	—
+файл	15	orchestrator/advance_gates/mandate.py	_test_id_refusal	сравнение наоборот	329	'(decision is None)'	s1	3	—
+файл	15	orchestrator/advance_gates/mandate.py	_test_id_refusal	сравнение наоборот	329	'(decision is None)'	s2	3	—
+файл	15	orchestrator/advance_gates/mandate.py	_test_id_refusal	сравнение наоборот	329	'(decision is None)'	s3	3	—
+файл	16	orchestrator/advance_gates/mandate.py	_test_id_refusal	условие наоборот	342	'not (not profile.in_weakening_scope(path))'	s1	3	—
+файл	16	orchestrator/advance_gates/mandate.py	_test_id_refusal	условие наоборот	342	'not (not profile.in_weakening_scope(path))'	s2	3	—
+файл	16	orchestrator/advance_gates/mandate.py	_test_id_refusal	условие наоборот	342	'not (not profile.in_weakening_scope(path))'	s3	3	—
+файл	17	orchestrator/advance_gates/mandate.py	_test_id_refusal	возврат None	333	'None'	s1	3	—
+файл	17	orchestrator/advance_gates/mandate.py	_test_id_refusal	возврат None	333	'None'	s2	3	—
+файл	17	orchestrator/advance_gates/mandate.py	_test_id_refusal	возврат None	333	'None'	s3	3	—
+файл	18	orchestrator/advance_gates/mandate.py	_test_id_refusal	сравнение наоборот	335	'(profile is not None)'	s1	3	—
+файл	18	orchestrator/advance_gates/mandate.py	_test_id_refusal	сравнение наоборот	335	'(profile is not None)'	s2	3	—
+файл	18	orchestrator/advance_gates/mandate.py	_test_id_refusal	сравнение наоборот	335	'(profile is not None)'	s3	3	—
+файл	19	orchestrator/advance_gates/mandate.py	_weakening_scope_refusal	условие наоборот	210	'not (decision.profile is None)'	s1	3	t35,t36,t37
+файл	19	orchestrator/advance_gates/mandate.py	_weakening_scope_refusal	условие наоборот	210	'not (decision.profile is None)'	s2	3	t35,t36,t37
+файл	19	orchestrator/advance_gates/mandate.py	_weakening_scope_refusal	условие наоборот	210	'not (decision.profile is None)'	s3	3	t35,t36,t37
+файл	20	orchestrator/advance_gates/mandate.py	_weakening_scope_refusal	сравнение наоборот	210	'(decision.profile is not None)'	s1	3	t35,t36,t37
+файл	20	orchestrator/advance_gates/mandate.py	_weakening_scope_refusal	сравнение наоборот	210	'(decision.profile is not None)'	s2	3	t35,t36,t37
+файл	20	orchestrator/advance_gates/mandate.py	_weakening_scope_refusal	сравнение наоборот	210	'(decision.profile is not None)'	s3	3	t35,t36,t37
+файл	21	orchestrator/advance_gates/mandate.py	_weakening_scope_refusal	возврат None	208	'None'	s1	3	—
+файл	21	orchestrator/advance_gates/mandate.py	_weakening_scope_refusal	возврат None	208	'None'	s2	3	—
+файл	21	orchestrator/advance_gates/mandate.py	_weakening_scope_refusal	возврат None	208	'None'	s3	3	—
+файл	22	orchestrator/advance_gates/mandate.py	_weakening_scope_refusal	условие наоборот	233	'not (_path_in_outcome_area(path, other))'	s1	3	—
+файл	22	orchestrator/advance_gates/mandate.py	_weakening_scope_refusal	условие наоборот	233	'not (_path_in_outcome_area(path, other))'	s2	3	—
+файл	22	orchestrator/advance_gates/mandate.py	_weakening_scope_refusal	условие наоборот	233	'not (_path_in_outcome_area(path, other))'	s3	3	—
+файл	23	orchestrator/advance_gates/mandate.py	_weakening_scope_refusal	сравнение наоборот	202	'(decision is not None)'	s1	3	t35,t36,t37
+файл	23	orchestrator/advance_gates/mandate.py	_weakening_scope_refusal	сравнение наоборот	202	'(decision is not None)'	s2	3	t35,t36,t37
+файл	23	orchestrator/advance_gates/mandate.py	_weakening_scope_refusal	сравнение наоборот	202	'(decision is not None)'	s3	3	t35,t36,t37
+файл	24	orchestrator/advance_gates/mandate.py	_weakening_scope_refusal	возврат None	236	'None'	s1	3	—
+файл	24	orchestrator/advance_gates/mandate.py	_weakening_scope_refusal	возврат None	236	'None'	s2	3	—
+файл	24	orchestrator/advance_gates/mandate.py	_weakening_scope_refusal	возврат None	236	'None'	s3	3	—
+файл	25	orchestrator/advance_gates/mandate.py	_weakening_scope_refusal	условие наоборот	203	'not (in_weakening_scope(path))'	s1	3	—
+файл	25	orchestrator/advance_gates/mandate.py	_weakening_scope_refusal	условие наоборот	203	'not (in_weakening_scope(path))'	s2	3	—
+файл	25	orchestrator/advance_gates/mandate.py	_weakening_scope_refusal	условие наоборот	203	'not (in_weakening_scope(path))'	s3	3	—
+файл	26	orchestrator/advance_gates/mandate.py	_weakening_scope_refusal	сравнение наоборот	221	'(profile is None)'	s1	3	—
+файл	26	orchestrator/advance_gates/mandate.py	_weakening_scope_refusal	сравнение наоборот	221	'(profile is None)'	s2	3	—
+файл	26	orchestrator/advance_gates/mandate.py	_weakening_scope_refusal	сравнение наоборот	221	'(profile is None)'	s3	3	—
+файл	27	orchestrator/answer.py	_has_independent_check	константа наоборот	165	'True'	s1	5	—
+файл	27	orchestrator/answer.py	_has_independent_check	константа наоборот	165	'True'	s2	5	—
+файл	27	orchestrator/answer.py	_has_independent_check	константа наоборот	165	'True'	s3	5	—
+файл	28	orchestrator/answer.py	_has_independent_check	возврат None	164	'None'	s1	5	t32,t33,t35,t36,t37
+файл	28	orchestrator/answer.py	_has_independent_check	возврат None	164	'None'	s2	5	t32,t33,t35,t36,t37
+файл	28	orchestrator/answer.py	_has_independent_check	возврат None	164	'None'	s3	5	t32,t33,t35,t36,t37
+файл	29	orchestrator/answer.py	_has_independent_check	условие наоборот	162	'not (stripped.startswith(INDEPENDENT_CHECK_MARKER)\n         '	s1	5	—
+файл	29	orchestrator/answer.py	_has_independent_check	условие наоборот	162	'not (stripped.startswith(INDEPENDENT_CHECK_MARKER)\n         '	s2	5	—
+файл	29	orchestrator/answer.py	_has_independent_check	условие наоборот	162	'not (stripped.startswith(INDEPENDENT_CHECK_MARKER)\n         '	s3	5	—
+файл	30	orchestrator/answer.py	_has_independent_check	константа наоборот	164	'False'	s1	5	t32,t33,t35,t36,t37
+файл	30	orchestrator/answer.py	_has_independent_check	константа наоборот	164	'False'	s2	5	t32,t33,t35,t36,t37
+файл	30	orchestrator/answer.py	_has_independent_check	константа наоборот	164	'False'	s3	5	t32,t33,t35,t36,t37
+файл	31	orchestrator/answer.py	_has_independent_check	возврат None	165	'None'	s1	5	—
+файл	31	orchestrator/answer.py	_has_independent_check	возврат None	165	'None'	s2	5	—
+файл	31	orchestrator/answer.py	_has_independent_check	возврат None	165	'None'	s3	5	—
+файл	32	orchestrator/answer.py	_spec_gate_answer_text	условие наоборот	254	'not (any(mandate.elements(line, marker) is not None\n        '	s1	5	t32,t33,t35,t36,t37
+файл	32	orchestrator/answer.py	_spec_gate_answer_text	условие наоборот	254	'not (any(mandate.elements(line, marker) is not None\n        '	s2	5	t32,t33,t35,t36,t37
+файл	32	orchestrator/answer.py	_spec_gate_answer_text	условие наоборот	254	'not (any(mandate.elements(line, marker) is not None\n        '	s3	5	t32,t33,t35,t36,t37
+файл	33	orchestrator/answer.py	_spec_gate_answer_text	вызов удалён	272	'pass'	s1	5	—
+файл	33	orchestrator/answer.py	_spec_gate_answer_text	вызов удалён	272	'pass'	s2	5	—
+файл	33	orchestrator/answer.py	_spec_gate_answer_text	вызов удалён	272	'pass'	s3	5	—
+файл	34	orchestrator/answer.py	_spec_gate_answer_text	сравнение наоборот	268	'(mandate.line_elements(line, marker) is None)'	s1	5	—
+файл	34	orchestrator/answer.py	_spec_gate_answer_text	сравнение наоборот	268	'(mandate.line_elements(line, marker) is None)'	s2	5	—
+файл	34	orchestrator/answer.py	_spec_gate_answer_text	сравнение наоборот	268	'(mandate.line_elements(line, marker) is None)'	s3	5	—
+файл	35	orchestrator/answer.py	_spec_gate_answer_text	возврат None	276	'None'	s1	5	t32,t33,t35,t36,t37
+файл	35	orchestrator/answer.py	_spec_gate_answer_text	возврат None	276	'None'	s2	5	t32,t33,t35,t36,t37
+файл	35	orchestrator/answer.py	_spec_gate_answer_text	возврат None	276	'None'	s3	5	t32,t33,t35,t36,t37
+файл	36	orchestrator/answer.py	_spec_gate_answer_text	условие наоборот	268	'not (not any(mandate.line_elements(line, marker) is not None'	s1	5	t32,t33,t35,t36,t37
+файл	36	orchestrator/answer.py	_spec_gate_answer_text	условие наоборот	268	'not (not any(mandate.line_elements(line, marker) is not None'	s2	5	t32,t33,t35,t36,t37
+файл	36	orchestrator/answer.py	_spec_gate_answer_text	условие наоборот	268	'not (not any(mandate.line_elements(line, marker) is not None'	s3	5	t32,t33,t35,t36,t37
+файл	37	orchestrator/answer.py	_spec_gate_answer_text	вызов удалён	257	'pass'	s1	5	—
+файл	37	orchestrator/answer.py	_spec_gate_answer_text	вызов удалён	257	'pass'	s2	5	—
+файл	37	orchestrator/answer.py	_spec_gate_answer_text	вызов удалён	257	'pass'	s3	5	—
+файл	38	orchestrator/answer.py	_spec_gate_answer_text	сравнение наоборот	254	'(mandate.elements(line, marker) is None)'	s1	5	t32,t33,t35,t36,t37
+файл	38	orchestrator/answer.py	_spec_gate_answer_text	сравнение наоборот	254	'(mandate.elements(line, marker) is None)'	s2	5	t32,t33,t35,t36,t37
+файл	38	orchestrator/answer.py	_spec_gate_answer_text	сравнение наоборот	254	'(mandate.elements(line, marker) is None)'	s3	5	t32,t33,t35,t36,t37
+файл	39	orchestrator/artel.py	_answer_args	условие наоборот	2362	'not (len(rest) < 2)'	s1	5	t32,t33,t35,t36,t37
+файл	39	orchestrator/artel.py	_answer_args	условие наоборот	2362	'not (len(rest) < 2)'	s2	5	t32,t33,t35,t36,t37
+файл	39	orchestrator/artel.py	_answer_args	условие наоборот	2362	'not (len(rest) < 2)'	s3	5	t32,t33,t35,t36,t37
+файл	40	orchestrator/artel.py	_answer_args	сравнение наоборот	2362	'(len(rest) >= 2)'	s1	5	t32,t33,t35,t36,t37
+файл	40	orchestrator/artel.py	_answer_args	сравнение наоборот	2362	'(len(rest) >= 2)'	s2	5	t32,t33,t35,t36,t37
+файл	40	orchestrator/artel.py	_answer_args	сравнение наоборот	2362	'(len(rest) >= 2)'	s3	5	t32,t33,t35,t36,t37
+файл	41	orchestrator/artel.py	_answer_args	вызов удалён	2370	'pass'	s1	5	—
+файл	41	orchestrator/artel.py	_answer_args	вызов удалён	2370	'pass'	s2	5	—
+файл	41	orchestrator/artel.py	_answer_args	вызов удалён	2370	'pass'	s3	5	—
+файл	42	orchestrator/artel.py	_answer_args	возврат None	2374	'None'	s1	5	t32,t33,t35,t36,t37
+файл	42	orchestrator/artel.py	_answer_args	возврат None	2374	'None'	s2	5	t32,t33,t35,t36,t37
+файл	42	orchestrator/artel.py	_answer_args	возврат None	2374	'None'	s3	5	t32,t33,t35,t36,t37
+файл	43	orchestrator/artel.py	_answer_args	условие наоборот	2368	'not (len(rest) > 2)'	s1	5	t32,t33,t35,t36,t37
+файл	43	orchestrator/artel.py	_answer_args	условие наоборот	2368	'not (len(rest) > 2)'	s2	5	t32,t33,t35,t36,t37
+файл	43	orchestrator/artel.py	_answer_args	условие наоборот	2368	'not (len(rest) > 2)'	s3	5	t32,t33,t35,t36,t37
+файл	44	orchestrator/artel.py	_answer_args	сравнение наоборот	2368	'(len(rest) <= 2)'	s1	5	t32,t33,t35,t36,t37
+файл	44	orchestrator/artel.py	_answer_args	сравнение наоборот	2368	'(len(rest) <= 2)'	s2	5	t32,t33,t35,t36,t37
+файл	44	orchestrator/artel.py	_answer_args	сравнение наоборот	2368	'(len(rest) <= 2)'	s3	5	t32,t33,t35,t36,t37
+файл	45	orchestrator/artel.py	_answer_args	вызов удалён	2361	'pass'	s1	5	—
+файл	45	orchestrator/artel.py	_answer_args	вызов удалён	2361	'pass'	s2	5	—
+файл	45	orchestrator/artel.py	_answer_args	вызов удалён	2361	'pass'	s3	5	—
+файл	46	orchestrator/artel.py	_answer_args	условие наоборот	2372	'not (not Path(path).is_file())'	s1	5	t32,t33,t35,t36,t37
+файл	46	orchestrator/artel.py	_answer_args	условие наоборот	2372	'not (not Path(path).is_file())'	s2	5	t32,t33,t35,t36,t37
+файл	46	orchestrator/artel.py	_answer_args	условие наоборот	2372	'not (not Path(path).is_file())'	s3	5	t32,t33,t35,t36,t37
+файл	47	orchestrator/artel.py	_cmd_reject	сравнение наоборот	2727	'(args[at] != DECISION_FLAG)'	s1	42	t00,t05,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	47	orchestrator/artel.py	_cmd_reject	сравнение наоборот	2727	'(args[at] != DECISION_FLAG)'	s2	42	t00,t05,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	47	orchestrator/artel.py	_cmd_reject	сравнение наоборот	2727	'(args[at] != DECISION_FLAG)'	s3	42	t00,t05,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	48	orchestrator/artel.py	_cmd_reject	условие наоборот	2720	'not (not keys)'	s1	42	t00,t02,t03,t04,t05,t06,t07,t08,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41,t42,t43
+файл	48	orchestrator/artel.py	_cmd_reject	условие наоборот	2720	'not (not keys)'	s2	42	t00,t02,t03,t04,t05,t06,t07,t08,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41,t42,t43
+файл	48	orchestrator/artel.py	_cmd_reject	условие наоборот	2720	'not (not keys)'	s3	42	t00,t02,t03,t04,t05,t06,t07,t08,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41,t42,t43
+файл	49	orchestrator/artel.py	_cmd_reject	вызов удалён	2713	'pass'	s1	42	—
+файл	49	orchestrator/artel.py	_cmd_reject	вызов удалён	2713	'pass'	s2	42	—
+файл	49	orchestrator/artel.py	_cmd_reject	вызов удалён	2713	'pass'	s3	42	—
+файл	50	orchestrator/artel.py	_cmd_reject	сравнение наоборот	2728	'(at + 1 >= len(args))'	s1	42	t00,t02,t05,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	50	orchestrator/artel.py	_cmd_reject	сравнение наоборот	2728	'(at + 1 >= len(args))'	s2	42	t00,t02,t05,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	50	orchestrator/artel.py	_cmd_reject	сравнение наоборот	2728	'(at + 1 >= len(args))'	s3	42	t00,t02,t05,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	51	orchestrator/artel.py	_cmd_reject	условие наоборот	2723	'not (len(keys) > 1)'	s1	42	t00,t05,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	51	orchestrator/artel.py	_cmd_reject	условие наоборот	2723	'not (len(keys) > 1)'	s2	42	t00,t05,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	51	orchestrator/artel.py	_cmd_reject	условие наоборот	2723	'not (len(keys) > 1)'	s3	42	t00,t05,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	52	orchestrator/artel.py	_cmd_reject	вызов удалён	2724	'pass'	s1	42	—
+файл	52	orchestrator/artel.py	_cmd_reject	вызов удалён	2724	'pass'	s2	42	—
+файл	52	orchestrator/artel.py	_cmd_reject	вызов удалён	2724	'pass'	s3	42	—
+файл	53	orchestrator/artel.py	_cmd_reject	сравнение наоборот	2719	'(arg != DECISION_FLAG)'	s1	42	t00,t02,t05,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41,t42,t43
+файл	53	orchestrator/artel.py	_cmd_reject	сравнение наоборот	2719	'(arg != DECISION_FLAG)'	s2	42	t00,t02,t05,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41,t42,t43
+файл	53	orchestrator/artel.py	_cmd_reject	сравнение наоборот	2719	'(arg != DECISION_FLAG)'	s3	42	t00,t02,t05,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41,t42,t43
+файл	54	orchestrator/artel.py	_cmd_reject	условие наоборот	2733	'not (not value or value.startswith("--"))'	s1	42	t00,t05,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	54	orchestrator/artel.py	_cmd_reject	условие наоборот	2733	'not (not value or value.startswith("--"))'	s2	42	t00,t05,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	54	orchestrator/artel.py	_cmd_reject	условие наоборот	2733	'not (not value or value.startswith("--"))'	s3	42	t00,t05,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	55	orchestrator/auto.py	_final_stop_raises_alert	условие наоборот	562	'not (state in _NO_ALERT_FINAL_STATES)'	s1	1	—
+файл	55	orchestrator/auto.py	_final_stop_raises_alert	условие наоборот	562	'not (state in _NO_ALERT_FINAL_STATES)'	s2	1	—
+файл	55	orchestrator/auto.py	_final_stop_raises_alert	условие наоборот	562	'not (state in _NO_ALERT_FINAL_STATES)'	s3	1	—
+файл	56	orchestrator/auto.py	_final_stop_raises_alert	константа наоборот	565	'True'	s1	1	—
+файл	56	orchestrator/auto.py	_final_stop_raises_alert	константа наоборот	565	'True'	s2	1	—
+файл	56	orchestrator/auto.py	_final_stop_raises_alert	константа наоборот	565	'True'	s3	1	—
+файл	57	orchestrator/auto.py	_final_stop_raises_alert	сравнение наоборот	564	'(steps != 0)'	s1	1	—
+файл	57	orchestrator/auto.py	_final_stop_raises_alert	сравнение наоборот	564	'(steps != 0)'	s2	1	—
+файл	57	orchestrator/auto.py	_final_stop_raises_alert	сравнение наоборот	564	'(steps != 0)'	s3	1	—
+файл	58	orchestrator/auto.py	_final_stop_raises_alert	возврат None	566	'None'	s1	1	—
+файл	58	orchestrator/auto.py	_final_stop_raises_alert	возврат None	566	'None'	s2	1	—
+файл	58	orchestrator/auto.py	_final_stop_raises_alert	возврат None	566	'None'	s3	1	—
+файл	59	orchestrator/auto.py	_final_stop_raises_alert	условие наоборот	564	'not (state == "spec_writing" and steps == 0)'	s1	1	—
+файл	59	orchestrator/auto.py	_final_stop_raises_alert	условие наоборот	564	'not (state == "spec_writing" and steps == 0)'	s2	1	—
+файл	59	orchestrator/auto.py	_final_stop_raises_alert	условие наоборот	564	'not (state == "spec_writing" and steps == 0)'	s3	1	—
+файл	60	orchestrator/auto.py	_final_stop_raises_alert	константа наоборот	566	'False'	s1	1	—
+файл	60	orchestrator/auto.py	_final_stop_raises_alert	константа наоборот	566	'False'	s2	1	—
+файл	60	orchestrator/auto.py	_final_stop_raises_alert	константа наоборот	566	'False'	s3	1	—
+файл	61	orchestrator/auto.py	_final_stop_raises_alert	сравнение наоборот	564	"(state != 'spec_writing')"	s1	1	—
+файл	61	orchestrator/auto.py	_final_stop_raises_alert	сравнение наоборот	564	"(state != 'spec_writing')"	s2	1	—
+файл	61	orchestrator/auto.py	_final_stop_raises_alert	сравнение наоборот	564	"(state != 'spec_writing')"	s3	1	—
+файл	62	orchestrator/auto.py	_final_stop_raises_alert	возврат None	563	'None'	s1	1	—
+файл	62	orchestrator/auto.py	_final_stop_raises_alert	возврат None	563	'None'	s2	1	—
+файл	62	orchestrator/auto.py	_final_stop_raises_alert	возврат None	563	'None'	s3	1	—
+файл	63	orchestrator/auto.py	auto_stop_advice	сравнение наоборот	589	'(budget.budget_block(store.get_task(conn, task_id)) is None)'	s1	1	—
+файл	63	orchestrator/auto.py	auto_stop_advice	сравнение наоборот	589	'(budget.budget_block(store.get_task(conn, task_id)) is None)'	s2	1	—
+файл	63	orchestrator/auto.py	auto_stop_advice	сравнение наоборот	589	'(budget.budget_block(store.get_task(conn, task_id)) is None)'	s3	1	—
+файл	64	orchestrator/auto.py	auto_stop_advice	условие наоборот	593	'not (state == "escalated" and fsm.unanswered_role_step_escal'	s1	1	t40
+файл	64	orchestrator/auto.py	auto_stop_advice	условие наоборот	593	'not (state == "escalated" and fsm.unanswered_role_step_escal'	s2	1	t40
+файл	64	orchestrator/auto.py	auto_stop_advice	условие наоборот	593	'not (state == "escalated" and fsm.unanswered_role_step_escal'	s3	1	t40
+файл	65	orchestrator/auto.py	auto_stop_advice	константа наоборот	592	'True'	s1	1	—
+файл	65	orchestrator/auto.py	auto_stop_advice	константа наоборот	592	'True'	s2	1	—
+файл	65	orchestrator/auto.py	auto_stop_advice	константа наоборот	592	'True'	s3	1	—
+файл	66	orchestrator/auto.py	auto_stop_advice	возврат None	622	'None'	s1	1	t40
+файл	66	orchestrator/auto.py	auto_stop_advice	возврат None	622	'None'	s2	1	t40
+файл	66	orchestrator/auto.py	auto_stop_advice	возврат None	622	'None'	s3	1	t40
+файл	67	orchestrator/auto.py	auto_stop_advice	сравнение наоборот	593	"(state != 'escalated')"	s1	1	—
+файл	67	orchestrator/auto.py	auto_stop_advice	сравнение наоборот	593	"(state != 'escalated')"	s2	1	—
+файл	67	orchestrator/auto.py	auto_stop_advice	сравнение наоборот	593	"(state != 'escalated')"	s3	1	—
+файл	68	orchestrator/auto.py	auto_stop_advice	условие наоборот	604	'not (verdict == "fail")'	s1	1	—
+файл	68	orchestrator/auto.py	auto_stop_advice	условие наоборот	604	'not (verdict == "fail")'	s2	1	—
+файл	68	orchestrator/auto.py	auto_stop_advice	условие наоборот	604	'not (verdict == "fail")'	s3	1	—
+файл	69	orchestrator/auto.py	auto_stop_advice	сравнение наоборот	602	'(verdict is None)'	s1	1	—
+файл	69	orchestrator/auto.py	auto_stop_advice	сравнение наоборот	602	'(verdict is None)'	s2	1	—
+файл	69	orchestrator/auto.py	auto_stop_advice	сравнение наоборот	602	'(verdict is None)'	s3	1	—
+файл	70	orchestrator/auto.py	auto_stop_advice	условие наоборот	612	'not (prior)'	s1	1	t40
+файл	70	orchestrator/auto.py	auto_stop_advice	условие наоборот	612	'not (prior)'	s2	1	t40
+файл	70	orchestrator/auto.py	auto_stop_advice	условие наоборот	612	'not (prior)'	s3	1	t40
+файл	71	orchestrator/fsm.py	_answer_texts	условие наоборот	2056	'not (not (name.startswith("ANSWER-") and name.endswith(".md"'	s1	5	t33,t36
+файл	71	orchestrator/fsm.py	_answer_texts	условие наоборот	2056	'not (not (name.startswith("ANSWER-") and name.endswith(".md"'	s2	5	t33,t36
+файл	71	orchestrator/fsm.py	_answer_texts	условие наоборот	2056	'not (not (name.startswith("ANSWER-") and name.endswith(".md"'	s3	5	t33,t36
+файл	72	orchestrator/fsm.py	_answer_texts	вызов удалён	2061	'pass'	s1	5	t33,t36
+файл	72	orchestrator/fsm.py	_answer_texts	вызов удалён	2061	'pass'	s2	5	t33,t36
+файл	72	orchestrator/fsm.py	_answer_texts	вызов удалён	2061	'pass'	s3	5	t33,t36
+файл	73	orchestrator/fsm.py	_answer_texts	возврат None	2062	'None'	s1	5	t33,t36
+файл	73	orchestrator/fsm.py	_answer_texts	возврат None	2062	'None'	s2	5	t33,t36
+файл	73	orchestrator/fsm.py	_answer_texts	возврат None	2062	'None'	s3	5	t33,t36
+файл	74	orchestrator/fsm.py	_answer_texts	сравнение наоборот	2059	'(text is not None)'	s1	5	t33,t36
+файл	74	orchestrator/fsm.py	_answer_texts	сравнение наоборот	2059	'(text is not None)'	s2	5	t33,t36
+файл	74	orchestrator/fsm.py	_answer_texts	сравнение наоборот	2059	'(text is not None)'	s3	5	t33,t36
+файл	75	orchestrator/fsm.py	_answer_texts	условие наоборот	2059	'not (text is None)'	s1	5	t33,t36
+файл	75	orchestrator/fsm.py	_answer_texts	условие наоборот	2059	'not (text is None)'	s2	5	t33,t36
+файл	75	orchestrator/fsm.py	_answer_texts	условие наоборот	2059	'not (text is None)'	s3	5	t33,t36
+файл	76	orchestrator/fsm.py	_answer_texts	сравнение наоборот	2051	'(paths is not None)'	s1	5	t33,t36
+файл	76	orchestrator/fsm.py	_answer_texts	сравнение наоборот	2051	'(paths is not None)'	s2	5	t33,t36
+файл	76	orchestrator/fsm.py	_answer_texts	сравнение наоборот	2051	'(paths is not None)'	s3	5	t33,t36
+файл	77	orchestrator/fsm.py	_answer_texts	условие наоборот	2051	'not (paths is None)'	s1	5	t33,t36
+файл	77	orchestrator/fsm.py	_answer_texts	условие наоборот	2051	'not (paths is None)'	s2	5	t33,t36
+файл	77	orchestrator/fsm.py	_answer_texts	условие наоборот	2051	'not (paths is None)'	s3	5	t33,t36
+файл	78	orchestrator/fsm.py	_decision_refusal	условие наоборот	2087	'not (problem is not None)'	s1	36	t00,t06,t07,t15,t16,t17,t18,t23,t24,t25,t26,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	78	orchestrator/fsm.py	_decision_refusal	условие наоборот	2087	'not (problem is not None)'	s2	36	t00,t06,t07,t15,t16,t17,t18,t23,t24,t25,t26,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	78	orchestrator/fsm.py	_decision_refusal	условие наоборот	2087	'not (problem is not None)'	s3	36	t00,t06,t07,t15,t16,t17,t18,t23,t24,t25,t26,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	79	orchestrator/fsm.py	_decision_refusal	сравнение наоборот	2087	'(problem is None)'	s1	36	t00,t06,t07,t15,t16,t17,t18,t23,t24,t25,t26,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	79	orchestrator/fsm.py	_decision_refusal	сравнение наоборот	2087	'(problem is None)'	s2	36	t00,t06,t07,t15,t16,t17,t18,t23,t24,t25,t26,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	79	orchestrator/fsm.py	_decision_refusal	сравнение наоборот	2087	'(problem is None)'	s3	36	t00,t06,t07,t15,t16,t17,t18,t23,t24,t25,t26,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	80	orchestrator/fsm.py	_decision_refusal	возврат None	2088	'None'	s1	36	t30,t31
+файл	80	orchestrator/fsm.py	_decision_refusal	возврат None	2088	'None'	s2	36	t30,t31
+файл	80	orchestrator/fsm.py	_decision_refusal	возврат None	2088	'None'	s3	36	t30,t31
+файл	81	orchestrator/fsm.py	_decision_refusal	условие наоборот	2091	'not (problem is not None)'	s1	36	t00,t06,t07,t15,t16,t17,t18,t23,t24,t25,t26,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	81	orchestrator/fsm.py	_decision_refusal	условие наоборот	2091	'not (problem is not None)'	s2	36	t00,t06,t07,t15,t16,t17,t18,t23,t24,t25,t26,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	81	orchestrator/fsm.py	_decision_refusal	условие наоборот	2091	'not (problem is not None)'	s3	36	t00,t06,t07,t15,t16,t17,t18,t23,t24,t25,t26,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	82	orchestrator/fsm.py	_decision_refusal	сравнение наоборот	2091	'(problem is None)'	s1	36	t00,t06,t07,t15,t16,t17,t18,t23,t24,t25,t26,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	82	orchestrator/fsm.py	_decision_refusal	сравнение наоборот	2091	'(problem is None)'	s2	36	t00,t06,t07,t15,t16,t17,t18,t23,t24,t25,t26,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	82	orchestrator/fsm.py	_decision_refusal	сравнение наоборот	2091	'(problem is None)'	s3	36	t00,t06,t07,t15,t16,t17,t18,t23,t24,t25,t26,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	83	orchestrator/fsm.py	_decision_refusal	возврат None	2092	'None'	s1	36	t26,t32,t33,t34,t35,t37
+файл	83	orchestrator/fsm.py	_decision_refusal	возврат None	2092	'None'	s2	36	t26,t32,t33,t34,t35,t37
+файл	83	orchestrator/fsm.py	_decision_refusal	возврат None	2092	'None'	s3	36	t26,t32,t33,t34,t35,t37
+файл	84	orchestrator/fsm.py	_decision_refusal	возврат None	2081	'None'	s1	36	t00,t08,t09,t10,t11,t12,t13,t14,t19,t20,t21,t22,t27,t41
+файл	84	orchestrator/fsm.py	_decision_refusal	возврат None	2081	'None'	s2	36	t00,t08,t09,t10,t11,t12,t13,t14,t19,t20,t21,t22,t27,t41
+файл	84	orchestrator/fsm.py	_decision_refusal	возврат None	2081	'None'	s3	36	t00,t08,t09,t10,t11,t12,t13,t14,t19,t20,t21,t22,t27,t41
+файл	85	orchestrator/fsm.py	_read_decision_file	вызов удалён	2069	'pass'	s1	37	t03,t38
+файл	85	orchestrator/fsm.py	_read_decision_file	вызов удалён	2069	'pass'	s2	37	t03,t38
+файл	85	orchestrator/fsm.py	_read_decision_file	вызов удалён	2069	'pass'	s3	37	t03,t38
+файл	86	orchestrator/fsm.py	_read_decision_file	возврат None	2067	'None'	s1	37	t00,t03,t06,t07,t08,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	86	orchestrator/fsm.py	_read_decision_file	возврат None	2067	'None'	s2	37	t00,t03,t06,t07,t08,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	86	orchestrator/fsm.py	_read_decision_file	возврат None	2067	'None'	s3	37	t00,t03,t06,t07,t08,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	87	orchestrator/fsm.py	_spec_gate_reject_text	условие наоборот	2103	'not (decision_file is None)'	s1	39	t00,t03,t06,t07,t08,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41,t42,t43
+файл	87	orchestrator/fsm.py	_spec_gate_reject_text	условие наоборот	2103	'not (decision_file is None)'	s2	39	t00,t03,t06,t07,t08,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41,t42,t43
+файл	87	orchestrator/fsm.py	_spec_gate_reject_text	условие наоборот	2103	'not (decision_file is None)'	s3	39	t00,t03,t06,t07,t08,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41,t42,t43
+файл	88	orchestrator/fsm.py	_spec_gate_reject_text	сравнение наоборот	2103	'(decision_file is not None)'	s1	39	t00,t03,t06,t07,t08,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41,t42,t43
+файл	88	orchestrator/fsm.py	_spec_gate_reject_text	сравнение наоборот	2103	'(decision_file is not None)'	s2	39	t00,t03,t06,t07,t08,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41,t42,t43
+файл	88	orchestrator/fsm.py	_spec_gate_reject_text	сравнение наоборот	2103	'(decision_file is not None)'	s3	39	t00,t03,t06,t07,t08,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41,t42,t43
+файл	89	orchestrator/fsm.py	_spec_gate_reject_text	возврат None	2110	'None'	s1	39	t40,t41,t43
+файл	89	orchestrator/fsm.py	_spec_gate_reject_text	возврат None	2110	'None'	s2	39	t40,t41,t43
+файл	89	orchestrator/fsm.py	_spec_gate_reject_text	возврат None	2110	'None'	s3	39	t40,t41,t43
+файл	90	orchestrator/fsm.py	_spec_gate_reject_text	вызов удалён	2105	'pass'	s1	39	t42
+файл	90	orchestrator/fsm.py	_spec_gate_reject_text	вызов удалён	2105	'pass'	s2	39	t42
+файл	90	orchestrator/fsm.py	_spec_gate_reject_text	вызов удалён	2105	'pass'	s3	39	t42
+файл	91	orchestrator/fsm.py	_spec_gate_reject_text	условие наоборот	2104	'not (spec_gate_decision.starts_with_header(reason))'	s1	39	t28,t29,t31,t38,t40,t41,t42,t43
+файл	91	orchestrator/fsm.py	_spec_gate_reject_text	условие наоборот	2104	'not (spec_gate_decision.starts_with_header(reason))'	s2	39	t28,t29,t31,t38,t40,t41,t42,t43
+файл	91	orchestrator/fsm.py	_spec_gate_reject_text	условие наоборот	2104	'not (spec_gate_decision.starts_with_header(reason))'	s3	39	t28,t29,t31,t38,t40,t41,t42,t43
+файл	92	orchestrator/fsm.py	_spec_gate_reject_text	сравнение наоборот	2113	'(problem is None)'	s1	39	t00,t06,t07,t08,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	92	orchestrator/fsm.py	_spec_gate_reject_text	сравнение наоборот	2113	'(problem is None)'	s2	39	t00,t06,t07,t08,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	92	orchestrator/fsm.py	_spec_gate_reject_text	сравнение наоборот	2113	'(problem is None)'	s3	39	t00,t06,t07,t08,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	93	orchestrator/fsm.py	_spec_gate_reject_text	возврат None	2118	'None'	s1	39	t06,t07,t15,t16,t17,t18,t23,t24,t25,t28,t29,t30,t31,t33,t36,t40,t41
+файл	93	orchestrator/fsm.py	_spec_gate_reject_text	возврат None	2118	'None'	s2	39	t06,t07,t15,t16,t17,t18,t23,t24,t25,t28,t29,t30,t31,t33,t36,t40,t41
+файл	93	orchestrator/fsm.py	_spec_gate_reject_text	возврат None	2118	'None'	s3	39	t06,t07,t15,t16,t17,t18,t23,t24,t25,t28,t29,t30,t33,t36,t40,t41
+файл	94	orchestrator/fsm.py	_spec_gate_reject_text	вызов удалён	2115	'pass'	s1	39	t00,t08,t09,t10,t11,t12,t13,t14,t19,t20,t21,t22,t26,t27,t30,t31,t32,t33,t34,t35,t37,t41
+файл	94	orchestrator/fsm.py	_spec_gate_reject_text	вызов удалён	2115	'pass'	s2	39	t00,t08,t09,t10,t11,t12,t13,t14,t19,t20,t21,t22,t26,t27,t30,t31,t32,t33,t34,t35,t37,t41
+файл	94	orchestrator/fsm.py	_spec_gate_reject_text	вызов удалён	2115	'pass'	s3	39	t00,t08,t09,t10,t11,t12,t13,t14,t19,t20,t21,t22,t26,t27,t30,t31,t32,t33,t34,t35,t37,t41
+файл	95	orchestrator/fsm.py	spec_gate_prior_block	условие наоборот	2039	'not (not found)'	s1	23	t40,t41
+файл	95	orchestrator/fsm.py	spec_gate_prior_block	условие наоборот	2039	'not (not found)'	s2	23	t40,t41
+файл	95	orchestrator/fsm.py	spec_gate_prior_block	условие наоборот	2039	'not (not found)'	s3	23	t40,t41
+файл	96	orchestrator/fsm.py	spec_gate_prior_block	возврат None	2041	'None'	s1	23	t40,t41
+файл	96	orchestrator/fsm.py	spec_gate_prior_block	возврат None	2041	'None'	s2	23	t40,t41
+файл	96	orchestrator/fsm.py	spec_gate_prior_block	возврат None	2041	'None'	s3	23	t40,t41
+файл	97	orchestrator/fsm.py	spec_gate_prior_block	возврат None	2040	'None'	s1	23	—
+файл	97	orchestrator/fsm.py	spec_gate_prior_block	возврат None	2040	'None'	s2	23	—
+файл	97	orchestrator/fsm.py	spec_gate_prior_block	возврат None	2040	'None'	s3	23	—
+файл	98	orchestrator/fsm.py	spec_gate_prior_decisions	сравнение наоборот	2026	'(decisions is not None)'	s1	36	t16,t17,t18,t28,t29,t31,t38,t40,t41
+файл	98	orchestrator/fsm.py	spec_gate_prior_decisions	сравнение наоборот	2026	'(decisions is not None)'	s2	36	t16,t17,t18,t28,t29,t31,t38,t40,t41
+файл	98	orchestrator/fsm.py	spec_gate_prior_decisions	сравнение наоборот	2026	'(decisions is not None)'	s3	36	t16,t17,t18,t28,t29,t31,t38,t40,t41
+файл	99	orchestrator/fsm.py	spec_gate_prior_decisions	возврат None	2031	'None'	s1	36	t00,t06,t07,t15,t16,t17,t18,t23,t24,t25,t26,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	99	orchestrator/fsm.py	spec_gate_prior_decisions	возврат None	2031	'None'	s2	36	t00,t06,t07,t15,t16,t17,t18,t23,t24,t25,t26,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	99	orchestrator/fsm.py	spec_gate_prior_decisions	возврат None	2031	'None'	s3	36	t00,t06,t07,t15,t16,t17,t18,t23,t24,t25,t26,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	100	orchestrator/fsm.py	spec_gate_prior_decisions	вызов удалён	2027	'pass'	s1	36	t28,t29,t31,t38,t40,t41
+файл	100	orchestrator/fsm.py	spec_gate_prior_decisions	вызов удалён	2027	'pass'	s2	36	t28,t29,t31,t38,t40,t41
+файл	100	orchestrator/fsm.py	spec_gate_prior_decisions	вызов удалён	2027	'pass'	s3	36	t28,t29,t38,t40,t41
+файл	101	orchestrator/fsm.py	spec_gate_prior_decisions	условие наоборот	2026	'not (decisions is None)'	s1	36	t16,t17,t18,t28,t29,t31,t38,t40,t41
+файл	101	orchestrator/fsm.py	spec_gate_prior_decisions	условие наоборот	2026	'not (decisions is None)'	s2	36	t16,t17,t18,t28,t29,t31,t38,t40,t41
+файл	101	orchestrator/fsm.py	spec_gate_prior_decisions	условие наоборот	2026	'not (decisions is None)'	s3	36	t16,t17,t18,t28,t29,t31,t38,t40,t41
+файл	102	orchestrator/project_profile.py	_base_files	сравнение наоборот	335	'(probe is None)'	s1	6	—
+файл	102	orchestrator/project_profile.py	_base_files	сравнение наоборот	335	'(probe is None)'	s2	6	—
+файл	102	orchestrator/project_profile.py	_base_files	сравнение наоборот	335	'(probe is None)'	s3	6	—
+файл	103	orchestrator/project_profile.py	_base_files	условие наоборот	339	'not (res is None or res.returncode != 0)'	s1	6	t32,t33,t35,t36,t37
+файл	103	orchestrator/project_profile.py	_base_files	условие наоборот	339	'not (res is None or res.returncode != 0)'	s2	6	t32,t33,t35,t36,t37
+файл	103	orchestrator/project_profile.py	_base_files	условие наоборот	339	'not (res is None or res.returncode != 0)'	s3	6	t32,t33,t35,t36,t37
+файл	104	orchestrator/project_profile.py	_base_files	возврат None	344	'None'	s1	6	t06,t32,t33,t35,t36,t37
+файл	104	orchestrator/project_profile.py	_base_files	возврат None	344	'None'	s2	6	t06,t32,t33,t35,t36,t37
+файл	104	orchestrator/project_profile.py	_base_files	возврат None	344	'None'	s3	6	t06,t32,t33,t35,t36,t37
+файл	105	orchestrator/project_profile.py	_base_files	сравнение наоборот	339	'(res.returncode == 0)'	s1	6	t32,t33,t35,t36,t37
+файл	105	orchestrator/project_profile.py	_base_files	сравнение наоборот	339	'(res.returncode == 0)'	s2	6	t32,t33,t35,t36,t37
+файл	105	orchestrator/project_profile.py	_base_files	сравнение наоборот	339	'(res.returncode == 0)'	s3	6	t32,t33,t35,t36,t37
+файл	106	orchestrator/project_profile.py	_base_files	условие наоборот	331	'not (ctx is None)'	s1	6	t32,t33,t35,t36,t37
+файл	106	orchestrator/project_profile.py	_base_files	условие наоборот	331	'not (ctx is None)'	s2	6	t32,t33,t35,t36,t37
+файл	106	orchestrator/project_profile.py	_base_files	условие наоборот	331	'not (ctx is None)'	s3	6	t32,t33,t35,t36,t37
+файл	107	orchestrator/project_profile.py	_base_files	сравнение наоборот	340	'(res is None)'	s1	6	—
+файл	107	orchestrator/project_profile.py	_base_files	сравнение наоборот	340	'(res is None)'	s2	6	—
+файл	107	orchestrator/project_profile.py	_base_files	сравнение наоборот	340	'(res is None)'	s3	6	—
+файл	108	orchestrator/project_profile.py	_base_files	сравнение наоборот	331	'(ctx is not None)'	s1	6	t32,t33,t35,t36,t37
+файл	108	orchestrator/project_profile.py	_base_files	сравнение наоборот	331	'(ctx is not None)'	s2	6	t32,t33,t35,t36,t37
+файл	108	orchestrator/project_profile.py	_base_files	сравнение наоборот	331	'(ctx is not None)'	s3	6	t32,t33,t35,t36,t37
+файл	109	orchestrator/project_profile.py	_base_files	сравнение наоборот	335	'(probe.returncode != 0)'	s1	6	—
+файл	109	orchestrator/project_profile.py	_base_files	сравнение наоборот	335	'(probe.returncode != 0)'	s2	6	—
+файл	109	orchestrator/project_profile.py	_base_files	сравнение наоборот	335	'(probe.returncode != 0)'	s3	6	—
+файл	110	orchestrator/spec_gate_decision.py	_field_label	условие наоборот	144	'not (stripped.startswith(f"{field}:"))'	s1	35	t00,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	110	orchestrator/spec_gate_decision.py	_field_label	условие наоборот	144	'not (stripped.startswith(f"{field}:"))'	s2	35	t00,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	110	orchestrator/spec_gate_decision.py	_field_label	условие наоборот	144	'not (stripped.startswith(f"{field}:"))'	s3	35	t00,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	111	orchestrator/spec_gate_decision.py	_field_label	возврат None	145	'None'	s1	35	t00,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	111	orchestrator/spec_gate_decision.py	_field_label	возврат None	145	'None'	s2	35	t00,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	111	orchestrator/spec_gate_decision.py	_field_label	возврат None	145	'None'	s3	35	t00,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	112	orchestrator/spec_gate_decision.py	_fields	сравнение наоборот	206	'(label is None)'	s1	35	t00,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	112	orchestrator/spec_gate_decision.py	_fields	сравнение наоборот	206	'(label is None)'	s2	35	t00,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	112	orchestrator/spec_gate_decision.py	_fields	сравнение наоборот	206	'(label is None)'	s3	35	t00,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	113	orchestrator/spec_gate_decision.py	_fields	условие наоборот	206	'not (label is not None)'	s1	35	t00,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	113	orchestrator/spec_gate_decision.py	_fields	условие наоборот	206	'not (label is not None)'	s2	35	t00,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	113	orchestrator/spec_gate_decision.py	_fields	условие наоборот	206	'not (label is not None)'	s3	35	t00,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	114	orchestrator/spec_gate_decision.py	_fields	вызов удалён	213	'pass'	s1	35	t15,t40,t41
+файл	114	orchestrator/spec_gate_decision.py	_fields	вызов удалён	213	'pass'	s2	35	t15,t40,t41
+файл	114	orchestrator/spec_gate_decision.py	_fields	вызов удалён	213	'pass'	s3	35	t15,t40,t41
+файл	115	orchestrator/spec_gate_decision.py	_fields	возврат None	229	'None'	s1	35	t00,t06,t07,t15,t16,t17,t18,t23,t24,t25,t26,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	115	orchestrator/spec_gate_decision.py	_fields	возврат None	229	'None'	s2	35	t00,t06,t07,t15,t16,t17,t18,t23,t24,t25,t26,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	115	orchestrator/spec_gate_decision.py	_fields	возврат None	229	'None'	s3	35	t00,t06,t07,t15,t16,t17,t18,t23,t24,t25,t26,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	116	orchestrator/spec_gate_decision.py	_fields	сравнение наоборот	208	'(current not in fields)'	s1	35	t00,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	116	orchestrator/spec_gate_decision.py	_fields	сравнение наоборот	208	'(current not in fields)'	s2	35	t00,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	116	orchestrator/spec_gate_decision.py	_fields	сравнение наоборот	208	'(current not in fields)'	s3	35	t00,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	117	orchestrator/spec_gate_decision.py	_fields	условие наоборот	212	'not (current is not None)'	s1	35	t15,t40,t41
+файл	117	orchestrator/spec_gate_decision.py	_fields	условие наоборот	212	'not (current is not None)'	s2	35	t15,t40,t41
+файл	117	orchestrator/spec_gate_decision.py	_fields	условие наоборот	212	'not (current is not None)'	s3	35	t15,t40,t41
+файл	118	orchestrator/spec_gate_decision.py	_fields	сравнение наоборот	212	'(current is None)'	s1	35	t15,t40,t41
+файл	118	orchestrator/spec_gate_decision.py	_fields	сравнение наоборот	212	'(current is None)'	s2	35	t15,t40,t41
+файл	118	orchestrator/spec_gate_decision.py	_fields	сравнение наоборот	212	'(current is None)'	s3	35	t15,t40,t41
+файл	119	orchestrator/spec_gate_decision.py	_fields	условие наоборот	208	'not (current in fields)'	s1	35	t00,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	119	orchestrator/spec_gate_decision.py	_fields	условие наоборот	208	'not (current in fields)'	s2	35	t00,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	119	orchestrator/spec_gate_decision.py	_fields	условие наоборот	208	'not (current in fields)'	s3	35	t00,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	120	orchestrator/spec_gate_decision.py	_form_problem	сравнение наоборот	113	'(field != FIELD_CLAIMS)'	s1	35	t00,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	120	orchestrator/spec_gate_decision.py	_form_problem	сравнение наоборот	113	'(field != FIELD_CLAIMS)'	s2	35	t00,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	120	orchestrator/spec_gate_decision.py	_form_problem	сравнение наоборот	113	'(field != FIELD_CLAIMS)'	s3	35	t00,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	121	orchestrator/spec_gate_decision.py	_form_problem	возврат None	117	'None'	s1	35	t21
+файл	121	orchestrator/spec_gate_decision.py	_form_problem	возврат None	117	'None'	s2	35	t21
+файл	121	orchestrator/spec_gate_decision.py	_form_problem	возврат None	117	'None'	s3	35	t21
+файл	122	orchestrator/spec_gate_decision.py	_form_problem	условие наоборот	132	'not (field == FIELD_ZONES)'	s1	35	t00,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	122	orchestrator/spec_gate_decision.py	_form_problem	условие наоборот	132	'not (field == FIELD_ZONES)'	s2	35	t00,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	122	orchestrator/spec_gate_decision.py	_form_problem	условие наоборот	132	'not (field == FIELD_ZONES)'	s3	35	t00,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	123	orchestrator/spec_gate_decision.py	_form_problem	сравнение наоборот	127	'(NOT_BROKEN not in value)'	s1	35	t06,t07,t09,t10,t11,t12,t13,t14,t16,t17,t18,t19,t20,t23,t24,t25,t27,t28,t29,t31,t38,t40,t41
+файл	123	orchestrator/spec_gate_decision.py	_form_problem	сравнение наоборот	127	'(NOT_BROKEN not in value)'	s2	35	t00,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t24,t27,t28,t29,t30,t41
+файл	123	orchestrator/spec_gate_decision.py	_form_problem	сравнение наоборот	127	'(NOT_BROKEN not in value)'	s3	35	t06,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t23,t27,t28,t29,t40
+файл	124	orchestrator/spec_gate_decision.py	_form_problem	возврат None	135	'None'	s1	35	t19
+файл	124	orchestrator/spec_gate_decision.py	_form_problem	возврат None	135	'None'	s2	35	t19
+файл	124	orchestrator/spec_gate_decision.py	_form_problem	возврат None	135	'None'	s3	35	t19
+файл	125	orchestrator/spec_gate_decision.py	_form_problem	условие наоборот	124	'not (field == FIELD_TESTS)'	s1	35	t00,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	125	orchestrator/spec_gate_decision.py	_form_problem	условие наоборот	124	'not (field == FIELD_TESTS)'	s2	35	t00,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	125	orchestrator/spec_gate_decision.py	_form_problem	условие наоборот	124	'not (field == FIELD_TESTS)'	s3	35	t00,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	126	orchestrator/spec_gate_decision.py	_form_problem	сравнение наоборот	124	'(field != FIELD_TESTS)'	s1	35	t00,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	126	orchestrator/spec_gate_decision.py	_form_problem	сравнение наоборот	124	'(field != FIELD_TESTS)'	s2	35	t00,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	126	orchestrator/spec_gate_decision.py	_form_problem	сравнение наоборот	124	'(field != FIELD_TESTS)'	s3	35	t00,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	127	orchestrator/spec_gate_decision.py	_form_problem	возврат None	130	'None'	s1	35	t20
+файл	127	orchestrator/spec_gate_decision.py	_form_problem	возврат None	130	'None'	s2	35	t20
+файл	127	orchestrator/spec_gate_decision.py	_form_problem	возврат None	130	'None'	s3	35	t20
+файл	128	orchestrator/spec_gate_decision.py	_has_file_line	возврат None	102	'None'	s1	29	—
+файл	128	orchestrator/spec_gate_decision.py	_has_file_line	возврат None	102	'None'	s2	29	—
+файл	128	orchestrator/spec_gate_decision.py	_has_file_line	возврат None	102	'None'	s3	29	—
+файл	129	orchestrator/spec_gate_decision.py	_has_file_line	сравнение наоборот	99	"('/' not in match['path'])"	s1	29	t21
+файл	129	orchestrator/spec_gate_decision.py	_has_file_line	сравнение наоборот	99	"('/' not in match['path'])"	s2	29	t21
+файл	129	orchestrator/spec_gate_decision.py	_has_file_line	сравнение наоборот	99	"('/' not in match['path'])"	s3	29	t21
+файл	130	orchestrator/spec_gate_decision.py	_has_file_line	константа наоборот	102	'True'	s1	29	t21
+файл	130	orchestrator/spec_gate_decision.py	_has_file_line	константа наоборот	102	'True'	s2	29	t21
+файл	130	orchestrator/spec_gate_decision.py	_has_file_line	константа наоборот	102	'True'	s3	29	t21
+файл	131	orchestrator/spec_gate_decision.py	_has_file_line	условие наоборот	99	'not (match and ("/" in match["path"]\n                      o'	s1	29	t06,t09,t10,t11,t12,t14,t17,t18,t19,t20,t21,t22,t23,t24,t27,t30,t31,t36
+файл	131	orchestrator/spec_gate_decision.py	_has_file_line	условие наоборот	99	'not (match and ("/" in match["path"]\n                      o'	s2	29	t06,t09,t10,t11,t12,t14,t15,t18,t20,t21,t22,t26,t27,t28,t29,t31,t33,t34,t41
+файл	131	orchestrator/spec_gate_decision.py	_has_file_line	условие наоборот	99	'not (match and ("/" in match["path"]\n                      o'	s3	29	t00,t09,t10,t11,t12,t13,t14,t15,t17,t18,t19,t20,t21,t22,t24,t26,t27,t28,t29,t30,t31,t33,t34,t37,t40,t41
+файл	132	orchestrator/spec_gate_decision.py	_has_file_line	возврат None	101	'None'	s1	29	t06,t09,t10,t11,t12,t14,t17,t18,t19,t20,t22,t23,t24,t27,t30,t31,t36
+файл	132	orchestrator/spec_gate_decision.py	_has_file_line	возврат None	101	'None'	s2	29	t06,t09,t10,t11,t12,t14,t15,t18,t20,t22,t26,t27,t28,t29,t31,t33,t34,t41
+файл	132	orchestrator/spec_gate_decision.py	_has_file_line	возврат None	101	'None'	s3	29	t00,t09,t10,t11,t12,t13,t14,t15,t17,t18,t19,t20,t21,t22,t24,t26,t27,t28,t29,t30,t31,t33,t34,t37,t40,t41
+файл	133	orchestrator/spec_gate_decision.py	_has_file_line	константа наоборот	101	'False'	s1	29	t06,t09,t10,t11,t12,t14,t17,t18,t19,t20,t22,t23,t24,t27,t30,t31,t36
+файл	133	orchestrator/spec_gate_decision.py	_has_file_line	константа наоборот	101	'False'	s2	29	t06,t09,t10,t11,t12,t14,t15,t18,t20,t22,t26,t27,t28,t29,t31,t33,t34,t41
+файл	133	orchestrator/spec_gate_decision.py	_has_file_line	константа наоборот	101	'False'	s3	29	t00,t09,t10,t11,t12,t13,t14,t15,t17,t18,t19,t20,t21,t22,t24,t26,t27,t28,t29,t30,t31,t33,t34,t37,t40,t41
+файл	134	orchestrator/spec_gate_decision.py	_paths	сравнение наоборот	106	"('/' not in token)"	s1	30	t00,t06,t09,t10,t11,t12,t13,t14,t16,t17,t18,t19,t23,t24,t25,t26,t27,t28,t29,t30,t31,t34,t36,t38,t40,t41
+файл	134	orchestrator/spec_gate_decision.py	_paths	сравнение наоборот	106	"('/' not in token)"	s2	30	t00,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t34,t37,t40,t41
+файл	134	orchestrator/spec_gate_decision.py	_paths	сравнение наоборот	106	"('/' not in token)"	s3	30	t06,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t23,t26,t27,t28,t29,t31,t34,t38,t40
+файл	135	orchestrator/spec_gate_decision.py	_paths	возврат None	106	'None'	s1	30	t00,t06,t09,t10,t11,t12,t13,t14,t16,t17,t18,t19,t20,t23,t24,t25,t26,t27,t28,t29,t30,t31,t34,t36,t38,t40,t41
+файл	135	orchestrator/spec_gate_decision.py	_paths	возврат None	106	'None'	s2	30	t00,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t34,t37,t40,t41
+файл	135	orchestrator/spec_gate_decision.py	_paths	возврат None	106	'None'	s3	30	t06,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t23,t26,t27,t28,t29,t31,t34,t38,t40
+файл	136	orchestrator/spec_gate_decision.py	_subsection_number	сравнение наоборот	151	'(stripped != SUBSECTION)'	s1	36	t00,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	136	orchestrator/spec_gate_decision.py	_subsection_number	сравнение наоборот	151	'(stripped != SUBSECTION)'	s2	36	t00,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	136	orchestrator/spec_gate_decision.py	_subsection_number	сравнение наоборот	151	'(stripped != SUBSECTION)'	s3	36	t00,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	137	orchestrator/spec_gate_decision.py	_subsection_number	возврат None	152	'None'	s1	36	t00,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	137	orchestrator/spec_gate_decision.py	_subsection_number	возврат None	152	'None'	s2	36	t00,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	137	orchestrator/spec_gate_decision.py	_subsection_number	возврат None	152	'None'	s3	36	t00,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	138	orchestrator/spec_gate_decision.py	_subsection_number	условие наоборот	151	'not (stripped == SUBSECTION or stripped.startswith(SUBSECTIO'	s1	36	t00,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	138	orchestrator/spec_gate_decision.py	_subsection_number	условие наоборот	151	'not (stripped == SUBSECTION or stripped.startswith(SUBSECTIO'	s2	36	t00,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	138	orchestrator/spec_gate_decision.py	_subsection_number	условие наоборот	151	'not (stripped == SUBSECTION or stripped.startswith(SUBSECTIO'	s3	36	t00,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	139	orchestrator/spec_gate_decision.py	_tokens	возврат None	93	'None'	s1	30	t00,t06,t09,t10,t11,t12,t13,t14,t16,t17,t18,t19,t20,t23,t24,t25,t26,t27,t28,t29,t30,t31,t34,t36,t38,t40,t41
+файл	139	orchestrator/spec_gate_decision.py	_tokens	возврат None	93	'None'	s2	30	t00,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t34,t37,t40,t41
+файл	139	orchestrator/spec_gate_decision.py	_tokens	возврат None	93	'None'	s3	30	t06,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t23,t26,t27,t28,t29,t31,t34,t38,t40
+файл	140	orchestrator/spec_gate_decision.py	mandate_lines	возврат None	270	'None'	s1	24	t26,t32,t33,t34,t35,t37
+файл	140	orchestrator/spec_gate_decision.py	mandate_lines	возврат None	270	'None'	s2	24	t26,t32,t33,t34,t35,t37
+файл	140	orchestrator/spec_gate_decision.py	mandate_lines	возврат None	270	'None'	s3	24	t26,t32,t33,t34,t35,t37
+файл	141	orchestrator/spec_gate_decision.py	mandate_lines	вызов удалён	269	'pass'	s1	24	t26,t32,t33,t34,t35,t37
+файл	141	orchestrator/spec_gate_decision.py	mandate_lines	вызов удалён	269	'pass'	s2	24	t26,t32,t33,t34,t35,t37
+файл	141	orchestrator/spec_gate_decision.py	mandate_lines	вызов удалён	269	'pass'	s3	24	t26,t32,t33,t34,t35,t37
+файл	142	orchestrator/spec_gate_decision.py	mandate_lines	сравнение наоборот	268	'(at == -1)'	s1	24	t00,t06,t07,t15,t16,t17,t18,t23,t24,t25,t26,t28,t29,t30,t31,t32,t33,t34,t35,t37,t38,t40,t41
+файл	142	orchestrator/spec_gate_decision.py	mandate_lines	сравнение наоборот	268	'(at == -1)'	s2	24	t00,t06,t07,t15,t16,t17,t18,t23,t24,t25,t26,t28,t29,t30,t31,t32,t33,t34,t35,t37,t38,t40,t41
+файл	142	orchestrator/spec_gate_decision.py	mandate_lines	сравнение наоборот	268	'(at == -1)'	s3	24	t00,t06,t07,t15,t16,t17,t18,t23,t24,t25,t26,t28,t29,t30,t31,t32,t33,t34,t35,t37,t38,t40,t41
+файл	143	orchestrator/spec_gate_decision.py	mandate_lines	условие наоборот	268	'not (at != -1)'	s1	24	t00,t06,t07,t15,t16,t17,t18,t23,t24,t25,t26,t28,t29,t30,t31,t32,t33,t34,t35,t37,t38,t40,t41
+файл	143	orchestrator/spec_gate_decision.py	mandate_lines	условие наоборот	268	'not (at != -1)'	s2	24	t00,t06,t07,t15,t16,t17,t18,t23,t24,t25,t26,t28,t29,t30,t31,t32,t33,t34,t35,t37,t38,t40,t41
+файл	143	orchestrator/spec_gate_decision.py	mandate_lines	условие наоборот	268	'not (at != -1)'	s3	24	t00,t06,t07,t15,t16,t17,t18,t23,t24,t25,t26,t28,t29,t30,t31,t32,t33,t34,t35,t37,t38,t40,t41
+файл	144	orchestrator/spec_gate_decision.py	mandate_refusal	сравнение наоборот	302	'(item in answered[marker])'	s1	24	t32,t33,t35,t36
+файл	144	orchestrator/spec_gate_decision.py	mandate_refusal	сравнение наоборот	302	'(item in answered[marker])'	s2	24	t32,t33,t35,t36
+файл	144	orchestrator/spec_gate_decision.py	mandate_refusal	сравнение наоборот	302	'(item in answered[marker])'	s3	24	t32,t33,t35,t36
+файл	145	orchestrator/spec_gate_decision.py	mandate_refusal	возврат None	289	'None'	s1	24	t26,t34
+файл	145	orchestrator/spec_gate_decision.py	mandate_refusal	возврат None	289	'None'	s2	24	t26,t34
+файл	145	orchestrator/spec_gate_decision.py	mandate_refusal	возврат None	289	'None'	s3	24	t26,t34
+файл	146	orchestrator/spec_gate_decision.py	mandate_refusal	условие наоборот	295	'not (texts is None)'	s1	24	t33,t36
+файл	146	orchestrator/spec_gate_decision.py	mandate_refusal	условие наоборот	295	'not (texts is None)'	s2	24	t33,t36
+файл	146	orchestrator/spec_gate_decision.py	mandate_refusal	условие наоборот	295	'not (texts is None)'	s3	24	t33,t36
+файл	147	orchestrator/spec_gate_decision.py	mandate_refusal	сравнение наоборот	287	'(mandate.line_elements(line, m) is None)'	s1	24	t26,t33,t34,t36
+файл	147	orchestrator/spec_gate_decision.py	mandate_refusal	сравнение наоборот	287	'(mandate.line_elements(line, m) is None)'	s2	24	t26,t33,t34,t36
+файл	147	orchestrator/spec_gate_decision.py	mandate_refusal	сравнение наоборот	287	'(mandate.line_elements(line, m) is None)'	s3	24	t26,t33,t34,t36
+файл	148	orchestrator/spec_gate_decision.py	mandate_refusal	возврат None	304	'None'	s1	24	t32,t33,t35,t37
+файл	148	orchestrator/spec_gate_decision.py	mandate_refusal	возврат None	304	'None'	s2	24	t32,t33,t35,t37
+файл	148	orchestrator/spec_gate_decision.py	mandate_refusal	возврат None	304	'None'	s3	24	t32,t33,t35,t37
+файл	149	orchestrator/spec_gate_decision.py	mandate_refusal	условие наоборот	288	'not (marker is None)'	s1	24	t26,t33,t34,t36
+файл	149	orchestrator/spec_gate_decision.py	mandate_refusal	условие наоборот	288	'not (marker is None)'	s2	24	t26,t33,t34,t36
+файл	149	orchestrator/spec_gate_decision.py	mandate_refusal	условие наоборот	288	'not (marker is None)'	s3	24	t26,t33,t34,t36
+файл	150	orchestrator/spec_gate_decision.py	mandate_refusal	сравнение наоборот	288	'(marker is not None)'	s1	24	t26,t33,t34,t36
+файл	150	orchestrator/spec_gate_decision.py	mandate_refusal	сравнение наоборот	288	'(marker is not None)'	s2	24	t26,t33,t34,t36
+файл	150	orchestrator/spec_gate_decision.py	mandate_refusal	сравнение наоборот	288	'(marker is not None)'	s3	24	t26,t33,t34,t36
+файл	151	orchestrator/spec_gate_decision.py	mandate_refusal	возврат None	296	'None'	s1	24	—
+файл	151	orchestrator/spec_gate_decision.py	mandate_refusal	возврат None	296	'None'	s2	24	—
+файл	151	orchestrator/spec_gate_decision.py	mandate_refusal	возврат None	296	'None'	s3	24	—
+файл	152	orchestrator/spec_gate_decision.py	numbered	возврат None	321	'None'	s1	9	t16,t17,t18,t28,t29,t31,t40,t41
+файл	152	orchestrator/spec_gate_decision.py	numbered	возврат None	321	'None'	s2	9	t16,t17,t18,t28,t29,t31,t40,t41
+файл	152	orchestrator/spec_gate_decision.py	numbered	возврат None	321	'None'	s3	9	t16,t17,t18,t28,t29,t40,t41
+файл	153	orchestrator/spec_gate_decision.py	numbered	условие наоборот	315	'not (not starts_with_header(reason))'	s1	9	t16,t17,t18,t28,t29,t31,t40,t41
+файл	153	orchestrator/spec_gate_decision.py	numbered	условие наоборот	315	'not (not starts_with_header(reason))'	s2	9	t16,t17,t18,t28,t29,t31,t40,t41
+файл	153	orchestrator/spec_gate_decision.py	numbered	условие наоборот	315	'not (not starts_with_header(reason))'	s3	9	t16,t17,t18,t28,t29,t40,t41
+файл	154	orchestrator/spec_gate_decision.py	parse	сравнение наоборот	170	'(line.strip() != SECTION)'	s1	36	t00,t06,t07,t08,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	154	orchestrator/spec_gate_decision.py	parse	сравнение наоборот	170	'(line.strip() != SECTION)'	s2	36	t00,t06,t07,t08,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	154	orchestrator/spec_gate_decision.py	parse	сравнение наоборот	170	'(line.strip() != SECTION)'	s3	36	t00,t06,t07,t08,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	155	orchestrator/spec_gate_decision.py	parse	вызов удалён	181	'pass'	s1	36	t00,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	155	orchestrator/spec_gate_decision.py	parse	вызов удалён	181	'pass'	s2	36	t00,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	155	orchestrator/spec_gate_decision.py	parse	вызов удалён	181	'pass'	s3	36	t00,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	156	orchestrator/spec_gate_decision.py	parse	условие наоборот	182	'not (not blocks)'	s1	36	t00,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	156	orchestrator/spec_gate_decision.py	parse	условие наоборот	182	'not (not blocks)'	s2	36	t00,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	156	orchestrator/spec_gate_decision.py	parse	условие наоборот	182	'not (not blocks)'	s3	36	t00,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	157	orchestrator/spec_gate_decision.py	parse	возврат None	196	'None'	s1	36	t00,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	157	orchestrator/spec_gate_decision.py	parse	возврат None	196	'None'	s2	36	t00,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	157	orchestrator/spec_gate_decision.py	parse	возврат None	196	'None'	s3	36	t00,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	158	orchestrator/spec_gate_decision.py	parse	сравнение наоборот	192	'(int(number) == i)'	s1	36	t00,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	158	orchestrator/spec_gate_decision.py	parse	сравнение наоборот	192	'(int(number) == i)'	s2	36	t00,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	158	orchestrator/spec_gate_decision.py	parse	сравнение наоборот	192	'(int(number) == i)'	s3	36	t00,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	159	orchestrator/spec_gate_decision.py	parse	вызов удалён	179	'pass'	s1	36	t00,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	159	orchestrator/spec_gate_decision.py	parse	вызов удалён	179	'pass'	s2	36	t00,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	159	orchestrator/spec_gate_decision.py	parse	вызов удалён	179	'pass'	s3	36	t00,t06,t07,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	160	orchestrator/spec_gate_decision.py	parse	условие наоборот	178	'not (number is not None)'	s1	36	t00,t06,t07,t08,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	160	orchestrator/spec_gate_decision.py	parse	условие наоборот	178	'not (number is not None)'	s2	36	t00,t06,t07,t08,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	160	orchestrator/spec_gate_decision.py	parse	условие наоборот	178	'not (number is not None)'	s3	36	t00,t06,t07,t08,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	161	orchestrator/spec_gate_decision.py	parse	сравнение наоборот	178	'(number is None)'	s1	36	t00,t06,t07,t08,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	161	orchestrator/spec_gate_decision.py	parse	сравнение наоборот	178	'(number is None)'	s2	36	t00,t06,t07,t08,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	161	orchestrator/spec_gate_decision.py	parse	сравнение наоборот	178	'(number is None)'	s3	36	t00,t06,t07,t08,t09,t10,t11,t12,t13,t14,t15,t16,t17,t18,t19,t20,t21,t22,t23,t24,t25,t26,t27,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	162	orchestrator/spec_gate_decision.py	prior_refusal	сравнение наоборот	256	'(NO_CONTRADICTIONS in value)'	s1	24	t16,t17,t18,t28,t29,t31,t38,t41
+файл	162	orchestrator/spec_gate_decision.py	prior_refusal	сравнение наоборот	256	'(NO_CONTRADICTIONS in value)'	s2	24	t16,t17,t18,t28,t29,t31,t38,t40,t41
+файл	162	orchestrator/spec_gate_decision.py	prior_refusal	сравнение наоборот	256	'(NO_CONTRADICTIONS in value)'	s3	24	t16,t17,t18,t28,t29,t31,t38,t40,t41
+файл	163	orchestrator/spec_gate_decision.py	prior_refusal	условие наоборот	246	'not (FIRST_DECISION not in value)'	s1	24	t00,t06,t07,t15,t16,t17,t18,t23,t24,t25,t26,t29,t30,t31,t32,t33,t34,t35,t36,t37,t40
+файл	163	orchestrator/spec_gate_decision.py	prior_refusal	условие наоборот	246	'not (FIRST_DECISION not in value)'	s2	24	t00,t06,t07,t15,t16,t17,t18,t23,t24,t25,t26,t29,t30,t31,t32,t33,t34,t35,t36,t37
+файл	163	orchestrator/spec_gate_decision.py	prior_refusal	условие наоборот	246	'not (FIRST_DECISION not in value)'	s3	24	t00,t06,t07,t15,t16,t17,t18,t23,t24,t25,t26,t30,t31,t32,t33,t34,t35,t36,t37
+файл	164	orchestrator/spec_gate_decision.py	prior_refusal	возврат None	250	'None'	s1	24	t31
+файл	164	orchestrator/spec_gate_decision.py	prior_refusal	возврат None	250	'None'	s2	24	t31
+файл	164	orchestrator/spec_gate_decision.py	prior_refusal	возврат None	250	'None'	s3	24	t31
+файл	165	orchestrator/spec_gate_decision.py	prior_refusal	сравнение наоборот	241	'(ref in numbers)'	s1	24	t16,t17,t18,t28,t29,t31,t38,t41
+файл	165	orchestrator/spec_gate_decision.py	prior_refusal	сравнение наоборот	241	'(ref in numbers)'	s2	24	t16,t17,t18,t28,t29,t31,t38,t40,t41
+файл	165	orchestrator/spec_gate_decision.py	prior_refusal	сравнение наоборот	241	'(ref in numbers)'	s3	24	t16,t17,t18,t28,t29,t38,t40,t41
+файл	166	orchestrator/spec_gate_decision.py	prior_refusal	условие наоборот	242	'not (unknown)'	s1	24	t00,t06,t07,t15,t16,t17,t18,t23,t24,t25,t26,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	166	orchestrator/spec_gate_decision.py	prior_refusal	условие наоборот	242	'not (unknown)'	s2	24	t00,t06,t07,t15,t16,t17,t18,t23,t24,t25,t26,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	166	orchestrator/spec_gate_decision.py	prior_refusal	условие наоборот	242	'not (unknown)'	s3	24	t00,t06,t07,t15,t16,t17,t18,t23,t24,t25,t26,t28,t29,t30,t31,t32,t33,t34,t35,t36,t37,t38,t40,t41
+файл	167	orchestrator/spec_gate_decision.py	prior_refusal	возврат None	254	'None'	s1	24	t31
+файл	167	orchestrator/spec_gate_decision.py	prior_refusal	возврат None	254	'None'	s2	24	t31
+файл	167	orchestrator/spec_gate_decision.py	prior_refusal	возврат None	254	'None'	s3	24	t31
+файл	168	orchestrator/spec_gate_decision.py	prior_refusal	сравнение наоборот	252	'(number in refs)'	s1	24	t16,t17,t18,t28,t29,t31,t38,t41
+файл	168	orchestrator/spec_gate_decision.py	prior_refusal	сравнение наоборот	252	'(number in refs)'	s2	24	t16,t17,t18,t28,t29,t31,t38,t40,t41
+файл	168	orchestrator/spec_gate_decision.py	prior_refusal	сравнение наоборот	252	'(number in refs)'	s3	24	t16,t17,t18,t28,t29,t31,t38,t40,t41
+файл	169	orchestrator/spec_gate_decision.py	prior_refusal	условие наоборот	256	'not (NO_CONTRADICTIONS not in value)'	s1	24	t16,t17,t18,t28,t29,t31,t38,t41
+файл	169	orchestrator/spec_gate_decision.py	prior_refusal	условие наоборот	256	'not (NO_CONTRADICTIONS not in value)'	s2	24	t16,t17,t18,t28,t29,t31,t38,t40,t41
+файл	169	orchestrator/spec_gate_decision.py	prior_refusal	условие наоборот	256	'not (NO_CONTRADICTIONS not in value)'	s3	24	t16,t17,t18,t28,t29,t31,t38,t40,t41
+прочие	3	orchestrator/advance_gates/mandate.py	_record_test_id_refusal	возврат None	368	'None'	s1	3	1
+прочие	6	orchestrator/advance_gates/mandate.py	_record_test_id_refusal	возврат None	365	'None'	s1	3	1
+прочие	8	orchestrator/advance_gates/mandate.py	_record_test_id_refusal	возврат None	361	'None'	s1	3	0
+прочие	10	orchestrator/advance_gates/mandate.py	_record_test_id_refusal	возврат None	373	'None'	s1	3	0
+прочие	11	orchestrator/advance_gates/mandate.py	_test_id_refusal	возврат None	328	'None'	s1	16	2
+прочие	14	orchestrator/advance_gates/mandate.py	_test_id_refusal	возврат None	330	'None'	s1	16	1
+прочие	15	orchestrator/advance_gates/mandate.py	_test_id_refusal	сравнение наоборот	329	'(decision is None)'	s1	16	1
+прочие	16	orchestrator/advance_gates/mandate.py	_test_id_refusal	условие наоборот	342	'not (not profile.in_weakening_scope(path))'	s1	16	10
+прочие	17	orchestrator/advance_gates/mandate.py	_test_id_refusal	возврат None	333	'None'	s1	16	1
+прочие	18	orchestrator/advance_gates/mandate.py	_test_id_refusal	сравнение наоборот	335	'(profile is not None)'	s1	16	12
+прочие	21	orchestrator/advance_gates/mandate.py	_weakening_scope_refusal	возврат None	208	'None'	s1	53	2
+прочие	22	orchestrator/advance_gates/mandate.py	_weakening_scope_refusal	условие наоборот	233	'not (_path_in_outcome_area(path, other))'	s1	53	1
+прочие	24	orchestrator/advance_gates/mandate.py	_weakening_scope_refusal	возврат None	236	'None'	s1	53	7
+прочие	25	orchestrator/advance_gates/mandate.py	_weakening_scope_refusal	условие наоборот	203	'not (in_weakening_scope(path))'	s1	53	12
+прочие	26	orchestrator/advance_gates/mandate.py	_weakening_scope_refusal	сравнение наоборот	221	'(profile is None)'	s1	53	10
+прочие	27	orchestrator/answer.py	_has_independent_check	константа наоборот	165	'True'	s1	52	7
+прочие	29	orchestrator/answer.py	_has_independent_check	условие наоборот	162	'not (stripped.startswith(INDEPENDENT_CHECK_MARKER)\n         '	s1	52	7
+прочие	31	orchestrator/answer.py	_has_independent_check	возврат None	165	'None'	s1	52	0
+прочие	33	orchestrator/answer.py	_spec_gate_answer_text	вызов удалён	272	'pass'	s1	9	2
+прочие	34	orchestrator/answer.py	_spec_gate_answer_text	сравнение наоборот	268	'(mandate.line_elements(line, marker) is None)'	s1	9	2
+прочие	37	orchestrator/answer.py	_spec_gate_answer_text	вызов удалён	257	'pass'	s1	9	30
+прочие	41	orchestrator/artel.py	_answer_args	вызов удалён	2370	'pass'	s1	3	2
+прочие	45	orchestrator/artel.py	_answer_args	вызов удалён	2361	'pass'	s1	3	0
+прочие	49	orchestrator/artel.py	_cmd_reject	вызов удалён	2713	'pass'	s1	8	0
+прочие	52	orchestrator/artel.py	_cmd_reject	вызов удалён	2724	'pass'	s1	8	1
+прочие	55	orchestrator/auto.py	_final_stop_raises_alert	условие наоборот	562	'not (state in _NO_ALERT_FINAL_STATES)'	s1	44	12
+прочие	56	orchestrator/auto.py	_final_stop_raises_alert	константа наоборот	565	'True'	s1	44	1
+прочие	57	orchestrator/auto.py	_final_stop_raises_alert	сравнение наоборот	564	'(steps != 0)'	s1	44	2
+прочие	58	orchestrator/auto.py	_final_stop_raises_alert	возврат None	566	'None'	s1	44	7
+прочие	59	orchestrator/auto.py	_final_stop_raises_alert	условие наоборот	564	'not (state == "spec_writing" and steps == 0)'	s1	44	8
+прочие	60	orchestrator/auto.py	_final_stop_raises_alert	константа наоборот	566	'False'	s1	44	7
+прочие	61	orchestrator/auto.py	_final_stop_raises_alert	сравнение наоборот	564	"(state != 'spec_writing')"	s1	44	3
+прочие	62	orchestrator/auto.py	_final_stop_raises_alert	возврат None	563	'None'	s1	44	0
+прочие	63	orchestrator/auto.py	auto_stop_advice	сравнение наоборот	589	'(budget.budget_block(store.get_task(conn, task_id)) is None)'	s1	42	6
+прочие	65	orchestrator/auto.py	auto_stop_advice	константа наоборот	592	'True'	s1	42	0
+прочие	67	orchestrator/auto.py	auto_stop_advice	сравнение наоборот	593	"(state != 'escalated')"	s1	42	1
+прочие	68	orchestrator/auto.py	auto_stop_advice	условие наоборот	604	'not (verdict == "fail")'	s1	42	1
+прочие	69	orchestrator/auto.py	auto_stop_advice	сравнение наоборот	602	'(verdict is None)'	s1	42	2
+прочие	97	orchestrator/fsm.py	spec_gate_prior_block	возврат None	2040	'None'	s1	14	0
+прочие	102	orchestrator/project_profile.py	_base_files	сравнение наоборот	335	'(probe is None)'	s1	27	0
+прочие	107	orchestrator/project_profile.py	_base_files	сравнение наоборот	340	'(res is None)'	s1	27	0
+прочие	109	orchestrator/project_profile.py	_base_files	сравнение наоборот	335	'(probe.returncode != 0)'	s1	27	4
+прочие	128	orchestrator/spec_gate_decision.py	_has_file_line	возврат None	102	'None'	s1	1	0
+прочие	151	orchestrator/spec_gate_decision.py	mandate_refusal	возврат None	296	'None'	s1	3	1
