@@ -1,13 +1,12 @@
 ## Выяснено
-- ТЗ достаточно; SPEC.md написан (status: ready, 4 AC, budget 25, zones: orchestrator/mutation_run.py, tests/test_01m8w8rhpjddjjdb2xf663v843_mutation_run.py).
-- Сверено с кодом: `_profile_refusal` — orchestrator/mutation_run.py:380-395, `_command` — :398-400 (берёт `suite_run._profile_command`), `extra` с `--junitxml` — :516-519, вызов отказа в cmd — :926.
-- Команда mutation-run не проверяет состояние задачи FSM — в AC-4 состояния не перечислены.
+- Возврат с spec_gate (решения 1–3) закрыт правкой SPEC: AC-3 — случаи `select` и `tools` вместо `workdir`; требование 2 — поля читаются из компонента записи (profile_of не отдаёт select/tools/report_args), workdir/env у единственного компонента годны только при pytest-own/compose (targets.py:1681-1688); требование 1 и AC-1 — явное `runner: pult-pytest` равносильно незаданному (targets.py:104), отдельный случай в AC-1.
+- В «Материалах» — какой AC проверяет какое решение. guard: ок. status: ready, budget 25.
 
 ## Не сработало
-- guard: сигнал «число модулей/файлов» считает ВСЕ упоминания `orchestrator/<x>.py` по тексту SPEC, включая «только чтение»; read-only модули переписаны именами без пути.
+- Bash с несколькими командами через `;` требует подтверждения — читать файлы через Read.
 
 ## Где остановился
-- Шаг завершён, guard ок.
+- Шаг завершён.
 
 ## Чего не хватило
-- Что `_zone_paths` в scripts/guard.py считает пути по всему тексту SPEC — нашёл только по отказу guard.
+- Ничего существенного: решения Оператора называли строки кода прямо.

@@ -27,7 +27,8 @@ budget_usd: 25
 ## Требования
 
 1. У записи проекта из одного компонента с отчётом `junit-xml`, раннером
-   пульта (поле `runner` не задано) и командой запуска pytest, у которого не
+   пульта (поле `runner` не задано; явное `runner: pult-pytest` равносильно
+   незаданному полю) и командой запуска pytest, у которого не
    задано ни одно из полей `workdir`, `install`, `env`, `tools`,
    `report_args`, `select`, команда `mutation-run` не отказывает и гонит
    патчи той же командой компонента в виде списка — тем же каналом, что у
@@ -37,7 +38,12 @@ budget_usd: 25
    остаётся у записи из нескольких компонентов, у раннера `pytest-own` и
    `compose`, у отчёта не `junit-xml`, у команды не pytest и у компонента с
    любым из полей требования 1 (`workdir`, `install`, `env`, `tools`,
-   `report_args`, `select`).
+   `report_args`, `select`). Проверка полей читает поля компонента записи
+   проекта, а не только ответ `repo_context.profile_of`: тот не отдаёт
+   `select`, `tools` и `report_args`. Поля `workdir` и `env` у единственного
+   компонента допустимы только при раннере `pytest-own` или `compose`
+   (`targets.py:1681-1688`), поэтому их случаи закрывают проверка годности
+   записи и отказ по раннеру `pytest-own`.
 3. Решение — публичными функциями модуля `orchestrator/mutation_run.py`:
    `profile_refusal(target: str) -> str` (пусто — команда работает; закрытое
    имя `_profile_refusal` остаётся только синонимом либо уходит) и
@@ -57,6 +63,8 @@ AC-1. На записи того же вида, что запись пульта
 команда `[python3, -m, pytest]`, `report: junit-xml`, `long_lived_dir`,
 `failure_errors`, `full_suite: ci`, `ci_job`), `profile_refusal` возвращает
 пустую строку, а `run_command` — список `["python3", "-m", "pytest"]`.
+Отдельный случай — та же запись с явным `runner: pult-pytest`: тот же исход
+(пустая строка и тот же список).
 Поверхность решения: orchestrator.mutation_run.profile_refusal(target: str) -> str; orchestrator.mutation_run.run_command(target: str) -> list[str]
 
 AC-2. На записи прежнего вида `test_profile` с `report: junit-xml`
@@ -67,8 +75,10 @@ AC-2. На записи прежнего вида `test_profile` с `report: jun
 AC-3. `profile_refusal` возвращает отказ с прежним текстом «профиль проекта
 не поддержан командой mutation-run» — отдельным случаем на каждую запись:
 два компонента; компонент с `runner: pytest-own`; компонент с отчётом не
-`junit-xml`; компонент с командой не pytest; компонент с `workdir`;
-компонент с `install`; компонент с `report_args`.
+`junit-xml`; компонент с командой не pytest; компонент с `select`;
+компонент с `tools`; компонент с `install`; компонент с `report_args`.
+Случаи `select`, `tools` и `report_args` — поля, которых нет в ответе
+`repo_context.profile_of`; каждый из них обязан дать отказ.
 Поверхность решения: orchestrator.mutation_run.profile_refusal(target: str) -> str
 
 AC-4. Сценарий на песочнице команды (образец — песочница
@@ -105,3 +115,15 @@ AC-4. Сценарий на песочнице команды (образец �
   `orchestrator/mutation_run.py:380-395`, `:515-519`;
   `acceptance._run_full_suite_reported`, строки 4272-4276).
 - Рамка Оператора в ТЗ: $30; набор моделей — по умолчанию.
+- Решения Оператора на гейте SPEC (возврат по аудиту, отклонения 1–3), все
+  проверяются тестами функции `profile_refusal` на записях песочницы, файлов
+  не меняют: решение 1 (`workdir` в AC-3 заменён случаями `select` и
+  `tools`; правило `workdir`/`env` — требование 2) — AC-3; решение 2 (поля
+  читаются из компонента записи, не только из `profile_of`) — AC-3, случаи
+  `select`, `tools`, `report_args`; решение 3 (явное `runner: pult-pytest`
+  равносильно незаданному) — AC-1, отдельный случай; отказ через команду при
+  `runner: pytest-own` держит существующий тест
+  (`tests/test_01m5npkpwfewtymbywvr797am6_mutation_run.py:1081`), в AC-4
+  отдельного случая нет. Сверено с кодом: `targets.py:104` (умолчание
+  раннера `pult-pytest`), `targets.py:110`, `:1681-1688`,
+  `repo_context.py:189-190`.
