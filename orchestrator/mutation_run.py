@@ -50,7 +50,7 @@ from pathlib import Path
 
 from . import (acceptance, appendix_tree, artifact_branch, config, gitcmd,
                project_profile, repo_context, store, suite_lock, suite_run,
-               workspace)
+               targets, workspace)
 from .reporters import outcome as report_outcome
 from .targets import PROFILE_RUNNER_DEFAULT
 
@@ -78,6 +78,10 @@ TOUCHES = "патч трогает тесты"
 RED_CONTROL = "тесты красные без мутаций"
 NO_PATCHES = "патчей мутаций нет"
 PROFILE_REFUSAL = "профиль проекта не поддержан командой mutation-run"
+# Поля компонента, которых прогон мутаций не исполняет: непустое — отказ
+# (SPEC 01M8W8RHPJDDJJDB2XF663V843, требование 2).
+COMPONENT_UNSUPPORTED_FIELDS = ("workdir", "install", "env", "tools",
+                                "report_args", "select")
 
 SOURCE_DISK = "каталог на диске"
 SOURCE_REF = "ссылка"
@@ -377,9 +381,29 @@ def _check_tests(raw: str, files: set, wt: Path) -> tuple:
     return paths, ""
 
 
-def _profile_refusal(target: str) -> str:
-    """Причина отказа по профилю тестов проекта; пусто — раннер пульта
-    (требование 2)."""
+def _reported_component(target: str) -> dict | None:
+    """Поля единственного компонента записи `target` с `report`; `None` —
+    запись иного вида (её команда — `suite_run._profile_command`). Поля
+    читаются из записи, а не из `repo_context.profile_of`: тот не отдаёт
+    `select`, `tools` и `report_args` (SPEC 01M8W8RHPJDDJJDB2XF663V843,
+    требование 2)."""
+    try:
+        entry = targets.target(target)
+    except targets.TargetsError:
+        return None
+    comps = entry.get(targets.COMPONENTS_FIELD)
+    if not comps or len(comps) != 1:
+        return None
+    (fields,) = comps.values()
+    return fields if fields.get("report") else None
+
+
+def profile_refusal(target: str) -> str:
+    """Причина отказа по профилю тестов проекта; пусто — команда гонит
+    патчи раннером пульта (требование 2; SPEC 01M8W8RHPJDDJJDB2XF663V843,
+    требования 1-2). Запись из одного компонента с отчётом `junit-xml`
+    поддержана, если поля, которые прогон мутаций не исполняет, пусты:
+    пустое значение равносильно незаданному полю."""
     answer = repo_context.profile_of(target)
     if answer.multi:
         return PROFILE_REFUSAL
@@ -387,6 +411,15 @@ def _profile_refusal(target: str) -> str:
             (answer.values.get("runner") or PROFILE_RUNNER_DEFAULT) \
             != PROFILE_RUNNER_DEFAULT:
         return PROFILE_REFUSAL
+    fields = _reported_component(target)
+    if fields is not None:
+        if any(fields.get(name) for name in COMPONENT_UNSUPPORTED_FIELDS):
+            return PROFILE_REFUSAL
+        if fields["report"] != project_profile.REPORT_JUNIT:
+            return PROFILE_REFUSAL
+        if not acceptance.is_pytest_command(run_command(target)):
+            return PROFILE_REFUSAL
+        return ""
     command, refusal = suite_run._profile_command(target)
     if refusal:
         return refusal
@@ -395,7 +428,16 @@ def _profile_refusal(target: str) -> str:
     return ""
 
 
-def _command(target: str) -> list:
+_profile_refusal = profile_refusal
+
+
+def run_command(target: str) -> list[str]:
+    """Команда прогона мутаций — список; у записи-компонента с отчётом —
+    `command` компонента, иначе — команда профиля `suite_run`. Ключи pytest
+    и отчёт junit добавляет прогон (`extra`)."""
+    fields = _reported_component(target)
+    if fields is not None:
+        return [str(part) for part in fields.get("command") or ()]
     command, _refusal = suite_run._profile_command(target)
     return command
 
@@ -560,7 +602,7 @@ def _mutate(run: _Run, task_id: str, ref: str, tests: list, low: int,
     conn = suite_run._db()
     task = store.get_task(conn, task_id)
     target = store.task_target(conn, task_id)
-    command = _command(target)
+    command = run_command(target)
     budget = _Budget(project_profile.full_suite_limit(target))
     clone = workspace.repo(target)
     wt = workspace.path(task_id, target)
@@ -923,7 +965,7 @@ def cmd_mutation_run(rest: list) -> None:
     def refuse(reason: str) -> None:
         sys.exit(f"{head}: отказ — {reason}; прогон не запускался")
 
-    refusal = _profile_refusal(target)
+    refusal = profile_refusal(target)
     if refusal:
         refuse(refusal)
     clone = workspace.repo(target)
