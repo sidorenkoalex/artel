@@ -795,7 +795,7 @@ def _hook_refusal_stop(conn, task_id: str, state: str,
     if detail is None:
         return None
     hint = (f"artel.py log {task_id} (текст сервера), устранить причину, "
-            f"затем artel.py auto {task_id}")
+            f"затем " + cycle_hint.launch_text(conn, task_id, "auto"))
     return Stop(state, "отправка документов задачи дважды подряд отклонена "
                        f"серверной проверкой — {detail}", hint, True)
 
