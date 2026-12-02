@@ -1,19 +1,18 @@
-# NOTE spec_auditor
+# NOTE spec_auditor (аудит 2, spec_sha bbe3c307)
 
 ## Выяснено
-- SPEC-AUDIT.md сдан: verdict concerns, status ready, guard ок.
-- `fsm_merge_gate.py:268-269`: `artel-merge-carpentry-*` — `git worktree add --detach`; опыт подтвердил ФАЙЛ `.git` в каталоге → по требованию 4 такие каталоги всегда «оставлен — есть .git»; после rmtree запись в клоне — «prunable».
-- «Последняя по имени» копия targets ≠ самая свежая: sorted даёт …Z-1, …Z-10, …Z-2, …Z.yaml.
-- tests/test_prune.py — классовый unittest, все классы на TmpRootTest → AC-1 «без песочницы» невыполнимо буквально.
-- AC-1: mtime ссылки e.txt не задан (мутация с lstat не ловится), нет `.*.tmp`. AC-3 не сверяет исход команды с aged_files.
-- Мандат ANSWER-CR19-mandate-b.md нет ни в docs задачи, ни в репо; по guard.weakened_helpers дописывание помощника не ослабление.
-- Все вызовы cmd_prune в tests/ — под TmpRootTest/RealGitSandbox.
+- Опыт (tempfile, python): AC-1 с `f.txt` mtime 3000 НЕ ловит мутацию «ссылка как файл, давность по lstat» — вывод мутанта совпадает с правильным на всех четырёх случаях. Ловит только при lstat-mtime ссылки < cutoff (напр. 1000). Решение Оператора 4 несёт ложное утверждение.
+- AC-3: канал подмены «удаление падает OSError подменой» не задан; существующий прецедент — chmod 0o500 (test_01m5m675…_worktrees_prune.py:285).
+- Самая свежая копия targets: не сказано, участвуют ли ссылки/имена не той формы в выборе; AC-3 держит ссылку targets-*.yaml рядом со «единственной старой копией».
+- AC-4 не держит порог суток в cmd_prune (мутация «90 дней для temp» проходит).
+- Мандат на sandbox.py гейтами не требуется: weakened_helpers/_changed_fixture_names (guard.py:2336, :2366) setUp не ловят; ANSWER-n пока нет.
+- Существующие тесты prune/target-set не ломаются (все на TmpRootTest/RealGitSandbox; _backup_* в tests не закреплены).
 
 ## Не сработало
-- bash с `$VAR`/`cd && …` отклоняется песочницей — использовать абсолютные пути; опыт с git — через `python3 -c` + tempfile.
+- `ls`, `cd && grep` в каталоге документов — отклоняются; абсолютные пути.
 
 ## Где остановился
-Готово.
+Готово: SPEC-AUDIT.md сдан (concerns, 5 отклонений, status ready), guard ок.
 
 ## Чего не хватило
-Правила стиля файла модуля для долгоживущих тестов (skills/test-authoring.md:125-134) — нашёл не сразу.
+—
