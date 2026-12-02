@@ -1,16 +1,17 @@
 # Записка spec_auditor
 
 ## Выяснено
-- Второй круг (spec_sha ccb38694…): SPEC-AUDIT.md сдан, verdict concerns, status ready, guard ок.
-- Прежние отклонения 1–5 сняты: AC-2 второй вызов (1073, 28600000) → «85.2», запрещённые подстроки названы; AC-6 — шесть состояний по ANSWER-1; TargetsError — в AC-4; $45 и поверхности приняты решением гейта №1 п.4.
-- Остались: (1) решение 3(а) велело двойное превышение в AC-2, SPEC перенёс в разовый AC-3 без вопроса Оператору — по существу верно (закрытый `_read_commit` + git), нужно подтверждение; (2) AC-6 «следом за конвенциями» не определено для артели — `check_project_conventions` у артели даёт [] (orchestrator/doctor/project_conventions.py:14).
-- Текст `_Failure` по файлам — `файлов 3 > 2` (orchestrator/reference_cache.py:325) — ожидание AC-3 верно.
+- Третий круг (spec_sha 078a8f72…): SPEC-AUDIT.md — verdict pass, status ready.
+- Прошлые замечания сняты решением гейта №2 (перенос двойного превышения в AC-3; позиция строки только на внешнем проекте).
+- `_list_tree` (orchestrator/reference_cache.py:345) принимает deadline (monotonic), не срок — `source_volume` должен передать monotonic()+CORE_REFERENCE_GIT_TIMEOUT_SEC.
+- Запись артели песочницы (tests/sandbox.py:1157) без `core_reference` → существующие тесты all_checks строку не увидят; AC-2 должен сам писать targets.yaml песочницы с полем core_reference.
+- 2000*0.85 == 1700.0 в float; (1072, 25165823) печатается «75.0 %» при уровне ok — формат ТЗ.
 
 ## Не сработало
-- bash с `$?` отклонён (simple_expansion); `cd … && ls` в каталоге документов просит подтверждения — читать файлы инструментом Read.
+- `ls`, `$VAR`, `awk` в bash отклоняются/просят подтверждения — `git ls-files`, grep, Read.
 
 ## Где остановился
-- Шаг завершён.
+- Шаг завершён; guard ок.
 
 ## Чего не хватило
 - Ничего существенного.
