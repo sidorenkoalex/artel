@@ -1,3 +1,4 @@
 # Паспорт живой задачи
 
 2026-12-02 23:11:27Z  spec_audit  actor=fsm
+2026-12-02 23:18:09Z  spec_gate  actor=fsm
