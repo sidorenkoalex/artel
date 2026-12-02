@@ -1704,20 +1704,28 @@ def _push_touches_code(base: str, head: str, repo: Path | None = None) -> bool:
                for p in res.stdout.splitlines() if p.strip())
 
 
-def _verdict_of_runs(runs: list) -> tuple[str, str] | None:
+def main_check_verdict(runs: list) -> tuple[str, str] | None:
     """(исход, заключение) одной проверки на коммите по её прогонам: `None`
-    — проверка здесь не исполнялась (только `skipped`)."""
-    executed = [r for r in runs if not (r.get("status") == "completed"
+    — проверка здесь не исполнялась (только `skipped`).
+
+    «Завершён ли прогон» — `check_finished`, то же правило, что у статуса
+    ветки (SPEC 01M8SY8BHP1ZE2MDBVDPCZAB82, требование 1): `in_progress`
+    с исходом и временем завершения — завершённый по `conclusion`."""
+    executed = [r for r in runs if not (check_finished(r)[0]
                                         and r.get("conclusion") == "skipped")]
     if not executed:
         return None
-    if any(r.get("status") != "completed" for r in executed):
+    if any(not check_finished(r)[0] for r in executed):
         return MAIN_RUNNING, ""
     bad = [str(r.get("conclusion")) for r in executed
            if r.get("conclusion") not in _EXECUTED_GREEN]
     if bad:
         return MAIN_RED, bad[0]
     return MAIN_GREEN, ""
+
+
+# Прежнее имя — для вызывающих до публичного `main_check_verdict`.
+_verdict_of_runs = main_check_verdict
 
 
 def _main_line_runs(failed: list, running: list, runs_at: dict,
@@ -1743,11 +1751,11 @@ def _main_line_runs(failed: list, running: list, runs_at: dict,
     labels = {}
     for name, _conclusion, commit in failed:
         labels[(name, commit)] = label(
-            name, commit, lambda r: r.get("status") == "completed"
+            name, commit, lambda r: check_finished(r)[0]
             and r.get("conclusion") not in GREEN)
     for name, commit in running:
         labels[(name, commit)] = label(
-            name, commit, lambda r: r.get("status") != "completed")
+            name, commit, lambda r: not check_finished(r)[0])
     items = []
     for commit in dict.fromkeys(c for _n, _c, c in failed):
         names = {n for n, _c, c in failed if c == commit}
@@ -1824,6 +1832,9 @@ def main_line_status(sha: str, repo: Path | None = None) -> MainLineStatus:
     # Check-run'ы пройденных коммитов — для подписи упавших и идущих
     # проверок прогоном их коммита после обхода.
     runs_at: dict[str, list] = {}
+    # Строки `check_finished` о прогонах, прочтённых завершёнными вопреки
+    # `status`, — по проверкам, вошедшим в вердикт (требование 2).
+    reread: list[str] = []
     project = _project_kwargs(repo)
     for commit in line:
         runs, reason = check_runs(commit, **project)
@@ -1857,12 +1868,13 @@ def main_line_status(sha: str, repo: Path | None = None) -> MainLineStatus:
                     break
         skipped_here = []
         for name in sorted(pending):
-            verdict = _verdict_of_runs([r for r in runs
-                                        if str(r.get("name", "?")) == name])
+            named = [r for r in runs if str(r.get("name", "?")) == name]
+            verdict = main_check_verdict(named)
             if verdict is None:
-                if any(str(r.get("name", "?")) == name for r in runs):
+                if named:
                     skipped_here.append(name)
                 continue
+            reread += _unfinished_checks(named)[1]
             outcome, conclusion = verdict
             if outcome == MAIN_RED:
                 failed.append((name, conclusion, commit))
@@ -1887,8 +1899,9 @@ def main_line_status(sha: str, repo: Path | None = None) -> MainLineStatus:
     elif not kind:
         kind = MAIN_RUNNING if running else MAIN_GREEN
     labels, divergence = _main_line_runs(failed, running, runs_at, repo)
-    note = _main_line_note(kind, ref, failed, running, red_since, why,
-                           green_count, labels, divergence)
+    note = _with_reread(_main_line_note(kind, ref, failed, running, red_since,
+                                        why, green_count, labels, divergence),
+                        reread)
     return MainLineStatus(kind, ref, failed, running, red_since, note)
 
 
