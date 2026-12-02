@@ -1,0 +1,41 @@
+---
+task: 01M8WA24FQVXAAG8VJ1P7D3KW9
+type: answer
+author_role: operator
+status: ready
+schema_version: 2
+---
+
+# ANSWER-1: ответ Оператора
+
+## Ответы
+
+Основание: находка ревизии 02.12 CR-2026-12-02-9 (ТЗ `TZ-CR9-codebase-map-no-write.md`) и слово Оператора на итоговый состав ниже — дословно: «Даю мандат» (03.12, сессия анализа, вопрос о мандате на тесты CR-9 с принятием риска по тесту внешнего проекта). Этот ответ несёт только мандат тестов.
+
+1. Что разрешено. Правка тестов задач T028 и 01M4JMMH70NWJG72G422BFY1KC ровно под требования 1–4 SPEC (сборка карты в памяти без записи в главную копию, сверка содержимым без строки `built_at_sha`, кэш по HEAD) и критерии AC-1–AC-5:
+   - `tests/test_brief.py::FreshMapTextTest::test_regeneration_restores_the_working_tree_after_reading` — утверждение «откат `git checkout --` вызван» заменяется утверждениями «байты карты в корне не изменились, вызова `checkout` нет, `subprocess.run` не зван»; заглушка git отвечает на `rev-parse` фиксированным sha;
+   - `tests/test_brief.py::FreshMapTextTest::test_stale_map_is_regenerated_and_the_new_text_is_used` — подменяемый объект `subprocess.run` (пишет файл) заменяется на `codebase_map.build_text` (возвращает текст); добавляется второй случай «отличие только в `built_at_sha` — закоммиченный текст» со сбросом кэша `brief.reset_map_build_cache()` или другим sha; ответ на `rev-parse`;
+   - `tests/test_brief.py::FreshMapTextTest::test_failed_regeneration_marks_the_text_and_raises_an_alert` — сбой задаётся исключением `codebase_map.build_text` вместо кода возврата процесса; утверждения о пометке, пути расхождения, исходной карте и алерте прежние; ответ на `rev-parse`;
+   - `tests/test_brief.py::FreshMapTextTest::test_no_regeneration_call_when_map_is_fresh` — предмет `assert_not_called` меняется с `subprocess.run` на `codebase_map.build_text`;
+   - `tests/test_01m4jmmh70nwjg72g422bfy1kc_brief_map_interpreter.py::BriefMapInterpreterTest::test_ac3_brief_gets_regenerated_map_with_fake_python3` — ожидание метки генератора-заглушки заменяется ожиданием раздела `## orchestrator/m0.py`, отсутствия пометки и пустого `git status --porcelain`; докстринг функции — под новый сценарий;
+   - `tests/test_brief.py::FreshMapTextTest::test_failed_restore_after_regeneration_raises_an_alert` — удаляется: отката после правки нет.
+
+2. Что не разрешено. Код уровня модуля обоих файлов: помощники `fake_git_stale`, `fake_git_diff_fails`, `fake_git_checkout_fails`, константа `MAP_FRESH`, песочницы `BriefUnitTest` и `BriefStaleMapSandbox` (их `setUp`), докстринг файла `tests/test_01m4jmmh70nwjg72g422bfy1kc_brief_map_interpreter.py`. Прочие функции файлов, в том числе `FreshMapTextTest::test_fresh_map_returns_the_file_as_is`, `FreshMapTextTest::test_failed_freshness_check_marks_the_text_and_raises_an_alert`, `DeveloperBriefStaleMapManifestTest`, `DeveloperBriefTest`, `AnalystMapComponentTest`. Строки «Ловит мутацию» правленых функций меняются только под новый механизм, без снятия заявки. Тесты `tests/test_01m5634e094qf7jx8hd3ksg4kn_external_brief.py`, `tests/test_01m4g8kpp8dvnbcpgcapsvmakz_codebase_map_root.py`, `tests/test_fsm_map_regen.py` не трогаются.
+
+## Мандат
+
+Ослабление тестов разрешено: tests/test_brief.py::FreshMapTextTest::test_regeneration_restores_the_working_tree_after_reading, tests/test_brief.py::FreshMapTextTest::test_stale_map_is_regenerated_and_the_new_text_is_used, tests/test_brief.py::FreshMapTextTest::test_failed_regeneration_marks_the_text_and_raises_an_alert, tests/test_brief.py::FreshMapTextTest::test_no_regeneration_call_when_map_is_fresh, tests/test_brief.py::FreshMapTextTest::test_failed_restore_after_regeneration_raises_an_alert, tests/test_01m4jmmh70nwjg72g422bfy1kc_brief_map_interpreter.py::BriefMapInterpreterTest::test_ac3_brief_gets_regenerated_map_with_fake_python3
+
+## Матрица неослабления
+
+| Что меняется | Какое свойство сейчас держит (тест, гейт, лимит, проверка — файл:строка) | Остаётся ли свойство после изменения | Чем покрыто после (тест файл:строка) или «не покрыто» | Решение |
+|---|---|---|---|---|
+| tests/test_brief.py::FreshMapTextTest::test_regeneration_restores_the_working_tree_after_reading (строка 161) — «откат вызван» → «записи и отката нет» | главная копия не остаётся с незакоммиченной картой после сборки брифа (откат после записи) | да, сильнее — записи в главную копию нет вовсе | та же функция (AC-1); tests/test_01m4jmmh70nwjg72g422bfy1kc_brief_map_interpreter.py::BriefMapInterpreterTest::test_ac3_brief_gets_regenerated_map_with_fake_python3 на настоящем git (AC-5) | ок |
+| tests/test_brief.py::FreshMapTextTest::test_stale_map_is_regenerated_and_the_new_text_is_used (строка 100) — подмена `subprocess.run` → `codebase_map.build_text`, второй случай | стухшая карта заменяется свежей до сборки брифа (T028, требование 6, AC-5) | да — свежий текст при отличии содержимого; добавлено: при отличии только в `built_at_sha` — закоммиченный текст | та же функция (AC-2); малые тесты `build_text`/`content_without_sha` в tests/test_codebase_map.py (AC-6) | ок |
+| tests/test_brief.py::FreshMapTextTest::test_failed_regeneration_marks_the_text_and_raises_an_alert (строка 115) — сбой задаётся исключением сборки | сбой пересборки — пометка «КАРТА НЕАКТУАЛЬНА» с путями и алерт (T028, требование 7, AC-7) | да — утверждения о пометке, путях, исходной карте и алерте прежние | та же функция (AC-3); tests/test_brief.py::FreshMapTextTest::test_failed_freshness_check_marks_the_text_and_raises_an_alert (строка 141) без правки | ок |
+| tests/test_brief.py::FreshMapTextTest::test_no_regeneration_call_when_map_is_fresh (строка 134) — предмет `assert_not_called` | свежая по git карта не пересобирается (T028, AC-6) | да — после правки без смены предмета проверка прошла бы пусто; со сменой — держит то же свойство | та же функция (AC-4); tests/test_brief.py::FreshMapTextTest::test_fresh_map_returns_the_file_as_is (строка 94) без правки | ок |
+| tests/test_01m4jmmh70nwjg72g422bfy1kc_brief_map_interpreter.py::BriefMapInterpreterTest::test_ac3_brief_gets_regenerated_map_with_fake_python3 (строка 98) — метка заглушки → раздел модуля песочницы | бриф получает свежую карту при подложном `python3` первым в PATH; рабочее дерево восстановлено | да — подложный `python3` по-прежнему стоит первым, бриф получает свежую карту без пометки, рабочее дерево не тронуто; зависимость от интерпретатора уходит вместе с дочерним процессом | tests/test_01m4jmmh70nwjg72g422bfy1kc_brief_map_interpreter.py::BriefMapInterpreterTest::test_ac3_brief_gets_regenerated_map_with_fake_python3 после правки (AC-5) | ок |
+| tests/test_brief.py::FreshMapTextTest::test_failed_restore_after_regeneration_raises_an_alert (строка 189) — удаление | неудачный откат правки карты в главной копии даёт алерт `brief.codebase_map_restore` | свойство снимается вместе с откатом: записи, которую откатывать, нет | замещено сильнее: tests/test_brief.py::FreshMapTextTest::test_regeneration_restores_the_working_tree_after_reading (AC-1) и tests/test_01m4jmmh70nwjg72g422bfy1kc_brief_map_interpreter.py::BriefMapInterpreterTest::test_ac3_brief_gets_regenerated_map_with_fake_python3 (AC-5) — записи и отката нет | ок |
+| Сборка карты в памяти у задачи внешнего проекта (не правка теста — принятие) | tests/test_01m5634e094qf7jx8hd3ksg4kn_external_brief.py::PultMapUntouchedTest::test_ac11_no_map_freshness_check_or_regeneration (строка 670) ловит пересборку по дочернему запуску `codebase_map.py` | частично: после правки эта часть проверки проходит пусто, сверка свежести по git по-прежнему ловится | разовый тест AC-9 в документах задачи; после слияния долгоживущим тестом не покрыто | ок при условии: риск принят Оператором 03.12 вместе с мандатом; замена — разовый тест AC-9 задачи |
+
+Независимая проверка: аудит SPEC задачи (SPEC-AUDIT.md, spec_sha 62759235, вердикт concerns) сверил с кодом все шесть элементов мандата и строки матрицы: свойства правленых функций остаются, удаляемая `test_failed_restore_after_regeneration_raises_an_alert` замещена сильнее (AC-1, AC-5 — записи и отката нет), часть проверки внешнего проекта (`external_brief.py:670`) закрывает разовый AC-9; замечаний к составу мандата нет, отклонения аудита касаются формулировок критериев и решаются на гейте отдельно.
