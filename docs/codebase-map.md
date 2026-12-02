@@ -1,5 +1,5 @@
 ---
-built_at_sha: 00ec49d51073f9b661e83ed883081c40d3e04e55
+built_at_sha: 6704939180e035ccb3e03a6eb971fddfd1e2411c
 ---
 
 # Codebase-map пульта
@@ -534,6 +534,7 @@ built_at_sha: 00ec49d51073f9b661e83ed883081c40d3e04e55
 - `new_run_id`
 - `project_skills_refusal`
 - `project_skills_text`
+- `reset_map_build_cache`
 - `skills_text`
 - `spec_auditor_brief`
 - `spec_gate_note`
@@ -2944,6 +2945,8 @@ built_at_sha: 00ec49d51073f9b661e83ed883081c40d3e04e55
 
 **Публичные функции:**
 - `build_modules`
+- `build_text`
+- `content_without_sha`
 - `discover_module_paths`
 - `extract_imported_dotted_names`
 - `extract_public_functions`
@@ -2960,7 +2963,7 @@ built_at_sha: 00ec49d51073f9b661e83ed883081c40d3e04e55
 
 **Импортирует:** —
 
-**Импортируется:** `orchestrator/brief.py`, `orchestrator/fsm_postmerge.py`, `tests/test_01m4ag4d90b3zyzgh2ec1b48r0_map_projection.py`, `tests/test_01m4g8kpp8dvnbcpgcapsvmakz_codebase_map_root.py`, `tests/test_01m5634e094qf7jx8hd3ksg4kn_external_brief.py`, `tests/test_capacity_gate_map.py`, `tests/test_codebase_map.py`
+**Импортируется:** `orchestrator/brief.py`, `orchestrator/fsm_postmerge.py`, `tests/test_01m4ag4d90b3zyzgh2ec1b48r0_map_projection.py`, `tests/test_01m4g8kpp8dvnbcpgcapsvmakz_codebase_map_root.py`, `tests/test_01m5634e094qf7jx8hd3ksg4kn_external_brief.py`, `tests/test_brief.py`, `tests/test_capacity_gate_map.py`, `tests/test_codebase_map.py`
 
 ## scripts/core_reference.py
 
@@ -13163,7 +13166,7 @@ built_at_sha: 00ec49d51073f9b661e83ed883081c40d3e04e55
 - `fake_git_checkout_fails`
 - `fake_git_stale`
 
-**Импортирует:** `orchestrator/brief.py`, `orchestrator/config.py`, `orchestrator/context_package.py`, `orchestrator/gitcmd.py`, `orchestrator/store.py`, `tests/sandbox.py`
+**Импортирует:** `orchestrator/brief.py`, `orchestrator/config.py`, `orchestrator/context_package.py`, `orchestrator/gitcmd.py`, `orchestrator/store.py`, `scripts/codebase_map.py`, `tests/sandbox.py`
 
 **Импортируется:** —
 

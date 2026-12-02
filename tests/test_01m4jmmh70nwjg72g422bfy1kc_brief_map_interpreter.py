@@ -96,27 +96,29 @@ class BriefStaleMapSandbox(RealGitSandbox):
 class BriefMapInterpreterTest(BriefStaleMapSandbox):
 
     def test_ac3_brief_gets_regenerated_map_with_fake_python3(self):
-        """Бриф получает регенерированную карту при подложном `python3` первым в PATH.
+        """Бриф получает свежую карту при подложном `python3` первым в PATH.
 
         Сценарий: карта стухла (после её `built_at_sha` изменён модуль
         `orchestrator/`), первым в PATH стоит `python3`, завершающийся
-        кодом 1. `brief.fresh_map_text` возвращает текст регенератора со
-        случайной меткой без пометки «КАРТА НЕАКТУАЛЬНА»; закоммиченная
-        карта в рабочем дереве восстановлена.
+        кодом 1. `brief.fresh_map_text` возвращает карту, собранную в
+        памяти от дерева песочницы, — с разделом `## orchestrator/m0.py`
+        (модуль `m0` есть при любом зерне) и без пометки «КАРТА
+        НЕАКТУАЛЬНА»; `git status --porcelain` песочницы после сборки пуст.
 
-        Ловит мутацию: регенерация в `brief` снова зовёт голый `python3` —
-        подложный интерпретатор падает, бриф получает прежнюю карту с
-        пометкой «КАРТА НЕАКТУАЛЬНА» и без метки регенератора.
+        Ловит мутацию: сборка снова идёт дочерним процессом генератора (в
+        песочнице — заглушка с меткой вместо разделов модулей, а голый
+        `python3` и вовсе падает) или пишет карту в рабочее дерево —
+        раздела модуля нет, есть пометка, либо `git status --porcelain` не
+        пуст.
         """
         self.put_fake_python3_first()
 
         text = brief.fresh_map_text(store.db(), self.task)
 
         context = self.note(f"карта брифа:\n{text}")
-        self.assertIn(self.marker, text, context)
+        self.assertIn("## orchestrator/m0.py", text, context)
         self.assertNotIn(STALE_NOTE, text, context)
-        self.assertEqual((self.root / MAP_REL).read_text(encoding="utf-8"),
-                         self.committed_map, context)
+        self.assertEqual(self.git("status", "--porcelain").strip(), "", context)
 
 
 if __name__ == "__main__":
