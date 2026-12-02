@@ -1,0 +1,70 @@
+---
+task: 01M8W8RHPJDDJJDB2XF663V843
+type: plan
+author_role: developer
+status: ready
+schema_version: 5
+---
+
+# PLAN: команда mutation-run работает у записи проекта с одним компонентом и отчётом
+
+## Подход
+Правка — только `orchestrator/mutation_run.py`. Закрытые `_profile_refusal`
+и `_command` заменяются публичными `profile_refusal(target) -> str` и
+`run_command(target) -> list[str]`; `_profile_refusal` остаётся синонимом.
+
+Запись из одного компонента с `report` (у такой записи
+`suite_run._profile_command` отдаёт объект профиля, а не список) решается в
+самом модуле команды, по полям компонента из `targets.target` (а не только
+по ответу `repo_context.profile_of`, который не отдаёт `select`, `tools`,
+`report_args`):
+- непустое любое из `workdir`, `install`, `env`, `tools`, `report_args`,
+  `select` — отказ `PROFILE_REFUSAL` (пустое значение = поле не задано);
+- `report` не `junit-xml` — отказ;
+- команда не pytest (`acceptance.is_pytest_command`) — отказ;
+- иначе команда — список строк `command` компонента.
+Мультикомпонентная запись и раннер не `pult-pytest` отказывают, как прежде
+(проверки по `profile_of` остаются первыми). Прочие записи (`test_profile`,
+компонент без `report`) идут прежним путём `suite_run._profile_command`.
+Ключи pytest и отчёт junit команда передаёт через `extra` как прежде —
+`_mutate` получает команду из `run_command`.
+
+## Шаги
+1. `mutation_run.py`: помощник `_reported_component(target)` (поля
+   единственного компонента с `report` либо `None`), `profile_refusal`,
+   `run_command`; `cmd_mutation_run` и `_mutate` зовут публичные имена;
+   `_profile_refusal` — синоним. Регенерация `docs/codebase-map.md`.
+2. Прогон долгоживущих тестов задачи
+   `tests/test_01m8w8rhpjddjjdb2xf663v843_mutation_run.py` и существующих
+   тестов модуля (`tests/test_01m5npkpwfewtymbywvr797am6_mutation_run.py`
+   и др. по `grep mutation_run tests/`).
+
+## Покрытие требований
+
+| Требование | Шаг |
+|---|---|
+| 1 | 1, 2 (AC-1, AC-4) |
+| 2 | 1, 2 (AC-3) |
+| 3 | 1 |
+| 4 | 1 (suite_run не трогается) |
+
+## Влияние на систему
+Затрагивается только допуск записи к команде `mutation-run`: запись-компонент
+с отчётом, ранее отвергнутая, теперь гонится каналом списка-команды pytest —
+тем же, что у `test_profile`. Остальные отказы (мульти, чужой раннер, не
+pytest, отчёт не junit, поля компонента) сохраняются; `suite_run`,
+`project_profile`, `acceptance`, `repo_context` не меняются. Гейты и тесты не
+ослабляются; существующий тест отказа `pytest-own` остаётся. Откат — revert
+коммита задачи.
+
+## Риски
+- Поля компонента читаются вторым вызовом `targets.target` — та же проверка
+  записи, что у `profile_of`; при ошибке чтения отказ приходит прежним
+  текстом «не прочитан» из `_profile_command`.
+
+## Предложения системе
+- `tests/test_01m5npkpwfewtymbywvr797am6_mutation_run.py` в среде роли
+  разработчика: 17 из 17 тестов висят по таймауту (включая
+  `RegistrationTest::test_ac14…`, не связанный с правкой) — тесты команды
+  модуля роль локально проверить не может; нужен либо прогон без обёртки git
+  роли, либо пометка о зависимости от среды (то же видел test_author).
