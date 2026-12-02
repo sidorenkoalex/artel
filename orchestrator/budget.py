@@ -302,14 +302,27 @@ EPIC_ALERT_SOURCE = "budget.epic_envelope"
 def epic_spent(conn, epic_id: str) -> float:
     """Потрачено по эпику — сумма `spent_with_estimate` его задач.
     Единственная формула (требование 1): её зовут проверка запуска
-    `runner`, алерт 80 %, модель доски и строка `watch`."""
-    return sum(spent_with_estimate(t) for t in store.epic_tasks(conn, epic_id))
+    `runner`, алерт 80 %, модель доски и строка `watch`.
+
+    Сумма округляется до центов здесь, в одной точке: ошибка представления
+    дробных долларов ($4,10 + $3,53 + $0,37 = 7.999…) иначе прячет ровно
+    исчерпанный конверт от проверок исчерпания, сравнивающих с конвертом
+    в долларах с центами."""
+    return round(sum(spent_with_estimate(t)
+                     for t in store.epic_tasks(conn, epic_id)), 2)
 
 
 def epic_envelope_warning(spent: float, envelope) -> bool:
     """Потрачено по эпику не ниже порога 80 % конверта; эпик без конверта
-    порога не имеет (требование 10)."""
-    return envelope is not None and spent >= EPIC_ALERT_RATIO * envelope
+    порога не имеет (требование 10).
+
+    Сравнение в целых центах с переводом округлением до ближайшего, не
+    отбрасыванием: `int(0.29 * 100) == 28`. Порог в процентах берётся из
+    `EPIC_ALERT_RATIO` при каждом вызове."""
+    if envelope is None:
+        return False
+    percent = round(EPIC_ALERT_RATIO * 100)
+    return round(spent * 100) * 100 >= round(envelope * 100) * percent
 
 
 def epic_warning_text(epic_id: str, spent: float, envelope: float) -> str:
