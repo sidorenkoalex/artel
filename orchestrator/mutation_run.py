@@ -386,7 +386,12 @@ def _reported_component(target: str) -> dict | None:
     запись иного вида (её команда — `suite_run._profile_command`). Поля
     читаются из записи, а не из `repo_context.profile_of`: тот не отдаёт
     `select`, `tools` и `report_args` (SPEC 01M8W8RHPJDDJJDB2XF663V843,
-    требование 2)."""
+    требование 2). Запись годна для `targets.target`, но профиль не прочитан
+    (у компонента нет обязательного поля профиля) — тоже `None`: раннер у
+    такой записи не проверен, а прогон упал бы в фоне; отказ «не прочитан»
+    даёт `_profile_command`."""
+    if repo_context.profile_of(target).outcome != repo_context.PROFILE_PRESENT:
+        return None
     try:
         entry = targets.target(target)
     except targets.TargetsError:
