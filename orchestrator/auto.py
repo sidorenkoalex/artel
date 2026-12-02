@@ -14,9 +14,10 @@ import socket
 import time
 from dataclasses import dataclass, field
 
-from . import (agent_log, alerts, budget, ci, config, cycle_hint, fixation,
-              fsm, lease, merge_after, models, parallel_limit, pause, pull,
-              rounds, runner, session, store, verify, zone_lock)
+from . import (agent_log, alerts, artifact_branch, budget, ci, config,
+              cycle_hint, fixation, fsm, lease, merge_after, models,
+              parallel_limit, pause, pull, rounds, runner, session, store,
+              verify, zone_lock)
 from .advance_gates import refusal_classes, spec_audit
 
 # Флаг «пришёл SIGTERM (команда `stop`, SPEC 01M1NWCHVTYQ0M8PCJ1YJ2N78P,
@@ -782,6 +783,24 @@ def _step_limit_stop(conn, task_id: str, state: str, steps: int) -> Stop | None:
     return None
 
 
+def _hook_refusal_stop(conn, task_id: str, state: str,
+                       journaled_since: int) -> Stop | None:
+    """Стоп-кран повтора отказа серверной проверки (SPEC
+    01M8WA2G09V3WKKBXRDYHH2FZS, требование 6): второй подряд отказ хука
+    при отправке документов, записанный этим вызовом `auto`, — шаги ролей
+    дальше оплачивались бы впустую, сервер отвергает то же содержимое.
+    Отказ, записанный до старта вызова, может быть первым из двух — после
+    перезапуска роль получает один шаг на проверку исправления."""
+    detail = artifact_branch.repeated_hook_refusal(
+        store.task_steps(conn, task_id), journaled_since)
+    if detail is None:
+        return None
+    hint = (f"artel.py log {task_id} (текст сервера), устранить причину, "
+            f"затем " + cycle_hint.launch_text(conn, task_id, "auto"))
+    return Stop(state, "отправка документов задачи дважды подряд отклонена "
+                       f"серверной проверкой — {detail}", hint, True)
+
+
 def _rework_gate_blocks(conn, task_id: str, state: str, role: str) -> bool:
     """Шаг (а) — решение «нужен ли пред-advance» (требования 1-2, SPEC
     «регрессия №13» 01M1RHFRQ2C0P4A57XJJ1WZV8N, ANSWER-1 п.2, ANSWER-2
@@ -1092,6 +1111,7 @@ def _auto_cycle(conn, task_id: str, session_id: str, wait_zone: bool = False) ->
                   f"pid {os.getpid()}", session_id=session_id)
     print(f"[{task_id}] auto: старт из {state}, "
           f"лимит {config.AUTO_MAX_STEPS} шагов за вызов")
+    journaled_since = len(store.task_steps(conn, task_id))
 
     steps = 0
     role = runner.step_role(t)
@@ -1127,6 +1147,11 @@ def _auto_cycle(conn, task_id: str, session_id: str, wait_zone: bool = False) ->
             stop = _stop_command_stop(conn, task_id, state)
             auto_stop(conn, task_id, stop.state, stop.reason, stop.hint,
                       alert=stop.alert)
+            return
+        hook_stop = _hook_refusal_stop(conn, task_id, state, journaled_since)
+        if hook_stop is not None:
+            auto_stop(conn, task_id, hook_stop.state, hook_stop.reason,
+                      hook_stop.hint, alert=hook_stop.alert)
             return
         if state == "verifying":
             if _advance_verifying_poll(conn, task_id, session_id):
