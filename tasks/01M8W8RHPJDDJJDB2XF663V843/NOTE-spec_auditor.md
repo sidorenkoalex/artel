@@ -1,16 +1,13 @@
-# Записка spec_auditor — 01M8W8RHPJDDJJDB2XF663V843
+# Записка spec_auditor — 01M8W8RHPJDDJJDB2XF663V843 (аудит 2, SPEC 62a27fcf)
 
 ## Выяснено
-- Все ссылки файл:строка SPEC/ТЗ сверены с кодом — верны (mutation_run.py:380-395, :516-519; suite_run.py:333, 351-361; project_profile.py:547-557; acceptance.py:4272-4276; targets.yaml:55-70; тест 01m5npk…:88-106, :1081).
-- Опытом: единственный компонент с `workdir` или `env` без `runner: pytest-own|compose` — запись не годна (targets.py:1681-1688), profile_of → PROFILE_UNREAD, отказ текстом «профиль тестов проекта «…» не прочитан …», а не PROFILE_REFUSAL. С `runner: pytest-own` отказ уже даёт проверка раннера. Значит случай AC-3 «компонент с workdir» либо ничего не ловит, либо невыполним.
-- repo_context.profile_of (repo_context.py:189-190) отдаёт только targets.PROFILE_FIELDS: `report_args`, `select`, `tools` в values нет — реализация должна читать компонент сама; AC-3 не проверяет `select`, `tools`, `env`, `compose`.
-- guard на SPEC: ок; sha SPEC = fdf68621….
-
-## Не сработало
-- Bash с `cd …;` и `$W` требует подтверждения — используй абсолютные пути и `cd X && cmd`.
+- Ссылки SPEC сверены: mutation_run.py:380-395, :398-400 (`_command`), :515-519, :563, :926; suite_run.py:333-361; project_profile.py:547-557; acceptance.py:4272-4276; targets.py:104, :110, :114, :1681-1688; repo_context.py:189-190 — верны.
+- Решения Оператора 1–3 перенесены в SPEC (требование 1, 2; AC-1, AC-3).
+- Пустые значения: `select`, `report_args` — вид list0 (targets.py:143-144, :2009-2015), пустой список годен; `tools: {}` годно (:1876-1883); `install` у test_profile — list0 (:67), в песочнице 01m5npk `install: []` у КАЖДОЙ записи (тест:102). SPEC «не задано ни одно из полей» не говорит, считается ли пустое значение заданным → реализация «ключ есть — отказ» роняет AC-2/существующие тесты, если её применить к test_profile. Отклонение concerns.
+- compose: AC-3 без случая compose, но запись compose всегда несёт workdir (targets.py:1389) — отказ дублирован; замечание, не отклонение.
 
 ## Где остановился
-- Вердикт concerns, SPEC-AUDIT.md записан.
+- SPEC-AUDIT.md: verdict concerns.
 
 ## Чего не хватило
-- Правило «workdir/env только при собственном раннере» у единственного компонента — targets._check_component_rules, нашёл через grep PROFILE_OWN_RUNNER_ONLY.
+- Виды полей компонента — targets.COMPONENT_FIELDS (:136) и _profile_value_error (:2009).
