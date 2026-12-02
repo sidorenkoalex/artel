@@ -109,7 +109,7 @@ class AttemptPushRetryTest(unittest.TestCase):
 
     def test_server_then_other_reason_stops_retry(self):
         """«Сервер», затем отказ хука: повтор прекращается на второй
-        попытке, причина — последнего ответа (non-fast-forward).
+        попытке, причина — последнего ответа (отказ серверной проверки).
 
         Ловит мутацию: повтор продолжается до потолка независимо от причины
         следующего ответа, либо возвращается причина первого ответа."""
@@ -117,7 +117,7 @@ class AttemptPushRetryTest(unittest.TestCase):
             [(1, SERVER_FAILED),
              (1, " ! [remote rejected] a -> a (pre-receive hook declined)")])
         self.assertFalse(ok)
-        self.assertEqual(reason, artifact_branch.PUSH_REASON_NON_FAST_FORWARD)
+        self.assertEqual(reason, artifact_branch.PUSH_REASON_HOOK)
         self.assertEqual(attempts, 2)
         self.assertEqual(len(calls), 2)
         self.assertEqual(sleep.call_count, 1)
