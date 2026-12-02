@@ -42,18 +42,32 @@ targets:
     # поле проверкой не читается (лишнее поле записи не отвергается).
     sandbox: off
     knowledge: knowledge/artel.yaml
-    test_profile:
-      command: [python3, -m, pytest]
-      long_lived_dir: tests
-      long_lived_name: test_<id>_<name>.py
-      weakening_scope: [tests/**/*.py]
-      mutation_claim_scope: [tests/test_*.py]
-      report: junit-xml
-      install: []
-      full_suite_timeout_sec: 1500
-      # Метка размера обязательна у новых долгоживущих файлов (ADR-0032 п. 2):
-      # guard на выходе из tests_writing; у проекта без поля правило выключено.
-      size_marks: required
+    # Компонент вместо test_profile (ADR-0033 п.4, этап 4б ADR-0031):
+    # итог полного набора — задание CI «Синтаксис и тесты оркестратора»
+    # (orchestrator/ci.py, FULL_SUITE_JOB) и его артефакт отчёта junit
+    # (умолчание CI_REPORT_ARTIFACT_DEFAULT, .github/workflows/ci.yml); у
+    # пульта действуют гейт исходов и «тесты красные до кода» (ADR-0026).
+    # Имя default — то же, что у неявного компонента test_profile:
+    # идентификаторы тестов в отчётах не меняются. Поле install: [] снято —
+    # у компонента пустой список отвергается, отсутствие поля значит то же.
+    # Поле size_marks: required снято (ADR-0033 п.15, решение Оператора
+    # Т-5 30.11): метка размера — заявка без проверки guard.
+    components:
+      default:
+        command: [python3, -m, pytest]
+        long_lived_dir: tests
+        long_lived_name: test_<id>_<name>.py
+        weakening_scope: [tests/**/*.py]
+        mutation_claim_scope: [tests/test_*.py]
+        report: junit-xml
+        full_suite_timeout_sec: 1500
+        full_suite: ci
+        ci_job: Синтаксис и тесты оркестратора
+        # Список «провал проверки» гейта FAIL_TO_PASS на выходе tests_writing
+        # (без него гейт отказывает каждой задаче с тестами критериев):
+        # AssertionError — unittest и assert pytest, Failed: DID NOT RAISE —
+        # pytest.raises без исключения (решение Оператора 01.12, как у других проектов).
+        failure_errors: [AssertionError, Failed: DID NOT RAISE]
     # Справочник ядра в брифе developer/test_author (SPEC
     # 01M4S24963R9H18AN2XDP6R15B, 01M4S24EBVB72B8WYJ3JY96Y0E): модули ядра и
     # константы, которые роль получает коротким ответом «как пользоваться»;
