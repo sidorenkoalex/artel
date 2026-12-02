@@ -13,7 +13,9 @@ from .. import (acceptance, artifact_branch, artifacts, checkpoint, config,
                 project_profile, repo_context, store, targets, workspace,
                 yamlmini)
 from ..reporters import outcome
+from . import module_code
 from ._base import GateRefusal
+from .mandate import _split_zone_paths
 from .acceptance import (blob_bytes, criterion_files, file_records,
                          in_outcome_bounds, is_repeat,
                          long_lived_functions_manifest_rel,
@@ -537,13 +539,42 @@ def _tests_writing_test_groups_gate(acc_tdir, task_id: str, profile, *,
 
 
 LONG_LIVED_ACTION = "переход отклонён: долгоживущие файлы tests/"
+MODULE_FILE_NO_ADDED = "файл модуля изменён без добавленных тестовых функций: "
+
+
+def _task_zones(task_id: str) -> list[str]:
+    """Зоны задачи артели (`zones` и `zones_extension` строки задачи) — вход
+    `guard.module_test_files` (ADR-0033 п.8; SPEC 01M8SE352G4BYM2TDH4GHYYN86):
+    у задачи внешнего проекта и без БД — пусто, файлов модуля нет. Читается
+    из БД здесь же: подписи гейтов и проводка `fsm_advance` не меняются."""
+    if not store.db_usable():
+        return []
+    conn = store.db()
+    if not store.task_exists(conn, task_id) or not repo_context.is_artel(
+            store.task_target(conn, task_id)):
+        return []
+    t = store.get_task(conn, task_id)
+    return _split_zone_paths(t["zones"]) + _split_zone_paths(t["zones_extension"])
+
+
+def _module_files(task_id: str) -> list[str]:
+    return guard.module_test_files(_task_zones(task_id))
 
 
 def _long_lived_refusal(task_id: str, detail: str, profile) -> GateRefusal:
-    hint = (f"test_author только добавляет файлы "
-            f"{profile.long_lived_example(task_id)} со строкой "
-            f"«Группа: {guard.GROUP_LONG_LIVED}»; верни прочее к базе ветки "
-            f"и повтори artel.py advance {task_id}")
+    modules = _module_files(task_id)
+    if modules:
+        hint = (f"test_author дописывает тестовые функции со строкой "
+                f"«Группа: {guard.GROUP_LONG_LIVED}» в докстринге в файл "
+                f"модуля из зон задачи ({', '.join(modules)}; в существующем "
+                f"файле — только добавление тестовых функций) либо добавляет "
+                f"новый файл {profile.long_lived_example(task_id)}; верни "
+                f"прочее к базе ветки и повтори artel.py advance {task_id}")
+    else:
+        hint = (f"test_author только добавляет файлы "
+                f"{profile.long_lived_example(task_id)} со строкой "
+                f"«Группа: {guard.GROUP_LONG_LIVED}»; верни прочее к базе ветки "
+                f"и повтори artel.py advance {task_id}")
     return GateRefusal(LONG_LIVED_ACTION, f"{detail}\nдальше: {hint}", hint)
 
 
@@ -564,7 +595,15 @@ def _tests_writing_code_diff(task_id: str, code_branch: str, profile):
     01M3N3Z1ZHTGMSQZ4SNRYNJ2SJ, требования 2, 5) — по каталогу и шаблону
     имени профиля тестов проекта (`profile`, SPEC
     01M45FJVGQT1K0P8HDEXZX6HS7). Сбой git — отказ, а не пустой дифф: иначе
-    нарушение прошло бы молча (ADR-0002)."""
+    нарушение прошло бы молча (ADR-0002).
+
+    Файл модуля задачи артели (`guard.module_test_files` от её зон; SPEC
+    01M8SE352G4BYM2TDH4GHYYN86, требования 6, 10): новый — ключ-путь с
+    текстом целиком, как файл по шаблону; изменённый — ключи-узлы
+    `<путь>::<функция>` со строками функций, добавленных по
+    `guard.appended_test_functions`, а при ошибках этого правила — один
+    ключ-путь с текстом головы: отказ по такому файлу даёт долгоживущий
+    гейт, не трассируемость, которая идёт раньше него."""
     repo = workspace.task_repo(task_id)
     base = gitcmd.diff_base(code_branch, repo=repo)
     entries = (gitcmd.diff_name_status(base, code_branch, repo=repo)
@@ -573,9 +612,25 @@ def _tests_writing_code_diff(task_id: str, code_branch: str, profile):
         return None, None, _long_lived_git_refusal(
             task_id, f"дифф кодовой ветки {code_branch} против базы не "
                      f"прочитан — git не ответил, проверка невозможна")
+    modules = _module_files(task_id)
     files: dict[str, str] = {}
     for status, path, _new in entries:
-        if status == "A" and profile.is_long_lived(task_id, path):
+        if status == "M" and path in modules:
+            base_data = blob_bytes(base, path, repo)
+            head_data = blob_bytes(code_branch, path, repo)
+            if base_data is None or head_data is None:
+                return None, None, _long_lived_git_refusal(
+                    task_id, f"{path} не прочитан в базе или на голове "
+                             f"{code_branch} — git не ответил")
+            added, errors = guard.appended_test_functions(path, base_data,
+                                                          head_data)
+            head_text = head_data.decode("utf-8", errors="replace")
+            if errors:
+                files[path] = head_text
+            for ident in [] if errors else added:
+                files[ident] = guard.qualified_function_text(head_text, ident) or ""
+        elif status == "A" and (profile.is_long_lived(task_id, path)
+                                or path in modules):
             text, reason = gitcmd.show(code_branch, path, repo=repo)
             if text is None:
                 return None, None, _long_lived_git_refusal(
@@ -624,10 +679,52 @@ def _tests_writing_long_lived_gate(task_id: str, code_branch: str, entries,
 
     Каталог и шаблон имени — профиля тестов проекта (`profile`, SPEC
     01M45FJVGQT1K0P8HDEXZX6HS7, требование 5); `network_addresses` — как
-    у `_tests_writing_test_groups_gate`."""
-    errors = [error for status, path, new_path in entries
-              if (error := _diff_entry_error(task_id, status, path, new_path,
-                                             profile))]
+    у `_tests_writing_test_groups_gate`.
+
+    Файл модуля из зон задачи артели (ADR-0033 пп.7–8; SPEC
+    01M8SE352G4BYM2TDH4GHYYN86, требования 4, 5): новый проверяется как
+    файл по шаблону; изменённый — правилом `guard.appended_test_functions`
+    по байтам блобов базы и головы, а при его ошибках проверки добавленных
+    функций не выполняются; без ошибок — каждая добавленная функция своими
+    проверками и формой (`test_form.form_findings`)."""
+    from . import test_form  # цикл: test_form → test_integrity → two_sided → здесь
+    modules = guard.module_test_files(_task_zones(task_id))
+    errors = []
+    repo = workspace.task_repo(task_id)
+    base = gitcmd.diff_base(code_branch, repo=repo) if modules else None
+    for status, path, new_path in entries:
+        if path in modules and status == "A":
+            continue
+        if path not in modules or status != "M":
+            if error := _diff_entry_error(task_id, status, path, new_path, profile):
+                errors.append(error)
+            continue
+        base_data = blob_bytes(base, path, repo) if base else None
+        head_data = blob_bytes(code_branch, path, repo)
+        if base_data is None or head_data is None:
+            return _long_lived_git_refusal(
+                task_id, f"{path} не прочитан в базе или на голове "
+                         f"{code_branch} — git не ответил")
+        added, rule_errors = guard.appended_test_functions(path, base_data,
+                                                           head_data)
+        if rule_errors or not added:
+            errors += rule_errors or [f"{MODULE_FILE_NO_ADDED}{path}"]
+            continue
+        head_text = head_data.decode("utf-8")
+        imports = guard.module_imports_text(head_text)
+        found = []
+        for ident in added:
+            found += guard.appended_function_errors(
+                ident, guard.qualified_function_text(head_text, ident) or "",
+                imports, task_id)
+        errors += found
+        if not any(e.endswith(guard.APPENDED_NOT_PARSED) for e in found):
+            errors += test_form.form_findings(
+                [(path, base_data.decode("utf-8"), head_text)])
+    # Проверки файла целиком — только новым файлам: узлы функций и текст
+    # изменённого файла модуля несёт тот же словарь ради покрытия.
+    files = {path: files[path] for status, path, _new in entries
+             if status == "A" and path in files}
     if files:
         repo = workspace.task_repo(task_id)
         main_ref = gitcmd.diff_base_source(code_branch, repo=repo)
@@ -683,28 +780,48 @@ def _tests_writing_manifest_gate(conn, task_id: str, code_branch: str,
 
     У задачи артели тем же коммитом пишется перечень функций (SPEC
     01M8Q3Y2VWRMR3QRSP3RKVEBE4, требование 1): суммы тестовых функций тех
-    же файлов; файл, который не разбирается, — отказ до записи обоих."""
+    же файлов; файл, который не разбирается, — отказ до записи обоих.
+
+    Файлы модуля задачи (SPEC 01M8SE352G4BYM2TDH4GHYYN86, требование 7) в
+    перечень файлов не входят: узел `<путь>::<функция>` дописанной функции
+    даёт строку перечня функций, новый файл модуля — все свои функции и
+    строку перечня кода вне функций «<сумма головы> -  <путь>» (базы нет);
+    перечень кода вне функций пишется тем же коммитом, только если такие
+    строки есть."""
     repo = workspace.task_repo(task_id)
     head = gitcmd.branch_head_sha(code_branch, repo=repo)
     with_functions = repo_context.is_artel(workspace.task_target(task_id))
+    modules = _module_files(task_id) if with_functions else []
     digests: dict[str, str] = {}
     functions: dict[str, str] = {}
-    for path in paths:
+    module_code_lines: dict[str, str] = {}
+    hint = f"исправь файл и повтори artel.py advance {task_id}"
+    for key in paths:
+        path = key.split(guard.TEST_NAME_SEP, 1)[0]
         data = blob_bytes(head, path, repo) if head else None
         if data is None:
             return _long_lived_git_refusal(
                 task_id, f"{path}: сумма на голове {code_branch} не "
                          f"посчитана — git не ответил, перечень не записан")
-        digests[path] = hashlib.sha256(data).hexdigest()
+        if key == path and path not in modules:
+            digests[path] = hashlib.sha256(data).hexdigest()
         if with_functions:
             found, reason = guard.long_lived_function_digests(path, data)
-            if found is None:
-                hint = f"исправь файл и повтори artel.py advance {task_id}"
+            if found is None or (key != path and key not in found):
+                reason = reason or f"{key}: функции нет на голове {code_branch}"
                 return GateRefusal(
                     LONG_LIVED_ACTION,
                     f"{reason} — перечень функций не записан\nдальше: {hint}",
                     hint)
-            functions.update(found)
+            functions.update(found if key == path else {key: found[key]})
+        if key == path and path in modules:
+            accepted, reason = guard.code_outside_tests_digest(data)
+            if accepted is None:
+                return GateRefusal(
+                    LONG_LIVED_ACTION,
+                    f"{path}: {reason} — перечень кода вне функций не "
+                    f"записан\nдальше: {hint}", hint)
+            module_code_lines[path] = accepted
     rel = long_lived_manifest_rel(task_id)
     drift = fixation.ref_drift(conn, task_id)
     if drift is not None and drift.moved:
@@ -726,6 +843,11 @@ def _tests_writing_manifest_gate(conn, task_id: str, code_branch: str,
         documents[long_lived_functions_manifest_rel(task_id)] = \
             guard.render_long_lived_functions_manifest(functions)
         counted = f", {len(functions)} функций"
+    if module_code_lines:
+        documents[module_code.module_code_manifest_rel(task_id)] = "".join(
+            f"{module_code_lines[path]} -  {path}\n"
+            for path in sorted(module_code_lines))
+        counted += f", {len(module_code_lines)} новых файлов модуля"
     sha = artifact_branch.commit_files(
         task_id, documents,
         f"{task_id}: перечень долгоживущих тестов (выход из tests_writing)")
