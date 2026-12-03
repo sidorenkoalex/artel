@@ -1,5 +1,5 @@
 ---
-built_at_sha: 52b5e522841a20e60a025f17642ce4a85e0948be
+built_at_sha: c4fe3942f908ee45a6540a2db7205c7e67e20b35
 ---
 
 # Codebase-map пульта
@@ -12951,9 +12951,11 @@ built_at_sha: 52b5e522841a20e60a025f17642ce4a85e0948be
 **Публичные функции:**
 - `test_ac1_method_without_bracket_keeps_class`
 - `test_ac1_name_without_bracket_unchanged`
+- `test_ac1_record_criterion_ignores_variant_tail`
 - `test_ac1_tail_from_first_bracket_of_full_name`
 - `test_ac1_tail_removed_from_plain_function`
 - `test_ac1_tail_removed_keeps_class_segment`
+- `test_ac2_red_variant_with_separator_in_tail_refused`
 - `test_ac2_variant_records_go_to_function_node_exactly`
 
 **Импортирует:** `orchestrator/advance_gates/acceptance.py`, `orchestrator/reporters/outcome.py`
