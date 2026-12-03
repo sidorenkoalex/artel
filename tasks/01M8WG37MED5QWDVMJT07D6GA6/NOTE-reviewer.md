@@ -1,14 +1,15 @@
-# NOTE reviewer — итерация 1
+# NOTE reviewer — итерация 2
 
 ## Выяснено
-- Тесты файлов задачи (58) и планка (6) зелёные; сторож шага на живом ci.yml даёт [] и на базе, и на голове.
-- Дефект: forge.suite_job_seconds (orchestrator/forge.py:561–577) при наличии частей не проверяет, что попытка итогового задания завершена — in_progress попытка + 4 завершённые части → (480.0, ''); без частей → отказ «не завершена». ci_suite_report тогда идёт за архивом и suite_cost._record пишет сводку без отчёта навсегда (INSERT OR IGNORE). Докстринг ci_suite_report:1066 обещает отказ на незавершённой попытке.
-
-## Не сработало
-- Перенаправление в /tmp запрещено песочницей — базовый модуль исполнял через git show в памяти.
+- R1-F1 исправлен: suite_job_seconds первым делом зовёт _run_seconds(attempt); новый тест tests/test_forge_suite_job_seconds.py красный на forge базы aa3bdace1 (исполнено в памяти), зелёный на голове.
+- R1-F2 исправлен: на базе check-publication с битым publication.txt → 2, на голове → 1; тест tests/test_ci_suite_parts_main.py это ловит.
+- 60 тестов файлов задачи и планка (6) зелёные.
 
 ## Где остановился
-- REVIEW.md итерации 1 записан: changes_requested, R1-F1 major (выше), R1-F2 minor (ValueError в main ловит UnicodeDecodeError → код 2).
+- REVIEW.md итерации 2: approved, R1-F1/R1-F2 → accepted.
+
+## Не сработало
+- —
 
 ## Чего не хватило
-- Потребитель ci_suite_report — orchestrator/suite_cost.py:174 (_record), искал недолго.
+- —
