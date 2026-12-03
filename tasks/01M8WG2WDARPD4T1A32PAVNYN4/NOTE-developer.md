@@ -1,15 +1,16 @@
 # Записка developer
 
 ## Выяснено
-- Код задачи готов (шаг 1): `reference_cache.VolumeUnavailable`/`source_volume`/`source_fill_level`, доли в config, `doctor/core_reference_volume.py`, вызов в `doctor/cli.py`, №34 в triggers.md. Долгоживущие 14/14, планка 13/13 на `43d57f529`.
-- Отказ advance «AC-1 — теста нет в отчёте прогона ветки» — ложный, дефект гейта: `orchestrator/advance_gates/acceptance.py:637` (`file_records`) сравнивает узел долгоживущей функции с полным именем записи точно; у параметризованного AC-1 имя в junit — `test_ac1_…[0-0-ok]` (`reporters/outcome._junit_location` хвост не срезает) → ноль записей. AC-2 не параметризован — проходит.
-- Отказ «push не удался … (failed)» — похоже разовый: `origin/task/…` сейчас указывает на голову `43d57f529`.
+- Код задачи готов с прошлого шага: `reference_cache.VolumeUnavailable`/`source_volume`/`source_fill_level`, доли в config, `doctor/core_reference_volume.py`, вызов в `doctor/cli.py`, №34 в triggers.md.
+- ANSWER-2 (вариант A): ложный отказ «AC-1 — теста нет в отчёте» снят починкой гейта задачей 01M8WJQ9266BZ64G4H5N3N86R9 (смержена, подтянута в ветку dbcf67773). Код задачи не менялся.
+- После подтяжки main карта `docs/codebase-map.md` отставала — регенерирована (единственная правка кода в этом шаге).
+- Перепроверка: долгоживущие 14 passed, `plank-run` 13 passed.
 
 ## Не сработало
-- `pytest -n` в шаге роли (node down); `gh`, `ls` и `$(...)` в bash требуют подтверждения — абсолютные пути, grep.
+- `pytest -n` в шаге роли (node down); `$(...)`/`echo rc=$?` в bash требуют подтверждения.
 
 ## Где остановился
-- PLAN.md `status: escalate`, раздел «Эскалация»: варианты A (Оператор чинит гейт, дефолт), B (мандат на зону гейта), C (amend-tests без параметризации).
+- PLAN.md `status: ready`, раздел «Эскалация» заменён разделом «Ответ на эскалацию (ANSWER-2)»; guard ок.
 
 ## Чего не хватило
-- Искал, откуда AC-1 «пропадает»: ключ — сравнение узла в `file_records` и перечень `acceptance_tests/long_lived_functions.sha256.txt`.
+- Ничего нового: ответ Оператора закрыл вопрос полностью.
