@@ -244,6 +244,15 @@ tests/test_01m8q27wa37fw8m8v5b8pprdkk_form_gate.py` — 112 passed.
 23 subtests passed. Сдача `ready` повторяет переход `in_dev → verifying`,
 который отправит ветку в origin под CI.
 
+## Повторная сдача (ANSWER-1, пин c543d8c9)
+По ANSWER-1: код задачи не менялся. Main с пином `c543d8c97` уже
+подтянут в ветку (`454697dc9`, `git merge-base --is-ancestor c543d8c97
+HEAD` — да). Карта перегенерирована (`python3 scripts/codebase_map.py`):
+сменился только `built_at_sha` (`9586e128` → `454697dc`). На голове
+подтяжки те же 8 файлов, что в «Проверено», — 130 passed, 23 subtests
+passed. Сдача `ready`: переход `in_dev → verifying` отправит голову в
+origin под CI.
+
 ## Предложения системе
 - Возврат с приёмки «повторить переход» требует от роли шага с правкой,
   хотя правки кода не нужно: переход `in_dev → verifying` после подтяжки
