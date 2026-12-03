@@ -1,14 +1,15 @@
 # Записка developer
 
 ## Выяснено
-- Правка кода готова (коммит abe3ce650): `orchestrator/appendix_tree.py:272` — `Path(tempfile.mkdtemp(...)).resolve()` + комментарий; карта регенерирована. Долгоживущий файл + `tests/test_appendix_tree.py`: 9 passed.
-- Переход `in_dev -> verifying` отклонён гейтом формы: случайный вход без закреплённого зерна в ЗАЛОЧЕННОМ файле test_author `tests/test_01m8xxa5dgccxwydkhcb0886hr_suite_tree_real_path.py` (строки 46, 48, 119). Разработчик его править не вправе.
+- Правка кода готова (коммит abe3ce650): `orchestrator/appendix_tree.py:272` — `Path(tempfile.mkdtemp(...)).resolve()` + комментарий.
+- ANSWER-1: Оператор закрепил зерно в долгоживущем файле через `amend-tests` (коммит 44e682022). Долгоживущий файл + `tests/test_appendix_tree.py` — 9 passed.
+- Регенерация карты после amend даёт только смену `built_at_sha`, содержание не меняется — правку не оставлял.
 
 ## Не сработало
-- Сдача `ready` — гейт формы откажет при любом коде.
+- Первая сдача: гейт формы отказал по незакреплённому зерну в залоченном файле (снято ANSWER-1).
 
 ## Где остановился
-- PLAN.md: status: escalate, вопрос — `amend-tests` (зерно литералом / убрать random) или возврат в tests_writing. После правки теста — снять escalate, сдать ready без правок кода.
+- PLAN.md: status: ready, раздел «Эскалация» снят; guard ок. Код не менялся.
 
 ## Чего не хватило
 - preflight test_author не ловит правило «случайный вход без зерна», которое ловит гейт формы на in_dev.

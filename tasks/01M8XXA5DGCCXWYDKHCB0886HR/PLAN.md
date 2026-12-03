@@ -2,7 +2,7 @@
 task: 01M8XXA5DGCCXWYDKHCB0886HR
 type: plan
 author_role: developer
-status: escalate
+status: ready
 schema_version: 5
 ---
 
@@ -29,6 +29,9 @@ schema_version: 5
    регенерация `docs/codebase-map.md` (`python3 scripts/codebase_map.py`).
    Проверка: `python3 -m pytest tests/test_01m8xxa5dgccxwydkhcb0886hr_suite_tree_real_path.py tests/test_appendix_tree.py -p no:cacheprovider -p timeout -o timeout=120` — 9 passed
    (по записке test_author на базе эти же долгоживущие тесты красные: 5 assert).
+2. Повторная сдача после ANSWER-1: Оператор закрепил зерно в долгоживущем
+   файле командой `amend-tests` (коммит 44e682022); код не менялся.
+   Проверка: тот же вызов pytest — 9 passed.
 
 ## Покрытие требований
 
@@ -57,29 +60,3 @@ schema_version: 5
   «preflight: все проверки пройдены») — расхождение проверок двух рубежей;
   адрес: `orchestrator/preflight.py` / `orchestrator/advance_gates/test_form.py`,
   класс «ловушка для следующей роли, которую она не вправе чинить».
-
-## Эскалация
-
-**Вопросы**
-1. Переход `in_dev -> verifying` отклонён гейтом формы тестов по
-   ЗАЛОЧЕННОМУ долгоживущему файлу test_author
-   `tests/test_01m8xxa5dgccxwydkhcb0886hr_suite_tree_real_path.py`
-   (коммит 529ad1dda): `symlinked_stand` строки 46, 48
-   (`random.randrange(1 << 30)`, `random.Random(seed)`) и
-   `test_ac2_pytest_classname_on_tree_root` строка 119
-   (`random.Random(seed)`) — «случайный вход без закреплённого зерна».
-   Разработчик этот файл править не вправе. Варианты:
-   а) `amend-tests`: зерно — литерал (`random.Random(<литерал>)`) либо
-      случайность убрать вовсе (имена каталога и модуля — литералы:
-      `tmp_path` и так уникален на тест) — **дефолт**;
-   б) вернуть задачу в `tests_writing` test_author'у на ту же правку.
-   Проверка тестов от зерна не зависит: правка формы её не ослабляет.
-
-**Контекст**
-- Код готов: `orchestrator/appendix_tree.py:272` —
-  `Path(tempfile.mkdtemp(...)).resolve()` + комментарий; карта
-  регенерирована (коммит abe3ce650).
-- `python3 -m pytest tests/test_01m8xxa5dgccxwydkhcb0886hr_suite_tree_real_path.py tests/test_appendix_tree.py -p no:cacheprovider -p timeout -o timeout=120` — 9 passed.
-
-**Блокирует** — переход `in_dev -> verifying`: гейт формы откажет при
-любом коде, пока файл не поправлен.
