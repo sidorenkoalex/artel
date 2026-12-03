@@ -1,16 +1,16 @@
-# Записка ревьювера (итерация 1)
+# Записка ревьювера (итерация 2)
 
 ## Выяснено
+- Код задачи с итерации 1 не менялся (`git diff 40c864ca7 HEAD -- tests/sandbox.py tests/test_sandbox.py` пуст); новые коммиты — подтяжка main.
+- doctor/reference_cache файлы в диффе пакета — от смерженной 01M8WG2WDARPD4T1A32PAVNYN4 (320baf150 в origin/main); локальный `main` устарел (97c8d1f3f).
 - tests/test_sandbox.py + tests/test_invariants.py: 102 passed, 1230 subtests; plank-run: 13 passed, код 0.
-- RealGitSandbox.setUp не пишет в `.git` корня после копии шаблона (link_artel_clone_to_root — симлинк в PROJECTS) — замена `.git` в GitignoreCommitted безопасна.
-- Временные мутации (подмена функций в отдельном процессе): no-op `_replace_config_url`, хвост без `fetch`, константный ключ — AC-2 красный.
-- Вердикт: approved, реестр пуст.
+- Вердикт: approved, iteration 2, реестр пуст.
 
 ## Не сработало
-- Цикл в bash с `$m` отклонён разрешениями (simple_expansion) — скрипт мутаций положил файлом в каталог документов и убрал `task-rm`.
+- —
 
 ## Где остановился
-- REVIEW.md записан (approved).
+- REVIEW.md записан (approved, iteration: 2).
 
 ## Чего не хватило
-- —
+- База диффа пакета — устаревший локальный main; собственный дифф задачи пришлось считать от 320baf150.

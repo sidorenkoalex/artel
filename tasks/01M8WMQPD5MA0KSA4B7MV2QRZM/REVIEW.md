@@ -3,58 +3,57 @@ task: 01M8WMQPD5MA0KSA4B7MV2QRZM
 type: review
 author_role: reviewer
 status: approved
-iteration: 1
+iteration: 2
 schema_version: 5
 ---
 
 # REVIEW: стенды тестов копией шаблона вместо построения настоящим git
 
 ## Фаза A: план
-- Таблица покрытия PLAN полна: требования 1–8 → шаг 1 (шаги 2–3 — ответы ANSWER-1/ANSWER-2 без правок кода).
-- Шаг 1 — один MR-размерный блок (механизм + помощники проверки в `tests/sandbox.py`), проверяемый AC-1…AC-4; не микрооперации.
-- Подход (рецепт стенда — одна функция на прежний путь и шаблон; шаблоны в `_SANDBOX_CONFIG_DIR` по ключу окружения) повторяет уже существующий образец `_real_git_template`, конвенциям не противоречит. «Влияние на систему» совпадает с диффом: изменены только `tests/sandbox.py` и `tests/test_sandbox.py` (+ карта).
+- Таблица покрытия PLAN полна: требования 1–8 → шаг 1; шаги 2–4 — ответы ANSWER-1/2/3 без правок кода. Шаг 4 (подтяжка main, AC-3 красный из-за чужой `refs/artifacts/01M8WG37MED5QWDVMJT07D6GA6`, ANSWER-3 «повторить без правок») зафиксирован с проверкой на голове 544efafa1.
+- Шаг 1 — один MR-размерный блок, проверяемый AC-1…AC-4. Подход повторяет образец `_real_git_template`, конвенциям не противоречит.
+- «Влияние на систему» совпадает с собственным диффом задачи (см. ниже): `tests/sandbox.py`, `tests/test_sandbox.py`, карта.
+
+## Что изменилось с итерации 1
+- Код задачи не менялся: `git diff 40c864ca7 HEAD -- tests/sandbox.py tests/test_sandbox.py` пуст. Новые коммиты — только подтяжка main (544efafa1).
+- Файлы `orchestrator/doctor/core_reference_volume.py`, `orchestrator/reference_cache.py`, `orchestrator/config.py`, `orchestrator/doctor/{__init__,cli}.py`, `docs/triggers.md`, `tests/test_doctor_core_reference_volume.py`, `tests/test_reference_cache.py` в диффе пакета — не правки задачи: локальная ссылка `main` устарела (`97c8d1f3f` = merge-base), а эти файлы пришли подтяжкой уже смерженной в `origin/main` задачи 01M8WG2WDARPD4T1A32PAVNYN4 (коммит 320baf150 есть в `origin/main`). Собственный дифф задачи против 320baf150: только `tests/sandbox.py` (+422), `tests/test_sandbox.py` (+296), `docs/codebase-map.md`. Ревью чужого кода в этой задаче не проводится.
 
 ## Соответствие SPEC
 
 | Требование | Вердикт | Комментарий |
 |---|---|---|
-| 1 | OK | `make_project_repo` (`tests/sandbox.py:1287-1300`): шаблон по `(_stand_env_key(), origin)`; ключ — `MAIN_BRANCH`, все `GIT_*` и `TZ`, содержимое `GIT_CONFIG_GLOBAL` либо `~/.gitconfig` + XDG без пути дома (`_global_git_config_texts`, `_stand_env_key`). Прежний путь: непустой клон/существующий bare (`os.path.lexists`), `[include` (lower), нечитаемый файл (`OSError` кроме FileNotFound/NotADirectory → `None`; каталог на месте файла — `IsADirectoryError` → `None`), особые знаки пути bare (`_plain_config_value`). Рецепт один — `_init_project_stand`. `url` клона переписан на bare вызова (`_replace_config_url`); при постройке проверено, что строка `url` в config ровно одна. |
-| 2 | OK | `_synced_origin_template`: HEAD = `ref: refs/heads/<база>\n` (иначе, в т.ч. `.invalid` reftable, — прежний путь), `refstorage`/`[remote "origin"`/`[include`/`hookspath` в локальном config (lower), исполняемые `pre-push`/`reference-transaction`, `GIT_CONFIG_PARAMETERS`/`GIT_CONFIG_COUNT`/`GIT_TEMPLATE_DIR`, `hookspath`/`templatedir`/`[remote "origin"`/`[include` в глобальных файлах, упакованная ссылка (нет loose-файла), особые знаки пути origin, сбой чтения. Голова сверяется с `_real_git_template` или шаблоном gitignore; копия пишет хвост config, снятый с настоящего `remote add`/`push` при постройке, и `refs/remotes/origin/<база>`. Сдвинутый HEAD → прежний путь (AC-1 контроль). |
-| 3 | OK | `GitignoreCommittedRealGitSandbox.setUp`: `super().setUp()` без изменений, затем ключ, `rmtree(.git)` и `copytree` `.git` шаблона, `copy2` `.gitignore`. Сверил `RealGitSandbox.setUp` (`tests/sandbox.py:2216-2264`): после копии шаблона в `.git` корня ничего не пишется (`link_artel_clone_to_root` — симлинк в `config.PROJECTS`), поэтому замена `.git` ничего не теряет. |
-| 4 | OK | Пути копии — только `shutil`/`Path`/`open`; `grep os.system|posix_spawn|os.fork|os.exec tests/sandbox.py` — пусто. Шаблоны — через `_real_git_in` → `_REAL_RUN`. |
-| 5 | OK | `no_stand_templates` (счётчик вложенности), `count_git_launches` (`mock.patch.object(_REAL_POPEN, "__init__")`), `stand_state` (по разделу «Состояние стенда»: общая нумерация коммитов, маски путей до и после `resolve()`, status `--ignored`, ls-files без игнорируемого, symlink без перехода), `stand_git` (`_REAL_RUN`, ненулевой код — `RuntimeError` с stderr). |
-| 6 | OK | Каталоги шаблонов — `tempfile.mkdtemp(dir=_SANDBOX_CONFIG_DIR)`; отдаются только копией; `tests/fixtures.py`, `PATCHED_ATTRS` не тронуты; `tests/test_invariants.py` зелёный. AC-3 планки зелёный. |
-| 7 | OK | `_clone_stub_template`, `_real_git_template`, `seed_artel_clone_stub`, `init_bare_origin`, `GITIGNORE_TEXT` в диффе не меняются. |
-| 8 | OK | Изменены только `tests/sandbox.py` и `tests/test_sandbox.py` (дописаны два метода). Находки гейта неослабления по 11 неизменённым файлам — сдвиг литералов помощника, покрыты мандатами ANSWER-1 (`tests/sandbox.py`) и ANSWER-2 (`test_ac9_role_env_carries_commit_author`); утверждения этих файлов не менялись (их нет в диффе). CI ветки зелёный. |
+| 1 | OK | Без изменений с итерации 1: `make_project_repo` — шаблон по `(_stand_env_key(), origin)`, рецепт один (`_init_project_stand`), прежний путь при непустом клоне/существующем bare/`[include`/нечитаемом файле/особых знаках пути bare; `url` клона переписан на bare вызова (`_replace_config_url`, строка `url` в шаблоне проверена на единственность). |
+| 2 | OK | `_synced_origin_template`: перечень прежнего пути требования 2 полностью (reftable через `refstorage`/HEAD не на `refs/heads/<база>`, packed-ссылка, локальные/глобальные маркеры в нижнем регистре, хуки `pre-push`/`reference-transaction`, `GIT_CONFIG_PARAMETERS`/`GIT_CONFIG_COUNT`/`GIT_TEMPLATE_DIR`, особые знаки пути, сбой чтения); копия дописывает хвост config, снятый с настоящего `remote add`, и `refs/remotes/origin/<база>`. Сдвинутый HEAD — прежний путь (контроль AC-1). |
+| 3 | OK | `super().setUp()` без изменений, затем `rmtree(.git)` + `copytree` `.git` шаблона + `copy2` `.gitignore`; ключ — после `isolate_keychain_and_role`. |
+| 4 | OK | Пути копии — только `shutil`/`Path`/`open`; `os.system`/`posix_spawn`/`os.fork`/`os.exec*` в `tests/sandbox.py` нет (проверено в итерации 1, код не менялся). Шаблоны — `_REAL_RUN`. |
+| 5 | OK | `no_stand_templates`, `count_git_launches` (подмена `_REAL_POPEN.__init__`), `stand_state`, `stand_git` — по SPEC. |
+| 6 | OK | Шаблоны — `mkdtemp(dir=_SANDBOX_CONFIG_DIR)`, отдаются копией; `tests/fixtures.py`, `PATCHED_ATTRS` не тронуты; `tests/test_invariants.py` зелёный; AC-3 зелёный. |
+| 7 | OK | Имена и содержимое `_clone_stub_template`, `_real_git_template`, `seed_artel_clone_stub`, `init_bare_origin`, `GITIGNORE_TEXT` не менялись. |
+| 8 | OK | Из файлов тестов задача меняет только `tests/test_sandbox.py` (дописаны два метода). Находки гейта неослабления (раздел «Изменённые утверждения тестов») — перенос литералов из тела `make_project_repo`, файлы тестов не менялись; все покрыты мандатами ANSWER-1 (`tests/sandbox.py`) и ANSWER-2 (`test_ac9_role_env_carries_commit_author`). CI коммита 544efafa зелёный (16 проверок). |
 
 ## Замечания
 Замечаний blocker/major/minor нет.
 
-Тесты `tests/test_sandbox.py`: оба метода несут `Группа: долгоживущий` и заявки «Ловит мутацию» с наблюдаемым расхождением (число запусков, неравенство `stand_state`, адрес origin, автор коммита). Три заявки AC-2 проверены временной мутацией (см. ниже) — тест краснеет. Тесты git сами не запускают (только `stand_git`/`sb.git`), состояние модуля меняют только через `mock.patch.dict(os.environ)` на время блока. Повтора долгоживущих тестов разработчиком нет (тесты в `tests/` — от test_author, разработчик `tests/test_sandbox.py` не правил сверх них).
+Тесты `tests/test_sandbox.py` (без изменений с итерации 1): оба метода несут `Группа: долгоживущий` и заявки «Ловит мутацию» с наблюдаемым расхождением; три заявки AC-2 проверены временной мутацией в итерации 1. Тесты git сами не запускают, окружение меняют только `mock.patch.dict(os.environ)`.
 
-Наблюдение (не замечание, вне требований SPEC): перечень особых знаков пути (`_CONFIG_SPECIAL_CHARS`) повторяет SPEC, но git экранирует при записи и табуляцию/`\b` внутри значения (`\t`), а сырой таб при чтении превращается в пробел — путь `config.PROJECTS` с табуляцией дал бы в копии неверный `url`. Практически недостижимо (пути песочниц — `mkdtemp`), SPEC список закрепил явно.
+Наблюдение итерации 1 (табуляция в пути `config.PROJECTS` не в `_CONFIG_SPECIAL_CHARS`) остаётся наблюдением: вне перечня SPEC, практически недостижимо.
 
 ## Реестр замечаний
 
 | id | статус | файл/строка | суть | последствие | решение |
 |---|---|---|---|---|---|
 
-Записей нет: в итерации 1 замечаний не заведено, прошлых итераций нет.
+Записей нет: в итерациях 1 и 2 замечаний не заведено.
 
 ## Вердикт
 approved
 
 ## Проверено исполнением
-- `python3 -m pytest tests/test_sandbox.py tests/test_invariants.py -p no:cacheprovider -q` — 102 passed, 1230 subtests passed (110 с); AC-1, AC-2 и инварианты 33/37/42 зелёные.
-- `artel.py plank-run 01M8WMQPD5MA0KSA4B7MV2QRZM` — 13 passed, код выхода pytest 0 (AC-3, AC-4 все случаи прежнего пути).
-- Временные мутации в отдельном процессе (подмена функций модуля `tests.sandbox` перед запуском `test_ac2_template_stand_equals_fallback_stand`, файлы кода не правились; скрипт убран `task-rm`):
-  - `_replace_config_url` — no-op (адрес origin в копии не переписан) → 1 failure;
-  - хвост config копии `add_synced_origin` без настройки `fetch` → 2 failures;
-  - `_stand_env_key` → константа (ключ без окружения) → 5 failures.
-- `grep -n "os.system\|posix_spawn\|os.fork\|os.exec" tests/sandbox.py` — пусто (требование 4, проверка чтением).
-- Чтением: случаи reftable (`refstorage` в config, HEAD не `ref: refs/heads/<база>`) и «файл не прочитан» (`except (OSError, UnicodeDecodeError): return None` в `_synced_origin_template`/`_loose_ref`, `OSError` → `None` в `_global_git_config_texts`, `_project_stand_template`) — ведут на прежний путь.
-- `git status --short` после проверок — чисто.
+- `git diff 40c864ca7 HEAD --stat -- tests/sandbox.py tests/test_sandbox.py` — пусто (код задачи не менялся с итерации 1); `git diff 320baf150 HEAD --stat` — только `docs/codebase-map.md`, `tests/sandbox.py`, `tests/test_sandbox.py`; `git branch -r --contains 320baf150` — `origin/main` (doctor-файлы пакета — от смерженной задачи 01M8WG2WDARPD4T1A32PAVNYN4).
+- `python3 -m pytest tests/test_sandbox.py tests/test_invariants.py -p no:cacheprovider -q` на голове 544efafa1 — 102 passed, 1230 subtests passed (112 с).
+- `artel.py plank-run 01M8WMQPD5MA0KSA4B7MV2QRZM` — 13 passed, код выхода pytest 0 (AC-3 зелёный после подтяжки, AC-4 все случаи).
+- `git status --short` после прогонов — чисто.
 
 ## Предложения системе
-- SPEC (форма AC-1/AC-2) требовал «новый класс в конце файла», а guard долгоживущего файла считает новый класс кодом вне тестовых функций — test_author дописал методы в существующий `SandboxFixtureBuildersTest`. Расхождение формы SPEC с guard стоит ловить на аудите SPEC (то же отметил разработчик в PLAN).
-- Перечни «особых знаков пути» для подстановки в git config в SPEC собирались вручную и неполны (нет `\t`, `\b`); при повторе приёма копии конфигурации полезно ссылаться на правила экранирования `git config` (`write_pair`) вместо ручного списка.
+- Пакет ревьювера строит `git diff main...<ветка>` по локальной ссылке `main`, которая отстаёт от `origin/main` (здесь `97c8d1f3f` против смерженного 320baf150): в дифф задачи попали ~250 строк чужой смерженной задачи (doctor core-reference-volume). Сборщику пакета стоит брать базу от `origin/main` или от последней подтяжки, иначе ревьювер ревьюит чужой код или пропускает подмену.
+- Инкрементальный дифф итерации 2 не построен («журнал фиксации не несёт базу») — при вердикте итерации 1 без правок кода стоило бы фиксировать sha кодовой ветки вердикта.
