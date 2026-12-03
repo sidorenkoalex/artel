@@ -1,18 +1,17 @@
-# Записка spec_auditor — 01M8WMQPD5MA0KSA4B7MV2QRZM
+# Записка spec_auditor — 01M8WMQPD5MA0KSA4B7MV2QRZM (аудит редакции 2, spec_sha 1afd6998)
 
 ## Выяснено
-- Адреса SPEC «Материалы» сверены с веткой (f98e95c3a): все верны (sandbox.py:434, 959, 1178, 1264, 1527, 1539, 1940, 2018, 2093, 2096; setUp Gitignore — 2103).
-- Опыт git 2.50.1 во временном каталоге: `remote add` + `push origin main:main` меняют в клоне ровно `.git/config` (url+fetch), `refs/remotes/origin/main` (= HEAD) и reflog; reftable — HEAD `ref: refs/heads/.invalid`, в config `refstorage = reftable` (нижний регистр).
-- `count_git_launches`, `no_stand_templates`, `stand_state`, `stand_git` на базе нет → AC-1 без `assert hasattr` падает AttributeError, не провалом (tests_writing.py:1343).
-- `add_synced_origin` кладёт origin в отдельный `mkdtemp()`, не под `self.root` (sandbox.py:2029).
-- Шаблон требования 3 копируется в `RealGitSandbox.setUp` до `isolate_keychain_and_role` (sandbox.py:1965 vs 1983).
-- OutcomeGateSandbox зовёт add_synced_origin под шпионами run/Popen (outcome_gate_sandbox.py:287-297) — шпионы git не считают, безвредно.
+- Адреса SPEC сверены с f98e95c3a — все верны (sandbox.py:434, 959/960, 1178, 1264, 1527, 1539, 1805, 1940, 1967, 2005, 2018, 2093, 2096/2103).
+- Опыт git 2.50.1: `git --no-optional-locks status` не переписывает индекс, обычный status — переписывает (решение 5 подтверждено).
+- role_git (orchestrator/role_git.py:75) отказывает только pager/fsmonitor из GIT_CONFIG_*; hooksPath из окружения пропускает — исходы AC-4 в окружении роли прежние.
+- Метки размера для артели выключены (targets.yaml:53); docs/codebase-map.md — общая зона (config.py:993).
+- `_real_git_template` строится лениво (7 запусков) — счёт «setUp целиком — 2» в AC-2 верен только после прогрева.
 
 ## Не сработало
-- Составные bash-команды и `cd` в шаге отклоняются — опыт git делал через `python3 -c`.
+- Конвейер `| xargs` и цикл `for` в Bash отклоняются — поиск по файлам делал через `python3 -`.
 
 ## Где остановился
-- Вердикт concerns, SPEC-AUDIT.md записан.
+- SPEC-AUDIT.md записан: verdict concerns (2 неблокирующих отклонения: прогрев в AC-2 и AC-1), guard ок.
 
 ## Чего не хватило
-- Как гейт tests_writing собирает «код базы» (с sandbox.py ветки или нет) — искал в tests_writing.py:1396.
+- Нет быстрого способа узнать, какие GIT_* окружения стоят у процесса прогона тестов роли (смотрел runner.py:1316–1363).
