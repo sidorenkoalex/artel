@@ -49,6 +49,9 @@ diffs=<h1,…>` — sha ссылки документов, исход (`applied`
 принимает итог CI для дерева с приложениями PLAN. Подтянутый коммит ссылки
 (`FETCH_HEAD`) сверяется с sha `ls-remote`: ссылка, сдвинутая между ними, —
 код 1, а не «PLAN.md нет» по коммиту, которого нет в мелком клоне.
+С `--publication-file PATH` строка публикации пишется ещё и в файл
+(`emit_publication`; SPEC 01M8WG37MED5QWDVMJT07D6GA6, требование 3а) — для
+сверки публикаций частей полного набора с итоговым заданием.
 
 Сбой git на чтении `origin` — код 1, а не «приложений нет»: молча зелёный
 CI при недоступном PLAN пропустил бы ровно тот случай, ради которого
@@ -90,6 +93,7 @@ EPIC_REF_NAME_PREFIX = "epic-"
 WORKFLOW_REL = ".github/workflows/ci.yml"
 SCRIPT_REL = "scripts/plan_appendix_ci.py"
 WORKFLOW_JOBS = ("python", "python-min")
+PUBLICATION_FILE_ARG = "--publication-file"
 # Заголовок и исходы публикации для приёмки (ANSWER-4 п. 1). Литералы
 # совпадают с `orchestrator/ci.py` (`PUBLICATION_TITLE`,
 # `PUBLICATION_OUTCOMES`): сценарий пульт не импортирует.
@@ -252,7 +256,11 @@ def in_base(appendix: guard.PlanAppendix) -> bool:
     return not apply_appendix(appendix, "--reverse", "--check")
 
 
-def run(event_name: str, ref: str) -> int:
+def run(event_name: str, ref: str,
+        publication_file: str | None = None) -> int:
+    """Приложения PLAN на прогоне ветки задачи; `publication_file` — файл,
+    куда строка публикации пишется ещё и для сверки с частями полного
+    набора (`emit_publication`)."""
     branch_rest = task_branch(event_name, ref)
     if branch_rest is None:
         print(f"не прогон ветки task/** того же репозитория ({event_name} "
@@ -262,13 +270,15 @@ def run(event_name: str, ref: str) -> int:
     if owned is None:
         print(f"ссылки документов задачи ветки task/{branch_rest} в origin "
               f"нет — приложений нет")
-        print(publication_line("", OUTCOME_NO_REF, []))
+        emit_publication(publication_line("", OUTCOME_NO_REF, []),
+                         publication_file)
         return 0
     task_id, sha = owned
     text = plan_text(task_id, sha)
     if text is None:
         print(f"[{task_id}] PLAN.md в ссылке документов нет — приложений нет")
-        print(publication_line(sha, OUTCOME_NO_PLAN, []))
+        emit_publication(publication_line(sha, OUTCOME_NO_PLAN, []),
+                         publication_file)
         return 0
     appendices, errors = guard.plan_appendices(text)
     if errors:
@@ -277,7 +287,8 @@ def run(event_name: str, ref: str) -> int:
         return 1
     if not appendices:
         print(f"[{task_id}] в PLAN нет приложений — дерево ветки как есть")
-        print(publication_line(sha, OUTCOME_NO_APPENDICES, []))
+        emit_publication(publication_line(sha, OUTCOME_NO_APPENDICES, []),
+                         publication_file)
         return 0
     applied = 0
     for number, appendix in enumerate(appendices, 1):
@@ -297,7 +308,9 @@ def run(event_name: str, ref: str) -> int:
         print(f"[{task_id}] приложение {number} наложено: {paths}")
     print(f"[{task_id}] приложений наложено: {applied} — только в "
           f"рабочем дереве раннера, без коммита")
-    print(publication_line(sha, OUTCOME_APPLIED, appendix_digests(appendices)))
+    emit_publication(publication_line(sha, OUTCOME_APPLIED,
+                                      appendix_digests(appendices)),
+                     publication_file)
     return 0
 
 
@@ -315,6 +328,20 @@ def publication_line(ref: str, outcome: str, digests: list[str]) -> str:
     за прогон ветки задачи; `ref` пуст — ссылки документов нет."""
     return (f"::notice title={PUBLICATION_TITLE}::ref={ref}; "
             f"outcome={outcome}; diffs={','.join(digests)}")
+
+
+def emit_publication(line: str, path: str | None) -> None:
+    """Печать строки публикации и, при `path`, запись её тем же текстом с
+    переводом строки в файл (SPEC 01M8WG37MED5QWDVMJT07D6GA6, требование
+    3а): задание частей полного набора сдаёт файл артефактом, и итоговое
+    задание сверяет свою публикацию с публикациями частей
+    (`scripts/ci_suite_parts.py check-publication`)."""
+    print(line)
+    if path is None:
+        return
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(line + "\n", encoding="utf-8")
 
 
 def _job_block(text: str, job: str) -> list[str]:
@@ -388,29 +415,68 @@ def workflow_errors(text: str) -> list[str]:
     запуска сценария есть, стоит раньше первого вызова pytest, и условие
     её шага не ограничено одним push — прогоны pull_request веток
     `task/**` тоже идут с приложениями (SPEC 01M466ZERXQKXTR5RQCDYVDZJQ,
-    требование 5). Пустой список — шаг на месте."""
+    требование 5). Пустой список — шаг на месте.
+
+    Те же три правила — у каждого прочего задания с вызовом pytest (SPEC
+    01M8WG37MED5QWDVMJT07D6GA6, требование 3б): задание частей полного
+    набора гоняет тесты так же, как `python`, и без шага шло бы на дереве
+    без приложений PLAN. Задания без pytest правило не трогает."""
     errors = []
     for job in WORKFLOW_JOBS:
         block = _job_block(text, job)
         if not block:
             errors.append(f"job {job} не найден")
             continue
-        script = next((i for i, ln in enumerate(block)
-                       if "run:" in ln and SCRIPT_REL in ln), None)
-        pytest_at = next((i for i, ln in enumerate(block)
-                          if "pytest" in ln and not ln.strip().startswith("#")),
-                         None)
-        if script is None:
-            errors.append(f"job {job}: нет шага `python3 {SCRIPT_REL}`")
-        elif pytest_at is not None and pytest_at < script:
-            errors.append(f"job {job}: шаг {SCRIPT_REL} стоит после pytest")
-        if script is not None:
-            condition = _step_condition(block, script)
-            if condition is not None and condition_push_only(condition):
-                errors.append(f"job {job}: условие шага {SCRIPT_REL} "
-                              f"пропускает только push ({condition}) — "
-                              f"pull_request веток task/** идут без "
-                              f"приложений PLAN")
+        errors.extend(_job_step_errors(job, block))
+    for job in _job_names(text):
+        if job in WORKFLOW_JOBS:
+            continue
+        block = _job_block(text, job)
+        if _pytest_line(block) is not None:
+            errors.extend(_job_step_errors(job, block))
+    return errors
+
+
+def _job_names(text: str) -> list[str]:
+    """Имена jobs под `jobs:` в порядке файла — тот же разбор по отступам,
+    что `_job_block`."""
+    names, in_jobs = [], False
+    for ln in text.splitlines():
+        if ln and not ln[0].isspace():
+            in_jobs = ln.split(":")[0] == "jobs"
+            continue
+        if in_jobs and ln.startswith("  ") and len(ln) > 2 \
+                and not ln[2].isspace() and not ln.lstrip().startswith("#"):
+            name = ln.strip().split(":")[0]
+            if name not in names:
+                names.append(name)
+    return names
+
+
+def _pytest_line(block: list[str]) -> int | None:
+    """Номер первой строки блока с вызовом pytest (не комментарий)."""
+    return next((i for i, ln in enumerate(block)
+                 if "pytest" in ln and not ln.strip().startswith("#")), None)
+
+
+def _job_step_errors(job: str, block: list[str]) -> list[str]:
+    """Нарушения шага сценария в блоке job `job`: шага нет, он после
+    pytest, его условие пропускает только push."""
+    errors = []
+    script = next((i for i, ln in enumerate(block)
+                   if "run:" in ln and SCRIPT_REL in ln), None)
+    pytest_at = _pytest_line(block)
+    if script is None:
+        errors.append(f"job {job}: нет шага `python3 {SCRIPT_REL}`")
+    elif pytest_at is not None and pytest_at < script:
+        errors.append(f"job {job}: шаг {SCRIPT_REL} стоит после pytest")
+    if script is not None:
+        condition = _step_condition(block, script)
+        if condition is not None and condition_push_only(condition):
+            errors.append(f"job {job}: условие шага {SCRIPT_REL} "
+                          f"пропускает только push ({condition}) — "
+                          f"pull_request веток task/** идут без "
+                          f"приложений PLAN")
     return errors
 
 
@@ -460,9 +526,15 @@ def main(argv: list[str]) -> int:
     if argv and argv[0] == "--check-workflow":
         return check_workflow_on_run(
             Path(argv[1] if len(argv) > 1 else WORKFLOW_REL), os.environ)
+    publication_file = None
+    if argv and argv[0] == PUBLICATION_FILE_ARG:
+        if len(argv) < 2 or not argv[1]:
+            print(f"{PUBLICATION_FILE_ARG}: нет пути файла", file=sys.stderr)
+            return 2
+        publication_file = argv[1]
     try:
         return run(os.environ.get("GITHUB_EVENT_NAME", ""),
-                   tested_ref(os.environ))
+                   tested_ref(os.environ), publication_file)
     except CiError as exc:
         print(f"приложения PLAN не наложены: {exc}", file=sys.stderr)
         return 1

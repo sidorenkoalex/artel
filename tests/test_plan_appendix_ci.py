@@ -258,6 +258,256 @@ class WorkflowErrorsTest(unittest.TestCase):
         self.assertIn("job python:", errors[0])
         self.assertIn("только push", errors[0])
 
+    def test_ac5_publication_file_written_on_no_ref(self):
+        """Исход `no-ref` с `--publication-file`: строка публикации пишется и в файл.
+
+        Группа: долгоживущий
+
+        Сценарий: пуш ветки `task/01abc-x`, ссылки документов задачи в
+        `origin` нет (подменены публичные `remote_docs_refs` и
+        `docs_ref_for_branch`, git не запускается). Файл `p` существует,
+        его строка равна строке публикации, напечатанной в stdout.
+
+        Ловит мутацию: в исходе `no-ref` строка только печатается, файл
+        `--publication-file` не пишется; в файл уходит текст, отличный от
+        напечатанного.
+        """
+        env = {"GITHUB_EVENT_NAME": "push",
+               "GITHUB_REF": "refs/heads/task/01abc-x"}
+        out = io.StringIO()
+        with tempfile.TemporaryDirectory(prefix="artel-pub-no-ref-") as tmp:
+            path = Path(tmp) / "publication.txt"
+            with mock.patch.dict(pac.os.environ, env), \
+                    mock.patch.object(pac, "remote_docs_refs",
+                                      return_value={}), \
+                    mock.patch.object(pac, "docs_ref_for_branch",
+                                      return_value=None), \
+                    contextlib.redirect_stdout(out), \
+                    contextlib.redirect_stderr(io.StringIO()):
+                code = pac.main(["--publication-file", str(path)])
+            self.assertEqual(code, 0)
+            self.assertTrue(path.exists(), "файл публикации не записан")
+            printed = [ln for ln in out.getvalue().splitlines()
+                       if ln.startswith("::notice title=plan-appendix-docs::")]
+            self.assertEqual(len(printed), 1, out.getvalue())
+            self.assertIn("outcome=no-ref", printed[0])
+            self.assertEqual(path.read_text(encoding="utf-8").splitlines(),
+                             printed)
+
+    def test_ac5_publication_file_written_on_no_plan(self):
+        """Исход `no-plan` с `--publication-file`: строка публикации пишется и в файл.
+
+        Группа: долгоживущий
+
+        Сценарий: пуш ветки `task/01abc-x`, ссылка документов есть, PLAN.md
+        в ней нет (подменены `remote_docs_refs`, `docs_ref_for_branch`,
+        `plan_text`; git не запускается). Файл `p` существует, его строка
+        равна строке публикации, напечатанной в stdout.
+
+        Ловит мутацию: в исходе `no-plan` файл `--publication-file` не
+        пишется; в файл уходит текст, отличный от напечатанного.
+        """
+        env = {"GITHUB_EVENT_NAME": "push",
+               "GITHUB_REF": "refs/heads/task/01abc-x"}
+        out = io.StringIO()
+        with tempfile.TemporaryDirectory(prefix="artel-pub-no-plan-") as tmp:
+            path = Path(tmp) / "publication.txt"
+            with mock.patch.dict(pac.os.environ, env), \
+                    mock.patch.object(pac, "remote_docs_refs",
+                                      return_value={"01ABC": "f" * 40}), \
+                    mock.patch.object(pac, "docs_ref_for_branch",
+                                      return_value=("01ABC", "f" * 40)), \
+                    mock.patch.object(pac, "plan_text", return_value=None), \
+                    contextlib.redirect_stdout(out), \
+                    contextlib.redirect_stderr(io.StringIO()):
+                code = pac.main(["--publication-file", str(path)])
+            self.assertEqual(code, 0)
+            self.assertTrue(path.exists(), "файл публикации не записан")
+            printed = [ln for ln in out.getvalue().splitlines()
+                       if ln.startswith("::notice title=plan-appendix-docs::")]
+            self.assertEqual(len(printed), 1, out.getvalue())
+            self.assertIn("outcome=no-plan", printed[0])
+            self.assertEqual(path.read_text(encoding="utf-8").splitlines(),
+                             printed)
+
+    def test_ac5_publication_file_written_on_no_appendices(self):
+        """Исход `no-appendices` с `--publication-file`: строка публикации пишется и в файл.
+
+        Группа: долгоживущий
+
+        Сценарий: пуш ветки `task/01abc-x`, PLAN.md есть, приложений в нём
+        нет (подменены `remote_docs_refs`, `docs_ref_for_branch`,
+        `plan_text` и разбор `guard.plan_appendices`; git не запускается).
+        Файл `p` существует, его строка равна строке публикации,
+        напечатанной в stdout.
+
+        Ловит мутацию: в исходе `no-appendices` файл `--publication-file`
+        не пишется; в файл уходит текст, отличный от напечатанного.
+        """
+        env = {"GITHUB_EVENT_NAME": "push",
+               "GITHUB_REF": "refs/heads/task/01abc-x"}
+        out = io.StringIO()
+        with tempfile.TemporaryDirectory(prefix="artel-pub-no-app-") as tmp:
+            path = Path(tmp) / "publication.txt"
+            with mock.patch.dict(pac.os.environ, env), \
+                    mock.patch.object(pac, "remote_docs_refs",
+                                      return_value={"01ABC": "f" * 40}), \
+                    mock.patch.object(pac, "docs_ref_for_branch",
+                                      return_value=("01ABC", "f" * 40)), \
+                    mock.patch.object(pac, "plan_text",
+                                      return_value="# PLAN\n"), \
+                    mock.patch.object(pac.guard, "plan_appendices",
+                                      return_value=([], [])), \
+                    contextlib.redirect_stdout(out), \
+                    contextlib.redirect_stderr(io.StringIO()):
+                code = pac.main(["--publication-file", str(path)])
+            self.assertEqual(code, 0)
+            self.assertTrue(path.exists(), "файл публикации не записан")
+            printed = [ln for ln in out.getvalue().splitlines()
+                       if ln.startswith("::notice title=plan-appendix-docs::")]
+            self.assertEqual(len(printed), 1, out.getvalue())
+            self.assertIn("outcome=no-appendices", printed[0])
+            self.assertEqual(path.read_text(encoding="utf-8").splitlines(),
+                             printed)
+
+    def test_ac5_publication_file_written_on_applied_only_on_task_branch(self):
+        """Исход `applied` с `--publication-file`: строка публикации пишется и в файл; вне ветки задачи файла нет.
+
+        Группа: долгоживущий
+
+        Сценарий: пуш ветки `task/01abc-x`, в PLAN одно приложение, оно
+        наложено (подменены `remote_docs_refs`, `docs_ref_for_branch`,
+        `plan_text`, `guard.plan_appendices`, `apply_appendix`, `in_base`;
+        git не запускается). Файл `p` существует, его строка равна строке
+        публикации, напечатанной в stdout. Вторым случаем — тот же вызов
+        на пуше `refs/heads/main`: код 0, второго файла нет.
+
+        Ловит мутацию: в исходе `applied` файл `--publication-file` не
+        пишется; в файл уходит текст, отличный от напечатанного; файл
+        создаётся и вне ветки задачи.
+        """
+        env = {"GITHUB_EVENT_NAME": "push",
+               "GITHUB_REF": "refs/heads/task/01abc-x"}
+        appendix = pac.guard.PlanAppendix(
+            ("orchestrator/x.py",),
+            "diff --git a/orchestrator/x.py b/orchestrator/x.py\n")
+        out = io.StringIO()
+        with tempfile.TemporaryDirectory(prefix="artel-pub-applied-") as tmp:
+            path = Path(tmp) / "publication.txt"
+            with mock.patch.dict(pac.os.environ, env), \
+                    mock.patch.object(pac, "remote_docs_refs",
+                                      return_value={"01ABC": "f" * 40}), \
+                    mock.patch.object(pac, "docs_ref_for_branch",
+                                      return_value=("01ABC", "f" * 40)), \
+                    mock.patch.object(pac, "plan_text",
+                                      return_value="# PLAN\n"), \
+                    mock.patch.object(pac.guard, "plan_appendices",
+                                      return_value=([appendix], [])), \
+                    mock.patch.object(pac, "apply_appendix", return_value=""), \
+                    mock.patch.object(pac, "in_base", return_value=False), \
+                    contextlib.redirect_stdout(out), \
+                    contextlib.redirect_stderr(io.StringIO()):
+                code = pac.main(["--publication-file", str(path)])
+            self.assertEqual(code, 0)
+            self.assertTrue(path.exists(), "файл публикации не записан")
+            printed = [ln for ln in out.getvalue().splitlines()
+                       if ln.startswith("::notice title=plan-appendix-docs::")]
+            self.assertEqual(len(printed), 1, out.getvalue())
+            self.assertIn("outcome=applied", printed[0])
+            self.assertEqual(path.read_text(encoding="utf-8").splitlines(),
+                             printed)
+
+            second = Path(tmp) / "main-publication.txt"
+            main_env = {"GITHUB_EVENT_NAME": "push",
+                        "GITHUB_REF": "refs/heads/main"}
+            with mock.patch.dict(pac.os.environ, main_env), \
+                    mock.patch.object(pac, "remote_docs_refs",
+                                      return_value={"01ABC": "f" * 40}), \
+                    mock.patch.object(pac, "docs_ref_for_branch",
+                                      return_value=("01ABC", "f" * 40)), \
+                    mock.patch.object(pac, "plan_text",
+                                      return_value="# PLAN\n"), \
+                    mock.patch.object(pac.guard, "plan_appendices",
+                                      return_value=([appendix], [])), \
+                    mock.patch.object(pac, "apply_appendix", return_value=""), \
+                    mock.patch.object(pac, "in_base", return_value=False), \
+                    contextlib.redirect_stdout(io.StringIO()), \
+                    contextlib.redirect_stderr(io.StringIO()):
+                code = pac.main(["--publication-file", str(second)])
+            self.assertEqual(code, 0)
+            self.assertFalse(second.exists(),
+                             "файл публикации создан вне ветки задачи")
+
+    def test_ac6_pytest_job_outside_workflow_jobs_needs_step(self):
+        """Задание с pytest вне `WORKFLOW_JOBS` проверяется теми же тремя правилами шага.
+
+        Группа: долгоживущий
+
+        Сценарий: к `python` и `python-min` со шагом добавлено задание
+        `python-part` с вызовом pytest. Без шага сценария — одна ошибка с
+        «python-part»; шаг после pytest — одна ошибка с «python-part»; шаг
+        с условием push-only — одна ошибка с «python-part» и «только push».
+
+        Ловит мутацию: правило не смотрит задания вне `WORKFLOW_JOBS` —
+        ошибок нет; нарушение без имени задания.
+        """
+        part = ("  python-part:\n"
+                "    runs-on: ubuntu-latest\n"
+                "    steps:\n"
+                "      - uses: actions/checkout@v4\n")
+        base = workflow([STEP, TESTS], [STEP, TESTS])
+        errors = pac.workflow_errors(base + part + TESTS + "\n")
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("python-part", errors[0])
+
+        errors = pac.workflow_errors(base + part + TESTS + "\n" + STEP + "\n")
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("python-part", errors[0])
+
+        push_only = ("      - if: github.event_name == 'push' && "
+                     "startsWith(github.ref, 'refs/heads/task/')\n"
+                     "        run: python3 scripts/plan_appendix_ci.py")
+        errors = pac.workflow_errors(base + part + push_only + "\n"
+                                     + TESTS + "\n")
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("python-part", errors[0])
+        self.assertIn("только push", errors[0])
+
+    def test_ac6_pytest_job_with_step_and_job_without_pytest_pass(self):
+        """Задание с pytest и годным шагом и задание без pytest — нарушений нет; задание с pytest без шага — нарушение.
+
+        Группа: долгоживущий
+
+        Сценарий: первым случаем — снова `python-part` с pytest без шага
+        сценария (одна ошибка с «python-part»); затем шаг перед pytest с
+        условием, пропускающим pull_request, — `[]`; задание `report` без
+        pytest и без шага — `[]`.
+
+        Ловит мутацию: правило требует шаг у задания без pytest — задание
+        `report` даёт ошибку; правило не смотрит задания вне
+        `WORKFLOW_JOBS` — первый случай без ошибки.
+        """
+        part = ("  python-part:\n"
+                "    runs-on: ubuntu-latest\n"
+                "    steps:\n"
+                "      - uses: actions/checkout@v4\n")
+        base = workflow([STEP, TESTS], [STEP, TESTS])
+        errors = pac.workflow_errors(base + part + TESTS + "\n")
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("python-part", errors[0])
+
+        with_pr = ("      - if: github.event_name == 'push' || "
+                   "github.event_name == 'pull_request'\n"
+                   "        run: python3 scripts/plan_appendix_ci.py")
+        self.assertEqual(pac.workflow_errors(
+            base + part + with_pr + "\n" + TESTS + "\n"), [])
+
+        report = ("  report:\n"
+                  "    runs-on: ubuntu-latest\n"
+                  "    steps:\n"
+                  "      - run: echo done\n")
+        self.assertEqual(pac.workflow_errors(base + report), [])
+
 
 class CheckWorkflowOnRunTest(unittest.TestCase):
     """`--check-workflow` на прогоне ветки задачи сперва накладывает

@@ -409,7 +409,12 @@ class _GitHub:
     @staticmethod
     def ci_suite_report(target: str, sha: str) -> tuple:
         job_name = ci.FULL_SUITE_JOB
-        run, why = _gh_attempt(target, sha, job_name)
+        # Проверки коммита читаются один раз: из них и попытка итогового
+        # задания, и проверки частей полного набора (`suite_job_seconds`).
+        runs, why = _gh_commit_runs(target, sha, job_name)
+        if runs is None:
+            return None, None, None, why
+        run, why = _gh_pick_attempt(runs, sha, job_name)
         if run is None:
             return None, None, None, why
         what = (f"отчёт задания «{job_name}» (check run "
@@ -419,12 +424,9 @@ class _GitHub:
         if run.get("conclusion") == "skipped":
             return None, None, None, (f"{what}: {SUITE_NOT_EXECUTED} у коммита "
                                       f"{sha[:8]} — все попытки skipped")
-        start = _gh_time(run.get("started_at"))
-        end = _gh_time(run.get("completed_at"))
-        if run.get("status") != "completed" or start is None or end is None:
-            return None, None, None, (f"{what}: попытка не завершена — окна "
-                                      f"started_at–completed_at нет")
-        job_seconds = (end - start).total_seconds()
+        job_seconds, why = suite_job_seconds(run, runs)
+        if job_seconds is None:
+            return None, None, None, f"{what}: {why}"
         data, label, why = _gh_attempt_archive(
             target, run, job_name, targets.CI_REPORT_ARTIFACT_DEFAULT)
         if data is None:
@@ -539,16 +541,104 @@ def _in_window(moment, start, end) -> bool:
     return moment is not None and start <= moment <= end
 
 
+def _run_seconds(run: dict) -> tuple:
+    """(длительность завершённой проверки `completed_at − started_at` в
+    секундах, причина отказа)."""
+    start = _gh_time(run.get("started_at"))
+    end = _gh_time(run.get("completed_at"))
+    if run.get("status") != "completed" or start is None or end is None:
+        return None, "попытка не завершена — окна started_at–completed_at нет"
+    return (end - start).total_seconds(), ""
+
+
+def _check_suite_number(run: dict) -> int | None:
+    suite = run.get("check_suite")
+    value = suite.get("id") if isinstance(suite, dict) else None
+    return value if isinstance(value, int) and not isinstance(value, bool) \
+        else None
+
+
+def suite_job_seconds(attempt: dict, runs: list) -> tuple[float | None, str]:
+    """(длительность полного набора в секундах, причина отказа) по попытке
+    `attempt` итогового задания `ci.FULL_SUITE_JOB` и проверкам коммита
+    `runs` (SPEC 01M8WG37MED5QWDVMJT07D6GA6, требование 5).
+
+    Частей полного набора (`ci.full_suite_part`) у коммита нет —
+    длительность самой попытки. Части есть — учитываются только части
+    check suite попытки: у каждой части 1..N исполненная (не `skipped`)
+    проверка с наибольшим номером, итог — наибольшая из их длительностей
+    (части идут параллельно, итоговое задание лишь склеивает отчёты).
+    Неполный или противоречивый набор частей и части только в другом
+    check suite (итоговое задание перезапущено) — отказ, а не длительность
+    итогового задания: при неясности цена набора не занижается (ADR-0002).
+    Незавершённая попытка итогового задания — отказ и при частях: её отчёт
+    junit ещё не склеен или может не выйти зелёным."""
+    final, why = _run_seconds(attempt)
+    if final is None:
+        return None, why
+    parts = [(ci.full_suite_part(run.get("name")), run) for run in runs]
+    parts = [(named, run) for named, run in parts if named is not None]
+    if not parts:
+        return final, ""
+    suite = _check_suite_number(attempt)
+    if suite is None:
+        return None, ("у попытки итогового задания нет check suite — части "
+                      "полного набора не сопоставить")
+    mine = [(named, run) for named, run in parts
+            if _check_suite_number(run) == suite]
+    if not mine:
+        return None, (f"части в другом check suite: у попытки итогового "
+                      f"задания check suite {suite}, частей "
+                      f"{len(parts)} — в других")
+    counts = sorted({count for (_, count), _ in mine})
+    if len(counts) != 1:
+        return None, (f"части называют разное число частей: "
+                      f"{', '.join(map(str, counts))}")
+    count = counts[0]
+    latest: dict[int, dict] = {}
+    for (index, _), run in mine:
+        if run.get("conclusion") == "skipped":
+            continue
+        number = _check_run_number(run) or 0
+        if index not in latest \
+                or number > (_check_run_number(latest[index]) or 0):
+            latest[index] = run
+    longest = None
+    for index in range(1, count + 1):
+        if index not in latest:
+            return None, (f"часть {index}/{count}: нет исполненной проверки "
+                          f"в check suite {suite}")
+        seconds, why = _run_seconds(latest[index])
+        if seconds is None:
+            return None, (f"часть {index}/{count} (check run "
+                          f"{_check_run_number(latest[index])}): {why}")
+        longest = seconds if longest is None else max(longest, seconds)
+    return longest, ""
+
+
 def _gh_attempt(target: str, sha: str, job_name: str) -> tuple:
     """(попытка задания `job_name` коммита `sha` — check run с наибольшим
     номером среди исполненных, иначе среди пропущенных; причина её
     отсутствия). Вход `gh` — как у `_GitHub.pipeline_status`."""
+    runs, why = _gh_commit_runs(target, sha, job_name)
+    if runs is None:
+        return None, why
+    return _gh_pick_attempt(runs, sha, job_name)
+
+
+def _gh_commit_runs(target: str, sha: str, job_name: str) -> tuple:
+    """(check runs коммита `sha`, причина отказа их чтения)."""
     kwargs = ({} if repo_context.is_artel(target)
               else {"repo": repo_context.clone_path(target)})
     runs, why = ci.check_runs(sha, **kwargs)
     if runs is None:
         return None, (f"задание «{job_name}»: check runs коммита {sha[:8]} не "
                       f"прочитаны: {why}")
+    return runs, ""
+
+
+def _gh_pick_attempt(runs: list, sha: str, job_name: str) -> tuple:
+    """Выбор попытки `_gh_attempt` среди уже прочитанных check runs."""
     mine = [r for r in runs if r.get("name") == job_name]
     if not mine:
         return None, (f"задания «{job_name}» нет среди check runs коммита "
@@ -973,12 +1063,20 @@ def _tuple_call(name: str, size: int, target: str, *args) -> tuple:
 
 
 def ci_suite_report(target: str, sha: str) -> tuple:
-    """(«узел → секунды», `testsuite@time`, длительность попытки задания
-    полного набора `ci.FULL_SUITE_JOB` коммита `sha` в секундах, причина)
-    по артефакту `targets.CI_REPORT_ARTIFACT_DEFAULT` (SPEC
+    """(«узел → секунды», `testsuite@time`, длительность полного набора
+    коммита `sha` в секундах, причина) по артефакту
+    `targets.CI_REPORT_ARTIFACT_DEFAULT` задания `ci.FULL_SUITE_JOB` (SPEC
     01M6Y44ZPXPQCNYDXQG6FMZPK5, требование 2): попытка без отчёта —
     `(None, None, секунды, причина)`; задание не исполнялось, попытка не
-    найдена или не завершена — `(None, None, None, причина)`."""
+    найдена или не завершена — `(None, None, None, причина)`.
+
+    Длительность набора — `suite_job_seconds` (SPEC
+    01M8WG37MED5QWDVMJT07D6GA6, требование 5): без частей полного набора —
+    длительность попытки итогового задания, с частями — наибольшая из
+    частей check suite этой попытки; отказ `suite_job_seconds` (часть
+    недостаёт, не завершена, части в другом check suite) —
+    `(None, None, None, причина)`. Отчёт junit и время тестов — у
+    итогового задания."""
     return _tuple_call("ci_suite_report", 4, target, sha)
 
 
