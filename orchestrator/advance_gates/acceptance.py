@@ -981,8 +981,14 @@ def _acceptance_run_body(conn, task_id: str, t, tdir, target: str,
             conn, task_id, decision.profile, acc_tdir, run_cwd, long_lived,
             records):
         return True
-    if long_lived and _seed_repeats_escalate(conn, task_id, t, long_lived,
-                                             run_cwd, command):
+    # Задачу, которую судит гейт формы, повтор не гоняет: её случайный вход
+    # судит правило узла формы (SPEC 01M8W8S2RTQNM3BG6YGGKM585K, требование
+    # 5). Импорт здесь: `test_form` через `test_integrity` импортирует этот
+    # модуль.
+    from .test_form import applies as form_applies
+    if long_lived and not form_applies(conn, task_id, t) and \
+            _seed_repeats_escalate(conn, task_id, t, long_lived, run_cwd,
+                                   command):
         return True
     if long_lived is None:
         card = acceptance.summary(acc_tdir, branch=t["branch"],
