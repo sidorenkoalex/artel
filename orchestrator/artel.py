@@ -712,7 +712,9 @@ origin main или отставание ветки не определены; п
             01M1NEEWH5K1XPFRDGRMPYSBXJ; v1 — T065)
   prune     retention-политика: .artel/logs/ (логи, промпты, каталоги
             suite-run), каталоги упразднённых механизмов, архивация
-            alerts (T073, 01M5KBQGMZ051ENRVS8F42MA4V)
+            alerts (T073, 01M5KBQGMZ051ENRVS8F42MA4V); логи канарейки,
+            итоги полного прогона, копии записи проектов, временные
+            каталоги (01M8WG325FWBP9V8XV1RG0BG15)
   dry_run   сухой прогон приёмки: read-only предпросмотр без исполнения
             (SPEC 01M1GJ3ZP1YGG5QRB6FQ44NN8D)
   plank_run команда `plank-run <id> [файл]`: локальный прогон планки в шаге
