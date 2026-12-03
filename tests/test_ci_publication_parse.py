@@ -151,3 +151,195 @@ def test_off_form_annotation_message_refuses_publication():
         published, why = ci.full_suite_publication(sha)
     assert published is None, f"{published!r}; зерно {seed}"
     assert why.strip() and "\n" not in why, f"{why!r}; зерно {seed}"
+
+
+def test_ac1_skipped_check_ignored_publication_read_from_executed():
+    """Пропущенная и исполненная проверки `FULL_SUITE_JOB` — читается публикация исполненной.
+
+    Группа: долгоживущий
+    Сценарий: у коммита две проверки `FULL_SUITE_JOB` с разными id — первой
+    в ответе `check-runs` стоит завершённая `skipped`, второй — завершённая
+    `success`; подмена `ci.gh` отдаёт аннотацию публикации только по id
+    исполненной, по id пропущенной — пустой список. Ожидание: разобранная
+    публикация исполненной проверки, причина пуста.
+
+    Ловит мутацию: пропущенная проверка учитывается — проверок две, отказ
+    «ждётся одна» вместо публикации; аннотации читаются у первой проверки
+    `FULL_SUITE_JOB` (пропущенной) — пустой список, отказ «публикаций 0».
+    """
+    seed = 20261203
+    print(f"зерно: {seed}")
+    rng = random.Random(20261203)
+    sha, ref = hexes(rng, 160, 2)
+    skipped_id, executed_id = rng.sample(range(10**6, 10**7), 2)
+    diffs = hexes(rng, 256, 2)
+    line = plan_appendix_ci.publication_line(ref, ci.PUBLICATION_APPLIED,
+                                             diffs)
+    message = line.split("::", 2)[2]
+    runs = [{"id": skipped_id, "name": ci.FULL_SUITE_JOB,
+             "status": "completed", "conclusion": "skipped",
+             "completed_at": "2026-12-03T18:00:00Z"},
+            {"id": executed_id, "name": ci.FULL_SUITE_JOB,
+             "status": "completed", "conclusion": "success",
+             "completed_at": "2026-12-03T18:05:00Z"}]
+
+    def fake_gh(*args, **kwargs):
+        text = " ".join(args)
+        if f"check-runs/{executed_id}/annotations" in text:
+            body = [{"title": ci.PUBLICATION_TITLE, "message": message}]
+        elif "/annotations" in text:
+            body = []
+        else:
+            body = {"total_count": len(runs), "check_runs": runs}
+        return subprocess.CompletedProcess(args, 0, json.dumps(body), "")
+
+    with mock.patch.object(ci, "gh", side_effect=fake_gh):
+        published, why = ci.full_suite_publication(sha)
+    assert published == ci.CiPublication(ref, ci.PUBLICATION_APPLIED,
+                                         tuple(diffs)), \
+        f"{published!r}, {why!r}; зерно {seed}"
+    assert why == "", f"{why!r}; зерно {seed}"
+
+
+@pytest.mark.parametrize("conclusions", [
+    ("success", "success"),
+    ("failure", "success"),
+])
+def test_ac2_two_executed_checks_refuse_by_executed_count(conclusions):
+    """Две исполненные проверки `FULL_SUITE_JOB` — отказ, причина называет «исполненных» и «2»; аннотации не запрашиваются.
+
+    Группа: долгоживущий
+    Случаи: (а) обе завершены `success`; (б) одна завершена `failure`,
+    другая `success` — исполненная проверка завершена с любым заключением,
+    кроме `skipped`.
+
+    Ловит мутацию: берётся первая из нескольких исполненных — публикация
+    вместо отказа и запрос аннотаций; исполненной считается только
+    `success` (отбор по `conclusion == "success"`) — в случае (б) остаётся
+    одна проверка и публикация читается; текст отказа без «исполненных»
+    (прежний «проверок … у коммита 2») — утверждение текста падает.
+    """
+    seed = 20261203
+    print(f"зерно: {seed}")
+    rng = random.Random(20261203)
+    sha, ref = hexes(rng, 160, 2)
+    ids = rng.sample(range(10**6, 10**7), 2)
+    line = plan_appendix_ci.publication_line(ref, ci.PUBLICATION_APPLIED,
+                                             hexes(rng, 256, 1))
+    message = line.split("::", 2)[2]
+    runs = [{"id": i, "name": ci.FULL_SUITE_JOB, "status": "completed",
+             "conclusion": c, "completed_at": "2026-12-03T18:05:00Z"}
+            for i, c in zip(ids, conclusions)]
+    calls = []
+
+    def fake_gh(*args, **kwargs):
+        text = " ".join(args)
+        calls.append(text)
+        if "/annotations" in text:
+            body = [{"title": ci.PUBLICATION_TITLE, "message": message}]
+        else:
+            body = {"total_count": len(runs), "check_runs": runs}
+        return subprocess.CompletedProcess(args, 0, json.dumps(body), "")
+
+    with mock.patch.object(ci, "gh", side_effect=fake_gh):
+        published, why = ci.full_suite_publication(sha)
+    assert published is None, f"{published!r}; зерно {seed}"
+    assert "исполненных" in why and "2" in why, f"{why!r}; зерно {seed}"
+    assert not [c for c in calls if "/annotations" in c], \
+        f"{calls}; зерно {seed}"
+
+
+def test_ac3_only_skipped_check_refuses_with_zero_executed():
+    """Единственная проверка `FULL_SUITE_JOB` завершена `skipped` — отказ, причина называет «исполненных» и «0».
+
+    Группа: долгоживущий
+    Подмена `ci.gh` на любой запрос аннотаций отдаёт публикацию — отказ
+    обязан прийти от отбора проверок, а не от пустых аннотаций.
+
+    Ловит мутацию: пропущенная принимается за публикацию — проверка одна,
+    её аннотация разбирается и возвращается вместо отказа; текст отказа
+    без «исполненных» — утверждение текста падает.
+    """
+    seed = 20261203
+    print(f"зерно: {seed}")
+    rng = random.Random(20261203)
+    sha, ref = hexes(rng, 160, 2)
+    check_id = rng.randrange(10**6, 10**7)
+    line = plan_appendix_ci.publication_line(ref, ci.PUBLICATION_APPLIED,
+                                             hexes(rng, 256, 1))
+    message = line.split("::", 2)[2]
+    runs = [{"id": check_id, "name": ci.FULL_SUITE_JOB, "status": "completed",
+             "conclusion": "skipped", "completed_at": "2026-12-03T18:00:00Z"}]
+
+    def fake_gh(*args, **kwargs):
+        text = " ".join(args)
+        if "/annotations" in text:
+            body = [{"title": ci.PUBLICATION_TITLE, "message": message}]
+        else:
+            body = {"total_count": len(runs), "check_runs": runs}
+        return subprocess.CompletedProcess(args, 0, json.dumps(body), "")
+
+    with mock.patch.object(ci, "gh", side_effect=fake_gh):
+        published, why = ci.full_suite_publication(sha)
+    assert published is None, f"{published!r}; зерно {seed}"
+    assert "исполненных" in why and "0" in why, f"{why!r}; зерно {seed}"
+
+
+@pytest.mark.parametrize("second, executed", [
+    ({"status": "in_progress"}, False),
+    ({"status": "in_progress", "conclusion": "success",
+      "completed_at": "2026-12-03T18:05:00Z"}, True),
+])
+def test_ac4_running_check_not_executed_finished_against_status_is(
+        second, executed):
+    """Идущая проверка — не исполненная; завершённая по `ci.check_finished` вопреки `status` — исполненная.
+
+    Группа: долгоживущий
+    У коммита две проверки `FULL_SUITE_JOB` с разными id: первой в ответе
+    `check-runs` — завершённая `skipped`, второй — с `status: in_progress`.
+    (а) Вторая без `conclusion` и `completed_at`: отказ, публикация `None`,
+    причина называет «исполненных» и «0». (б) Вторая с `conclusion:
+    success` и `completed_at`: её публикация разобрана, причина пуста.
+    Подмена `ci.gh` отдаёт аннотацию публикации только по id второй
+    проверки, по id пропущенной — пустой список.
+
+    Ловит мутацию: отбор только по `conclusion != "skipped"` без проверки
+    завершённости — в (а) идущая принята за исполненную и её публикация
+    возвращена; завершённость по одному `status` — в (б) проверка
+    отвергнута, отказ вместо публикации; аннотации читаются у первой
+    проверки (пропущенной) — в (б) пустой список, отказ.
+    """
+    seed = 20261203
+    print(f"зерно: {seed}")
+    rng = random.Random(20261203)
+    sha, ref = hexes(rng, 160, 2)
+    skipped_id, second_id = rng.sample(range(10**6, 10**7), 2)
+    diffs = hexes(rng, 256, 1)
+    line = plan_appendix_ci.publication_line(ref, ci.PUBLICATION_APPLIED,
+                                             diffs)
+    message = line.split("::", 2)[2]
+    runs = [{"id": skipped_id, "name": ci.FULL_SUITE_JOB,
+             "status": "completed", "conclusion": "skipped",
+             "completed_at": "2026-12-03T18:00:00Z"},
+            {"id": second_id, "name": ci.FULL_SUITE_JOB, **second}]
+
+    def fake_gh(*args, **kwargs):
+        text = " ".join(args)
+        if f"check-runs/{second_id}/annotations" in text:
+            body = [{"title": ci.PUBLICATION_TITLE, "message": message}]
+        elif "/annotations" in text:
+            body = []
+        else:
+            body = {"total_count": len(runs), "check_runs": runs}
+        return subprocess.CompletedProcess(args, 0, json.dumps(body), "")
+
+    with mock.patch.object(ci, "gh", side_effect=fake_gh):
+        published, why = ci.full_suite_publication(sha)
+    if executed:
+        assert published == ci.CiPublication(ref, ci.PUBLICATION_APPLIED,
+                                             tuple(diffs)), \
+            f"{published!r}, {why!r}; зерно {seed}"
+        assert why == "", f"{why!r}; зерно {seed}"
+    else:
+        assert published is None, f"{published!r}; зерно {seed}"
+        assert "исполненных" in why and "0" in why, f"{why!r}; зерно {seed}"

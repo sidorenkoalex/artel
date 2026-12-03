@@ -1,5 +1,5 @@
 ---
-built_at_sha: 5153d099d4530522b492743feea019655c1ee58c
+built_at_sha: 0faf85907e026b1432dbd88e464ed33a8f689bcd
 ---
 
 # Codebase-map пульта
@@ -13905,6 +13905,10 @@ built_at_sha: 5153d099d4530522b492743feea019655c1ee58c
 **Публичные функции:**
 - `hexes`
 - `rng_pair`
+- `test_ac1_skipped_check_ignored_publication_read_from_executed`
+- `test_ac2_two_executed_checks_refuse_by_executed_count`
+- `test_ac3_only_skipped_check_refuses_with_zero_executed`
+- `test_ac4_running_check_not_executed_finished_against_status_is`
 - `test_off_form_annotation_message_refuses_publication`
 - `test_parser_rejects_off_form_text`
 - `test_script_and_pult_share_literals_and_digest_form`
