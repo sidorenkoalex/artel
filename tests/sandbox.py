@@ -1284,24 +1284,282 @@ def make_project_repo(target: str, origin: bool = True) -> Path:
         config.TARGETS.write_text(text.rstrip("\n") + "\n" + entry,
                                   encoding="utf-8")
     project = config.PROJECTS / target / "repo"
+    bare = config.PROJECTS / target / "origin.git" if origin else None
+    template = _project_stand_template(project, bare)
     project.mkdir(parents=True, exist_ok=True)
+    if template is None:
+        _init_project_stand(project, bare, _real_git_in(project))
+        return project
+    shutil.copytree(template.clone, project, dirs_exist_ok=True,
+                    ignore=shutil.ignore_patterns("*.lock"))
+    if bare is not None:
+        shutil.copytree(template.bare, bare,
+                        ignore=shutil.ignore_patterns("*.lock"))
+        _replace_config_url(project / ".git" / "config", template.url_line,
+                            bare)
+    return project
 
+
+def _real_git_in(cwd: Path):
+    """git в `cwd` мимо подмен `subprocess.run` песочницы; отказ —
+    `CalledProcessError`."""
     def git(*args: str) -> None:
-        _REAL_RUN(["git", *args], cwd=project, check=True,
-                  capture_output=True)
+        _REAL_RUN(["git", *args], cwd=cwd, check=True, capture_output=True)
+    return git
 
+
+def _init_project_stand(project: Path, bare: Path | None, git) -> None:
+    """Рецепт стенда `make_project_repo` — один на прежний путь и на шаблон
+    (SPEC 01M8WMQPD5MA0KSA4B7MV2QRZM, требование 1)."""
     git("init", "-q", "-b", config.MAIN_BRANCH)
     git("config", "user.email", "artel@example.invalid")
     git("config", "user.name", "artel tests")
     git("commit", "-q", "--allow-empty", "-m", "init")
-    if origin:
-        bare = config.PROJECTS / target / "origin.git"
+    if bare is not None:
         init_bare_origin(bare, git)
         git("remote", "add", "origin", str(bare))
         # База ветки задачи — `origin/<база>` клона (ADR-0021 п.1, этап 2:
         # рабочая копия задачи заводится от свежего origin).
         git("push", "-q", "origin", config.MAIN_BRANCH)
-    return project
+
+
+# Шаблоны стендов (SPEC 01M8WMQPD5MA0KSA4B7MV2QRZM): стенд строится настоящим
+# git один раз на процесс и ключ окружения в `_SANDBOX_CONFIG_DIR`, а
+# помощники песочниц отдают копию. Содержимое стенда зависит от окружения
+# (`GIT_*`, `TZ`, глобальные настройки git), поэтому шаблон — по ключу; там,
+# где копия могла бы разойтись с настоящим git (хуки, `include`, особые знаки
+# пути в конфигурации), помощник идёт прежним путём.
+_ProjectStandTemplate = namedtuple("_ProjectStandTemplate",
+                                   "clone bare url_line")
+_SyncedOriginTemplate = namedtuple("_SyncedOriginTemplate",
+                                   "bare config_suffix url_line")
+_PROJECT_STAND_TEMPLATES: dict = {}
+_GITIGNORE_TEMPLATES: dict = {}
+_SYNCED_ORIGIN_TEMPLATES: dict = {}
+# Глубина вложенных `no_stand_templates()`; больше нуля — прежний путь.
+_STAND_TEMPLATES_OFF = 0
+
+# Знаки, которые git экранирует или берёт в кавычки в значении настройки:
+# строку `url = <путь>` копии тогда не собрать подстановкой пути.
+_CONFIG_SPECIAL_CHARS = ('"', "\\", ";", "#", "\n")
+
+
+def _plain_config_value(value: str) -> bool:
+    return (not any(char in value for char in _CONFIG_SPECIAL_CHARS)
+            and value == value.strip())
+
+
+def _global_git_config_texts() -> list | None:
+    """Содержимое файлов глобальных настроек git по порядку (`None` на месте
+    отсутствующего файла); `None` вместо списка — файл есть, но не прочитан.
+    Путь домашнего каталога в результат не входит: песочница роли
+    подменяет `HOME` свежим каталогом на каждый тест."""
+    explicit = os.environ.get("GIT_CONFIG_GLOBAL")
+    if explicit is not None:
+        paths = [Path(explicit)]
+    else:
+        home = Path(os.path.expanduser("~"))
+        xdg = os.environ.get("XDG_CONFIG_HOME")
+        paths = [home / ".gitconfig",
+                 (Path(xdg) if xdg else home / ".config") / "git" / "config"]
+    texts = []
+    for path in paths:
+        try:
+            texts.append(path.read_bytes())
+        except (FileNotFoundError, NotADirectoryError):
+            texts.append(None)
+        except OSError:
+            return None
+    return texts
+
+
+def _stand_env_key() -> tuple | None:
+    """Ключ шаблона стенда в окружении момента вызова; `None` — шаблон
+    неприменим (глобальные настройки не прочитаны или тянут `include`)."""
+    if _STAND_TEMPLATES_OFF:
+        return None
+    texts = _global_git_config_texts()
+    if texts is None or any(b"[include" in text.lower()
+                            for text in texts if text is not None):
+        return None
+    env = tuple(sorted((name, value) for name, value in os.environ.items()
+                       if name.startswith("GIT_") or name == "TZ"))
+    return (config.MAIN_BRANCH, env, tuple(texts))
+
+
+def _template_dir(prefix: str) -> Path:
+    return Path(tempfile.mkdtemp(prefix=prefix, dir=_SANDBOX_CONFIG_DIR))
+
+
+def _url_line(path: Path) -> bytes:
+    return os.fsencode(f"\turl = {path}\n")
+
+
+def _replace_config_url(config_path: Path, url_line: bytes,
+                        path: Path) -> None:
+    text = config_path.read_bytes()
+    config_path.write_bytes(text.replace(url_line, _url_line(path)))
+
+
+def _project_stand_template(project: Path, bare: Path | None):
+    """Шаблон стенда `make_project_repo` для этих путей либо `None` —
+    прежний путь."""
+    try:
+        if project.exists() and any(project.iterdir()):
+            return None
+    except OSError:
+        return None
+    if bare is not None and (os.path.lexists(bare)
+                             or not _plain_config_value(str(bare))):
+        return None
+    key = _stand_env_key()
+    if key is None:
+        return None
+    cache_key = (key, bare is not None)
+    if cache_key not in _PROJECT_STAND_TEMPLATES:
+        _PROJECT_STAND_TEMPLATES[cache_key] = _build_project_stand_template(
+            with_origin=bare is not None)
+    return _PROJECT_STAND_TEMPLATES[cache_key]
+
+
+def _build_project_stand_template(with_origin: bool):
+    home = _template_dir("project-stand-")
+    clone = home / "repo"
+    clone.mkdir()
+    bare = home / "origin.git" if with_origin else None
+    try:
+        _init_project_stand(clone, bare, _real_git_in(clone))
+    except (subprocess.CalledProcessError, OSError):
+        return None
+    if bare is None:
+        return _ProjectStandTemplate(clone, None, None)
+    url_line = _url_line(bare)
+    try:
+        written = (clone / ".git" / "config").read_bytes()
+    except OSError:
+        return None
+    if written.count(url_line) != 1:
+        return None
+    return _ProjectStandTemplate(clone, bare, url_line)
+
+
+@contextlib.contextmanager
+def no_stand_templates():
+    """На время блока `make_project_repo`, `RealGitSandbox.
+    add_synced_origin` и `GitignoreCommittedRealGitSandbox` строят стенд
+    прежним путём настоящим git — инструмент проверки шаблонов, сцены
+    тестов его не зовут."""
+    global _STAND_TEMPLATES_OFF
+    _STAND_TEMPLATES_OFF += 1
+    try:
+        yield
+    finally:
+        _STAND_TEMPLATES_OFF -= 1
+
+
+@contextlib.contextmanager
+def count_git_launches():
+    """Список argv каждого запуска процесса с исполняемым файлом `git` на
+    время блока. Подменён конструктор исходного класса `Popen`, а не атрибут
+    `subprocess.Popen`: так видны `subprocess.run`, `_REAL_RUN`,
+    `_REAL_POPEN` и любая сохранённая ссылка на класс."""
+    calls = []
+    original = _REAL_POPEN.__init__
+
+    def init(self, args, *rest, **kwargs):
+        if isinstance(args, (str, bytes, os.PathLike)):
+            argv = os.fsdecode(args).split() if not isinstance(
+                args, os.PathLike) else [os.fsdecode(args)]
+        else:
+            argv = [os.fsdecode(arg) for arg in args]
+        if argv and os.path.basename(argv[0]) == "git":
+            calls.append(argv)
+        original(self, args, *rest, **kwargs)
+
+    with mock.patch.object(_REAL_POPEN, "__init__", init):
+        yield calls
+
+
+def stand_git(repo: Path, *args: str) -> str:
+    """git в репозитории стенда мимо подмен песочницы; ненулевой код —
+    исключение с текстом ошибки git."""
+    res = _REAL_RUN(["git", *args], cwd=repo, capture_output=True,
+                    encoding="utf-8", errors="replace")
+    if res.returncode != 0:
+        raise RuntimeError(f"git {' '.join(args)} в {repo}: {res.stderr}")
+    return res.stdout
+
+
+def stand_state(stand: dict) -> dict:
+    """Состояние стенда без sha, дат, журналов ссылок и формы хранения
+    (SPEC 01M8WMQPD5MA0KSA4B7MV2QRZM, «Состояние стенда»): `stand` — метки
+    (`"clone"`, `"bare"`) и пути репозиториев. Коммиты всех репозиториев
+    нумеруются общим порядком первого появления, пути репозиториев стенда в
+    настройках заменены метками."""
+    numbers = {}
+
+    def number(sha: str) -> int:
+        return numbers.setdefault(sha, len(numbers))
+
+    masks = []
+    for label, repo in stand.items():
+        masks += [(str(repo), f"<{label}>"),
+                  (str(Path(repo).resolve()), f"<{label}>")]
+    masks.sort(key=lambda mask: len(mask[0]), reverse=True)
+
+    def masked(text: str) -> str:
+        for path, label in masks:
+            text = text.replace(path, label)
+        return text
+
+    def git(repo: Path, *args: str) -> str:
+        return stand_git(repo, "--no-optional-locks", *args)
+
+    state = {}
+    for label in sorted(stand):
+        repo = Path(stand[label])
+        head = _REAL_RUN(["git", "symbolic-ref", "-q", "HEAD"], cwd=repo,
+                         capture_output=True, text=True)
+        bare = git(repo, "rev-parse", "--is-bare-repository").strip()
+        refs = {}
+        for line in sorted(git(repo, "for-each-ref",
+                               "--format=%(refname) %(objectname)"
+                               ).splitlines()):
+            name, sha = line.rsplit(" ", 1)
+            tip = number(sha)
+            chain = []
+            log = git(repo, "log", "--topo-order",
+                      "--format=%H%x00%T%x00%an%x00%ae%x00%cn%x00%ce%x00%s"
+                      "%x00%P", sha, "--")
+            for entry in log.splitlines():
+                commit, tree, *people, subject, parents = entry.split("\x00")
+                chain.append((number(commit), tree, *people, subject,
+                              len(parents.split())))
+            refs[name] = (tip, chain)
+        entry = {
+            "head": head.stdout.strip() if head.returncode == 0 else None,
+            "bare": bare,
+            "refs": refs,
+            "config": [masked(line) for line in git(
+                repo, "config", "--local", "--list").splitlines()],
+        }
+        if bare != "true":
+            entry["status"] = git(repo, "status", "--porcelain",
+                                  "--ignored").splitlines()
+            files = {}
+            listed = git(repo, "ls-files", "-z", "--cached", "--others",
+                         "--exclude-standard")
+            for rel in sorted(set(filter(None, listed.split("\x00")))):
+                path = repo / rel
+                if path.is_symlink():
+                    files[rel] = ("symlink", os.readlink(path))
+                elif path.is_file():
+                    files[rel] = path.read_bytes()
+                else:
+                    files[rel] = "dir" if path.exists() else None
+            entry["files"] = files
+        state[label] = entry
+    return state
 
 
 # Ссылки, которых в лёгких песочницах нет: ветки (`gitcmd.branch_exists`) и
@@ -2028,10 +2286,20 @@ class RealGitSandbox(TmpRootTest):
         `remote add origin` на тот же репозиторий отказал бы."""
         origin = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, origin, ignore_errors=True)
-        init_bare_origin(origin, self.git)
-        self.git("remote", "add", "origin", str(origin))
-        self.git("push", "-q", "origin",
-                f"{config.MAIN_BRANCH}:{config.MAIN_BRANCH}")
+        git_dir = self.root / ".git"
+        found = _synced_origin_template(git_dir, origin)
+        if found is None:
+            _push_synced_origin(origin, self.git)
+            return origin
+        template, head = found
+        shutil.copytree(template.bare, origin, dirs_exist_ok=True,
+                        ignore=shutil.ignore_patterns("*.lock"))
+        with open(git_dir / "config", "ab") as local:
+            local.write(template.config_suffix.replace(template.url_line,
+                                                       _url_line(origin)))
+        tracking = git_dir / "refs" / "remotes" / "origin" / config.MAIN_BRANCH
+        tracking.parent.mkdir(parents=True, exist_ok=True)
+        tracking.write_text(f"{head}\n", encoding="ascii")
         return origin
 
 
@@ -2102,9 +2370,139 @@ class GitignoreCommittedRealGitSandbox(RealGitSandbox):
 
     def setUp(self):
         super().setUp()
-        (self.root / ".gitignore").write_text(GITIGNORE_TEXT, encoding="utf-8")
-        self.git("add", ".gitignore")
-        self.git("commit", "-q", "-m", "gitignore")
+        template = _gitignore_template()
+        if template is None:
+            _commit_gitignore(self.root, self.git)
+            return
+        # Только замена `.git` целиком: копия поверх оставила бы в нём
+        # объекты и ссылки корня, которых у шаблона нет.
+        shutil.rmtree(self.root / ".git")
+        shutil.copytree(template / ".git", self.root / ".git",
+                        ignore=shutil.ignore_patterns("*.lock"))
+        shutil.copy2(template / ".gitignore", self.root / ".gitignore")
+
+
+def _commit_gitignore(root: Path, git) -> None:
+    """Рецепт коммита `.gitignore` — один на прежний путь и на шаблон."""
+    (root / ".gitignore").write_text(GITIGNORE_TEXT, encoding="utf-8")
+    git("add", ".gitignore")
+    git("commit", "-q", "-m", "gitignore")
+
+
+def _gitignore_template() -> Path | None:
+    """Шаблон корня `GitignoreCommittedRealGitSandbox` для окружения момента
+    вызова либо `None` — прежний путь."""
+    key = _stand_env_key()
+    if key is None:
+        return None
+    if key not in _GITIGNORE_TEMPLATES:
+        home = _template_dir("gitignore-")
+        try:
+            shutil.copytree(_real_git_template(), home, dirs_exist_ok=True,
+                            ignore=shutil.ignore_patterns("*.lock"))
+            _commit_gitignore(home, _real_git_in(home))
+        except (subprocess.CalledProcessError, OSError):
+            home = None
+        _GITIGNORE_TEMPLATES[key] = home
+    return _GITIGNORE_TEMPLATES[key]
+
+
+def _loose_ref(git_dir: Path, ref: str) -> str | None:
+    """sha отдельного файла ссылки без запуска git; `None` — файла нет или
+    он не прочитан."""
+    try:
+        sha = (git_dir / ref).read_text(encoding="ascii").strip()
+    except (OSError, UnicodeDecodeError):
+        return None
+    return sha if sha and all(c in "0123456789abcdef" for c in sha) else None
+
+
+def _push_synced_origin(origin: Path, git) -> None:
+    """Рецепт синхронного origin `add_synced_origin` — один на прежний путь
+    и на шаблон."""
+    init_bare_origin(origin, git)
+    git("remote", "add", "origin", str(origin))
+    git("push", "-q", "origin", f"{config.MAIN_BRANCH}:{config.MAIN_BRANCH}")
+
+
+# Настройки, при которых `remote add`/`push` делают больше, чем записи копии:
+# хуки, чужой `remote "origin"`, подключаемые файлы, иное хранилище ссылок.
+_LOCAL_CONFIG_FALLBACK = (b"refstorage", b'[remote "origin"', b"[remote.origin",
+                          b"[include", b"hookspath")
+_GLOBAL_CONFIG_FALLBACK = (b"hookspath", b"templatedir", b'[remote "origin"',
+                           b"[include")
+_ENV_FALLBACK = ("GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT",
+                 "GIT_TEMPLATE_DIR")
+_PUSH_HOOKS = ("pre-push", "reference-transaction")
+
+
+def _synced_origin_template(git_dir: Path, origin: Path):
+    """(шаблон, HEAD) для копии origin `add_synced_origin` либо `None` —
+    прежний путь. Состояние репозитория песочницы читается файлами `.git`,
+    без запуска git."""
+    key = _stand_env_key()
+    if key is None or any(name in os.environ for name in _ENV_FALLBACK):
+        return None
+    if not _plain_config_value(str(origin)):
+        return None
+    texts = _global_git_config_texts()
+    if texts is None or any(marker in text.lower()
+                            for text in texts if text is not None
+                            for marker in _GLOBAL_CONFIG_FALLBACK):
+        return None
+    main = config.MAIN_BRANCH
+    try:
+        head_ref = (git_dir / "HEAD").read_text(encoding="utf-8")
+        local = (git_dir / "config").read_bytes().lower()
+    except (OSError, UnicodeDecodeError):
+        return None
+    if head_ref != f"ref: refs/heads/{main}\n":
+        return None
+    if any(marker in local for marker in _LOCAL_CONFIG_FALLBACK):
+        return None
+    for name in _PUSH_HOOKS:
+        hook = git_dir / "hooks" / name
+        if hook.is_file() and os.access(hook, os.X_OK):
+            return None
+    head = _loose_ref(git_dir, f"refs/heads/{main}")
+    if head is None:
+        return None
+    source = _real_git_template()
+    if _loose_ref(source / ".git", f"refs/heads/{main}") != head:
+        source = next((template for template in _GITIGNORE_TEMPLATES.values()
+                       if template is not None and _loose_ref(
+                           template / ".git", f"refs/heads/{main}") == head),
+                      None)
+    if source is None:
+        return None
+    cache_key = (key, head)
+    if cache_key not in _SYNCED_ORIGIN_TEMPLATES:
+        _SYNCED_ORIGIN_TEMPLATES[cache_key] = _build_synced_origin_template(
+            source, head)
+    template = _SYNCED_ORIGIN_TEMPLATES[cache_key]
+    return None if template is None else (template, head)
+
+
+def _build_synced_origin_template(source: Path, head: str):
+    home = _template_dir("synced-origin-")
+    work = home / "work"
+    bare = home / "origin.git"
+    try:
+        shutil.copytree(source, work, ignore=shutil.ignore_patterns("*.lock"))
+        bare.mkdir()
+        before = (work / ".git" / "config").read_bytes()
+        _push_synced_origin(bare, _real_git_in(work))
+        after = (work / ".git" / "config").read_bytes()
+    except (subprocess.CalledProcessError, OSError):
+        return None
+    suffix = after[len(before):]
+    url_line = _url_line(bare)
+    tracking = _loose_ref(work / ".git",
+                          f"refs/remotes/origin/{config.MAIN_BRANCH}")
+    if (not after.startswith(before) or suffix.count(url_line) != 1
+            or tracking != head):
+        return None
+    return _SyncedOriginTemplate(bare, suffix, url_line)
 
 
 def assert_acceptance_run_called(acc_run, tdir: Path, code_root: Path) -> None:
