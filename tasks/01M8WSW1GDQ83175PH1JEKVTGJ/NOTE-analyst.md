@@ -1,18 +1,12 @@
 # Записка analyst
 
 ## Выяснено
-- Адреса Фактов ТЗ совпадают с кодом ветки: artifact_branch.py write_commit:264, _write:434, read_tree:937, _cat_blobs:999, _blob_text:1034, materialize_task_dir:1069; acceptance.py materialize_from_branch:3635, _docs_revision:3711; store.py record_fixation:1445 (fix:1467, external_artifact_sha:1475).
-- CR-16 уже в коде (hook_refusal_text:510 в artifact_branch.py); строки «Порядок: после» в ТЗ нет — merge_after не ставлю.
-- orchestrator/docs_batch.py и tests/test_docs_batch.py на базе нет.
-- ТЗ достаточно — пишу SPEC (9 AC, 6 файлов зоны, рамка Оператора $60). Сигналы деления: зоны ≥5, budget ≥30 — дано обоснование монолита (AC-5 общий порог 25 % на требования 2–5; artifact_branch.py несёт и чтение, и запись).
-- Имя помощника чтения (на усмотрение аналитика): artifact_branch.read_files(task_id, rev, paths) -> dict.
-
-## Не сработало
-- Bash с `cd`/переменными/ls требует подтверждения — работает только одиночная команда с абсолютным путём (grep, git -C).
+- Возврат с гейта SPEC: решения 1–6 (decision-CR2-spec-gate-1). Адреса сверены: tests/test_review_package.py:1212–1218 (комментарий), :1288–1289 (второй rev-parse ref); tests/sandbox.py:1326 SpyRun; artifact_branch.py:293 read-tree, :306–315 --cacheinfo/--force-remove.
+- Мандат на обе функции уже в ANSWER-1.md.
+- Решение 2 противоречит «Зелёному с рождения»: утверждение `docs_batch.file_dir_conflicts` внутри AC-6 падает на базе (модуля нет), а тесты критерия из перечня обязаны пройти на базе (advance_gates/tests_writing.py:1334–1339). Это вопрос, не правка — QUESTIONS.md, SPEC.md не тронут.
 
 ## Где остановился
-- SPEC.md написан, status: ready, `scripts/guard.py` — ок. Шаг завершён.
-- Правка теста Факта 9 записана требованием 8 как условная — мандат подаёт Оператор в ANSWER на гейте SPEC (в «Меняемое поведение» не внесена: это добавление подмены, а не смена литерала).
+- QUESTIONS.md (один вопрос, дефолт A — перенести утверждение в AC-9). После ответа: переписать SPEC по решениям 1–6 (зоны + tests/test_review_package.py, раздел «Матрица неослабления» из ANSWER-1, треб. 5 — только вариант А + запасной путь при сбое ls-tree, AC-2 +«нет read-tree, один ls-tree», AC-6 случаи 4–6, AC-7 +ls-tree 128 и адрес :1326, треб. 2/AC-8 — форма missing), удалить QUESTIONS.md.
 
 ## Чего не хватило
-- Ничего существенного.
+- Ничего.
