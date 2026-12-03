@@ -1,15 +1,16 @@
 # Записка spec_auditor
 
 ## Выяснено
-- Второй аудит (SPEC после решения гейта №1). Факты о коде верны; опыт в памяти: база AC-1 → None/None/3/None, AC-3 → 4 и 5, AC-2 → []; правка → 1/2/None/1, 4, 5, одна находка.
-- Новое отклонение: признак `not cfile.labelled` один снимает хвост и у файла без метки в отчёте pult-vitest (долгоживущий файл явной пары без шаблона long_lived → labelled=False, acceptance.py:541–542, 566–568); `d [x] > test_ac4_y` база 4 → None; AC его не ловят.
-- Существующие тесты не ломаются (имена без `[`).
+- Третий аудит (SPEC после решений гейта №1 и №2), sha 10a13b62. Факты о коде верны.
+- Опыт (дублёры в памяти, подмена record_criterion формой требования 1): база AC-1 → None/None/3/None, AC-3 → 4/4/5, AC-2 → []; правка → 1/2/None/1, 4/4/5, одна находка с `test_ac1_x[a::b]`.
+- Существующие тесты (test_guard_plank_bans.py:107–127, test_advance_gates_acceptance.py) имён с `[`+`::` не несут — не ломаются.
+- Вердикт pass; замечание: ссылка project_profile.py:727 указывает на файл с меткой в junit-xml, выбор `::` — acceptance.py:604–605.
 
 ## Не сработало
-- heredoc с `{"..."}` в Bash отклоняется («brace with quote»); опыт — файлом в каталоге документов + runpy, затем task-rm.
+- grep с относительными путями после cd отклоняется — нужны абсолютные пути; составные команды с `|` и `;` иногда требуют подтверждения.
 
 ## Где остановился
-- SPEC-AUDIT.md: verdict concerns, status ready.
+- SPEC-AUDIT.md: verdict pass, status ready.
 
 ## Чего не хватило
-- Как получается labelled=False у vitest — через project_profile.long_lived_rule (None без шаблона long_lived).
+- Ничего существенного.
