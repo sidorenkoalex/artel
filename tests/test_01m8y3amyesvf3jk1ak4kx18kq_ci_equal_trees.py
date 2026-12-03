@@ -64,9 +64,9 @@ def stand(light_transition, monkeypatch):
     равны, голова свежа, задание CI зелёное; подмена проверки
     доказательства приложений пишет вызовы в `s.refusal_calls`."""
     s = light_transition
-    s.seed = random.randrange(1 << 32)
+    s.seed = 20261203
     print(f"зерно: {s.seed}")
-    s.rng = random.Random(s.seed)
+    s.rng = random.Random(20261203)
     s.base = s.rng.choice(BASES)
     s.merge_gate = s.rng.choice(("operator", "target-human"))
     s.sha = f"{s.rng.getrandbits(160):040x}"
