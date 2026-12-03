@@ -1,17 +1,17 @@
 # Записка аналитика
 
 ## Выяснено
-- ТЗ достаточно; SPEC.md написан, status: ready, guard ок.
-- Адреса ТЗ сверены на HEAD ветки: `RealPultGitTest.setUp` — tests/test_git_fixation.py:541; `_TransitionSandbox` — tests/test_long_lived_transitions.py:143; помощники части «а» в tests/sandbox.py: `_stand_env_key` :1376, `_template_dir` :1390, `no_stand_templates` :1447, `count_git_launches` :1461, `_SANDBOX_CONFIG_DIR` :434.
-- Имена, заданные SPEC: помощник шаблона `_pult_stand_template` (уровень модуля tests/test_git_fixation.py); атрибуты `_TransitionSandbox`: `BASE_FILES`, `BASE_MESSAGE`, `INITIAL_STATE`; хук `before_base`; литерал зерна 20261203.
-- Сигналы деления: 6 файлов зоны и budget 70 (рамка ТЗ) — в SPEC обоснование монолита (критерии ТЗ связывают обе половины).
-- Раздела «Зелёный с рождения» нет: каждый случай первой строкой утверждает hasattr нового помощника — на базе красный.
+- Редакция 2 SPEC по решениям 1–6 гейта SPEC: AC-5 разовый (долгоживущих тестов нет); эталон AC-1 — тот же класс в `no_stand_templates()`; AC-4 дополнен origin/чистотой/`base_sha` и шпионом `before_base`; интерфейс `_pult_stand_template() -> Path | None`; перечень состояния части «а» вписан; раздел «Матрица неослабления» с шестью элементами `путь::Класс::setUp`.
+- Перечень части «а» взят из `git show refs/artifacts/01M8WMQPD5MA0KSA4B7MV2QRZM:tasks/01M8WMQPD5MA0KSA4B7MV2QRZM/SPEC.md` (раздел «Состояние стенда»); помощник `stand_state` — tests/sandbox.py:1493, `stand_git` — :1483.
+- Решение 1 сверено: scripts/guard.py:5299-5300, orchestrator/advance_gates/module_code.py:152-157.
+- `base_sha` = HEAD рабочей копии задачи (tests/test_long_lived_transitions.py:165), пуш базы — :160-161.
+- guard.py SPEC — ок; `mandate.matrix_refusals(SPEC, шесть элементов)` — [] (ссылки «Чем покрыто после» — пути tests/…py).
 
 ## Не сработало
-- guard сначала отказал: docs/invariants.md и scripts/guard.py упомянуты без классификации — добавлены в «Не входит».
+- `$VAR` в bash отклоняется песочницей («simple_expansion») — пути писать литералом.
 
 ## Где остановился
-- Шаг завершён.
+- Шаг завершён: SPEC.md status ready, guard ок.
 
 ## Чего не хватило
-- Ничего существенного; ТЗ содержало адреса и замеры.
+- Формат ячеек матрицы (mandate.py:465-700: `_TEST_REF_RE`, `_names`) — пришлось читать код, в скиле его нет.
