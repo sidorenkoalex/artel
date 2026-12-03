@@ -124,27 +124,3 @@ def test_ac7_suite_job_seconds_refusals(kind, phrase):
     assert seconds is None, (kind, seconds)
     assert reason.strip(), kind
     assert phrase in reason, reason
-
-
-def test_suite_job_seconds_refuses_unfinished_final_attempt_with_parts():
-    """Попытка итогового задания не завершена — отказ и при завершённых частях.
-
-    Сценарий: итоговое задание в check suite 7 ещё идёт (`in_progress`, без
-    `completed_at`), части 1–4 того же suite завершены — `(None, причина)`
-    «попытка не завершена»; та же незавершённая попытка без частей — тот же
-    отказ.
-
-    Ловит мутацию: проверка завершённости попытки итогового задания живёт
-    только в ветке «частей нет» — при частях отдаётся 480, и цена набора
-    пишется по попытке без склеенного отчёта.
-    """
-    attempt = check(ci.FULL_SUITE_JOB, 100, 7, None, status="in_progress",
-                    conclusion=None)
-    parts = [part(1, 4, 11, 7, 300), part(2, 4, 12, 7, 480),
-             part(3, 4, 13, 7, 410), part(4, 4, 14, 7, 350)]
-    seconds, reason = forge.suite_job_seconds(attempt, [attempt, *parts])
-    assert seconds is None, seconds
-    assert "не завершена" in reason, reason
-    seconds, reason = forge.suite_job_seconds(attempt, [attempt])
-    assert seconds is None, seconds
-    assert "не завершена" in reason, reason

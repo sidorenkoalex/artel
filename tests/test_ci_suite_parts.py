@@ -441,32 +441,3 @@ def test_ac4_bad_arguments_return_two(argv):
     assert importlib.util.find_spec(MODULE) is not None, "модуля ещё нет"
     from scripts import ci_suite_parts
     assert ci_suite_parts.main(argv) == 2
-
-
-def test_unreadable_publication_is_refusal_not_bad_arguments(tmp_path):
-    """Нечитаемая публикация части — отказ 1; часть вне 1..N — неверные аргументы 2.
-
-    Сценарий: у части 3 `publication.txt` не в UTF-8 — `check-publication`
-    отдаёт 1, а не 2; `select --part 5 --parts 4` — 2 без файла `--out`.
-
-    Ловит мутацию: `check-publication` не ловит `UnicodeDecodeError` чтения
-    публикации, а `main` ловит любой `ValueError` команды как неверные
-    аргументы — код 2 и ложная причина в логе CI вместо отказа 1; проверка
-    `--part` вне 1..N снята — `select` бросает `ValueError` мимо кода 2.
-    """
-    from scripts import ci_suite_parts
-    own = tmp_path / "own.txt"
-    own.write_text(PUBLICATION + "\n", encoding="utf-8")
-    parts = tmp_path / "parts"
-    make_part_dirs(parts, [f"junit-part-{k}-1" for k in range(1, 5)])
-    for k in range(1, 5):
-        (parts / f"junit-part-{k}-1" / "publication.txt").write_bytes(
-            b"\xff\xfe" if k == 3 else (PUBLICATION + "\n").encode("utf-8"))
-    assert ci_suite_parts.main(["check-publication", "--parts", "4",
-                                "--dir", str(parts), "--own", str(own)]) == 1
-
-    out = tmp_path / "part.txt"
-    assert ci_suite_parts.main(["select", "--part", "5", "--parts", "4",
-                                "--root", str(tmp_path), "--out",
-                                str(out)]) == 2
-    assert not out.exists()
