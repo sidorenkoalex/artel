@@ -1,6 +1,10 @@
 # Записка developer — 01M8WMQPD5MA0KSA4B7MV2QRZM
 
 ## Выяснено
+- Шаг 4 (после ANSWER-3): AC-3 краснел из-за сдвига чужой
+  refs/artifacts/01M8WG37… пультом между снимками, не из-за кода. На голове
+  544efafa1: plank-run — 13 passed (код 0), test_sandbox.py — 17 passed.
+  Код не менялся; PLAN.md: шаг 4, ready, guard ок.
 - Шаг 3 (после ANSWER-2): мандат на role_author.py::test_ac9_role_env_carries_commit_author
   (сдвиг нумерации литералов фикстуры). Код не менялся; test_sandbox.py +
   role_author.py — 19 passed, 11 subtests. PLAN.md: шаг 3, ready, guard ок.
