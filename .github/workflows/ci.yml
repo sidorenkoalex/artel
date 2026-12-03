@@ -204,16 +204,25 @@ jobs:
             fi
           done
 
-  python:
-    name: Синтаксис и тесты оркестратора
+  python-part:
+    name: Часть полного набора ${{ matrix.part }}/4
+    # CR-2026-12-02-1: полный набор tests/ идёт четырьмя параллельными
+    # частями; итог, отчёт junit и публикация приложений PLAN — у
+    # задания `python` ниже (его имя читает пульт, ci.FULL_SUITE_JOB).
+    # Условие запуска — то же, что у `python` (ADR-0016, fail-closed на
+    # пустом output `changes`; инвариант 36).
     needs: changes
-    # ADR-0016: `!= 'false'`, не `== 'true'` — упавший или отменённый
-    # `changes` даёт пустой output, и тесты ИДУТ (fail-closed).
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' && (github.event_name == 'pull_request' || needs.changes.outputs.open_pr != 'true') }}
     runs-on: ubuntu-latest
-    # Страховка от зависшего раннера (01M29BANMM8X8JWJ5GDTJWKB0Z) — не
-    # рабочий ориентир для длительности job, реальные прогоны много короче.
+    # Предел обрыва части = config.SUITE_COST_CI_LIMIT_SEC (2400 с),
+    # равенство держит tests/test_01m6y44zpxpqcnydxqg6fmzpk5_suite_cost.py.
     timeout-minutes: 40
+    strategy:
+      # Упавшая часть не снимает остальные: склеенный отчёт нужен и на
+      # красном прогоне (гейт исходов, «тесты красные до кода»).
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
       - name: версия Python из манифеста стека (01M1RDCCKBQMJ5G2K9ANJP059H)
@@ -225,49 +234,100 @@ jobs:
       - name: зависимости из файла закреплённых версий (01M1REVEZ1HESMJ7AFD5A9MEJ8, требование 3)
         run: python3 -m pip install -r requirements.lock
       - name: приложения PLAN задачи на дереве ветки (01M443HV9SJYVYQTHJSQ87QV68, требование 1)
-        # Пуш task/** и pull_request из ветки task/** того же репозитория
-        # (01M466ZERXQKXTR5RQCDYVDZJQ): тесты идут на дереве «код ветки
-        # плюс приложения её PLAN» (PLAN — из ссылки документов задачи в
-        # origin); на pull_request — на merge-коммите PR с базой, как у
-        # ворот мержа. Ничего не коммитит и не пушит; шаг стоит до снимка
-        # ссылок ниже и сам ссылок не заводит.
+        # Строка публикации части пишется в файл артефакта части: задание
+        # `python` сверяет её со своей (CR-2026-12-02-1).
         if: (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/task/')) || (github.event_name == 'pull_request' && startsWith(github.head_ref, 'task/') && github.event.pull_request.head.repo.full_name == github.repository)
-        run: python3 scripts/plan_appendix_ci.py
-      - run: python3 -m py_compile orchestrator/artel.py scripts/guard.py
+        run: python3 scripts/plan_appendix_ci.py --publication-file "$RUNNER_TEMP/part/publication.txt"
+      - name: файлы части — детерминированное деление по sha256 пути (CR-2026-12-02-1)
+        run: python3 scripts/ci_suite_parts.py select --part ${{ matrix.part }} --parts 4 --out "$RUNNER_TEMP/part-files.txt"
       - name: снимок ссылок репозитория до прогона тестов (SPEC 01M1KVGD18P9H5WR7VM8TGPV1T, требование 1)
         run: git for-each-ref --format='%(refname) %(objectname)' refs/heads/ refs/artifacts/ > /tmp/refs-before.txt
-      - name: unit-тесты (если появятся)
+      - name: тесты части
         run: |
-          # Параллель pytest-xdist (01M291M2Z76M84GVP25J387A66, требование
-          # 3/AC-6): 438с -> 140с на машине разработчика. Значение таймаута
-          # отдельного теста дублирует stack.PER_TEST_TIMEOUT_SEC литералом
-          # — известное ограничение (YAML не читает Python-константу).
-          # Отчёт junit — источник итога полного набора и гейта исходов у
-          # пульта (ADR-0031, этап 4б; forge.job_test_report): пишется вне
-          # чекаута, чтобы прогон не оставлял файлов в дереве.
-          if [ -d tests ]; then python3 -m pytest tests -n auto --dist worksteal -p no:cacheprovider -p timeout -p xdist -o timeout=120 --junitxml="$RUNNER_TEMP/junit/junit.xml"; fi
+          # Литерал timeout=120 дублирует stack.PER_TEST_TIMEOUT_SEC —
+          # известное ограничение (YAML не читает Python-константу).
+          # Список файлов — аргументом-файлом pytest (@путь); отчёт части
+          # склеивает задание `python`.
+          python3 -m pytest @"$RUNNER_TEMP/part-files.txt" -n auto --dist worksteal -p no:cacheprovider -p timeout -p xdist -o timeout=120 --junitxml="$RUNNER_TEMP/part/junit.xml"
+      - name: отчёт и публикация части — артефакт части
+        # Номер попытки в имени: перезапуск упавшей части не сталкивается
+        # с артефактом прежней попытки, склейка берёт последнюю попытку.
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit-part-${{ matrix.part }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/part/
+          if-no-files-found: ignore
+      - name: прогон части не меняет набор ссылок репозитория (SPEC 01M1KVGD18P9H5WR7VM8TGPV1T, требование 1)
+        run: |
+          # Инвариант 33: полный прогон tests/ не пишет в объектную базу
+          # CI-чекаута; сверка — вокруг прогона каждой части.
+          git for-each-ref --format='%(refname) %(objectname)' refs/heads/ refs/artifacts/ > /tmp/refs-after.txt
+          if ! diff -u /tmp/refs-before.txt /tmp/refs-after.txt; then
+            echo "::error::прогон части tests/ изменил набор ссылок репозитория — см. diff выше"
+            exit 1
+          fi
+
+  python:
+    name: Синтаксис и тесты оркестратора
+    # Итог полного набора (ci.FULL_SUITE_JOB): ждёт части, требует успеха
+    # каждой, склеивает их отчёты в один testsuite и выкладывает один
+    # артефакт `junit`, сам исполняет публикацию приложений PLAN и
+    # сверяет её со строками частей (CR-2026-12-02-1). Условие запуска —
+    # дословно прежнее (ADR-0016; tests/test_ci_workflow_mergeable.py):
+    # `!cancelled()` пускает задание и после красной части.
+    needs: [changes, python-part]
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' && (github.event_name == 'pull_request' || needs.changes.outputs.open_pr != 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: версия Python из манифеста стека (01M1RDCCKBQMJ5G2K9ANJP059H)
+        id: stack-python
+        run: echo "version=$(python3 scripts/stack_ci.py)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ steps.stack-python.outputs.version }}
+      - name: приложения PLAN задачи на дереве ветки (01M443HV9SJYVYQTHJSQ87QV68, требование 1)
+        # Публикация для приёмки (01M6TRKY1A41QSZMCXY9TKYXG7) — аннотация
+        # этого задания; пульт читает её у ci.FULL_SUITE_JOB.
+        if: (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/task/')) || (github.event_name == 'pull_request' && startsWith(github.head_ref, 'task/') && github.event.pull_request.head.repo.full_name == github.repository)
+        run: python3 scripts/plan_appendix_ci.py --publication-file "$RUNNER_TEMP/publication/own.txt"
+      - run: python3 -m py_compile orchestrator/artel.py scripts/guard.py
+      - name: артефакты частей
+        if: ${{ always() }}
+        uses: actions/download-artifact@v4
+        with:
+          pattern: junit-part-*
+          path: ${{ runner.temp }}/parts
+      - name: склейка отчётов частей в один testsuite
+        # Нет части, нет отчёта части, повтор узла — код 1 и нет файла:
+        # нет артефакта — у пульта итог «неизвестно», не зелёный.
+        if: ${{ always() }}
+        run: python3 scripts/ci_suite_parts.py merge --parts 4 --dir "$RUNNER_TEMP/parts" --out "$RUNNER_TEMP/junit/junit.xml"
       - name: отчёт junit полного набора — артефакт junit (ADR-0031, этап 4б)
-        # Внутри этого же задания: пульт берёт только артефакт, созданный
-        # между началом и концом попытки задания. `always()` — красный
-        # прогон тоже даёт отчёт; нет файла — нет артефакта, итог у пульта
-        # «неизвестно», не зелёный.
+        # Внутри этого задания: пульт берёт только артефакт, созданный
+        # между началом и концом попытки задания `python`.
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:
           name: junit
           path: ${{ runner.temp }}/junit/junit.xml
           if-no-files-found: ignore
-      - name: прогон tests/ не меняет набор ссылок репозитория (SPEC 01M1KVGD18P9H5WR7VM8TGPV1T, требование 1)
+      - name: публикация приложений PLAN совпадает у задания и всех частей
+        # Сравниваются исход и список диффов приложений, без ref: ссылка
+        # документов может сдвинуться между частями и этим заданием, а
+        # перезапуск упавших заданий зелёные части не перезапускает;
+        # сдвиг ref допускает приёмка (предок головы, тот же PLAN.md).
+        if: ${{ always() }}
+        run: python3 scripts/ci_suite_parts.py check-publication --parts 4 --dir "$RUNNER_TEMP/parts" --own "$RUNNER_TEMP/publication/own.txt"
+      - name: успех каждой части
+        if: ${{ always() }}
+        env:
+          PARTS_RESULT: ${{ needs.python-part.result }}
         run: |
-          # Инвариант: полный прогон tests/ не пишет в объектную базу CI-
-          # чекаута (единая точка подмены gitcmd.carpentry — tests/sandbox.py
-          # ::TmpRootTest патчит её по умолчанию для всех наследников).
-          # Раньше тест, заводивший задачу через cmd_new без подмены
-          # config.ROOT, коммитил артефактную ветку прямиком в этот же
-          # чекаут (SPEC 01M1KVGD18P9H5WR7VM8TGPV1T, «Контекст»).
-          git for-each-ref --format='%(refname) %(objectname)' refs/heads/ refs/artifacts/ > /tmp/refs-after.txt
-          if ! diff -u /tmp/refs-before.txt /tmp/refs-after.txt; then
-            echo "::error::прогон tests/ изменил набор ссылок репозитория — см. diff выше"
+          if [ "$PARTS_RESULT" != "success" ]; then
+            echo "::error::части полного набора: итог $PARTS_RESULT, ждётся success"
             exit 1
           fi
 
@@ -298,7 +358,7 @@ jobs:
         run: |
           # Литерал timeout=120 дублирует stack.PER_TEST_TIMEOUT_SEC —
           # известное ограничение (YAML не читает Python-константу), тот
-          # же класс, что и в шаге unit-тестов задания `python`.
+          # же класс, что и в шаге тестов задания `python-part`.
           python3 -m pytest tests/test_invariants.py -n auto -p no:cacheprovider -p timeout -p xdist -o timeout=120
 
   protected-paths:
