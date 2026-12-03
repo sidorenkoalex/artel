@@ -1,17 +1,15 @@
 # Записка аналитика
 
 ## Выяснено
-- Редакция 2 SPEC по решениям 1–6 гейта SPEC: AC-5 разовый (долгоживущих тестов нет); эталон AC-1 — тот же класс в `no_stand_templates()`; AC-4 дополнен origin/чистотой/`base_sha` и шпионом `before_base`; интерфейс `_pult_stand_template() -> Path | None`; перечень состояния части «а» вписан; раздел «Матрица неослабления» с шестью элементами `путь::Класс::setUp`.
-- Перечень части «а» взят из `git show refs/artifacts/01M8WMQPD5MA0KSA4B7MV2QRZM:tasks/01M8WMQPD5MA0KSA4B7MV2QRZM/SPEC.md` (раздел «Состояние стенда»); помощник `stand_state` — tests/sandbox.py:1493, `stand_git` — :1483.
-- Решение 1 сверено: scripts/guard.py:5299-5300, orchestrator/advance_gates/module_code.py:152-157.
-- `base_sha` = HEAD рабочей копии задачи (tests/test_long_lived_transitions.py:165), пуш базы — :160-161.
-- guard.py SPEC — ок; `mandate.matrix_refusals(SPEC, шесть элементов)` — [] (ссылки «Чем покрыто после» — пути tests/…py).
+- Редакция 3 SPEC по решениям 1–2 второго возврата гейта: в AC-1 (и эталоне AC-3) обе подготовки идут с одним литеральным id подменой `orchestrator.idgen.new_task_id`; метка id в «Состоянии стенда» снята; sha в `HEAD <sha>` вывода `git worktree list --porcelain` — номера общего порядка `stand_state`. В AC-4 шпион `before_base` вызывает исходный хук.
+- Сверено: catalog.py:970 зовёт `idgen.new_task_id()` через атрибут модуля — подмена атрибута действует; idgen.py:37 — `def new_task_id()`.
+- guard.py SPEC — ок.
 
 ## Не сработало
-- `$VAR` в bash отклоняется песочницей («simple_expansion») — пути писать литералом.
+- `$?`/`$VAR` в bash отклоняются песочницей («simple_expansion»).
 
 ## Где остановился
 - Шаг завершён: SPEC.md status ready, guard ок.
 
 ## Чего не хватило
-- Формат ячеек матрицы (mandate.py:465-700: `_TEST_REF_RE`, `_names`) — пришлось читать код, в скиле его нет.
+- Ничего существенного: оба решения конкретны, адреса в них точные.
