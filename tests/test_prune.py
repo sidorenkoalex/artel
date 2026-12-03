@@ -75,6 +75,48 @@ class PruneLogCandidatesTest(TmpRootTest):
 
         self.assertIn("нечего убирать", out)
 
+    def test_ac1_aged_files_selects_old_plain_top_level_files(self):
+        """Отбор `prune.aged_files` по давности на фиксированных mtime.
+
+        Группа: долгоживущий
+
+        В каталоге теста — `a.txt` (1000), `b.txt` (2000), `c.json` (1000),
+        скрытый `.g.tmp` (1000), подкаталог `d` с файлом (1000), ссылка
+        `e.txt` на `a.txt` и ссылка `f.txt` на `b.txt` со своим временем
+        1000. При пороге 2000 — [`.g.tmp`, `a.txt`, `c.json`] по имени, с
+        шаблоном `*.txt` — [`a.txt`], при пороге 1000 — пусто, для
+        несуществующего каталога — пусто; ссылок в перечне нет.
+
+        Ловит мутацию: «<=» вместо «<» (при пороге 1000 перечень не пуст,
+        при 2000 в него входит `b.txt`); рекурсия в подкаталоги (в перечне
+        `d/x.txt`); ссылка принята за файл по давности цели (`e.txt` в
+        перечне) или по своей давности (`f.txt` в перечне); скрытые файлы
+        пропущены (`.g.tmp` нет); шаблон не применён (`c.json` при
+        `*.txt`).
+        """
+        assert hasattr(prune, "aged_files"), "функции prune.aged_files ещё нет"
+        root = self.root / "aged"
+        (root / "d").mkdir(parents=True)
+        for name, mtime in (("a.txt", 1000), ("b.txt", 2000), ("c.json", 1000),
+                            (".g.tmp", 1000), ("d/x.txt", 1000)):
+            path = root / name
+            path.write_text(name, encoding="utf-8")
+            os.utime(path, (mtime, mtime))
+        os.symlink("a.txt", root / "e.txt")
+        os.symlink("b.txt", root / "f.txt")
+        os.utime(root / "f.txt", (1000, 1000), follow_symlinks=False)
+
+        def names(found):
+            for path in found:
+                self.assertEqual(path.parent, root, f"не верхний уровень: {path}")
+            return [path.name for path in found]
+
+        self.assertEqual(names(prune.aged_files(root, 2000)),
+                         [".g.tmp", "a.txt", "c.json"])
+        self.assertEqual(names(prune.aged_files(root, 2000, "*.txt")), ["a.txt"])
+        self.assertEqual(prune.aged_files(root, 1000), [])
+        self.assertEqual(prune.aged_files(self.root / "нет-такого", 2000), [])
+
 
 class PruneCanaryDiagCandidatesTest(InitializedTmpRootTest):
     """`prune._canary_diag_candidates` (SPEC 01M1TKP269W9JN3NBJCR5Q6C3B,
