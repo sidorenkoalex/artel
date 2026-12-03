@@ -5567,9 +5567,14 @@ def _ci_job_run(conn, root: Path, task_id: str, branch: str, repo: Path,
     except targets.TargetsError as exc:
         sha, reason = "", f"запись проекта {profile.project} не прочитана: {exc}"
     else:
+        base = entry.get("base") or config.MAIN_BRANCH
+        # Дерево гейта с приложениями PLAN принимается по доказательству CI
+        # так же, как в режиме `local` (SPEC 01M8Y3AMYESVF3JK1AK4KX18KQ).
         sha, reason, bases = _ci_result_conditions(
-            root, branch, repo, entry.get("base") or config.MAIN_BRANCH,
-            freshness_held=_freshness_held(entry))
+            root, branch, repo, base,
+            freshness_held=_freshness_held(entry),
+            appendix_refusal=lambda head: _appendix_ci_refusal(
+                conn, task_id, repo, head, base))
     result = None
     if not reason:
         result = ci.job_full_suite(profile.project, sha, job)
