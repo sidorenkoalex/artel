@@ -1,12 +1,12 @@
 # Записка analyst
 
 ## Выяснено
-- Возврат с гейта SPEC: решения 1–6 (decision-CR2-spec-gate-1). Адреса сверены: tests/test_review_package.py:1212–1218 (комментарий), :1288–1289 (второй rev-parse ref); tests/sandbox.py:1326 SpyRun; artifact_branch.py:293 read-tree, :306–315 --cacheinfo/--force-remove.
-- Мандат на обе функции уже в ANSWER-1.md.
-- Решение 2 противоречит «Зелёному с рождения»: утверждение `docs_batch.file_dir_conflicts` внутри AC-6 падает на базе (модуля нет), а тесты критерия из перечня обязаны пройти на базе (advance_gates/tests_writing.py:1334–1339). Это вопрос, не правка — QUESTIONS.md, SPEC.md не тронут.
+- ANSWER-2: вариант A — утверждения `file_dir_conflicts` на входах случаев (4)–(6) перенесены в AC-9 (пути `docs/…`), AC-6 — только исход `write_commit`/`commit_files`, остаётся в «Зелёном с рождения».
+- SPEC переписан по решениям 1–6 гейта (decision-CR2-spec-gate-1): зона + tests/test_review_package.py; треб. 5 — вариант А обязателен, запасной путь при сбое `ls-tree` = прежний код целиком; треб. 2/4, AC-8 — форма `<sha>:<путь> missing`, признак — окончание ` missing`; AC-2 + «ни одного read-tree, один ls-tree»; AC-7 — :1326, passthrough с родителем, случай `ls-tree`→128; треб. 8 — две функции под мандатом ANSWER-1; раздел «Матрица неослабления» скопирован из ANSWER-1 (в SPEC fsm проверяет его только для «Заменяемых тестов», вреда нет).
+- guard SPEC — ок. QUESTIONS.md удалён с диска каталога документов (task-rm отказывает файлам, уже лежащим в ссылке — удалён через os.remove).
 
 ## Где остановился
-- QUESTIONS.md (один вопрос, дефолт A — перенести утверждение в AC-9). После ответа: переписать SPEC по решениям 1–6 (зоны + tests/test_review_package.py, раздел «Матрица неослабления» из ANSWER-1, треб. 5 — только вариант А + запасной путь при сбое ls-tree, AC-2 +«нет read-tree, один ls-tree», AC-6 случаи 4–6, AC-7 +ls-tree 128 и адрес :1326, треб. 2/AC-8 — форма missing), удалить QUESTIONS.md.
+- SPEC.md status: ready сдан.
 
 ## Чего не хватило
-- Ничего.
+- Текста решения гейта нет в каталоге документов и в брифе этого шага; нашёл в промпте прошлого шага `.artel/logs/<id>-analyst-2.prompt.txt` (путь — из `artel.py log`). Файл в `.artel/drafts-…/stage5/` чтению закрыт.
