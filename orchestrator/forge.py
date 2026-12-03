@@ -570,11 +570,16 @@ def suite_job_seconds(attempt: dict, runs: list) -> tuple[float | None, str]:
     (части идут параллельно, итоговое задание лишь склеивает отчёты).
     Неполный или противоречивый набор частей и части только в другом
     check suite (итоговое задание перезапущено) — отказ, а не длительность
-    итогового задания: при неясности цена набора не занижается (ADR-0002)."""
+    итогового задания: при неясности цена набора не занижается (ADR-0002).
+    Незавершённая попытка итогового задания — отказ и при частях: её отчёт
+    junit ещё не склеен или может не выйти зелёным."""
+    final, why = _run_seconds(attempt)
+    if final is None:
+        return None, why
     parts = [(ci.full_suite_part(run.get("name")), run) for run in runs]
     parts = [(named, run) for named, run in parts if named is not None]
     if not parts:
-        return _run_seconds(attempt)
+        return final, ""
     suite = _check_suite_number(attempt)
     if suite is None:
         return None, ("у попытки итогового задания нет check suite — части "

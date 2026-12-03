@@ -1,5 +1,5 @@
 ---
-built_at_sha: aa3bdace156c5d28a196b5c2bbfe1eadfa0044d2
+built_at_sha: aa4f8b55bd3159350bd69035c646da41a50f7de6
 ---
 
 # Codebase-map пульта
@@ -13811,6 +13811,7 @@ built_at_sha: aa3bdace156c5d28a196b5c2bbfe1eadfa0044d2
 - `test_ac4_check_publication_command`
 - `test_ac4_merge_command_writes_parseable_report_or_nothing`
 - `test_ac4_select_command_writes_part_or_refuses_empty`
+- `test_unreadable_publication_is_refusal_not_bad_arguments`
 
 **Импортирует:** `orchestrator/forge.py`, `scripts/ci_suite_parts.py`
 
@@ -14553,6 +14554,7 @@ built_at_sha: aa3bdace156c5d28a196b5c2bbfe1eadfa0044d2
 - `stamp`
 - `test_ac7_suite_job_seconds_refusals`
 - `test_ac7_suite_job_seconds_values`
+- `test_suite_job_seconds_refuses_unfinished_final_attempt_with_parts`
 
 **Импортирует:** `orchestrator/ci.py`, `orchestrator/forge.py`
 

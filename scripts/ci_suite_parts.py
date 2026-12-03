@@ -306,10 +306,15 @@ def _check_publication(args) -> int:
     if chosen is None:
         print(f"публикации частей не сверены: {why}", file=sys.stderr)
         return 1
-    errors = publication_errors(
-        _read_line(Path(args.own)),
-        {part: _read_line(path / PART_PUBLICATION)
-         for part, path in chosen.items()})
+    try:
+        own = _read_line(Path(args.own))
+        parts = {part: _read_line(path / PART_PUBLICATION)
+                 for part, path in chosen.items()}
+    except (OSError, UnicodeDecodeError) as exc:
+        print(f"публикации частей не сверены: файл публикации не прочитан "
+              f"— {exc}", file=sys.stderr)
+        return 1
+    errors = publication_errors(own, parts)
     for error in errors:
         print(f"::error::публикация приложений PLAN: {error}",
               file=sys.stderr)
@@ -333,11 +338,12 @@ def main(argv: list[str]) -> int:
         print(f"неверные аргументы: число частей {args.parts} — ждётся не "
               f"меньше 1", file=sys.stderr)
         return 2
-    try:
-        return COMMANDS[args.command](args)
-    except ValueError as exc:
-        print(f"неверные аргументы: {exc}", file=sys.stderr)
+    part = getattr(args, "part", None)
+    if part is not None and not 1 <= part <= args.parts:
+        print(f"неверные аргументы: часть {part} вне 1..{args.parts}",
+              file=sys.stderr)
         return 2
+    return COMMANDS[args.command](args)
 
 
 if __name__ == "__main__":
