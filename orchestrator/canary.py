@@ -1348,6 +1348,23 @@ def _spec_gate_next_state(conn, task_id: str, t) -> str | None:
     return "tests_writing" if guard.requires_ac_markup(meta) else "in_dev"
 
 
+def spec_gate_detail(next_state: str) -> str:
+    """Деталь записи перехода из `spec_gate` при автопроходе канарейкой.
+
+    Вход в `tests_writing` несёт ту же деталь, что `approve` Оператора:
+    по ней гейт «честный FAIL_TO_PASS» находит опору перечня (`_spec_anchor`
+    сравнивает на равенство), — потому сама константа гейта, не копия её
+    текста. Метку канарейки несёт исполнитель записи (`CANARY_MARK_ACTOR`).
+    Импорт внутри функции, как в `fsm.py`: модуль гейта транзитивно
+    импортирует `fsm`, модульный импорт дал бы цикл.
+    """
+    if next_state == "tests_writing":
+        from .advance_gates.tests_writing import SPEC_GATE_PASSED_DETAIL
+        return SPEC_GATE_PASSED_DETAIL
+    return ("canary: гейт SPEC пройден автоматически "
+            "(эквивалент operator approve)")
+
+
 def _pass_spec_gate(conn, task_id: str) -> None:
     # Вердикт `fail` аудита SPEC проходит гейт только явным флагом
     # Оператора (SPEC 01M4MQAGRWMWR0GFDM9086P3TD, требование 19): автогейт
@@ -1375,8 +1392,7 @@ def _pass_spec_gate(conn, task_id: str) -> None:
         return
     store.set_state(conn, task_id, next_state, CANARY_MARK_ACTOR,
                     expected_state="spec_gate",
-                    detail="canary: гейт SPEC пройден автоматически "
-                    "(эквивалент operator approve)")
+                    detail=spec_gate_detail(next_state))
 
 
 def _pass_acceptance_gate(conn, task_id: str) -> None:

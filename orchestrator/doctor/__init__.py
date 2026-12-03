@@ -99,7 +99,7 @@ from .. import (acceptance, alerts, artifact_branch, brief, canary, ci, coldstar
                 cycle_hint,
                 fixation, forge, gitcmd, keychain, liveness, merge_lock, models,
                 notes, parallel_limit, pool_seal, project_profile,
-                projects, providers,
+                projects, providers, reference_cache,
                 repo_context, roles,
                 runner, snapshot, spend, stack, store, targets, workspace,
                 zone_lock)
@@ -221,5 +221,6 @@ from .machine_load import check_machine_load
 from .role_nproc import ROLE_NPROC_CHECK, check_role_nproc
 from .suite_duration import check_suite_duration
 from .suite_cost import check_suite_cost
+from .core_reference_volume import check_core_reference_volume
 from .worktree_db import WORKTREE_DB_CHECK, check_worktree_db_files
 from .cli import all_checks, LABELS, cmd_doctor, cmd_alert_ack
