@@ -1,15 +1,17 @@
-# Записка spec_auditor
+# Записка spec_auditor (аудит 2, SPEC d21139e3)
 
 ## Выяснено
-- Записан SPEC-AUDIT.md: verdict concerns, status ready, sha 832c30ab… совпал, guard ок.
-- Отклонения: (1) 2в(1)/AC-3 «cwd= не смотрится» против треб. 3/8 — живой пример tests/test_fixtures_plugin_conditional.py:64-68 (pytest по tests/test_probe.py с cwd=tmp_path); (2) образец AC-2 wait_processes_gone не тестовое имя — исключение песочниц не проверяется (в tests/sandbox.py есть TmpRootTest :1881); (3) уровень корня parents[N] не задан (34 вхождения); (4) RealPultGitTest.setUp(self) — вызов атрибута импортированного класса-песочницы (module_code_gate.py:185); (5) loadTestsFromTestCase не в перечне (shared_fixtures.py:188-190).
-- Адреса фактов SPEC в коде подтверждены; существующие тесты гейта формы новым правилом не ломаются.
+- Решения Оператора 1–5 перенесены в SPEC (2в(1) cwd, 2б последний сегмент, AC-2 исключения, 2а parents[k], 2в(2) loadTestsFromTestCase); адреса решений сверены с кодом — верны.
+- Факты SPEC о коде (test_lint.py:104,148-238,355-393,606-654; test_form.py:22-123; fsm_merge_gate.py:211; tests_writing.py:722; preflight.py:199) подтверждены.
+- Существующие тесты гейта формы и test_lint новым правилом не меняются (в образцах нет обхода/pytest/импорта tests.test_*).
+- Разовый AST-скан tests/ по 2в(1): ложные находки по букве — subtest_failures.py:677 (cwd=holder, holder от `with tempfile.TemporaryDirectory() as raw` — связь не присваиванием), ci_full_suite.py:168 и github_ci_report.py:358 (`rng.choice(('full-suite','pytest','tests'))`).
+- Вердикт: concerns, три отклонения + пути обхода.
 
 ## Не сработало
-- В шелле шага нет cat/ls; cd в /tmp запрещён; `$f` в цикле bash отклоняется — писать команды без переменных.
+- `for f in …; do … $f` в bash отклоняется (simple_expansion) — перечислять файлы явно.
 
 ## Где остановился
-- Аудит завершён.
+- SPEC-AUDIT.md записан, guard прогнан.
 
 ## Чего не хватило
-- Перечня форм корня от __file__ в tests/ (parents[1] против parent.parent) — пришлось считать grep.
+- Готового перечня вызовов «список с pytest» в tests/ — собирал своим AST-сканом.
