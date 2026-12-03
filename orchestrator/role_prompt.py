@@ -66,7 +66,9 @@ def mission_brief_package(conn, task_id: str, t, role: str, cwd,
             f"2) ТЗ достаточно — напиши {task_ref}/SPEC.md по шаблону SPEC "
             f"из брифа: критерии приёмки размечены AC-n строго "
             f"из формулировок ТЗ, «не входит» — из его же границ, "
-            f"budget_usd по классу задачи и только вниз от дефолта, "
+            f"budget_usd по классу задачи, в пределах потолка ролей, в обе "
+            f"стороны от умолчания (выше потолка — только Оператор командой "
+            f"`budget`), "
             f"status: ready.\n"
             f"3) ТЗ неясно или неполно — не домысливай: один батч всех "
             f"вопросов в {task_ref}/QUESTIONS.md по шаблону QUESTIONS из "
@@ -84,8 +86,8 @@ def mission_brief_package(conn, task_id: str, t, role: str, cwd,
         labelled = _labelled_profile(conn, task_id)
         if labelled is None:
             plank_point = (
-                f"2) Для каждого AC-n напиши unittest в "
-                f"{task_ref}/acceptance_tests/test_*.py, метод test_ac<n>_... — "
+                f"2) Для каждого AC-n напиши тест в стиле pytest в "
+                f"{task_ref}/acceptance_tests/test_*.py, функция test_ac<n>_... — "
                 f"ТОЛЬКО из формулировки критерия.\n")
             marker = "#"
         else:
@@ -100,7 +102,7 @@ def mission_brief_package(conn, task_id: str, t, role: str, cwd,
             f"(материализована из артефактной ветки на старте шага). "
             f"Изучи раздел «Критерии приёмки» (AC-1, AC-2, …).\n"
             f"{plank_point}"
-            f"{_long_lived_author_note(task_ref, long_lived)}"
+            f"{long_lived_author_note(task_ref, long_lived, artel)}"
             f"3) Критерий нельзя проверить тестом напрямую — пометь "
             f"`{marker} AC-n: manual — <причина>` (Оператор проверит на "
             f"приёмке) или `{marker} AC-n: skip — <причина>`"
@@ -272,14 +274,34 @@ def _labelled_marker_place(profile) -> str:
     return " — с начала строки в файле планки компонента"
 
 
-def _long_lived_author_note(task_ref: str, long_lived) -> str:
-    """Пункт 2а задания test_author; пустая строка — профиля нет."""
+def long_lived_author_note(task_ref: str, long_lived, artel: bool) -> str:
+    """Пункт 2а задания test_author; пустая строка — профиля нет.
+
+    `artel` — задача артели: её чекпоинт берёт своими и функции, дописанные
+    в файл тестов модуля из зон SPEC (ADR-0033 пп. 7–8,
+    `checkpoint._test_author_own_paths`), поэтому пункт называет оба пути.
+    У внешнего проекта дописывания нет — текст прежний (SPEC
+    01M8W0W7ZGMHS3BRE00MXV9YXB, требования 1–2)."""
     if long_lived is None:
         return ""
     directory, example, _star, has_dir = long_lived
     dir_note = (f"; <каталог> — каталог модуля: ноль или больше подкаталогов "
                 f"{directory}/, ни один не начинается с точки"
                 if has_dir else "")
+    if artel:
+        return (
+            f"2а) Долгоживущий файл (`Группа: долгоживущий`, "
+            f"skills/test-authoring.md) пиши не в каталог приёмочных тестов, "
+            f"а в каталог {directory}/ кодовой ветки, с именем "
+            f"{example} (<имя> — строчные латинские буквы, "
+            f"цифры, подчёркивание{dir_note}). Второй законный путь — "
+            f"дописывать тестовые функции в существующий файл тестов модуля, "
+            f"названный точным путём в зонах SPEC, по правилам дописывания "
+            f"skills/test-authoring.md. Правку, переименование и удаление "
+            f"существующих функций, помощников и кода уровня модуля, прочих "
+            f"файлов {directory}/, как и любую другую правку вне {task_ref}/, "
+            f"пульт откатит; свои новые файлы с этим префиксом и дописанные "
+            f"функции он сам закоммитит в ветку на чекпоинте шага.\n")
     return (
         f"2а) Долгоживущий файл (`Группа: долгоживущий`, "
         f"skills/test-authoring.md) пиши не в каталог приёмочных тестов, "

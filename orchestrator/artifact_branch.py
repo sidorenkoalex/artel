@@ -33,6 +33,13 @@
 Ответ сервера (5xx) повторяется сразу, в той же отправке
 (`PUSH_SERVER_RETRY_ATTEMPTS`). Гейт мержа и закрытие сверяют ссылку с
 `origin` (`origin_sync_refusal`).
+
+Причины отказа отправки (`classify_push_failure`): «нет origin», «сеть»,
+«non-fast-forward», «сервер» и «отказ серверной проверки» — хук сервера
+отклонил содержимое коммитов (SPEC 01M8WA2G09V3WKKBXRDYHH2FZS); запись
+такого отказа несёт текст сервера и совет `PUSH_HOOK_ADVICE`, без
+повтора и без опроса `origin`. Два таких отказа подряд останавливают цикл
+`auto` (`repeated_hook_refusal`).
 """
 import contextlib
 import io
@@ -43,7 +50,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import config, fixation, gitcmd, repo_context, store
+from . import config, docs_batch, fixation, gitcmd, repo_context, store
 
 PASSPORT_REL_TMPL = "tasks/{task_id}/PASSPORT.md"
 STEP_NOTE_NAMES = frozenset(
@@ -73,6 +80,13 @@ PUSH_REASON_NON_FAST_FORWARD = "non-fast-forward"
 # совет «свести merge-коммитом» здесь ложный, а повтор через паузу обычно
 # проходит.
 PUSH_REASON_SERVER = "сервер"
+# Хук сервера отклонил содержимое коммитов (SPEC 01M8WA2G09V3WKKBXRDYHH2FZS):
+# ни сведение истории, ни повтор той же отправки не помогают — 06.11 задача
+# внешнего проекта получила 11 одинаковых отказов за 14 минут.
+PUSH_REASON_HOOK = "отказ серверной проверки"
+PUSH_HOOK_ADVICE = ("сервер отклонил содержимое коммитов; повтор той же "
+                    "отправки не пройдёт — устрани причину, названную "
+                    "сервером")
 
 # Повтор отправки при ответе сервера: попыток всего и пауза между ними.
 PUSH_SERVER_RETRY_ATTEMPTS = 3
@@ -88,6 +102,16 @@ _SERVER_PATTERNS = (
     # SPEC 23.10.2026).
     re.compile(r"\[remote rejected\][^\n]*\(failed\)[ \t]*$", re.MULTILINE),
 )
+# Отказ хука — только текст в скобках строки `[remote rejected]`, который
+# оканчивается словами `hook declined`; те же слова в строках `remote:`
+# сервера признаком не считаются.
+_HOOK_PATTERN = re.compile(
+    r"\[remote rejected\][^\n]*\([^()\n]*\bhook declined\)[ \t]*$",
+    re.MULTILINE | re.IGNORECASE)
+_REMOTE_REJECTED_PAREN = re.compile(
+    r"\[remote rejected\][^\n]*\(([^()\n]*)\)[ \t]*$",
+    re.MULTILINE | re.IGNORECASE)
+_HOOK_TEXT_LIMIT = 500
 
 _PUSH_OK_ACTION = "push артефактной ветки"
 _PUSH_FAILED_ACTION = "push артефактной ветки FAILED"
@@ -261,34 +285,17 @@ def write_commit(repo: Path, files: dict, message: str, author_name: str,
     `files`, остаётся в результирующем дереве навсегда (дописывание,
     никогда не удаление). Применяется ПОСЛЕ `files` — вызывающий код не
     имеет права пересекать `files` и `remove` одним и тем же путём.
+
+    Индекс при непустых `files` или `remove` ставится одним
+    `update-index -z --index-info` (SPEC 01M8WSW1GDQ83175PH1JEKVTGJ,
+    требование 5): родитель — записями `ls-tree -r -z`, не `read-tree`.
+    Сбой `ls-tree` родителя — прежняя запись по файлу целиком.
     """
     index_file = repo / f".artel-carpentry-index-{os.getpid()}-{abs(id(files))}"
     env = {**os.environ, "GIT_INDEX_FILE": str(index_file)}
     try:
-        if parent:
-            read_tree = gitcmd.carpentry(repo, ["read-tree", parent], env)
-            if read_tree.returncode != 0:
-                return ""
-        for rel, content in files.items():
-            data = content if isinstance(content, bytes) else content.encode("utf-8")
-            blob = gitcmd.carpentry(repo, ["hash-object", "-w", "--stdin"], env,
-                                    input=data, text=False)
-            if blob.returncode != 0:
-                return ""
-            out = blob.stdout
-            blob_sha = (out.decode() if isinstance(out, bytes) else out or "").strip()
-            if not blob_sha:
-                return ""
-            upd = gitcmd.carpentry(
-                repo, ["update-index", "--add", "--cacheinfo",
-                      f"100644,{blob_sha},{rel}"], env)
-            if upd.returncode != 0:
-                return ""
-        for rel in (remove or []):
-            rm = gitcmd.carpentry(
-                repo, ["update-index", "--force-remove", "--", rel], env)
-            if rm.returncode != 0:
-                return ""
+        if not _stage_index(repo, env, files, parent, remove or []):
+            return ""
         tree = gitcmd.carpentry(repo, ["write-tree"], env)
         if tree.returncode != 0:
             return ""
@@ -309,6 +316,97 @@ def write_commit(repo: Path, files: dict, message: str, author_name: str,
             index_file.unlink(missing_ok=True)
         except OSError:
             pass
+
+
+def _stage_index(repo: Path, env: dict, files: dict, parent: str | None,
+                 remove: list) -> bool:
+    """Отдельный индекс `env` несёт дерево будущего коммита `write_commit`;
+    False — отказ записи."""
+    if not files and not remove:
+        return not parent or _read_tree(repo, env, parent)
+    parent_entries = []
+    if parent:
+        parent_entries = _parent_entries(repo, env, parent)
+        if parent_entries is None:
+            return _stage_by_files(repo, env, files, parent, remove)
+    # `--index-info`, в отличие от `--cacheinfo`, молча заменяет файл
+    # каталогом и наоборот — конфликт отказывает здесь, как отказывал git.
+    if docs_batch.file_dir_conflicts(
+            [os.fsdecode(path) for _, _, path in parent_entries], list(files)):
+        return False
+    blob_shas = {}
+    for rel, content in files.items():
+        blob_shas[rel] = _hash_blob(repo, env, content)
+        if not blob_shas[rel]:
+            return False
+    width = len(next(iter(blob_shas.values()), parent or "")) or 40
+    records = [b"%s %s\t%s" % entry for entry in parent_entries]
+    records += [b"100644 %s\t%s" % (sha.encode(), os.fsencode(rel))
+                for rel, sha in blob_shas.items()]
+    records += [b"0 %s\t%s" % (b"0" * width, os.fsencode(rel)) for rel in remove]
+    upd = gitcmd.carpentry(repo, ["update-index", "-z", "--index-info"], env,
+                           input=b"".join(record + b"\0" for record in records),
+                           text=False)
+    # Отвергнутый путь (`..` и т.п.) `--index-info` пропускает с
+    # предупреждением и кодом 0 — непустой stderr тоже отказ.
+    return upd.returncode == 0 and not upd.stderr
+
+
+def _parent_entries(repo: Path, env: dict, parent: str) -> list | None:
+    """[(режим, oid, путь)] байтами — записи дерева `parent` по
+    `ls-tree -r -z`; None — git отказал или запись не разобрана."""
+    res = gitcmd.carpentry(repo, ["ls-tree", "-r", "-z", parent], env, text=False)
+    if res.returncode != 0 or not isinstance(res.stdout, bytes):
+        return None
+    entries = []
+    for record in res.stdout.split(b"\0"):
+        if not record:
+            continue
+        meta, tab, path = record.partition(b"\t")
+        fields = meta.split(b" ")
+        if not tab or len(fields) != 3:
+            return None
+        entries.append((fields[0], fields[2], path))
+    return entries
+
+
+def _read_tree(repo: Path, env: dict, parent: str) -> bool:
+    return gitcmd.carpentry(repo, ["read-tree", parent], env).returncode == 0
+
+
+def _hash_blob(repo: Path, env: dict, content) -> str:
+    """sha blob `content` (текст — UTF-8, байты — как есть), записанного в
+    объектную базу; пустая строка — git не ответил."""
+    data = content if isinstance(content, bytes) else content.encode("utf-8")
+    blob = gitcmd.carpentry(repo, ["hash-object", "-w", "--stdin"], env,
+                            input=data, text=False)
+    if blob.returncode != 0:
+        return ""
+    out = blob.stdout
+    return (out.decode() if isinstance(out, bytes) else out or "").strip()
+
+
+def _stage_by_files(repo: Path, env: dict, files: dict, parent: str | None,
+                    remove: list) -> bool:
+    """Прежняя постановка индекса: `read-tree` родителя, `--cacheinfo` на
+    файл, `--force-remove` на удаление."""
+    if parent and not _read_tree(repo, env, parent):
+        return False
+    for rel, content in files.items():
+        blob_sha = _hash_blob(repo, env, content)
+        if not blob_sha:
+            return False
+        upd = gitcmd.carpentry(
+            repo, ["update-index", "--add", "--cacheinfo",
+                   f"100644,{blob_sha},{rel}"], env)
+        if upd.returncode != 0:
+            return False
+    for rel in remove:
+        rm = gitcmd.carpentry(
+            repo, ["update-index", "--force-remove", "--", rel], env)
+        if rm.returncode != 0:
+            return False
+    return True
 
 
 def commit_files(task_id: str, files: dict, message: str,
@@ -453,24 +551,67 @@ def _write(task_id: str, files: dict, message: str, author_name: str,
     return "", ""
 
 
-def _classify_push_failure(stderr: str) -> str:
+def classify_push_failure(stderr: str) -> str:
     """Причина отказа push по `stderr` git; признаки проверяются строго по
-    порядку (SPEC 01M5K11D3284ZZGRHN39FGQVF2, требование 1): локальный
+    порядку (SPEC 01M5K11D3284ZZGRHN39FGQVF2, требование 1;
+    SPEC 01M8WA2G09V3WKKBXRDYHH2FZS, требование 2): локальный
     отказ git (`[rejected]`, `fetch first`, `non-fast-forward`) —
-    non-fast-forward; признаки ответа сервера — «сервер»; прочий `rejected`
-    (`[remote rejected]` хука и т.п.) — non-fast-forward, как прежде;
-    остальное — «сеть». Реальный git не несёт литерала «non-fast-forward»
-    в этой версии, а несёт `[rejected] ... (fetch first)`. «Нет origin»
-    здесь не нужен — перехватывается раньше `_attempt_push`."""
+    non-fast-forward; признаки ответа сервера — «сервер»; строка
+    `[remote rejected]` с текстом в скобках, оканчивающимся `hook declined`
+    (регистр не важен), — «отказ серверной проверки»; прочий `rejected`
+    (`[remote rejected] … (failed to update ref)` и т.п.) —
+    non-fast-forward, как прежде; остальное — «сеть». Реальный git не
+    несёт литерала «non-fast-forward» в этой версии, а несёт
+    `[rejected] ... (fetch first)`. «Нет origin» здесь не нужен —
+    перехватывается раньше `_attempt_push`."""
     lowered = stderr.lower()
     if any(marker in lowered for marker in _LOCAL_REJECT_MARKERS):
         return PUSH_REASON_NON_FAST_FORWARD
     if (any(marker in lowered for marker in _SERVER_MARKERS)
             or any(p.search(lowered) for p in _SERVER_PATTERNS)):
         return PUSH_REASON_SERVER
+    if _HOOK_PATTERN.search(lowered):
+        return PUSH_REASON_HOOK
     if "rejected" in lowered:
         return PUSH_REASON_NON_FAST_FORWARD
     return PUSH_REASON_NETWORK
+
+
+# Прежнее закрытое имя — его зовут существующие тесты.
+_classify_push_failure = classify_push_failure
+
+
+def hook_refusal_text(stderr: str) -> str:
+    """Текст сервера из отказа хука: строки `remote:` без префикса и краевых
+    пробелов (пустые пропускаются), затем текст в скобках каждой строки
+    `[remote rejected]` по порядку; через `; `, не длиннее 500 знаков."""
+    parts = []
+    for line in stderr.splitlines():
+        if line.startswith("remote:"):
+            text = line[len("remote:"):].strip()
+            if text:
+                parts.append(text)
+    parts.extend(m.group(1) for m in _REMOTE_REJECTED_PAREN.finditer(stderr))
+    return "; ".join(parts)[:_HOOK_TEXT_LIMIT]
+
+
+def repeated_hook_refusal(rows, since: int) -> str | None:
+    """`detail` второго подряд отказа хука среди исходов отправки журнала
+    `rows`, если он записан на индексе `since` или позже; иначе `None`.
+    Исходы — записи успеха и отказа отправки, прочие записи пропускаются;
+    успех или отказ другой причины между двумя отказами хука разрывает
+    пару. Текст сервера двух отказов не сравнивается."""
+    outcomes = [(index, row) for index, row in enumerate(rows)
+                if row["action"] in (_PUSH_OK_ACTION, _PUSH_FAILED_ACTION)]
+    if len(outcomes) < 2:
+        return None
+    last_two = outcomes[-2:]
+    if not all(row["action"] == _PUSH_FAILED_ACTION
+               and (row["detail"] or "").startswith(PUSH_REASON_HOOK)
+               for _index, row in last_two):
+        return None
+    last_index, last_row = last_two[-1]
+    return last_row["detail"] if last_index >= since else None
 
 
 def _attempt_push(branch: str, repo: Path, *,
@@ -502,15 +643,15 @@ def _attempt_push(branch: str, repo: Path, *,
             return True, "", "", attempts
         stderr = ((res.stderr or "").strip() if res is not None
                   else "git не ответил")
-        reason = _classify_push_failure(stderr)
+        reason = classify_push_failure(stderr)
         if (reason != PUSH_REASON_SERVER
                 or attempts >= PUSH_SERVER_RETRY_ATTEMPTS):
             return False, reason, stderr, attempts
         time.sleep(PUSH_SERVER_RETRY_PAUSE_SEC)
 
 
-def _journal_push_outcome(task_id: str, branch: str, ok: bool, reason: str,
-                          stderr: str, repo: Path, attempts: int = 1) -> None:
+def journal_push_outcome(task_id: str, branch: str, ok: bool, reason: str,
+                         stderr: str, repo: Path, attempts: int = 1) -> None:
     """Запись журнала задачи об исходе push — успех и отказ ОБА (AC-3:
     повторная попытка на следующем автокоммите обязана оставить СВОЮ
     запись про исход, успешный или нет, не молчать так же, как молчал бы
@@ -533,6 +674,13 @@ def _journal_push_outcome(task_id: str, branch: str, ok: bool, reason: str,
         store.journal(conn, task_id, "orchestrator", _PUSH_FAILED_ACTION,
                       f"{reason} (попыток {attempts}): {stderr[:300]}",
                       **where)
+        return
+    if reason == PUSH_REASON_HOOK:
+        # Сервер отверг содержимое: sha ссылки и origin совету не нужны —
+        # git не зовётся, сеть не опрашивается.
+        store.journal(conn, task_id, "orchestrator", _PUSH_FAILED_ACTION,
+                      f"{reason}: {hook_refusal_text(stderr)} — "
+                      f"{PUSH_HOOK_ADVICE}", **where)
         return
     detail = reason + (f": {stderr[:300]}" if stderr else "")
     if reason == PUSH_REASON_NON_FAST_FORWARD:
@@ -557,7 +705,7 @@ def push(task_id: str) -> bool:
     branch = branch_name(task_id)
     repo = task_repo(task_id)
     ok, reason, stderr, attempts = _attempt_push(branch, repo)
-    _journal_push_outcome(task_id, branch, ok, reason, stderr, repo, attempts)
+    journal_push_outcome(task_id, branch, ok, reason, stderr, repo, attempts)
     return ok
 
 
@@ -585,7 +733,7 @@ def _send(task_id: str, repo: Path) -> bool:
     ok, reason, stderr, attempts = _attempt_push(ref, repo,
                                                  origin_checked=True)
     if not ok or attempts > 1 or _last_send_failed(task_id):
-        _journal_push_outcome(task_id, ref, ok, reason, stderr, repo, attempts)
+        journal_push_outcome(task_id, ref, ok, reason, stderr, repo, attempts)
     return ok
 
 
@@ -957,6 +1105,50 @@ def _cat_blobs(repo: Path, oids: list) -> dict:
     return blobs
 
 
+def read_files(task_id: str, rev: str, paths: list) -> dict:
+    """{путь: текст} файлов `paths` ревизии `rev` (sha коммита) ссылки
+    документов задачи; `None` — документ не прочитан ни пакетом, ни
+    запасным `gitcmd.show`, либо blob не расшифровался (SPEC
+    01M8WSW1GDQ83175PH1JEKVTGJ, требования 2-3)."""
+    return _read_files(task_repo(task_id), rev, paths)
+
+
+def _read_files(repo: Path, rev: str, paths: list) -> dict:
+    """Содержимое — одним `git cat-file --batch` на `<rev>:<путь>` через
+    `gitcmd.carpentry`; путь без blob в ответе пакета (`missing`,
+    подмодуль, путь в кавычках, отказ) дочитывает прежний `gitcmd.show` —
+    его подменяют лёгкие песочницы."""
+    if repo == _NO_REPO:
+        return {rel: None for rel in paths}
+    batched = [rel for rel in paths if not rel.startswith('"')]
+    blobs = dict(zip(batched, _cat_paths(repo, rev, batched)))
+    files = {}
+    for rel in paths:
+        data = blobs.get(rel)
+        if data is not None:
+            files[rel] = _blob_text(data)
+        else:
+            files[rel], _ = gitcmd.show(rev, rel, repo=repo)
+    return files
+
+
+def _cat_paths(repo: Path, rev: str, paths: list) -> list:
+    """Байты blob `<rev>:<путь>` по порядку `paths`; `None` — пакет не дал
+    содержимого blob."""
+    if not paths:
+        return []
+    try:
+        res = gitcmd.carpentry(repo, ["cat-file", "--batch"], dict(os.environ),
+                               input=b"".join(os.fsencode(f"{rev}:{rel}\n")
+                                              for rel in paths),
+                               text=False)
+    except OSError:
+        return [None] * len(paths)
+    if res.returncode != 0 or not isinstance(res.stdout, bytes):
+        return [None] * len(paths)
+    return docs_batch.batch_blobs(res.stdout, len(paths))
+
+
 def _blob_text(data: bytes) -> str | None:
     """Текст blob так же, как его отдал бы `gitcmd.show` (`text=True`):
     кодировка локали строго, универсальные переводы строк; не
@@ -1006,8 +1198,10 @@ def materialize_task_dir(task_id: str, dest_root: Path,
     Ветки нет, или git не ответил на любой из шагов — тихая деградация
     (AC-2): диск не трогается вовсе, возвращается пустая строка. Голова
     ветки читается ОДИН раз в начале (`gitcmd.branch_head_sha`) и дальше
-    используется как ревизия для `ls_tree_files`/`show` — атомарный
-    снимок, не гоняющаяся за движущимся именем ветки между вызовами.
+    используется как ревизия для `ls_tree_files` и чтения содержимого
+    (`read_files`: один пакет `cat-file`, запасной `show` по файлу) —
+    атомарный снимок, не гоняющаяся за движущимся именем ветки между
+    вызовами.
 
     Для проверяющих ролей чужие записки первого уровня убираются до
     возврата вызывающему; одноимённые файлы в подкаталогах остаются.
@@ -1029,11 +1223,11 @@ def materialize_task_dir(task_id: str, dest_root: Path,
     if paths is None:
         restrict_materialized_notes(task_id, dest_root, role)
         return ""
+    paths = [rel for rel in paths if rel.startswith(prefix)]
+    texts = _read_files(repo, head, paths)
     wanted = {}
     for rel in paths:
-        if not rel.startswith(prefix):
-            continue
-        text, _ = gitcmd.show(head, rel, repo=repo)
+        text = texts[rel]
         if text is not None:
             wanted[rel] = text
         elif role in CHECKING_ROLES:

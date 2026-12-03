@@ -94,7 +94,7 @@ class WorkflowMergeabilityTest(unittest.TestCase):
                                      call_count)
 
     def test_full_suite_jobs_use_open_pr_only_on_task_push(self):
-        """Ловит мутацию: условие полного набора снимает push main или
+        """Ловит мутацию: условие полного набора или его частей снимает push main или
         pull_request, либо использует open_pr без ограничения веткой task/.
         """
         workflow = WORKFLOW.read_text(encoding="utf-8")
@@ -104,9 +104,10 @@ class WorkflowMergeabilityTest(unittest.TestCase):
         self.assertEqual(step_condition.group(1),
                          "github.event_name == 'push' && "
                          "startsWith(github.ref, 'refs/heads/task/')")
-        jobs = re.findall(r"^  (python|python-min):\n(.*?)(?=^  [\w-]+:|\Z)",
+        jobs = re.findall(r"^  (python|python-part|python-min):\n(.*?)(?=^  [\w-]+:|\Z)",
                           workflow, re.MULTILINE | re.DOTALL)
-        self.assertEqual({name for name, _ in jobs}, {"python", "python-min"})
+        self.assertEqual({name for name, _ in jobs},
+                         {"python", "python-part", "python-min"})
         for name, body in jobs:
             with self.subTest(job=name):
                 condition = re.search(r"^    if: (.+)$", body, re.MULTILINE)

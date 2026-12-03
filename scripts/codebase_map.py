@@ -346,11 +346,27 @@ def render(modules, resolved_imports, imported_by, sha: str) -> str:
     return "\n".join(lines).rstrip("\n") + "\n"
 
 
+def build_text(root: Path, sha: str) -> str:
+    """Текст карты дерева `root` с `built_at_sha: <sha>` — в памяти, без
+    записи на диск: им пользуются и `main`, и сборка брифа пульта (SPEC
+    01M8WA24FQVXAAG8VJ1P7D3KW9, требование 2), которой запись в главную
+    копию запрещена."""
+    return render(*build_modules(root), sha)
+
+
+def content_without_sha(text: str) -> str:
+    """Текст карты без строк `built_at_sha:` — сверка содержимым: sha
+    меняется на каждой сборке и сам по себе не отличие карты. Правило —
+    как у `fsm_postmerge._map_content_without_sha`: оставшиеся строки
+    склеены переводом строки, хвостовой перевод строки не сохраняется."""
+    return "\n".join(line for line in text.splitlines()
+                     if not line.startswith("built_at_sha:"))
+
+
 def main() -> int:
     root = repo_root(Path(__file__).resolve().parent)
     sha = git_head_sha(root)
-    modules, resolved_imports, imported_by = build_modules(root)
-    text = render(modules, resolved_imports, imported_by, sha)
+    text = build_text(root, sha)
 
     output_path = root / OUTPUT_PATH
     output_path.parent.mkdir(parents=True, exist_ok=True)

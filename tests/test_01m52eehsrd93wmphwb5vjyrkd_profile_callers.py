@@ -222,7 +222,7 @@ class FixtureLongLived{cls}Test(unittest.TestCase):
 
         Ловит мутацию: фикстура песочницы — сумма перестаёт совпадать.
         """
-        seed = random.randrange(1 << 30)
+        seed = 20261202
         self.assertEqual(1 + 1, 2, f"зерно: {{seed}}")
 '''
 
@@ -816,7 +816,7 @@ class ProfileCallersSandbox(RealGitSandbox):
                 task, out, plank, repeats = self.run_in_dev()
                 return task, out, (plank, repeats)[index]
             return run
-        return [
+        found = [
             ("автогейт приёмки", self.run_autogate, False, None),
             ("approve на acceptance", lambda: self.run_approve(False),
              False, None),
@@ -843,8 +843,13 @@ class ProfileCallersSandbox(RealGitSandbox):
             ("сухой сбор tests_writing с долгоживущим файлом",
              lambda: self.run_tests_writing(True), True, None),
             ("прогон планки in_dev -> verifying", in_dev(0), True, None),
-            ("повторы долгоживущих файлов с зерном", in_dev(1), True, None),
         ]
+        # У задачи артели повторов с зерном нет: её случайный вход судит
+        # гейт формы (SPEC 01M8W8S2RTQNM3BG6YGGKM585K, требование 5).
+        if self.kind != ARTEL_PULT:
+            found.append(("повторы долгоживущих файлов с зерном", in_dev(1),
+                          True, None))
+        return found
 
 
 def capture_out(fn, *args, **kwargs) -> str:

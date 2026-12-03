@@ -51,6 +51,39 @@ AUTOGATE_ENV_REFUSAL_ACTION = "автогейт acceptance: отказ окру�
 _TIMEOUT_NOTE_START = "прогон полного набора tests/ превысил "
 
 
+_TESTS_WRITING_ENTRY_ACTION = "state -> tests_writing"
+
+
+def green_birth_stop_reason(conn, task_id: str) -> str | None:
+    """Причина остановки автогейта (SPEC 01M8W8RT0K7WCHN46FJC6WQEMT,
+    требование 6; ADR-0033 п.14, А7в): последняя после последнего входа в
+    `tests_writing` запись гейта честного FAIL_TO_PASS о засчитанных
+    зелёными долгоживущих тестах несёт узлы — приёмку решает Оператор с
+    прогоном мутаций. Запись «нет» или её отсутствие — `None`."""
+    # Отложенный импорт: модуль гейта тянет цепочку, ведущую обратно в
+    # переходы FSM, которые импортируют этот модуль.
+    from .advance_gates import tests_writing
+    detail = None
+    for row in store.task_steps(conn, task_id):
+        if row["action"] == _TESTS_WRITING_ENTRY_ACTION:
+            detail = None
+        elif row["action"] == tests_writing.GREEN_LONG_LIVED_COUNTED_ACTION:
+            detail = row["detail"] or ""
+    if not detail or detail == tests_writing.GREEN_LONG_LIVED_NONE:
+        return None
+    return (f"{models.AUTOGATE_REFUSAL_PREFIX}тесты засчитаны зелёным с "
+            f"рождения — нужна приёмка с прогоном мутаций: {detail}")
+
+
+def _green_birth_stop(task_id: str) -> str | None:
+    """`green_birth_stop_reason` по журналу БД пульта, не по `conn`
+    вызывающего — тот же приём, что `_plank_rule`; БД нет или она
+    непригодна — нет и журнала задачи."""
+    if not store.db_usable():
+        return None
+    return green_birth_stop_reason(store.db(), task_id)
+
+
 def autogate_refusal_class(reason: str) -> str | None:
     """Вид отказа класса «окружение» (`acceptance.FULL_SUITE_TIMEOUT` —
     «таймаут прогона», «машина занята») по причине отказа автогейта;
@@ -329,6 +362,9 @@ def _autogate_conditions(conn, task_id: str, t, acc_tdir: Path,
         return ok, f"автогейт: {exc}"
     if trial is not None:
         return ok, f"автогейт: {trial}"
+    green_birth = _green_birth_stop(task_id)
+    if green_birth is not None:
+        return ok, green_birth
 
     # Правило планки — до чтения планки: `.jsx`-планка иначе получила бы
     # прежнюю причину «каталог пуст» (SPEC 01M59KMPG2ZMK10V556VZVQD65,

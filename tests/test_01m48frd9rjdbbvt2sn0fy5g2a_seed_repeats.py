@@ -184,8 +184,10 @@ def word(rng: random.Random, length: int = 6) -> str:
 
 
 class SeedRepeatSandbox(GitignoreCommittedRealGitSandbox):
-    """Задача артели в `in_dev`: документы в ссылке документов, свой
-    долгоживущий файл в ветке и в origin, перечень сумм в дереве лока."""
+    """Канареечная задача артели в `in_dev`: документы в ссылке документов,
+    свой долгоживущий файл в ветке и в origin, перечень сумм в дереве лока.
+    Канареечная — повтор с зерном остался только у задач, которых не судит
+    гейт формы тестов (SPEC 01M8W8S2RTQNM3BG6YGGKM585K)."""
 
     def setUp(self):
         super().setUp()
@@ -318,7 +320,7 @@ class SeedRepeatSandbox(GitignoreCommittedRealGitSandbox):
                           f"{digest}  {self.rel}\n"}, "перечень долгоживущих")
         store.update_task(store.db(), self.task_id,
                           tests_locked_sha=self.docs_head(), state="in_dev",
-                          draft_mr_created=1)
+                          draft_mr_created=1, is_canary=1)
         store.record_fixation(store.db(), self.task_id)
 
     def advance(self) -> str:
@@ -348,7 +350,7 @@ class SeedRepeatSandbox(GitignoreCommittedRealGitSandbox):
 class SeedDependentEscalationTest(SeedRepeatSandbox):
 
     def test_ac4_red_only_in_repeat_escalates_with_node_and_seeds(self):
-        """Файл с импортом `random`, зелёный в первом прогоне и красный в части повторов, переводит задачу в `escalated` с узлом теста и зёрнами красных повторов.
+        """Файл с импортом `random`, зелёный в первом прогоне и красный в части повторов, переводит канареечную задачу в `escalated` с узлом теста и зёрнами красных повторов.
 
         Сценарий: долгоживущий файл задачи импортирует `random` (форма
         импорта — от зерна), зелен на первом запуске и красен на непустом
@@ -401,7 +403,7 @@ class SeedRepeatCountTest(SeedRepeatSandbox):
         self.assertEqual(self.executions(), expected_runs, context)
 
     def test_ac5_green_random_file_runs_one_plus_configured_repeats(self):
-        """Зелёный во всех прогонах файл с импортом `random` проходит в `verifying`, исполнен ровно 1 + N раз при N из конфига.
+        """Зелёный во всех прогонах файл с импортом `random` канареечной задачи проходит в `verifying`, исполнен ровно 1 + N раз при N из конфига.
 
         Сценарий: долгоживущий файл задачи импортирует `random` и зелен на
         любом запуске; `advance` из `in_dev` без подмены константы. Задача в
@@ -420,7 +422,7 @@ class SeedRepeatCountTest(SeedRepeatSandbox):
         self.assert_passes_with_runs(1 + repeats, out)
 
     def test_ac5_patched_constant_changes_repeat_count(self):
-        """Подменённое значение константы повторов читается в момент рубежа: файл исполнен 1 + подменённое N раз.
+        """Подменённое значение константы повторов читается в момент рубежа: файл канареечной задачи исполнен 1 + подменённое N раз.
 
         Сценарий: на время `advance` `config.LONG_LIVED_SEED_REPEATS`
         подменён случайным значением 1..5, отличным от исходного; файл
@@ -446,7 +448,7 @@ class SeedRepeatCountTest(SeedRepeatSandbox):
 class NoSeedSingleRunTest(SeedRepeatSandbox):
 
     def test_ac6_file_without_random_import_runs_once(self):
-        """Долгоживущий файл без импорта `random` на переходе `in_dev -> verifying` исполнен ровно один раз.
+        """Долгоживущий файл канареечной задачи без импорта `random` на переходе `in_dev -> verifying` исполнен ровно один раз.
 
         Сценарий: файл задачи не импортирует `random` (слово «random» есть
         только в его докстринге), печатает «зерно: …» и красен на любом
@@ -490,7 +492,7 @@ class RedFirstRunTest(SeedRepeatSandbox):
         self.assertEqual(self.executions(), 1, context)
 
     def test_ac7_red_long_lived_first_run_refuses_without_repeats(self):
-        """Долгоживущий файл с `random`, красный в первом прогоне, даёт прежний отказ «приёмочные тесты красные» без повторов.
+        """Долгоживущий файл канареечной задачи с `random`, красный в первом прогоне, даёт прежний отказ «приёмочные тесты красные» без повторов.
 
         Сценарий: файл задачи импортирует `random`, красен на первом запуске
         (на повторах — от зерна, зелен или красен). После `advance` из
@@ -510,7 +512,7 @@ class RedFirstRunTest(SeedRepeatSandbox):
         self.assert_plain_refusal(out)
 
     def test_ac7_red_plank_first_run_refuses_without_repeats(self):
-        """Красная планка при зелёном долгоживущем файле с `random` даёт прежний отказ без повторов файла.
+        """Красная планка канареечной задачи при зелёном долгоживущем файле с `random` даёт прежний отказ без повторов файла.
 
         Сценарий: файл планки красен, долгоживущий файл задачи импортирует
         `random` и зелен на любом запуске. После `advance` из `in_dev`

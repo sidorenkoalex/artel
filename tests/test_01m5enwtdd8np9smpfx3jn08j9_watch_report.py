@@ -234,8 +234,11 @@ class Ac7ReportTest(JournalSandbox):
         only_pytest = f"{sum(pytest_sec):.2f}"
         context = self.note(f"pytest {pytest_sec}, vitest {vitest_sec}\n"
                             f"раздел:\n{section}")
-        self.assertIn(f"{total} с", section, context)
-        self.assertNotIn(f"{only_pytest} с", section, context)
+        self.assertRegex(section, rf"(?<![\d.,]){re.escape(total)} с",
+                         context)
+        self.assertNotRegex(section,
+                            rf"(?<![\d.,]){re.escape(only_pytest)} с",
+                            context)
 
 
 if __name__ == "__main__":

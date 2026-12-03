@@ -447,8 +447,10 @@ _JUNIT_NAME_SEP = "::"
 
 def in_outcome_bounds(profile) -> bool:
     """Профиль в границе проверок исхода тестов критериев (требование 2):
-    компонент записи `components:` с `report`. Артель, `test_profile` (в
-    том числе `pytest-own` с `report`) и компоненты без `report` — вне."""
+    компонент записи `components:` с `report` — у пульта с 02.12 (запись
+    `artel` — компонент `default`, ADR-0033 п.4) и у внешних проектов.
+    `test_profile` (в том числе `pytest-own` с `report`) и компоненты без
+    `report` — вне."""
     return (profile is not None and project_profile.reported(profile)
             and bool(getattr(profile, "from_components", False)))
 
@@ -595,22 +597,35 @@ def is_repeat(where) -> bool:
 def record_criterion(record, cfile: CriterionFile) -> int | None:
     """Номер критерия записи по метке в последнем сегменте полного имени
     (требование 3): `AC-<n>: ` в начале — у файла с меткой, `test_ac<n>_`
-    — у pytest; `None` — запись не тест критерия."""
+    — у pytest; `None` — запись не тест критерия. У pytest хвост варианта
+    `parametrize` снимается до разбиения: он сам может нести `::`. Имя
+    vitest — строка, `[` в нём не вариант; файл с меткой `AC-<n>: ` в
+    отчёте `junit-xml` — не pytest, хвоста у него нет."""
     where = record_location(record)
     if where is None:
         return None
-    sep = (_VITEST_NAME_SEP if cfile.profile.report == project_profile.REPORT_VITEST
-           else _JUNIT_NAME_SEP)
-    last = where[2].rsplit(sep, 1)[-1]
+    vitest = cfile.profile.report == project_profile.REPORT_VITEST
+    sep = _VITEST_NAME_SEP if vitest else _JUNIT_NAME_SEP
+    name = where[2]
+    if not cfile.labelled and not vitest:
+        name = node_test_name(name)
+    last = name.rsplit(sep, 1)[-1]
     match = (_AC_LABEL_HEAD if cfile.labelled else _PYTEST_LABEL_HEAD).match(last)
     return int(match.group(1)) if match else None
+
+
+def node_test_name(full_name: str) -> str:
+    """Полное имя записи без хвоста варианта `parametrize`: хвост — с первой
+    `[` всего имени, не сегмента по `::` (хвост сам может нести `::`; имена
+    класса и функции Python `[` не содержат)."""
+    return full_name.split("[", 1)[0]
 
 
 def file_records(files: list[CriterionFile], runs: dict) -> dict:
     """{файл: [записи]} — записи прогона компонента файла (`runs`: имя
     компонента -> записи `CaseResult`) с путём файла. Элементу узла функции
-    общего файла — только записи его функции; элемент с `problem` записей
-    не получает."""
+    общего файла — только записи его функции, в том числе всех её вариантов
+    `parametrize`; элемент с `problem` записей не получает."""
     found: dict = {f: [] for f in files}
     by_key: dict = {}
     nodes: dict = {}
@@ -632,7 +647,8 @@ def file_records(files: list[CriterionFile], runs: dict) -> dict:
             if cfile is not None:
                 found[cfile].append(record)
             for node in nodes.get(key, ()):
-                if node.name == f"{node.rel}{guard.TEST_NAME_SEP}{where[2]}":
+                test_name = node_test_name(where[2])
+                if node.name == f"{node.rel}{guard.TEST_NAME_SEP}{test_name}":
                     found[node].append(record)
     return found
 
@@ -971,8 +987,14 @@ def _acceptance_run_body(conn, task_id: str, t, tdir, target: str,
             conn, task_id, decision.profile, acc_tdir, run_cwd, long_lived,
             records):
         return True
-    if long_lived and _seed_repeats_escalate(conn, task_id, t, long_lived,
-                                             run_cwd, command):
+    # Задачу, которую судит гейт формы, повтор не гоняет: её случайный вход
+    # судит правило узла формы (SPEC 01M8W8S2RTQNM3BG6YGGKM585K, требование
+    # 5). Импорт здесь: `test_form` через `test_integrity` импортирует этот
+    # модуль.
+    from .test_form import applies as form_applies
+    if long_lived and not form_applies(conn, task_id, t) and \
+            _seed_repeats_escalate(conn, task_id, t, long_lived, run_cwd,
+                                   command):
         return True
     if long_lived is None:
         card = acceptance.summary(acc_tdir, branch=t["branch"],

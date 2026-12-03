@@ -13,7 +13,7 @@ import ast
 
 from scripts import guard
 
-from .. import gitcmd, repo_context, store, workspace
+from .. import gitcmd, repo_context, store, test_lint, workspace
 from ._base import GateRefusal
 from .test_integrity import _pair
 
@@ -50,7 +50,20 @@ def form_findings(triples: list[tuple[str, str | None, str]]) -> list[str]:
                                                    lint_base=lint_base)
         errors += guard.pytest_style_errors_from_files([(path, head)],
                                                        lint_base=lint_base)
+        # Правило случайного входа — у всех путей, и у помощников песочницы.
+        errors += [f"{key}: {text}" for key, texts
+                   in test_lint.random_input_findings(head, path, base).items()
+                   for text in texts]
     return errors
+
+
+def applies(conn, task_id: str, t) -> bool:
+    """Гейт формы судит задачу: артель и не канарейка — как у гейта
+    сетевых адресов. Это же условие снимает повторы долгоживущих файлов с
+    зерном на рубеже приёмки (SPEC 01M8W8S2RTQNM3BG6YGGKM585K, требование
+    5): случайный вход у такой задачи судит правило узла."""
+    return not t["is_canary"] and repo_context.is_artel(
+        store.task_target(conn, task_id))
 
 
 def _hint(task_id: str) -> str:
@@ -68,9 +81,7 @@ def form_gate(conn, task_id: str, t) -> GateRefusal | None:
     """Форма добавленных и изменённых функций `tests/**/*.py` ветки задачи
     против её базы сравнения. Только артель и не канарейка — как у гейта
     сетевых адресов. Сбой git — отказ, а не пропуск (ADR-0002)."""
-    if t["is_canary"]:
-        return None
-    if not repo_context.is_artel(store.task_target(conn, task_id)):
+    if not applies(conn, task_id, t):
         return None
     branch = t["branch"]
     repo = workspace.task_repo(task_id)

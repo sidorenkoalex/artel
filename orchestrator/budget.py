@@ -366,14 +366,44 @@ def check_epic_alert(conn, task_id: str) -> None:
     print(f"[{task_id}] ВНИМАНИЕ: {text}")
 
 
+def task_spent(t: sqlite3.Row) -> float:
+    """Траты задачи для потолка — `spent_with_estimate`, округлённая до
+    центов в одной точке (тот же приём, что `epic_spent`): ошибка
+    представления дробных долларов ($19,99 + $0,15 + $4,86 = 24.999…)
+    иначе прячет ровно исчерпанный потолок, а тексты показывают «$25.00».
+    Её зовут и `budget_block`, и `enforce_budget`: сравнение и тексты
+    берут одно значение."""
+    return round(spent_with_estimate(t), 2)
+
+
+def _cents(usd: float) -> int:
+    """Доллары в целые центы округлением до ближайшего, не отбрасыванием:
+    `int(2.03 * 100) == 202`."""
+    return round(usd * 100)
+
+
+def budget_exhausted(spent: float, budget: float) -> bool:
+    """Траты не меньше потолка — сравнение в целых центах."""
+    return _cents(spent) >= _cents(budget)
+
+
+def budget_warning(spent: float, budget: float) -> bool:
+    """Траты не ниже порога `config.BUDGET_ALERT_RATIO` потолка — в целых
+    центах, как `epic_envelope_warning`: порог 70 % от $8,30 в дробных
+    долларах — 5.8100000000000005, и ровно $5,81 предупреждения не дали
+    бы. Процент берётся из константы при каждом вызове."""
+    percent = round(config.BUDGET_ALERT_RATIO * 100)
+    return _cents(spent) * 100 >= _cents(budget) * percent
+
+
 def budget_block(t: sqlite3.Row) -> str | None:
     """Сообщение, почему `run` не стартует по бюджету, или None.
 
     Потолок ≤ 0 (или NULL в БД прошлых версий) — потолка нет: иначе задача
     без бюджета эскалировалась бы на первом же шаге при нулевом расходе.
     """
-    budget, spent = t["budget_usd"] or 0.0, spent_with_estimate(t)
-    if budget <= 0 or spent < budget:
+    budget, spent = t["budget_usd"] or 0.0, task_spent(t)
+    if budget <= 0 or not budget_exhausted(spent, budget):
         return None
     return (f"[{t['id']}] бюджет исчерпан: ${spent:.2f} из ${budget:.2f} — "
             f"агент не запускается.\n"
@@ -387,11 +417,11 @@ def enforce_budget(conn, task_id: str, state: str) -> bool:
     Считает по свежим значениям из БД — стоимость шага туда уже прибавлена.
     """
     t = store.get_task(conn, task_id)
-    budget, spent = t["budget_usd"] or 0.0, spent_with_estimate(t)
+    budget, spent = t["budget_usd"] or 0.0, task_spent(t)
     if budget <= 0:
         return False
 
-    if spent >= budget:
+    if budget_exhausted(spent, budget):
         # Точка возврата (T006): шаг мог отработать успешно, и возвращать
         # задачу из escalated надо туда, где она стояла, а не в разработку.
         store.update_task(conn, task_id, escalated_from=state)
@@ -412,7 +442,7 @@ def enforce_budget(conn, task_id: str, state: str) -> bool:
         print(f"  дальше: artel.py budget {task_id} <usd>  (или kill)")
         return True
 
-    if spent >= budget * config.BUDGET_ALERT_RATIO:
+    if budget_warning(spent, budget):
         detail = (f"израсходовано ${spent:.2f} из ${budget:.2f} — "
                   f"больше {int(config.BUDGET_ALERT_RATIO * 100)}% бюджета")
         # Ключ подавления — не текст, а пересечённый порог (SPEC требование

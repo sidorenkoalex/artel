@@ -98,28 +98,62 @@ class FreshMapTextTest(BriefUnitTest):
         self.assertEqual(text, MAP_FRESH)
 
     def test_stale_map_is_regenerated_and_the_new_text_is_used(self):
-        regenerated = MAP_FRESH.replace("aaaa", "bbbb")
+        """Стухшая по git карта: бриф получает построенный в памяти текст,
+        если он отличается от закоммиченного по содержимому, и закоммиченный
+        текст байт в байт, если отличие только в строке `built_at_sha`.
 
-        def fake_run(cmd, **kwargs) -> subprocess.CompletedProcess:
-            (self.root / "docs" / "codebase-map.md").write_text(
-                regenerated, encoding="utf-8")
-            return subprocess.CompletedProcess(cmd, 0, "", "")
+        Ловит мутацию: сверка содержимым не сделана (бриф всегда получает
+        построенный текст) либо сравнение учитывает `built_at_sha` — во
+        втором случае текст не равен закоммиченному."""
+        from scripts import codebase_map
+        self.assertTrue(hasattr(codebase_map, "build_text"),
+                        "функции codebase_map.build_text ещё нет")
+        self.assertTrue(hasattr(brief, "reset_map_build_cache"),
+                        "функции brief.reset_map_build_cache ещё нет")
+        head = "cccc000011112222333344445555666677778888"
+        stale_git = fake_git_for({
+            "diff": (0, "orchestrator/runner.py\n", ""),
+            "rev-parse": (0, head + "\n", "")})
+        regenerated = MAP_FRESH.replace("# Карта", "# Карта с новым модулем")
+        only_sha = MAP_FRESH.replace("aaaa", "bbbb")
 
-        with mock.patch.object(gitcmd, "git",
-                               fake_git_stale("orchestrator/runner.py")), \
-                mock.patch("subprocess.run", side_effect=fake_run):
+        brief.reset_map_build_cache()
+        with mock.patch.object(gitcmd, "git", stale_git), \
+                mock.patch.object(codebase_map, "build_text",
+                                  return_value=regenerated):
             text = brief.fresh_map_text(store.db(), "T001")
-
         self.assertEqual(text, regenerated)
 
+        brief.reset_map_build_cache()
+        with mock.patch.object(gitcmd, "git", stale_git), \
+                mock.patch.object(codebase_map, "build_text",
+                                  return_value=only_sha):
+            text = brief.fresh_map_text(store.db(), "T001")
+        self.assertEqual(text, MAP_FRESH,
+                         "отличие только в built_at_sha — закоммиченный текст")
+
     def test_failed_regeneration_marks_the_text_and_raises_an_alert(self):
-        fail = subprocess.CompletedProcess(
-            ["python3"], 1, "", "стенд: генератор упал")
+        """Сбой сборки карты в памяти или чтения HEAD главной копии —
+        пометка «КАРТА НЕАКТУАЛЬНА», исходная карта и алерт.
+
+        Ловит мутацию: исключение `codebase_map.build_text` проглочено и
+        карта отдана без пометки и алерта, или уронило сборку брифа; отказ
+        или пустой вывод `rev-parse HEAD` проигнорирован — карта строится
+        без пометки и алерта."""
+        from scripts import codebase_map
+        self.assertTrue(hasattr(codebase_map, "build_text"),
+                        "функции codebase_map.build_text ещё нет")
+        self.assertTrue(hasattr(brief, "reset_map_build_cache"),
+                        "функции brief.reset_map_build_cache ещё нет")
+        head = "dddd000011112222333344445555666677778888"
+        stale = (0, "orchestrator/runner.py\n", "")
         conn = store.db()
 
-        with mock.patch.object(gitcmd, "git",
-                               fake_git_stale("orchestrator/runner.py")), \
-                mock.patch("subprocess.run", return_value=fail):
+        brief.reset_map_build_cache()
+        with mock.patch.object(gitcmd, "git", fake_git_for({
+                    "diff": stale, "rev-parse": (0, head + "\n", "")})), \
+                mock.patch.object(codebase_map, "build_text",
+                                  side_effect=RuntimeError("стенд: генератор упал")):
             text = brief.fresh_map_text(conn, "T001")
 
         self.assertIn("КАРТА НЕАКТУАЛЬНА", text)
@@ -131,12 +165,35 @@ class FreshMapTextTest(BriefUnitTest):
             any("стенд: генератор упал" in (r["message"] or "") for r in rows),
             "алерт о сбое регенерации не найден")
 
+        for case, answer in (("код", (128, "", "fatal: стенд: HEAD не прочитан")),
+                             ("пусто", (0, "", ""))):
+            brief.reset_map_build_cache()
+            conn.execute("DELETE FROM alerts")
+            conn.commit()
+            with mock.patch.object(gitcmd, "git", fake_git_for({
+                        "diff": stale, "rev-parse": answer})), \
+                    mock.patch.object(codebase_map, "build_text") as build:
+                text = brief.fresh_map_text(conn, "T001")
+            self.assertTrue(text.endswith(MAP_FRESH), f"{case}: {text}")
+            self.assertIn("КАРТА НЕАКТУАЛЬНА", text, case)
+            build.assert_not_called()
+            sources = [r["source"] for r in conn.execute(
+                "SELECT source FROM alerts").fetchall()]
+            self.assertIn("brief.codebase_map", sources, case)
+
     def test_no_regeneration_call_when_map_is_fresh(self):
+        """Расхождения по git нет — карта в памяти не строится.
+
+        Ловит мутацию: карта строится на каждой сборке брифа —
+        `codebase_map.build_text` зван."""
+        from scripts import codebase_map
+        self.assertTrue(hasattr(codebase_map, "build_text"),
+                        "функции codebase_map.build_text ещё нет")
         with mock.patch.object(gitcmd, "git", fake_git), \
-                mock.patch("subprocess.run") as run_mock:
+                mock.patch.object(codebase_map, "build_text") as build_mock:
             brief.fresh_map_text(store.db(), "T001")
 
-        run_mock.assert_not_called()
+        build_mock.assert_not_called()
 
     def test_failed_freshness_check_marks_the_text_and_raises_an_alert(self):
         """git не ответил на саму сверку (не только на регенерацию) —
@@ -159,54 +216,47 @@ class FreshMapTextTest(BriefUnitTest):
             "алерт о сбое сверки свежести не найден")
 
     def test_regeneration_restores_the_working_tree_after_reading(self):
-        """Регенерация не должна оставлять незакоммиченную правку в ROOT
-        (REVIEW T028 итерация 1, blocker) — checkout восстанавливает файл
-        сразу после чтения текста в память.
+        """Стухшая карта строится в памяти: рабочее дерево главной копии не
+        тронуто — ни записи карты, ни отката, ни дочернего процесса
+        (SPEC 01M8WA24FQVXAAG8VJ1P7D3KW9, требование 1). Вызовы git — с
+        явным репозиторием `-C <config.ROOT>`, поэтому сверка — сквозь
+        `strip_dash_c`.
 
-        Ловит мутацию: `checkout -- docs/codebase-map.md` после чтения
-        регенерированной карты не вызывается. Вызов — с явным репозиторием
-        `-C <config.ROOT>` (SPEC 01M42PENCS26D0656X8FR7DFA7, требование 4;
-        ADR-0021 п.1), поэтому сверка — сквозь `strip_dash_c`."""
-        regenerated = MAP_FRESH.replace("aaaa", "bbbb")
+        Ловит мутацию: сборка снова идёт генератором дочерним процессом с
+        записью файла (`subprocess.run` зван, байты карты изменились) или
+        откат `git checkout --` остался."""
+        from scripts import codebase_map
+        self.assertTrue(hasattr(codebase_map, "build_text"),
+                        "функции codebase_map.build_text ещё нет")
+        self.assertTrue(hasattr(brief, "reset_map_build_cache"),
+                        "функции brief.reset_map_build_cache ещё нет")
+        head = "eeee000011112222333344445555666677778888"
+        regenerated = MAP_FRESH.replace("# Карта", "# Карта с новым модулем")
+        stale_git = fake_git_for({
+            "diff": (0, "orchestrator/runner.py\n", ""),
+            "rev-parse": (0, head + "\n", "")})
         calls = []
-
-        def fake_run(cmd, **kwargs) -> subprocess.CompletedProcess:
-            (self.root / "docs" / "codebase-map.md").write_text(
-                regenerated, encoding="utf-8")
-            return subprocess.CompletedProcess(cmd, 0, "", "")
 
         def fake_git_with_calls(*args) -> subprocess.CompletedProcess:
             calls.append(args)
-            return fake_git_stale("orchestrator/runner.py")(*args)
+            return stale_git(*args)
 
+        map_path = self.root / "docs" / "codebase-map.md"
+        before = map_path.read_bytes()
+        brief.reset_map_build_cache()
         with mock.patch.object(gitcmd, "git", fake_git_with_calls), \
-                mock.patch("subprocess.run", side_effect=fake_run):
-            brief.fresh_map_text(store.db(), "T001")
+                mock.patch.object(codebase_map, "build_text",
+                                  return_value=regenerated), \
+                mock.patch("subprocess.run") as run_mock:
+            text = brief.fresh_map_text(store.db(), "T001")
 
-        self.assertIn(("checkout", "--", brief.MAP_REL),
-                      [strip_dash_c(c) for c in calls])
-
-    def test_failed_restore_after_regeneration_raises_an_alert(self):
-        regenerated = MAP_FRESH.replace("aaaa", "bbbb")
-
-        def fake_run(cmd, **kwargs) -> subprocess.CompletedProcess:
-            (self.root / "docs" / "codebase-map.md").write_text(
-                regenerated, encoding="utf-8")
-            return subprocess.CompletedProcess(cmd, 0, "", "")
-
-        conn = store.db()
-        with mock.patch.object(
-                gitcmd, "git",
-                fake_git_checkout_fails("orchestrator/runner.py")), \
-                mock.patch("subprocess.run", side_effect=fake_run):
-            text = brief.fresh_map_text(conn, "T001")
-
-        self.assertEqual(text, regenerated, "текст всё равно используется")
-
-        rows = conn.execute("SELECT message FROM alerts").fetchall()
-        self.assertTrue(
-            any("откат правки" in (r["message"] or "") for r in rows),
-            "алерт о неудавшемся откате рабочего дерева не найден")
+        self.assertEqual(text, regenerated)
+        self.assertNotIn("КАРТА НЕАКТУАЛЬНА", text)
+        self.assertEqual(map_path.read_bytes(), before)
+        self.assertEqual(
+            [c for c in (strip_dash_c(c) for c in calls) if c and c[0] == "checkout"],
+            [])
+        run_mock.assert_not_called()
 
 
 class DeveloperBriefTest(BriefUnitTest):
