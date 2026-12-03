@@ -51,7 +51,14 @@ ADR-0033 п.13 (`docs/adr/0033-test-suite-rules.md:31`) запрещает по�
    - а) **обход каталога `tests/`**: вызов `glob`, `rglob`, `iterdir`,
      `walk` у пути либо функций os.walk, os.listdir, os.scandir, glob.glob,
      glob.iglob с путём, где путь идёт от `__file__` (прямо или через имя
-     модуля или функции). Уровень корня: `__file__` с ровно одним шагом
+     модуля или функции). `walk` даёт признак только как функция os.walk
+     или метод `walk` у пути (объекта `Path`); `ast.walk` и `walk` прочих
+     получателей — не обход каталога, признака не дают при любом аргументе.
+     «Путь от `__file__`» (здесь и в 2в(1)) — путь только от голого имени
+     `__file__` и от `<модуль>.__file__`, где модуль — пакет `tests` или
+     модуль `tests.<имя>`; путь от `<модуль>.__file__` модуля вне `tests`
+     (например `orchestrator`) — не путь от `__file__`, признака не даёт.
+     Уровень корня: `__file__` с ровно одним шагом
      вверх (`.parent`, `.resolve().parent`, os.path.dirname один раз) —
      каталог `tests/`, обход от него и от любого пути под ним — признак при
      любых литералах; два шага и больше — корень репозитория.
@@ -246,13 +253,19 @@ AC-1. Обход каталога: находка с адресом функци
 `for d in PULT_DIRS: (ROOT / d).rglob("*.py")` при
 `PULT_DIRS = ("orchestrator", "scripts")` уровня модуля и `ROOT` с двумя
 шагами вверх,
-`tmp_path.rglob("*")`, `(config.ROOT / "tests").glob("*.py")`. Ловит
+`tmp_path.rglob("*")`, `(config.ROOT / "tests").glob("*.py")`,
+`Path(orchestrator.__file__).resolve().parent.rglob("*.py")`, у
+`tree = ast.parse((ROOT / "orchestrator" / "x.py").read_text())` с
+последующим `ast.walk(tree)` при `ROOT` с двумя шагами вверх. Ловит
 мутацию: признак обхода снят либо не видит корня через имя модуля; литерал
 каталога вне `tests/` не освобождает путь; литерал под корнем уровня
 `tests/` или сегмент `..` освобождает путь; шаблон `glob` не учитывается;
 `parents[1]` даёт ложную находку (`parents[k]` считается уровнем «не
 определяется»); `parents[0]` принят за корень репозитория; цикл по перечню
-каталогов вне `tests` даёт находку; перечень с `tests` освобождается.
+каталогов вне `tests` даёт находку; перечень с `tests` освобождается;
+`__file__` модуля вне `tests` принят за каталог `tests/`; `ast.walk` от
+разобранного файла пульта даёт находку (`walk` судится по аргументу у
+любого получателя).
 Поверхность решения: orchestrator.test_lint.suite_subject_findings(source, rel) -> dict
 
 AC-2. Вызов чужого теста: находка у `from tests.test_other import test_x` с
@@ -371,12 +384,12 @@ AC-5. Подключение (один сценарий): ветка задач�
 ## Решения Оператора на гейте SPEC (возврат 2)
 
 Утверждения решений сверены с кодом ветки:
-`tests/test_01m4pmq5fqmev11wpy64g0gnxs_subtest_failures.py:668-669`
-(`with tempfile.TemporaryDirectory() as raw:`,
-`holder = str(Path(raw).resolve())`, далее запуск pytest по `"tests"`);
+`tests/test_01m4pmq5fqmev11wpy64g0gnxs_subtest_failures.py:670`
+(`with tempfile.TemporaryDirectory() as raw:`, следом `holder = str(Path(raw).resolve())`, далее запуск pytest
+по `"tests"`);
 `tests/test_01m5xzskk8gzteca2kwafhe029_ci_full_suite.py:168`
 (`s.rng.choice(('full-suite', 'pytest', 'tests'))` — перечень значений без
-запуска); `tests/test_01m4jmmh70nwjg72g422bfy1kc_bare_python3_guard.py:96-97`
+запуска); `tests/test_01m4jmmh70nwjg72g422bfy1kc_bare_python3_guard.py:94-95`
 (`for directory in PULT_DIRS for path in (ROOT / directory).rglob("*.py")` —
 цикл генератора, поэтому исключение требования 2а покрывает и `for`
 генератора и включения). Все проверки — на строках-образцах (временный
@@ -388,6 +401,27 @@ AC-5. Подключение (один сценарий): ветка задач�
 - Решение 2 (сужение «списка с `pytest`») — требование 2в(1); AC-3.
 - Решение 3 (переменная цикла по перечню каталогов вне `tests`) —
   требование 2а; AC-1.
+
+## Решения Оператора на гейте SPEC (возврат 3)
+
+Утверждения решений сверены с кодом ветки:
+`tests/test_01m3xtfjcc5tg63fhw907gqm4d_launch_hint.py:284`
+(`package = Path(orchestrator.__file__).resolve().parent`, обход
+`package.rglob("*.py")` на `:287`); `orchestrator/test_lint.py:148`
+(`_mentions_file` видит атрибут `__file__` любого модуля — поэтому
+сужение «пути от `__file__`» задаёт требование 2а, а не помощник как есть).
+Все проверки — на строках-образцах (временный дублёр), не на настоящих
+файлах `tests/`. Противоречий с решениями возвратов 1 и 2 нет; решение 1
+уточняет решение 1.4 (корень от `__file__` через имя модуля).
+
+- Решение 1 (`<модуль>.__file__` только у `tests` и `tests.<имя>`) —
+  требование 2а (определение действует и для 2в(1)); AC-1, образец
+  `Path(orchestrator.__file__).resolve().parent.rglob("*.py")`.
+- Решение 2 (`walk` — только os.walk и метод пути) — требование 2а; AC-1,
+  образец `ast.walk(tree)` от `ast.parse((ROOT / "orchestrator" /
+  "x.py").read_text())`.
+- Решение 3 (справочные адреса) — раздел «возврат 2» выше; файлов кода не
+  меняет.
 
 ## Оценка объёма и деление
 
