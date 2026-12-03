@@ -39,7 +39,10 @@ manual-критерии отказывает (`orchestrator/fsm_autogate.py:392`
    2) артефактная ветка — `artifact_source.resolve`; текст
    `tasks/<id>/SPEC.md` этой ветки (`artifact_branch.show`) не прочитан
    (`None`) — `([], <причина>)`, причина содержит «SPEC.md не прочитан»;
-   frontmatter SPEC несёт `skip_tests` — `([], None)`, планка не читается;
+   `guard.requires_ac_markup(<frontmatter SPEC>)` ложно — `([], None)`,
+   планка не читается. Это тот же предикат законно пустой планки, что
+   держат `orchestrator/pull.py:651` и `orchestrator/fsm.py:1462–1465`:
+   SPEC с непустым `skip_tests` либо SPEC с `schema_version` ниже 2;
    3) тексты планки — `_plank_sources` с правилом `None` для правила по
    умолчанию и с правилом иначе; пометки — `guard.scan_ac_content`.
    Причина отказа `_plank_sources` возвращается вторым элементом вместе с
@@ -112,8 +115,12 @@ manual-критерии отказывает (`orchestrator/fsm_autogate.py:392`
      читает номера manual-критериев, журнал и цепочку и даёт номера без
      `pass`, голову и причину чтения; `pending` возвращает их,
      `approve_refusal` собирает из того же прочтения текст отказа.
-   - `approve_refuses(conn, task_id: str, t) -> bool` — при причине
-     `approve_refusal`: запись журнала исполнителем `operator`, действие
+   - `approve_refuses(conn, task_id: str, t) -> bool` — причину берёт
+     вызовом `approve_refusal(conn, task_id, t)`, а номера и голову
+     подсказки (только при причине) — вызовом `pending(conn, task_id, t)`;
+     обе функции зовутся по имени модуля `manual_check`, не через
+     внутренний помощник напрямую, чтобы тесты подменяли их через атрибут
+     модуля. При причине: запись журнала исполнителем `operator`, действие
      «approve отклонён», деталь — причина; печать «[<id>] approve отклонён:
      <причина>» и подсказок с подставленными значениями (полный id задачи,
      номер каждого критерия без отметки `pass` и полный sha головы — оба из
@@ -188,7 +195,7 @@ manual-критерии отказывает (`orchestrator/fsm_autogate.py:392`
 через атрибуты модулей: `manual_check.gitcmd` (`in_repo`),
 `fsm_autogate.artifact_branch` (`ls_tree`, `show`),
 `manual_check.fsm_autogate` (`acceptance_manual_numbers`), `manual_check`
-(`head_chain`, `approve_refusal`), `manual_check.store` (`task_steps`),
+(`head_chain`, `approve_refusal`, `pending`), `manual_check.store` (`task_steps`),
 `artel.manual_check` (`cmd_manual_check`). Такая подмена —
 не проверка git: что git отвечает так, как ждёт разбор, проверяет только
 разовый AC-16. БД — фикстура `tmp_root` (`tests/fixtures.py`) с
@@ -312,6 +319,7 @@ AC-11. (`tests/test_manual_check.py` и `tests/test_artel.py`) фикстура
 AC-12. (`tests/test_fsm.py`) критерий подключения `approve` в состоянии
 `acceptance`, класс исхода — отказ: задача в `acceptance`, подменены через
 атрибуты `manual_check.approve_refusal` → «причина-проверки»,
+`manual_check.pending` → `([], "", None)`,
 `fsm.confirm_fixation` → `True`, `pull.evaluate` — подмена, бросающая
 исключение. После `fsm.cmd_approve(id)` и после
 `fsm.cmd_approve(id, accept_red="основание")` задача остаётся в
@@ -330,8 +338,9 @@ AC-12. (`tests/test_fsm.py`) критерий подключения `approve` �
 
 AC-13. (`tests/test_fsm.py`) критерий подключения `approve` в состоянии
 `merge_gate`, класс исхода — отказ: задача в `merge_gate`, подменены
-`manual_check.approve_refusal` → «причина-проверки», `fsm.confirm_fixation`
-→ `True`, `merge_after.merge_gate_refuses` — подмена, бросающая исключение.
+`manual_check.approve_refusal` → «причина-проверки», `manual_check.pending`
+→ `([], "", None)`, `fsm.confirm_fixation` → `True`,
+`merge_after.merge_gate_refuses` — подмена, бросающая исключение.
 После каждого из `fsm.cmd_approve(id)`, `fsm.cmd_approve(id, fixes_main="основание")`,
 `fsm.cmd_approve(id, during_canary="основание")`,
 `fsm.cmd_approve(id, fresh_suite=True)` задача в `merge_gate`, вывод содержит
@@ -415,13 +424,17 @@ AC-18. (`tests/test_fsm_autogate.py`, докстринг теста содерж
 `ls_tree` → `None`; `ls_tree` → два файла, `show` для одного из них →
 `(None, …)` — причина содержит путь этого файла. При SPEC задачи с
 `skip_tests: <причина>` во frontmatter (текст `tasks/<id>/SPEC.md`,
-возвращаемый подменённой `show`) и пустом каталоге — `([], None)`. `show` для `tasks/<id>/SPEC.md` → `(None, …)` — причина
+возвращаемый подменённой `show`) и пустом каталоге — `([], None)`; то же
+при SPEC с `schema_version: 1` без `skip_tests` и пустом каталоге —
+`([], None)` (предикат `guard.requires_ac_markup`, отдельная функция).
+`show` для `tasks/<id>/SPEC.md` → `(None, …)` — причина
 содержит «SPEC.md не прочитан» (отдельная функция). Задача с непустым
 `tests_locked_sha`, `ls_tree` → `[]` и подменённой через атрибут
 `fsm_autogate.acceptance_gates.long_lived_texts` → `([("tests/test_x.py",
 "# AC-5: manual — …\n")], "")` — `([5], None)` (отдельная функция). Ловит
 мутацию: непрочитанная или пустая планка пропускает `approve` без
-проверки; непрочитанный SPEC.md даёт пропуск; отказ задаче с планкой
+проверки; непрочитанный SPEC.md даёт пропуск; законно пустая планка SPEC
+версии ниже 2 получает вечный отказ; отказ задаче с планкой
 только из долгоживущих файлов.
 Поверхность решения: orchestrator.fsm_autogate.acceptance_manual_numbers(conn, task_id: str, t: dict) -> tuple[list[int], str | None]
 
