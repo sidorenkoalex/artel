@@ -336,6 +336,196 @@ class RefusalsTest(unittest.TestCase):
         self.assertEqual([], self.refusals(
             "Ответ Оператора: вариант A — продолжай штатным путём.\n"))
 
+    def test_ac3_unread_project_record_refuses_id_mandate(self):
+        """Мандат по идентификатору у задачи на записи проекта из нескольких компонентов: запись не прочитана — одна причина «запись проекта не прочитана».
+
+        Группа: долгоживущий
+
+        Сценарий: песочница с БД; в `targets.yaml` — запись проекта с
+        компонентами `backend` и `frontend`, задача на `backend` (по
+        зонам). Чтение компонентов записи
+        (`project_profile.component_profiles`) бросает
+        `targets.TargetsError`. Для двух идентификаторов тестов компонентов
+        записи строка «Ослабление теста по идентификатору разрешено: <id>»
+        даёт ровно одну причину; она называет строку, идентификатор и
+        содержит «запись проекта не прочитана».
+
+        Ловит мутацию: №8 `orchestrator/advance_gates/mandate.py:361`,
+        возврат None вместо причины — сбой чтения записи проекта
+        проглатывается, `refusals` возвращает пустой список, мандат
+        записан без отказа.
+        """
+        from orchestrator import config, project_profile, store, targets
+        from tests.sandbox import TaskIdSchemaConnTmpRootTest, make_project_repo
+
+        sandbox = TaskIdSchemaConnTmpRootTest()
+        sandbox.setUp()
+        self.addCleanup(sandbox.doCleanups)
+        project = "uchmandat"
+        entry = (
+            f"  {project}:\n"
+            f"    forge: github\n"
+            f"    url: https://localhost/artel-tests/{project}\n"
+            f"    base: main\n"
+            f"    token_slot: {project}-token\n"
+            f"    no_paths: []\n"
+            f"    project_skills: []\n"
+            f"    merge_gate: operator\n"
+            f"    components:\n"
+            f"      backend:\n"
+            f"        command: [python3, -m, pytest]\n"
+            f"        report: junit-xml\n"
+            f"        long_lived_dir: backend/tests\n"
+            f"        long_lived_name: test_<id>_<name>.py\n"
+            f"        weakening_scope: [backend/tests/**]\n"
+            f"        mutation_claim_scope: [backend/tests/test_*.py]\n"
+            f"        failure_errors: [AssertionError]\n"
+            f"        tests: [backend/tests/**/test_*.py]\n"
+            f"        paths: [^backend/]\n"
+            f"      frontend:\n"
+            f"        command: [node_modules/.bin/vitest, run, --config, "
+            f"vitest.config.js, --allowOnly=false, --update=false, --retry=0]\n"
+            f"        report: pult-vitest\n"
+            f"        failure_errors: [AssertionError]\n"
+            f"        tests: [frontend/src/**/*.test.jsx]\n"
+            f"        long_lived: frontend/src/<dir>/<name>.<id>.test.jsx\n"
+            f"        weakening_scope: [frontend/src/**]\n"
+            f"        mutation_claim_scope: [frontend/claims/**]\n"
+            f"        paths: [^frontend/]\n")
+        text = config.TARGETS.read_text(encoding="utf-8")
+        config.TARGETS.write_text(text.rstrip("\n") + "\n" + entry,
+                                  encoding="utf-8")
+        make_project_repo(project, origin=False)
+        task_id = "01K0MANDATEAAAAAAAAAAAAAAA"
+        store.insert_task(sandbox.conn, task_id, "Задача на backend", "in_dev",
+                          f"task/{task_id.lower()}-b", project, 25.0)
+        store.update_task(sandbox.conn, task_id,
+                          zones="backend/app.py, backend/seed/")
+        marker = mandate.TEST_ID_MANDATE_MARKER
+        for test_id in ("backend:backend/tests/test_app.py::test_ok",
+                        "frontend:frontend/src/app/button.test.jsx::кнопка"):
+            with self.subTest(test_id=test_id):
+                line = f"{marker} {test_id}"
+                with mock.patch.object(
+                        project_profile, "component_profiles",
+                        side_effect=targets.TargetsError("запись сломана")):
+                    found = mandate.refusals(line + "\n", None,
+                                             conn=sandbox.conn,
+                                             task_id=task_id)
+
+                self.assertEqual(1, len(found), found)
+                self.assertIn(line, found[0])
+                self.assertIn(test_id, found[0])
+                self.assertIn("запись проекта не прочитана", found[0])
+
+    def test_ac4_id_path_outside_component_scope_refused(self):
+        """Идентификатор компонента записи с `report`, путь которого вне области ослабления компонента, — одна причина «путь … вне области … компонента …».
+
+        Группа: долгоживущий
+
+        Сценарий: песочница с БД; в `targets.yaml` — запись проекта с
+        компонентами `backend` (`report: junit-xml`, область
+        `backend/tests/**`) и `frontend` (`report: pult-vitest`, область
+        `frontend/src/**`), задача на `backend` (по зонам). Для
+        идентификатора каждого компонента с путём вне его области строка
+        «Ослабление теста по идентификатору разрешено: <id>» даёт ровно
+        одну причину; она называет строку, идентификатор и содержит «путь
+        <путь> вне области <область> компонента <компонент>».
+
+        Ловит мутацию: №10 `orchestrator/advance_gates/mandate.py:373`,
+        возврат None вместо причины — путь вне области компонента
+        принимается, `refusals` возвращает пустой список.
+        """
+        from orchestrator import config, store
+        from tests.sandbox import TaskIdSchemaConnTmpRootTest, make_project_repo
+
+        sandbox = TaskIdSchemaConnTmpRootTest()
+        sandbox.setUp()
+        self.addCleanup(sandbox.doCleanups)
+        project = "uchmandat"
+        entry = (
+            f"  {project}:\n"
+            f"    forge: github\n"
+            f"    url: https://localhost/artel-tests/{project}\n"
+            f"    base: main\n"
+            f"    token_slot: {project}-token\n"
+            f"    no_paths: []\n"
+            f"    project_skills: []\n"
+            f"    merge_gate: operator\n"
+            f"    components:\n"
+            f"      backend:\n"
+            f"        command: [python3, -m, pytest]\n"
+            f"        report: junit-xml\n"
+            f"        long_lived_dir: backend/tests\n"
+            f"        long_lived_name: test_<id>_<name>.py\n"
+            f"        weakening_scope: [backend/tests/**]\n"
+            f"        mutation_claim_scope: [backend/tests/test_*.py]\n"
+            f"        failure_errors: [AssertionError]\n"
+            f"        tests: [backend/tests/**/test_*.py]\n"
+            f"        paths: [^backend/]\n"
+            f"      frontend:\n"
+            f"        command: [node_modules/.bin/vitest, run, --config, "
+            f"vitest.config.js, --allowOnly=false, --update=false, --retry=0]\n"
+            f"        report: pult-vitest\n"
+            f"        failure_errors: [AssertionError]\n"
+            f"        tests: [frontend/src/**/*.test.jsx]\n"
+            f"        long_lived: frontend/src/<dir>/<name>.<id>.test.jsx\n"
+            f"        weakening_scope: [frontend/src/**]\n"
+            f"        mutation_claim_scope: [frontend/claims/**]\n"
+            f"        paths: [^frontend/]\n")
+        text = config.TARGETS.read_text(encoding="utf-8")
+        config.TARGETS.write_text(text.rstrip("\n") + "\n" + entry,
+                                  encoding="utf-8")
+        make_project_repo(project, origin=False)
+        task_id = "01K0MANDATEBBBBBBBBBBBBBBB"
+        store.insert_task(sandbox.conn, task_id, "Задача на backend", "in_dev",
+                          f"task/{task_id.lower()}-b", project, 25.0)
+        store.update_task(sandbox.conn, task_id,
+                          zones="backend/app.py, backend/seed/")
+        marker = mandate.TEST_ID_MANDATE_MARKER
+        for component, path, scope in (
+                ("backend", "backend/app/test_app.py", "backend/tests/**"),
+                ("frontend", "frontend/other/button.test.jsx",
+                 "frontend/src/**")):
+            with self.subTest(component=component):
+                test_id = f"{component}:{path}::test_ok"
+                line = f"{marker} {test_id}"
+
+                found = mandate.refusals(line + "\n", None, conn=sandbox.conn,
+                                         task_id=task_id)
+
+                self.assertEqual(1, len(found), found)
+                self.assertIn(line, found[0])
+                self.assertIn(test_id, found[0])
+                self.assertIn(f"путь {path} вне области {scope} компонента "
+                              f"{component}", found[0])
+
+    def test_ac5_answer_without_arguments_names_both_missing(self):
+        """`artel.py answer` без аргументов — отказ `SystemExit` «не передан id задачи и файл ответа», а не «не передан файл ответа».
+
+        Группа: долгоживущий
+
+        Сценарий: песочница `TmpRootTest` (пути `config` во временном
+        каталоге — признак рабочей копии снят; признак окружения роли
+        снят), `sys.argv = ["artel.py", "answer"]`, вызов `artel.main()`.
+
+        Ловит мутацию: №45 `orchestrator/artel.py:2361`, вызов удалён —
+        отказ при пустом `rest` снят, команда доходит до следующей
+        проверки и отказывает «answer: не передан файл ответа».
+        """
+        from orchestrator import artel
+        from tests.sandbox import TmpRootTest
+
+        sandbox = TmpRootTest()
+        sandbox.setUp()
+        self.addCleanup(sandbox.doCleanups)
+        with mock.patch.object(sys, "argv", ["artel.py", "answer"]):
+            with self.assertRaises(SystemExit) as caught:
+                artel.main()
+        text = str(caught.exception.code)
+        self.assertIn("answer: не передан id задачи и файл ответа", text)
+        self.assertNotIn("не передан файл ответа", text)
+
 
 if __name__ == "__main__":
     unittest.main()
