@@ -2211,6 +2211,60 @@ class CarpentryGitCallsGoThroughGitcmdTest(unittest.TestCase):
             f"прямые вызовы subprocess.run/Popen вне единого модуля gitcmd: {offenders}")
 
 
+class CiRefSnapshotAroundSuitePartsTest(unittest.TestCase):
+    """Инвариант 33, CI-половина (CR-2026-12-02-1): в задании частей
+    полного набора `python-part` снимок ссылок `refs/heads/`,
+    `refs/artifacts/` стоит до прогона pytest, а повторный снимок и
+    сверка `diff` — после него. Разбор — блоком отступов задания, тем же
+    помощником, что у сторожа инварианта 36."""
+
+    CI_REL = Path(".github/workflows/ci.yml")
+    JOB = "python-part"
+
+    @classmethod
+    def violations(cls, text: str) -> list[str]:
+        block = CiJobsByPushClassInvariantTest._job_block(text, cls.JOB)
+        if not block:
+            return [f"job {cls.JOB} не найден"]
+
+        def first(predicate):
+            return next((i for i, ln in enumerate(block)
+                         if not ln.strip().startswith("#") and predicate(ln)),
+                        None)
+
+        tests = first(lambda ln: "pytest" in ln)
+        before = first(lambda ln: "for-each-ref" in ln and "refs-before.txt" in ln)
+        after = first(lambda ln: "for-each-ref" in ln and "refs-after.txt" in ln)
+        compare = first(lambda ln: "diff" in ln and "refs-before.txt" in ln
+                        and "refs-after.txt" in ln)
+        found = []
+        if tests is None:
+            found.append(f"job {cls.JOB}: нет запуска pytest")
+            return found
+        if before is None or before > tests:
+            found.append(f"job {cls.JOB}: снимок ссылок до прогона "
+                         f"отсутствует или стоит после pytest")
+        if after is None or compare is None or after < tests or compare < after:
+            found.append(f"job {cls.JOB}: сверка ссылок после прогона "
+                         f"отсутствует или стоит до pytest")
+        return found
+
+    def test_repo_part_job_wraps_tests_with_ref_snapshot(self):
+        text = (REPO_ROOT / self.CI_REL).read_text(encoding="utf-8")
+        self.assertEqual([], self.violations(text))
+
+    def test_planted_missing_ref_compare_is_caught(self):
+        """Ловит мутацию: сверка `diff` снимков снята или стоит до pytest —
+        прогон части, создавший ветку в чекауте CI, остаётся зелёным."""
+        text = (REPO_ROOT / self.CI_REL).read_text(encoding="utf-8")
+        planted = text.replace(
+            "diff -u /tmp/refs-before.txt /tmp/refs-after.txt", "true", 1)
+        self.assertNotEqual(text, planted)
+        self.assertTrue(any("после прогона" in v
+                            for v in self.violations(planted)),
+                        self.violations(planted))
+
+
 class NoGlobalSleepPatchInInvariantsTest(unittest.TestCase):
     """SPEC 01M443HPZBMJGCHVGV4JQN88RS, требование 5: этот файл не
     подменяет `time.sleep` на весь процесс.
@@ -2590,7 +2644,8 @@ class CiJobsByPushClassInvariantTest(unittest.TestCase):
     потолка ожидания. Три проверяемых свойства файла:
 
     1. под `on:` нет ключей `paths` / `paths-ignore`;
-    2. job `python` и вынесенный из него `python-min` (SPEC
+    2. job `python` (итог полного набора), его части `python-part`
+       (CR-2026-12-02-1) и вынесенный `python-min` (SPEC
        01M41M6KGWA9PJ6G1KPDC6XY70) не несут условия, исключающего
        `refs/heads/task/`, и не построены как `== 'true'` по output
        соседнего job (упавший `changes` дал бы пустой output и молча снял
@@ -2662,8 +2717,8 @@ class CiJobsByPushClassInvariantTest(unittest.TestCase):
                     found.append(f"job {job}: условие исключает 'artifact/' — {ln.strip()}")
         if any("--artifact-branch" in ln for ln in cls._job_block(text, "guard")):
             found.append("job guard: вызывает режим --artifact-branch")
-        for job, forbidden in (("python", "task/"), ("python-min", "task/"),
-                               ("guard", None)):
+        for job, forbidden in (("python", "task/"), ("python-part", "task/"),
+                               ("python-min", "task/"), ("guard", None)):
             block = cls._job_block(text, job)
             if not block:
                 found.append(f"job {job} не найден")
@@ -2696,6 +2751,20 @@ class CiJobsByPushClassInvariantTest(unittest.TestCase):
             "    if: ${{ !startsWith(github.ref, 'refs/heads/task/') }}\n", 1)
         self.assertNotEqual(text, planted)
         self.assertTrue(any("исключает 'task/'" in v for v in self.violations(planted)),
+                        self.violations(planted))
+
+    def test_planted_task_exclusion_on_part_job_is_caught(self):
+        """Ловит мутацию: задание частей полного набора `python-part` не
+        входит в перечень проверяемых — условие, снимающее части на
+        ветках task/**, проходит, и полный набор ветки задачи не идёт."""
+        text = (REPO_ROOT / self.CI_REL).read_text(encoding="utf-8")
+        planted = text.replace(
+            "  python-part:\n    name: Часть полного набора ${{ matrix.part }}/4\n",
+            "  python-part:\n    name: Часть полного набора ${{ matrix.part }}/4\n"
+            "    if: ${{ !startsWith(github.ref, 'refs/heads/task/') }}\n", 1)
+        self.assertNotEqual(text, planted)
+        self.assertTrue(any("python-part" in v and "исключает 'task/'" in v
+                            for v in self.violations(planted)),
                         self.violations(planted))
 
     def test_planted_fail_open_condition_is_caught(self):
