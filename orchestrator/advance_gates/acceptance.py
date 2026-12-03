@@ -597,13 +597,19 @@ def is_repeat(where) -> bool:
 def record_criterion(record, cfile: CriterionFile) -> int | None:
     """Номер критерия записи по метке в последнем сегменте полного имени
     (требование 3): `AC-<n>: ` в начале — у файла с меткой, `test_ac<n>_`
-    — у pytest; `None` — запись не тест критерия."""
+    — у pytest; `None` — запись не тест критерия. У pytest хвост варианта
+    `parametrize` снимается до разбиения: он сам может нести `::`. Имя
+    vitest — строка, `[` в нём не вариант; файл с меткой `AC-<n>: ` в
+    отчёте `junit-xml` — не pytest, хвоста у него нет."""
     where = record_location(record)
     if where is None:
         return None
-    sep = (_VITEST_NAME_SEP if cfile.profile.report == project_profile.REPORT_VITEST
-           else _JUNIT_NAME_SEP)
-    last = where[2].rsplit(sep, 1)[-1]
+    vitest = cfile.profile.report == project_profile.REPORT_VITEST
+    sep = _VITEST_NAME_SEP if vitest else _JUNIT_NAME_SEP
+    name = where[2]
+    if not cfile.labelled and not vitest:
+        name = node_test_name(name)
+    last = name.rsplit(sep, 1)[-1]
     match = (_AC_LABEL_HEAD if cfile.labelled else _PYTEST_LABEL_HEAD).match(last)
     return int(match.group(1)) if match else None
 
