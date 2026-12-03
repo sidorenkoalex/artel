@@ -15,6 +15,7 @@
 гейта приёмки подменена на `auto`, узел прогона полного набора
 `acceptance.acceptance_suite` подменён и не должен вызываться, планки на
 входе нет.
+Зерно закреплено литералом в фикстуре `rng` (правило А5 поправки ADR-0033).
 """
 import random
 from typing import NamedTuple
@@ -54,10 +55,9 @@ schema_version: 2
 @pytest.fixture
 def rng():
     """Генератор входов теста; зерно печатается."""
-    seed = random.randrange(1 << 30)
-    print(f"зерно: {seed}")
-    gen = random.Random(seed)
-    gen.seed_value = seed
+    gen = random.Random(20261203)
+    gen.seed_value = 20261203
+    print(f"зерно: {gen.seed_value}")
     return gen
 
 

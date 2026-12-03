@@ -20,6 +20,7 @@ bare-`origin` (`make_project_repo`), задача в БД пульта с раб
 
 Входы (имена, значения полей, вариант поломки) — от зерна; зерно печатается
 и входит в текст провала.
+Зерно закреплено литералом в фикстуре `rng` (правило А5 поправки ADR-0033).
 """
 import contextlib
 import difflib
@@ -111,10 +112,9 @@ BREAKS = ("return a - b", "return a * b", "return a + b + 1")
 
 @pytest.fixture
 def rng():
-    seed = random.randrange(1 << 30)
-    print(f"зерно: {seed}")
-    generator = random.Random(seed)
-    generator.seed_value = seed
+    generator = random.Random(20261203)
+    generator.seed_value = 20261203
+    print(f"зерно: {generator.seed_value}")
     return generator
 
 
