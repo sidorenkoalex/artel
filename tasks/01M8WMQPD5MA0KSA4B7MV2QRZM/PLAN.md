@@ -75,6 +75,14 @@ schema_version: 5
    проверка на текущей голове ветки (40c864ca7): `python3 -m pytest
    tests/test_sandbox.py` — 17 passed, 11 subtests; `artel.py plank-run` —
    13 passed.
+3. Ответ Оператора ANSWER-2 (мандат `Ослабление тестов разрешено:
+   tests/test_01m5wdb7jy0vjghvkcaba2qc5t_role_author.py::test_ac9_role_env_carries_commit_author`
+   — находки «помощник word» — сдвиг сквозной нумерации литералов фикстуры
+   `project` после ухода литералов из `make_project_repo`). Файл теста не
+   менялся и не меняется, правок кода не требуется. Проверка на голове
+   40c864ca7: `python3 -m pytest tests/test_sandbox.py
+   tests/test_01m5wdb7jy0vjghvkcaba2qc5t_role_author.py` — 19 passed,
+   11 subtests.
 
 ## Покрытие требований
 
@@ -87,7 +95,7 @@ schema_version: 5
 | 5 | 1 (`no_stand_templates`, `count_git_launches`, `stand_state`, `stand_git`) |
 | 6 | 1 (шаблоны только в `_SANDBOX_CONFIG_DIR`, отдаются копией; `fixtures.py` и `PATCHED_ATTRS` не тронуты) |
 | 7 | 1 (имена и содержимое `_clone_stub_template`, `_real_git_template`, `seed_artel_clone_stub`, `init_bare_origin`, `GITIGNORE_TEXT` не менялись) |
-| 8 | 1, 2 (файлы тестов не правились; находки гейта неослабления закрыты мандатом ANSWER-1) |
+| 8 | 1, 2, 3 (файлы тестов не правились; находки гейта неослабления закрыты мандатами ANSWER-1 и ANSWER-2) |
 
 ## Влияние на систему
 Задевает механизм песочниц, на который опираются инварианты 33, 37, 42

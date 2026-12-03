@@ -1,6 +1,9 @@
 # Записка developer — 01M8WMQPD5MA0KSA4B7MV2QRZM
 
 ## Выяснено
+- Шаг 3 (после ANSWER-2): мандат на role_author.py::test_ac9_role_env_carries_commit_author
+  (сдвиг нумерации литералов фикстуры). Код не менялся; test_sandbox.py +
+  role_author.py — 19 passed, 11 subtests. PLAN.md: шаг 3, ready, guard ок.
 - Шаг 2 (после ANSWER-1): отказ гейта неослабления — перенос литералов git
   из тела `make_project_repo` в построение шаблона; Оператор дал мандат
   `Ослабление тестов разрешено: tests/sandbox.py`. Код не менялся.
