@@ -9,7 +9,8 @@
 - `ls`, `cat`, `ps` в Bash недоступны; читать файлы — Read/python3.
 
 ## Где остановился
-- Полный прогон с моделью: `shards.py sim 10 1`, логи `_sim/sim-<i>.log`, итог `_sim/sim-done`. Дальше — подтвердить кандидатов на базе (`shards.py base N 0 <файлы>`), перечень в SPEC.
+- Шаг 5: `_sim/` снова пропал (кроме refusals.log — там уже full_suite_lock::test_ac9, вне списка аудита). Переписан: `_sim/simplug.py` (pytest-плагин `-p simplug`, env SIM=1, SIMLOG), `_sim/shards.py <tag> <N> <sim> [файлы]` (junit `_sim/<tag>-<i>.xml`). Смоук ок.
+- Полный прогон с моделью: `shards.py sim 10 1` запущен. Дальше — кандидатов на базе (`shards.py base N 0 <файлы>`), перечень в SPEC.
 
 ## Чего не хватило
 - —
