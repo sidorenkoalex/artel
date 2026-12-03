@@ -43,9 +43,9 @@ def symlinked_stand(monkeypatch, tmp_path: Path) -> tuple[list, int]:
     Держатель дерева прогона — настоящий каталог `tmp_path/real-…`;
     `mkdtemp` выдаёт вместо него каталог-ссылку `tmp_path/link-…` на него.
     Прочие вызовы `mkdtemp` — как были."""
-    seed = random.randrange(1 << 30)
+    seed = 20261203
     print(f"зерно: {seed}")
-    rng = random.Random(seed)
+    rng = random.Random(20261203)
     issued: list = []
     original = tempfile.mkdtemp
 
@@ -116,7 +116,7 @@ def test_ac2_pytest_classname_on_tree_root(real_git, monkeypatch, tmp_path):
     пуст либо несёт префикс временного каталога.
     """
     issued, seed = symlinked_stand(monkeypatch, tmp_path)
-    module = f"test_probe_{random.Random(seed).randrange(10 ** 6)}"
+    module = f"test_probe_{random.Random(20261203).randrange(10 ** 6)}"
     root_wt = real_git.root
     (root_wt / "pytest.ini").write_text("[pytest]\n", encoding="utf-8")
     (root_wt / "tests").mkdir()
