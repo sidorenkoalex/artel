@@ -65,3 +65,45 @@ def test_hash_without_space_is_value(initialized_tmp_root):
     assert run("target-set", "sandbox", "policy.ref_required", "a#b")
     data = yamlmini.mapping(local_file().read_text(encoding="utf-8"))
     assert data["targets"]["sandbox"]["policy"]["ref_required"] == "a#b"
+
+
+def test_ac2_backup_copy_is_0600_and_never_overwrites(tmp_root):
+    """Копия прежнего файла записи проектов — права 0600 при umask 0o022, без перезаписи.
+
+    Группа: долгоживущий
+
+    При umask 0o022 (выставлен и возвращён в самом тесте) и `config.LOGS`
+    песочницы `projects.backup_copy` копирует файл со строкой времени
+    `20261203T000000Z`: копия — ровно 0600 и те же байты. Затем прежний
+    файл меняется, и второй вызов с той же строкой времени даёт имя с
+    суффиксом `-1`, права 0600 и новые байты; первая копия не изменилась.
+
+    Ловит мутацию: права копии берутся от umask (`open(..., "xb")` без
+    режима — 0644 вместо 0600); потеряно создание без перезаписи (второй
+    вызов пишет в имя первой копии — суффикса `-1` нет, байты первой копии
+    заменены).
+    """
+    import os
+    import stat
+
+    from orchestrator import projects
+    assert hasattr(projects, "backup_copy"), "функции projects.backup_copy ещё нет"
+    source = tmp_root.root / "targets-source.yaml"
+    first_bytes = b"targets:\n  one: {}\n"
+    second_bytes = b"targets:\n  two: {}\n"
+    previous = os.umask(0o022)
+    try:
+        source.write_bytes(first_bytes)
+        first = projects.backup_copy(source, "20261203T000000Z")
+        source.write_bytes(second_bytes)
+        second = projects.backup_copy(source, "20261203T000000Z")
+    finally:
+        os.umask(previous)
+
+    assert stat.S_IMODE(first.stat().st_mode) == 0o600, oct(first.stat().st_mode)
+    assert first.read_bytes() == first_bytes
+    assert first.parent == config.LOGS
+    assert second != first
+    assert second.name.endswith("-1.yaml"), second.name
+    assert stat.S_IMODE(second.stat().st_mode) == 0o600, oct(second.stat().st_mode)
+    assert second.read_bytes() == second_bytes

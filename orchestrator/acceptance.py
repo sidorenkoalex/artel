@@ -3683,11 +3683,17 @@ def materialize_from_branch(task_id: str, branch: str, code_dir: Path) -> Path:
                                     f"tasks/{task_id}/acceptance_tests")
     if paths is None:
         return tdir
+    paths = [rel for rel in paths if rel.startswith(prefix)]
+    # Разрешённая ревизия — одним пакетом `cat-file` (SPEC
+    # 01M8WSW1GDQ83175PH1JEKVTGJ, требование 3); без неё — по файлу.
+    if revision:
+        texts = artifact_branch.read_files(task_id, revision, paths)
+    else:
+        texts = {rel: artifact_branch.show(task_id, source, rel)[0]
+                 for rel in paths}
     wanted: dict[str, str] = {}
     for rel in paths:
-        if not rel.startswith(prefix):
-            continue
-        text, _ = artifact_branch.show(task_id, source, rel)
+        text = texts[rel]
         if text is not None:
             wanted[rel[len(prefix):]] = text
     _write_plank(tests_dir, _with_plank_helper(task_id, wanted, code_dir,

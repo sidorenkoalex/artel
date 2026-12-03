@@ -1293,20 +1293,29 @@ def job_timeout_minutes(text: str, job_name: str) -> int | None:
 
 
 def test_ac11_ci_limit_matches_workflow_timeout():
-    """`config.SUITE_COST_CI_LIMIT_SEC` равен `timeout-minutes` × 60 задания `ci.FULL_SUITE_JOB` в `.github/workflows/ci.yml`.
+    """`config.SUITE_COST_CI_LIMIT_SEC` равен `timeout-minutes` × 60 задания частей полного набора, а без него — `ci.FULL_SUITE_JOB` в `.github/workflows/ci.yml`.
 
     Сценарий: текст workflow репозитория читается от `__file__` теста;
-    у задания с `name:` — `ci.FULL_SUITE_JOB` берётся `timeout-minutes`
-    того же уровня отступа. Строку реестра `docs/triggers.md` для
-    `suite.cost` сверяет ревью диффа (указание Оператора на гейте SPEC):
-    чтение живого файла `docs/` отклонил бы линт детерминизма.
+    выбирается задание, чьё `name:` начинается с
+    `ci.FULL_SUITE_PART_PREFIX` (длительность набора с частями —
+    наибольшая из частей, SPEC 01M8WG37MED5QWDVMJT07D6GA6, требование 5),
+    а нет такого — задание `ci.FULL_SUITE_JOB`; у него берётся
+    `timeout-minutes` того же уровня отступа. Строку реестра
+    `docs/triggers.md` для `suite.cost` сверяет ревью диффа (указание
+    Оператора на гейте SPEC): чтение живого файла `docs/` отклонил бы линт
+    детерминизма.
 
     Ловит мутацию: константа предела CI задана литералом, разошедшимся с
     `timeout-minutes` (2400 при 45 мин), или в минутах (40 вместо 2400).
     """
     workflow = Path(__file__).resolve().parents[1] / ".github" / "workflows" / "ci.yml"
-    minutes = job_timeout_minutes(workflow.read_text(encoding="utf-8"), JOB)
-    assert minutes is not None, f"у задания «{JOB}» нет timeout-minutes"
+    text = workflow.read_text(encoding="utf-8")
+    names = [m.group(1).strip("'\"") for m in
+             re.finditer(r"^\s+name:\s*(.+?)\s*$", text, re.MULTILINE)]
+    job = next((name for name in names
+                if name.startswith(ci.FULL_SUITE_PART_PREFIX)), JOB)
+    minutes = job_timeout_minutes(text, job)
+    assert minutes is not None, f"у задания «{job}» нет timeout-minutes"
     assert config.SUITE_COST_CI_LIMIT_SEC == minutes * 60
 
 
