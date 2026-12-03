@@ -1,16 +1,16 @@
 # Записка developer
 
 ## Выяснено
-- Код задачи реализован ранее (ветка, sha 0773e17 + подтяжка main 4d71bc39e): scripts/ci_suite_parts.py, scripts/plan_appendix_ci.py, orchestrator/ci.py, orchestrator/forge.py, функция под мандат.
-- ANSWER-2 (вариант A): ложный отказ AC-7 закрыт задачей 01M8WJQ9266BZ64G4H5N3N86R9 — `node_test_name` в orchestrator/advance_gates/acceptance.py:611, уже в ветке после подтяжки main. Правок кода/тестов не нужно.
-- tests/test_ci.py, test_forge.py, test_ci_suite_parts.py — 38 passed.
-- Карта перегенерирована: изменилась только отметка built_at_sha.
+- Итерация ревью 1 закрыта: R1-F1 (forge.suite_job_seconds — `_run_seconds(attempt)` первым, отказ «попытка не завершена» и при частях), R1-F2 (ci_suite_parts.main — проверка `--part` до команды, без `except ValueError`; `_check_publication` ловит OSError/UnicodeDecodeError → код 1).
+- Новые тесты отдельными функциями: tests/test_forge.py::test_suite_job_seconds_refuses_unfinished_final_attempt_with_parts, tests/test_ci_suite_parts.py::test_unreadable_publication_is_refusal_not_bad_arguments; обе проверены временной мутацией (красные).
+- Тесты модулей задачи — зелёные, планка 6 passed; карта перегенерирована.
+- Реестр REVIEW.md размечен fixed (обе записи).
 
 ## Не сработало
-- Bash с `$?`/heredoc требует подтверждения — использовать python3 -c и Edit.
+- В Bash шага нет `cat` (heredoc в файл) — дописывать файлы через Edit.
 
 ## Где остановился
-- PLAN.md: раздел «Эскалация» снят, status: ready, guard ок. Ждёт повтора перехода in_dev -> verifying.
+- PLAN.md status: ready, guard прогнан. Ждёт ревью итерации 2.
 
 ## Чего не хватило
 - —
