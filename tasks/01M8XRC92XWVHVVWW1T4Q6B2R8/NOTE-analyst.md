@@ -1,16 +1,16 @@
 # Записка analyst — 01M8XRC92XWVHVVWW1T4Q6B2R8
 
 ## Выяснено
-- Шаг 2 (возврат 1 с гейта SPEC, решения 1–5): все пять утверждений Оператора сверены с кодом ветки — верны (fixtures_plugin_conditional.py:64-68 cwd=tmp_path; module_code_gate.py:53/:185 RealPultGitTest.setUp; sandbox.py:1881 TmpRootTest; preflight.py:79 parents[1]; shared_fixtures.py:189 loadTestsFromTestCase).
-- Внесено: 2а — parents[k] = k+1 шагов; 2б — тестовое имя по последнему сегменту (+run/debug у тестового класса); 2в(1) — относительный литерал tests/… снимается cwd= от tmp_path/tmp_path_factory/tempfile; 2в(2) — loadTestsFromTestCase; треб. 3 дополнено. AC-1/2/3 — образцы и мутации из решений. Новый раздел «Решения Оператора на гейте SPEC (возврат 1)» — решение → требование/AC.
-- Тонкость: `TmpRootTest.setUp(self)` по правилу последнего сегмента и так не признак, поэтому исключение песочниц ловит только `TmpRootTest()` — так и написано в AC-2.
-- Бюджет $50 оставлен.
+- Шаг 3 (возврат 2 с гейта SPEC, решения 1–3 по аудиту CR-4): адреса сверены с кодом — subtest_failures.py:668-669 (with tempfile… as raw; holder = str(Path(raw).resolve())), ci_full_suite.py:168 (rng.choice перечень), bare_python3_guard.py:96-97 (цикл генератора по PULT_DIRS).
+- Внесено: 2а — исключение переменной цикла `for` (оператор и генератор/включение) по литеральному перечню сегментов-каталогов ≠ tests; 2в(1) — «список с pytest» — запуск только у subprocess/pytest.main либо при "pytest" первым или после "-m"; cwd= — цель `with … as` от tempfile и цепочка присваиваний. AC-1/AC-3 — образцы и мутации. Раздел «Решения Оператора на гейте SPEC (возврат 2)».
+- Пример AC-1 `CODE_ROOT / rel` уточнён: перечень ("orchestrator", "tests") — находка (как в ТЗ, факт 2).
+- Бюджет $50 оставлен. guard — ок.
 
 ## Не сработало
 - Bash: только одиночные команды с абсолютными путями.
 
 ## Где остановился
-- SPEC.md обновлён, status: ready, guard — ок.
+- SPEC.md обновлён, status: ready.
 
 ## Чего не хватило
 - —
