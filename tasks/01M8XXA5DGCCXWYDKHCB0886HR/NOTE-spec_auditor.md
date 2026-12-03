@@ -1,17 +1,16 @@
 # Записка spec_auditor
 
 ## Выяснено
-- Аудит сдан: verdict concerns, status ready, guard ок.
-- Правка — одна строка `orchestrator/appendix_tree.py:272`; все вызывающие (acceptance.py:911, fsm.py:1673, fsm_autogate.py:447, suite_run.py:687, pull.py:710) берут путь из `tree.root`.
-- Опыт (macOS, /tmp через ссылку): вид `classname` до правки зависит от стенда. С ini-файлом pytest в корне дерева относительная цель даёт `""` (симптом ТЗ); без ini — абсолютный точечный путь `private.tmp….tests.test_x` (не пуст, но неверен); с `--rootdir=. --confcutdir=.` (acceptance.py:227) — планка `test_p`. По настоящему пути — везде `plank.test_p`, `tests.test_x`.
-- `git worktree remove --force` по пути через ссылку — rc=0, каталога нет; после prune записи нет; AC-3 зелёный до кода — подтверждено.
-- Существующие тесты не ломаются (подмены mkdtemp в tests/ нет).
+- Аудит второй редакции SPEC (sha 818a7eb…) сдан: verdict pass, status ready, guard ок.
+- Все три решения гейта SPEC перенесены (AC-2 равенство classname, AC-3 держатель holder.resolve(), адреса :624/:689).
+- Опыт (macOS, /private/tmp + ссылка): с pytest.ini в корне, абсолютный каталог-планка + `tests/test_x.py::test_a` — по ссылке `classname=""`, по настоящему пути `tests.test_x`. `shutil.rmtree(ссылка, ignore_errors=True)` ничего не удаляет — AC-3 красный на базе.
+- Существующие тесты suite_tree не ломаются (mkdtemp держателя не подменяют, readonly_db сравнивает через realpath).
 
 ## Не сработало
-- Bash с `$VAR` отклоняется (simple_expansion) — опыт гонял через `python3 - <<'EOF'`.
+- Bash с `$?`/`$VAR` отклоняется (simple_expansion) — использовать `&& echo OK`.
 
 ## Где остановился
 - Готово.
 
 ## Чего не хватило
-- Адреса acceptance.py:618/:690 из ТЗ сдвинуты на базе (:624/:689).
+- Ничего существенного.
