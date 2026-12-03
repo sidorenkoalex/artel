@@ -1047,24 +1047,30 @@ def _merge_mismatches(data: dict, new: dict, name: str,
     return problems
 
 
-def _backup_copy(path: Path) -> Path:
+def backup_copy(path: Path, stamp: str) -> Path:
     """Копия прежнего файла в `config.LOGS` под новым именем
-    `targets-<время>[-<n>].yaml`: создание без перезаписи — вторая правка в
-    ту же секунду не затирает первую копию."""
+    `targets-<stamp>[-<n>].yaml`: создание без перезаписи — вторая правка в
+    ту же секунду не затирает первую копию. Файл создаётся сразу с правами
+    0600, как у оригинала, при любом umask (SPEC 01M8WG325FWBP9V8XV1RG0BG15,
+    требование 1): копия записи проектов не должна быть шире него."""
     content = path.read_bytes()
     config.LOGS.mkdir(parents=True, exist_ok=True)
-    stamp = _backup_stamp()
     number = 0
     while True:
         suffix = f"-{number}" if number else ""
         backup = config.LOGS / f"targets-{stamp}{suffix}.yaml"
         try:
-            with open(backup, "xb") as handle:
-                handle.write(content)
+            fd = os.open(backup, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         except FileExistsError:
             number += 1
             continue
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(content)
         return backup
+
+
+def _backup_copy(path: Path) -> Path:
+    return backup_copy(path, _backup_stamp())
 
 
 def reference_summary(name: str, setting: dict | None, sha: str,

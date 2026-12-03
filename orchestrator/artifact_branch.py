@@ -33,6 +33,13 @@
 Ответ сервера (5xx) повторяется сразу, в той же отправке
 (`PUSH_SERVER_RETRY_ATTEMPTS`). Гейт мержа и закрытие сверяют ссылку с
 `origin` (`origin_sync_refusal`).
+
+Причины отказа отправки (`classify_push_failure`): «нет origin», «сеть»,
+«non-fast-forward», «сервер» и «отказ серверной проверки» — хук сервера
+отклонил содержимое коммитов (SPEC 01M8WA2G09V3WKKBXRDYHH2FZS); запись
+такого отказа несёт текст сервера и совет `PUSH_HOOK_ADVICE`, без
+повтора и без опроса `origin`. Два таких отказа подряд останавливают цикл
+`auto` (`repeated_hook_refusal`).
 """
 import contextlib
 import io
@@ -73,6 +80,13 @@ PUSH_REASON_NON_FAST_FORWARD = "non-fast-forward"
 # совет «свести merge-коммитом» здесь ложный, а повтор через паузу обычно
 # проходит.
 PUSH_REASON_SERVER = "сервер"
+# Хук сервера отклонил содержимое коммитов (SPEC 01M8WA2G09V3WKKBXRDYHH2FZS):
+# ни сведение истории, ни повтор той же отправки не помогают — 06.11 задача
+# внешнего проекта получила 11 одинаковых отказов за 14 минут.
+PUSH_REASON_HOOK = "отказ серверной проверки"
+PUSH_HOOK_ADVICE = ("сервер отклонил содержимое коммитов; повтор той же "
+                    "отправки не пройдёт — устрани причину, названную "
+                    "сервером")
 
 # Повтор отправки при ответе сервера: попыток всего и пауза между ними.
 PUSH_SERVER_RETRY_ATTEMPTS = 3
@@ -88,6 +102,16 @@ _SERVER_PATTERNS = (
     # SPEC 23.10.2026).
     re.compile(r"\[remote rejected\][^\n]*\(failed\)[ \t]*$", re.MULTILINE),
 )
+# Отказ хука — только текст в скобках строки `[remote rejected]`, который
+# оканчивается словами `hook declined`; те же слова в строках `remote:`
+# сервера признаком не считаются.
+_HOOK_PATTERN = re.compile(
+    r"\[remote rejected\][^\n]*\([^()\n]*\bhook declined\)[ \t]*$",
+    re.MULTILINE | re.IGNORECASE)
+_REMOTE_REJECTED_PAREN = re.compile(
+    r"\[remote rejected\][^\n]*\(([^()\n]*)\)[ \t]*$",
+    re.MULTILINE | re.IGNORECASE)
+_HOOK_TEXT_LIMIT = 500
 
 _PUSH_OK_ACTION = "push артефактной ветки"
 _PUSH_FAILED_ACTION = "push артефактной ветки FAILED"
@@ -453,24 +477,67 @@ def _write(task_id: str, files: dict, message: str, author_name: str,
     return "", ""
 
 
-def _classify_push_failure(stderr: str) -> str:
+def classify_push_failure(stderr: str) -> str:
     """Причина отказа push по `stderr` git; признаки проверяются строго по
-    порядку (SPEC 01M5K11D3284ZZGRHN39FGQVF2, требование 1): локальный
+    порядку (SPEC 01M5K11D3284ZZGRHN39FGQVF2, требование 1;
+    SPEC 01M8WA2G09V3WKKBXRDYHH2FZS, требование 2): локальный
     отказ git (`[rejected]`, `fetch first`, `non-fast-forward`) —
-    non-fast-forward; признаки ответа сервера — «сервер»; прочий `rejected`
-    (`[remote rejected]` хука и т.п.) — non-fast-forward, как прежде;
-    остальное — «сеть». Реальный git не несёт литерала «non-fast-forward»
-    в этой версии, а несёт `[rejected] ... (fetch first)`. «Нет origin»
-    здесь не нужен — перехватывается раньше `_attempt_push`."""
+    non-fast-forward; признаки ответа сервера — «сервер»; строка
+    `[remote rejected]` с текстом в скобках, оканчивающимся `hook declined`
+    (регистр не важен), — «отказ серверной проверки»; прочий `rejected`
+    (`[remote rejected] … (failed to update ref)` и т.п.) —
+    non-fast-forward, как прежде; остальное — «сеть». Реальный git не
+    несёт литерала «non-fast-forward» в этой версии, а несёт
+    `[rejected] ... (fetch first)`. «Нет origin» здесь не нужен —
+    перехватывается раньше `_attempt_push`."""
     lowered = stderr.lower()
     if any(marker in lowered for marker in _LOCAL_REJECT_MARKERS):
         return PUSH_REASON_NON_FAST_FORWARD
     if (any(marker in lowered for marker in _SERVER_MARKERS)
             or any(p.search(lowered) for p in _SERVER_PATTERNS)):
         return PUSH_REASON_SERVER
+    if _HOOK_PATTERN.search(lowered):
+        return PUSH_REASON_HOOK
     if "rejected" in lowered:
         return PUSH_REASON_NON_FAST_FORWARD
     return PUSH_REASON_NETWORK
+
+
+# Прежнее закрытое имя — его зовут существующие тесты.
+_classify_push_failure = classify_push_failure
+
+
+def hook_refusal_text(stderr: str) -> str:
+    """Текст сервера из отказа хука: строки `remote:` без префикса и краевых
+    пробелов (пустые пропускаются), затем текст в скобках каждой строки
+    `[remote rejected]` по порядку; через `; `, не длиннее 500 знаков."""
+    parts = []
+    for line in stderr.splitlines():
+        if line.startswith("remote:"):
+            text = line[len("remote:"):].strip()
+            if text:
+                parts.append(text)
+    parts.extend(m.group(1) for m in _REMOTE_REJECTED_PAREN.finditer(stderr))
+    return "; ".join(parts)[:_HOOK_TEXT_LIMIT]
+
+
+def repeated_hook_refusal(rows, since: int) -> str | None:
+    """`detail` второго подряд отказа хука среди исходов отправки журнала
+    `rows`, если он записан на индексе `since` или позже; иначе `None`.
+    Исходы — записи успеха и отказа отправки, прочие записи пропускаются;
+    успех или отказ другой причины между двумя отказами хука разрывает
+    пару. Текст сервера двух отказов не сравнивается."""
+    outcomes = [(index, row) for index, row in enumerate(rows)
+                if row["action"] in (_PUSH_OK_ACTION, _PUSH_FAILED_ACTION)]
+    if len(outcomes) < 2:
+        return None
+    last_two = outcomes[-2:]
+    if not all(row["action"] == _PUSH_FAILED_ACTION
+               and (row["detail"] or "").startswith(PUSH_REASON_HOOK)
+               for _index, row in last_two):
+        return None
+    last_index, last_row = last_two[-1]
+    return last_row["detail"] if last_index >= since else None
 
 
 def _attempt_push(branch: str, repo: Path, *,
@@ -502,15 +569,15 @@ def _attempt_push(branch: str, repo: Path, *,
             return True, "", "", attempts
         stderr = ((res.stderr or "").strip() if res is not None
                   else "git не ответил")
-        reason = _classify_push_failure(stderr)
+        reason = classify_push_failure(stderr)
         if (reason != PUSH_REASON_SERVER
                 or attempts >= PUSH_SERVER_RETRY_ATTEMPTS):
             return False, reason, stderr, attempts
         time.sleep(PUSH_SERVER_RETRY_PAUSE_SEC)
 
 
-def _journal_push_outcome(task_id: str, branch: str, ok: bool, reason: str,
-                          stderr: str, repo: Path, attempts: int = 1) -> None:
+def journal_push_outcome(task_id: str, branch: str, ok: bool, reason: str,
+                         stderr: str, repo: Path, attempts: int = 1) -> None:
     """Запись журнала задачи об исходе push — успех и отказ ОБА (AC-3:
     повторная попытка на следующем автокоммите обязана оставить СВОЮ
     запись про исход, успешный или нет, не молчать так же, как молчал бы
@@ -533,6 +600,13 @@ def _journal_push_outcome(task_id: str, branch: str, ok: bool, reason: str,
         store.journal(conn, task_id, "orchestrator", _PUSH_FAILED_ACTION,
                       f"{reason} (попыток {attempts}): {stderr[:300]}",
                       **where)
+        return
+    if reason == PUSH_REASON_HOOK:
+        # Сервер отверг содержимое: sha ссылки и origin совету не нужны —
+        # git не зовётся, сеть не опрашивается.
+        store.journal(conn, task_id, "orchestrator", _PUSH_FAILED_ACTION,
+                      f"{reason}: {hook_refusal_text(stderr)} — "
+                      f"{PUSH_HOOK_ADVICE}", **where)
         return
     detail = reason + (f": {stderr[:300]}" if stderr else "")
     if reason == PUSH_REASON_NON_FAST_FORWARD:
@@ -557,7 +631,7 @@ def push(task_id: str) -> bool:
     branch = branch_name(task_id)
     repo = task_repo(task_id)
     ok, reason, stderr, attempts = _attempt_push(branch, repo)
-    _journal_push_outcome(task_id, branch, ok, reason, stderr, repo, attempts)
+    journal_push_outcome(task_id, branch, ok, reason, stderr, repo, attempts)
     return ok
 
 
@@ -585,7 +659,7 @@ def _send(task_id: str, repo: Path) -> bool:
     ok, reason, stderr, attempts = _attempt_push(ref, repo,
                                                  origin_checked=True)
     if not ok or attempts > 1 or _last_send_failed(task_id):
-        _journal_push_outcome(task_id, ref, ok, reason, stderr, repo, attempts)
+        journal_push_outcome(task_id, ref, ok, reason, stderr, repo, attempts)
     return ok
 
 

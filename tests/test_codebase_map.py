@@ -196,6 +196,89 @@ class MapStatsTest(unittest.TestCase):
         self.assertNotIn("\n", compact)
         self.assertEqual(json.loads(compact), result)
 
+    def test_ac6_build_text_equals_render_of_the_same_tree(self):
+        """Текст `build_text(root, sha)` дерева из двух модулей равен выводу
+        `render(*build_modules(root), sha)` при нескольких sha.
+
+        Группа: долгоживущий
+
+        Сценарий: во временном каталоге — `orchestrator/alpha.py` и
+        `scripts/beta.py`, импортирующий первый; для каждого из
+        фиксированных sha текст `build_text` совпадает с выводом `render`
+        того же дерева, начинается строкой `---`, несёт строку
+        `built_at_sha: <sha>` и разделы обоих модулей.
+
+        Ловит мутацию: `build_text` передаёт в `render` не свой `sha`
+        (пустую строку или sha HEAD процесса) — строки `built_at_sha: <sha>`
+        в тексте нет и текст расходится с `render`; `build_text` отрисовывает
+        модули своим форматом или с другого корня — текст расходится с
+        `render` того же дерева."""
+        self.assertTrue(hasattr(codebase_map, "build_text"),
+                        "функции codebase_map.build_text ещё нет")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "orchestrator").mkdir()
+            (root / "scripts").mkdir()
+            (root / "orchestrator" / "alpha.py").write_text(
+                '"""Модуль альфа."""\n\n\ndef run():\n    return 1\n',
+                encoding="utf-8")
+            (root / "scripts" / "beta.py").write_text(
+                '"""Сценарий бета."""\nfrom orchestrator import alpha\n\n\n'
+                "def main():\n    return alpha.run()\n", encoding="utf-8")
+            for sha in ("0" * 40, "1234567890abcdef1234567890abcdef12345678",
+                        "f" * 40):
+                text = codebase_map.build_text(root, sha)
+                expected = codebase_map.render(
+                    *codebase_map.build_modules(root), sha)
+                self.assertEqual(expected, text, f"sha {sha}")
+                self.assertEqual("---", text.splitlines()[0], f"sha {sha}")
+                self.assertIn(f"\nbuilt_at_sha: {sha}\n", text, f"sha {sha}")
+                self.assertIn("\n## orchestrator/alpha.py\n", text, f"sha {sha}")
+                self.assertIn("\n## scripts/beta.py\n", text, f"sha {sha}")
+
+    def test_ac6_content_without_sha_ignores_only_the_sha_line(self):
+        """`content_without_sha` двух сборок одного дерева с разными sha
+        совпадает, а сборок деревьев с разным содержимым модуля — нет.
+
+        Группа: долгоживущий
+
+        Сценарий: дерево из двух модулей собирается `build_text` при
+        нескольких фиксированных sha — проекции `content_without_sha` всех
+        сборок равны и не несут строки `built_at_sha:`; затем меняется
+        назначение одного модуля (докстринг) — проекция новой сборки при
+        том же sha отличается от прежней.
+
+        Ловит мутацию: `content_without_sha` ничего не снимает — проекции
+        сборок с разными sha различаются; снимает лишнее (весь заголовок
+        до второго `---` или строки разделов модулей) — проекции деревьев с
+        разным назначением модуля совпадают."""
+        self.assertTrue(hasattr(codebase_map, "build_text"),
+                        "функции codebase_map.build_text ещё нет")
+        self.assertTrue(hasattr(codebase_map, "content_without_sha"),
+                        "функции codebase_map.content_without_sha ещё нет")
+        shas = ("0" * 40, "1234567890abcdef1234567890abcdef12345678",
+                "f" * 40)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "orchestrator").mkdir()
+            (root / "scripts").mkdir()
+            alpha = root / "orchestrator" / "alpha.py"
+            alpha.write_text('"""Модуль альфа."""\n\n\ndef run():\n    return 1\n',
+                             encoding="utf-8")
+            (root / "scripts" / "beta.py").write_text(
+                '"""Сценарий бета."""\nfrom orchestrator import alpha\n',
+                encoding="utf-8")
+            stripped = {sha: codebase_map.content_without_sha(
+                codebase_map.build_text(root, sha)) for sha in shas}
+            alpha.write_text('"""Модуль альфа, новое назначение."""\n\n\n'
+                             "def run():\n    return 1\n", encoding="utf-8")
+            changed = codebase_map.content_without_sha(
+                codebase_map.build_text(root, shas[0]))
+        self.assertEqual(1, len(set(stripped.values())), stripped)
+        self.assertNotIn("built_at_sha:", stripped[shas[0]])
+        self.assertIn("## orchestrator/alpha.py", stripped[shas[0]])
+        self.assertNotEqual(stripped[shas[0]], changed)
+
 
 class RepoRootTest(unittest.TestCase):
     """`codebase_map.repo_root` (SPEC 01M1SAA01YRRTWAVADT2F81RRQ, AC-4/AC-7):

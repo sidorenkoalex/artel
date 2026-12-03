@@ -661,6 +661,17 @@ def isolate_orphan_sweep(testcase: unittest.TestCase) -> None:
     testcase.addCleanup(patcher.stop)
 
 
+def isolate_prune_temp(testcase: unittest.TestCase) -> None:
+    """Временные каталоги-сироты `prune` в тесте `testcase` — в его
+    собственном временном каталоге (`TempfileInTestRoot`) до конца теста:
+    `prune --execute` теста не удаляет каталоги живых процессов машины
+    (SPEC 01M8WG325FWBP9V8XV1RG0BG15, требование 7)."""
+    prune = importlib.import_module("orchestrator.prune")
+    patcher = mock.patch.object(prune, "tempfile", TempfileInTestRoot(testcase))
+    patcher.start()
+    testcase.addCleanup(patcher.stop)
+
+
 def fake_keychain_token(slot: str) -> str:
     """Подмена `keychain.token` песочницы (SPEC 01M545EDTHS47HSB59AKC1EZ9C,
     требование 9, AC-16): тестовый токен, производный от имени слота, без
@@ -1642,6 +1653,7 @@ class TmpRootTest(unittest.TestCase):
             self.addCleanup(pause_patcher.stop)
 
         isolate_orphan_sweep(self)
+        isolate_prune_temp(self)
 
         for attr in self.PATCHED_ATTRS:
             patcher = mock.patch.object(config, attr, self._patched_path(attr))
@@ -1970,6 +1982,7 @@ class RealGitSandbox(TmpRootTest):
             patcher = mock.patch.object(config, attr, path)
             patcher.start()
             self.addCleanup(patcher.stop)
+        isolate_prune_temp(self)
         isolate_keychain_and_role(self)
 
         # Схема БД (SPEC T090, `store.migrate`: «БД ещё не создана — схему
