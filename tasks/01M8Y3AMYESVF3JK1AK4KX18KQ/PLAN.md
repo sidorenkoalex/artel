@@ -2,7 +2,7 @@
 task: 01M8Y3AMYESVF3JK1AK4KX18KQ
 type: plan
 author_role: developer
-status: escalate
+status: ready
 schema_version: 5
 ---
 
@@ -62,33 +62,9 @@ task_id, repo, head, base)`. Остальное — уже существующ�
   `test_lint.random_input_findings` в гейт выхода `tests_writing` и в
   `preflight`.
 
-## Эскалация
-**Код причины:** правка долгоживущих тестов задачи (гейт формы на
-`in_dev -> verifying`).
-
-**Вопросы**
-1. (блокирующий) Отказ перехода `in_dev -> verifying`: гейт формы находит
-   случайный вход без закреплённого зерна в фикстурах `stand` долгоживущих
-   тестов задачи —
-   `tests/test_01m8y3amyesvf3jk1ak4kx18kq_ci_appendix_tree.py::stand`
-   (строки 69, 71) и
-   `tests/test_01m8y3amyesvf3jk1ak4kx18kq_ci_equal_trees.py::stand`
-   (строки 67, 69): `s.seed = random.randrange(1 << 32)` →
-   `s.rng = random.Random(s.seed)`. Файлы зафиксированы перечнем сумм —
-   разработчик их не правит.
-   Варианты: (а) `amend-tests`: закрепить зерно литералом
-   (`s.seed = 20261203`), как в прецеденте 01M8XXA5DGCCXWYDKHCB0886HR
-   (коммит 44e682022); утверждения и проверки не меняются; (б) иное решение
-   Оператора.
-   Дефолт при молчании: (а).
-
-**Контекст**
-- Код задачи готов и закоммичен пультом (75c6c943d):
-  `orchestrator/acceptance.py::_ci_job_run` передаёт
-  `appendix_refusal=lambda head: _appendix_ci_refusal(conn, task_id, repo,
-  head, base)`, `base = entry.get("base") or config.MAIN_BRANCH`;
-  карта регенерирована. 4 файла тестов — 82 passed.
-- Нарушение — только в форме фикстур долгоживущих тестов, не в коде задачи.
-
-**Блокирует:** переход `in_dev -> verifying` (гейт формы) — без правки
-двух строк зерна в двух долгоживущих файлах шаг сдать нельзя.
+## Ответ Оператора (ANSWER-1)
+Эскалация о незакреплённом зерне случайного входа в фикстурах `stand`
+долгоживущих тестов закрыта: `amend-tests` 03.12 закрепил зерно литералом
+20261203 (коммит 5153d099d). Код задачи не менялся; повторный прогон четырёх
+файлов тестов затронутых модулей (список в шаге 1) — 82 passed; карта
+регенерирована (сменился только `built_at_sha`).
