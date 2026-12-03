@@ -1,5 +1,5 @@
 ---
-built_at_sha: e41d38082afbb8df5340cca2bfa59683327cac68
+built_at_sha: 4a962d15c68e65810d00aec9c904c8a7ba084c0a
 ---
 
 # Codebase-map пульта
@@ -680,6 +680,7 @@ built_at_sha: e41d38082afbb8df5340cca2bfa59683327cac68
 - `accepted_full_suite`
 - `branch_status`
 - `check_finished`
+- `check_name_matches`
 - `check_run_workflow_run`
 - `check_runs`
 - `check_runs_page`
@@ -13769,7 +13770,14 @@ built_at_sha: e41d38082afbb8df5340cca2bfa59683327cac68
 
 **Публичные функции:**
 - `check`
+- `test_ac1_check_name_matches_pattern_with_substitution`
+- `test_ac2_check_name_matches_plain_name_exact_equality`
+- `test_ac3_main_line_pattern_resolved_by_expanded_parts_green`
+- `test_ac4_main_line_pattern_red_by_any_matched_part`
+- `test_ac5_main_line_red_pattern_note_names_run`
+- `test_ac6_main_line_pattern_without_matches_stays_unknown`
 - `test_ac7_full_suite_part_parses_exact_form`
+- `test_ac7_main_line_pattern_event_divergence_phrase`
 - `test_ac8_full_suite_pending_window_parts_ready_final_absent`
 
 **Импортирует:** `orchestrator/ci.py`
