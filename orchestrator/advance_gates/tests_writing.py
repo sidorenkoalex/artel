@@ -924,6 +924,22 @@ _STEP_START_ACTION = "agent run started"
 _UNFIXED_TRANSITION = "без паспорта и фиксации"
 _ARTIFACTS_SHA = re.compile(r"артефакты=(\S+)")
 GREEN_SECTION = "Зелёный с рождения"
+# Строка раздела «Зелёный с рождения» (SPEC 01M8W8RT0K7WCHN46FJC6WQEMT,
+# требование 2): за номером — конец строки, пробел, тире, двоеточие или
+# запятая.
+_GREEN_NUMBER_END = r"(?=$|[\s\-–—:,])"
+_GREEN_LINE_HEAD = re.compile(r"(?:[-*] )?AC-(\d+)" + _GREEN_NUMBER_END)
+_GREEN_LINE_NEXT = re.compile(r", *AC-(\d+)" + _GREEN_NUMBER_END)
+# Долгоживущий тест критерия раздела у задачи пульта (SPEC
+# 01M8W8RT0K7WCHN46FJC6WQEMT, требования 1, 5; ADR-0033 п.14, А7в):
+# находка непрошедшей записи и запись журнала о засчитанных узлах — её
+# читает автогейт приёмки (`fsm_autogate.green_birth_stop_reason`).
+LONG_LIVED_GREEN_NOT_PASSED = ("не прошёл на базе — тест долгоживущего файла "
+                               f"критерия раздела «{GREEN_SECTION}»")
+GREEN_LONG_LIVED_COUNTED_ACTION = "долгоживущий тест засчитан зелёным с рождения"
+GREEN_LONG_LIVED_NONE = "нет"
+# Хвост варианта параметризации в имени записи: `test_x[a]` -> `test_x`.
+_VARIANT_TAIL = re.compile(r"\[.*\]$")
 NO_TESTED_CRITERIA_NOTE = "честный FAIL_TO_PASS: критериев с тестом нет"
 ANCHOR_NOT_FOUND = "опора SPEC для перечня «Зелёный с рождения» не найдена: "
 NO_RECORD_FINDING = "теста нет в отчёте"
@@ -1013,10 +1029,20 @@ def _spec_anchor_check(conn, task_id: str) -> tuple[GateRefusal | None, str]:
     return None, anchor
 
 
-def _green_list(spec_text: str) -> set[int]:
-    """Критерии раздела SPEC «## Зелёный с рождения» (строки `AC-<n>`)."""
+def green_list(spec_text: str) -> set[int]:
+    """Критерии раздела SPEC «## Зелёный с рождения» (SPEC
+    01M8W8RT0K7WCHN46FJC6WQEMT, требование 2): номера `AC-<n>` в начале
+    строки раздела (после необязательного «- » или «* ») и каждый
+    следующий сразу после запятой; номер пояснения и номер без запятой
+    перед ним не засчитываются."""
     body = guard.section_body(spec_text, GREEN_SECTION)
-    return {int(n) for n in re.findall(r"\bAC-(\d+)\b", body)}
+    numbers = set()
+    for line in body.splitlines():
+        match = _GREEN_LINE_HEAD.match(line)
+        while match:
+            numbers.add(int(match.group(1)))
+            match = _GREEN_LINE_NEXT.match(line, match.end())
+    return numbers
 
 
 def _criterion_numbers(covered) -> set[int]:
@@ -1290,15 +1316,20 @@ def _counted_new_modules(conn, task_id: str, run_cwd, files, runs: dict,
     return counted, None
 
 
-def _criterion_findings(numbers: set[int], files, by_file: dict,
-                        green: set[int], counted_files=frozenset()
-                        ) -> list[str]:
+def criterion_findings(numbers: set[int], files: list, by_file: dict,
+                       green: set[int], counted_files=frozenset(), *,
+                       long_lived_green: bool = False) -> list[str]:
     """Находки по критериям (требования 3, 5): запись каждого покрытого
     критерия — провал проверки, у файла с маркером «Зелёный с рождения:»
     (все его критерии — из перечня) — прошла; маркер у файла с критерием вне
     перечня — находка. «Теста нет в отчёте» не даёт критерий, все файлы
     которого засчитаны красным (`counted_files`; SPEC
-    01M5EDW6KD1ESCEVRSV2WPNXAP, требование 2)."""
+    01M5EDW6KD1ESCEVRSV2WPNXAP, требование 2).
+
+    `long_lived_green` — признак задачи пульта (SPEC
+    01M8W8RT0K7WCHN46FJC6WQEMT, требования 1, 4): запись долгоживущего
+    файла или дописанной функции (не планки), чей критерий по метке записи
+    — из `green`, обязана пройти, как запись файла с маркером."""
     findings: list[str] = []
     green_files = set()
     for cfile in files:
@@ -1337,12 +1368,39 @@ def _criterion_findings(numbers: set[int], files, by_file: dict,
                 if kind:
                     findings.append(f"{record.id}: не прошёл на базе у файла "
                                     f"с маркером «Зелёный с рождения:» — {kind}")
+            elif long_lived_green and not cfile.plank and n in green:
+                kind = not_passed_kind(record)
+                if kind:
+                    findings.append(
+                        f"{record.id}: {LONG_LIVED_GREEN_NOT_PASSED} — {kind}")
             else:
                 kind = _check_failure_kind(record, cfile.profile)
                 if kind:
                     findings.append(f"{record.id}: не провал проверки на базе "
                                     f"— {kind}")
     return findings
+
+
+def green_long_lived_nodes(files: list, by_file: dict, green: set[int]
+                           ) -> list[str]:
+    """Узлы прошедших записей долгоживущих файлов и дописанных функций (не
+    планки), чей критерий по метке записи — из `green` (SPEC
+    01M8W8RT0K7WCHN46FJC6WQEMT, требование 4): идентификатор без хвоста
+    варианта параметризации и без номера повтора, без повторов узла, в
+    порядке первого появления."""
+    nodes: list[str] = []
+    for cfile in files:
+        if cfile.plank:
+            continue
+        for record in by_file.get(cfile, ()):
+            n = record_criterion(record, cfile)
+            if n is None or n not in green or not_passed_kind(record):
+                continue
+            component, path, name, _repeat = record_location(record)
+            node = f"{component}:{path}::{_VARIANT_TAIL.sub('', name)}"
+            if node not in nodes:
+                nodes.append(node)
+    return nodes
 
 
 def _task_plank_dir(acc_tdir) -> Path:
@@ -1411,7 +1469,10 @@ def _tests_writing_fail_to_pass_gate(conn, task_id: str, acc_tdir, run_cwd,
     после одобрения» → правило планки не построено → критериев с тестом нет
     (запись журнала, `None`) → пустой `failure_errors` компонента файла →
     прогон (отказ подготовки) → находки одним отказом: таймаут → повторы
-    `#<n>` → по критериям → ошибки уровня файла."""
+    `#<n>` → по критериям → ошибки уровня файла. У задачи пульта каждый
+    выход без находок пишет `GREEN_LONG_LIVED_COUNTED_ACTION` с узлами
+    `green_long_lived_nodes` либо «нет» (SPEC 01M8W8RT0K7WCHN46FJC6WQEMT,
+    требование 5)."""
     if not any(in_outcome_bounds(p) for p in profiles):
         return None
     refusal, anchor_text = _spec_anchor_check(conn, task_id)
@@ -1438,10 +1499,17 @@ def _tests_writing_fail_to_pass_gate(conn, task_id: str, acc_tdir, run_cwd,
         return GateRefusal(project_profile.REFUSAL_ACTION, rule.refusal,
                            project_profile.refusal_hint(task_id))
     numbers = _criterion_numbers(covered)
+    # Приём долгоживущего теста раздела «Зелёный с рождения» — только у
+    # задач пульта (SPEC 01M8W8RT0K7WCHN46FJC6WQEMT, требование 1).
+    long_lived_green = repo_context.is_artel(target)
     if not numbers:
         store.journal(conn, task_id, "fsm", NO_TESTED_CRITERIA_NOTE,
                       "у каждого критерия пометка вместо теста — прогона "
                       "планки на базе нет")
+        if long_lived_green:
+            store.journal(conn, task_id, "fsm",
+                          GREEN_LONG_LIVED_COUNTED_ACTION,
+                          GREEN_LONG_LIVED_NONE)
         return None
     if long_lived_paths is None:
         long_lived_paths, refusal = _task_long_lived_paths(conn, task_id,
@@ -1480,12 +1548,17 @@ def _tests_writing_fail_to_pass_gate(conn, task_id: str, acc_tdir, run_cwd,
     repeats = [f"{REPEAT_FINDING}{record.id}" for cfile in files
                for record in by_file[cfile]
                if is_repeat(record_location(record))]
+    green = green_list(anchor_text)
     findings = (timeouts + repeats
-                + _criterion_findings(numbers, files, by_file,
-                                      _green_list(anchor_text),
-                                      {cfile for cfile, _path in counted.values()})
+                + criterion_findings(numbers, files, by_file, green,
+                                     {cfile for cfile, _path in counted.values()},
+                                     long_lived_green=long_lived_green)
                 + _file_level_findings(files, runs, by_file, set(counted)))
     if not findings:
+        if long_lived_green:
+            nodes = green_long_lived_nodes(files, by_file, green)
+            store.journal(conn, task_id, "fsm", GREEN_LONG_LIVED_COUNTED_ACTION,
+                          "; ".join(nodes) or GREEN_LONG_LIVED_NONE)
         return None
     hint = (f"перепиши тесты критериев так, чтобы на коде базы каждый падал "
             f"провалом проверки (имя ошибки из failure_errors компонента), и "

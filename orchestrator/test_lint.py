@@ -265,6 +265,134 @@ def findings(source: str, rel: str) -> dict:
     return result
 
 
+# Случайный вход без закреплённого зерна (SPEC 01M8W8S2RTQNM3BG6YGGKM585K;
+# поправка ADR-0033, часть А, п. 5): входы `tests/` фиксированы — функции
+# модулей `RANDOM_MODULES` не вызываются и не передаются значением, кроме
+# конструктора `random.Random` с одним литералом зерна.
+RANDOM_MODULES = ("random", "secrets")
+SEEDED_CONSTRUCTOR = ("random", "Random")
+# Классы без вызова — имя типа (аннотация, `isinstance`), не вход.
+RANDOM_CLASSES = ("Random", "SystemRandom")
+RANDOM_INPUT = "случайный вход без закреплённого зерна"
+RANDOM_INPUT_HINT = ("входы перечисли литералами `parametrize` либо возьми "
+                     "`random.Random(<литерал>)`")
+
+
+def _random_bindings(tree) -> tuple[dict, dict]:
+    """({имя модуля в файле: модуль}, {импортированное имя: (модуль,
+    имя в модуле)}) для модулей `RANDOM_MODULES`, с псевдонимами."""
+    modules: dict = {}
+    imported: dict = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name in RANDOM_MODULES:
+                    modules[alias.asname or alias.name] = alias.name
+        elif isinstance(node, ast.ImportFrom) and not node.level and \
+                node.module in RANDOM_MODULES:
+            for alias in node.names:
+                if alias.name != "*":
+                    imported[alias.asname or alias.name] = (node.module,
+                                                            alias.name)
+    return modules, imported
+
+
+def _random_ref(node, modules: dict, imported: dict) -> tuple | None:
+    """(модуль, имя) обращения к имени модуля `RANDOM_MODULES` либо
+    `None`."""
+    if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) \
+            and node.value.id in modules:
+        return modules[node.value.id], node.attr
+    if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) \
+            and node.id in imported:
+        return imported[node.id]
+    return None
+
+
+def _seeded_call(call: ast.Call) -> bool:
+    if len(call.args) != 1 or call.keywords:
+        return False
+    arg = call.args[0]
+    return isinstance(arg, ast.Constant) and not isinstance(arg.value, bool) \
+        and isinstance(arg.value, (int, str))
+
+
+def _random_hits(node, modules: dict, imported: dict, tainted: set) -> list:
+    """[(строка, выражение)] случайных входов узла `node`: вызов либо
+    обращение без вызова к функции модуля и чтение имени из `tainted`.
+    Аннотации не обходятся — это типы, не входы."""
+    hits: list = []
+
+    def visit(current) -> None:
+        if isinstance(current, ast.Call):
+            ref = _random_ref(current.func, modules, imported)
+            if ref is not None:
+                if not (ref == SEEDED_CONSTRUCTOR and _seeded_call(current)):
+                    hits.append((current.lineno, ast.unparse(current)))
+                for child in (*current.args, *current.keywords):
+                    visit(child)
+                return
+        ref = _random_ref(current, modules, imported)
+        if ref is not None:
+            if ref[1] not in RANDOM_CLASSES:
+                hits.append((current.lineno, ast.unparse(current)))
+            return
+        if isinstance(current, ast.Name) and \
+                isinstance(current.ctx, ast.Load) and current.id in tainted:
+            hits.append((current.lineno, current.id))
+            return
+        for field, value in ast.iter_fields(current):
+            if field in ("annotation", "returns"):
+                continue
+            for child in (value if isinstance(value, list) else [value]):
+                if isinstance(child, ast.AST):
+                    visit(child)
+
+    visit(node)
+    return hits
+
+
+def random_input_findings(source: str, rel: str, base: str | None = None) -> dict:
+    """{«файл::функция»: [нарушения]} правила «случайный вход без
+    закреплённого зерна» исходника `source` файла `rel`.
+
+    Единица — функция верхнего уровня (или метод класса) всем узлом:
+    декораторы, умолчания параметров, тело, вложенные функции и лямбды.
+    Имя уровня модуля, которому присвоен случайный вход (прямо либо через
+    другое такое имя), — вход и при чтении в функции. С базой `base`
+    функция, совпадающая с одноимённой функцией базы разбором узла без
+    номеров строк, не судится; база, которая не разбирается, — базы нет.
+    `SyntaxError` разбора `source` пробрасывается, как у `findings`."""
+    tree = ast.parse(source)
+    base_dumps: dict = {}
+    if base is not None:
+        try:
+            base_tree = ast.parse(base)
+        except SyntaxError:
+            base_tree = None
+        if base_tree is not None:
+            base_dumps = {name: ast.dump(func)
+                          for name, func in top_level_functions(base_tree)}
+    modules, imported = _random_bindings(tree)
+    if not modules and not imported:
+        return {}
+    tainted = _bound_names(
+        [node for node in tree.body
+         if isinstance(node, (ast.Assign, ast.AnnAssign))],
+        lambda value, names: bool(_random_hits(value, modules, imported,
+                                               names)))
+    result = {}
+    for qualname, func in top_level_functions(tree):
+        if base_dumps.get(qualname) == ast.dump(func):
+            continue
+        hits = _random_hits(func, modules, imported, tainted)
+        if hits:
+            result[f"{rel}::{qualname}"] = [
+                f"строка {line}: {RANDOM_INPUT} — {expr}; {RANDOM_INPUT_HINT}"
+                for line, expr in hits]
+    return result
+
+
 # Метка размера долгоживущего файла (ADR-0032 п. 2). Корни песочниц с
 # настоящим git или БД пульта: перечень `heavy_sandbox_names` — они и их
 # подклассы, найденные в исходниках модулей песочниц дерева проверки.

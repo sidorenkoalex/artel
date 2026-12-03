@@ -37,6 +37,36 @@ FULL_SUITE_CHECKS = frozenset({
 # Только это задание запускает весь каталог tests/; python-min исполняет
 # лишь tests.test_invariants и само по себе не доказывает полный набор.
 FULL_SUITE_JOB = "Синтаксис и тесты оркестратора"
+# Имя проверки части полного набора — префикс и «<часть>/<число частей>»
+# (SPEC 01M8WG37MED5QWDVMJT07D6GA6, требование 4а). Части делят набор, а
+# итог полного набора остаётся за `FULL_SUITE_JOB`, который ждёт успеха
+# каждой части: имена частей в `FULL_SUITE_CHECKS` не входят.
+FULL_SUITE_PART_PREFIX = "Часть полного набора "
+_FULL_SUITE_PART_RE = re.compile(re.escape(FULL_SUITE_PART_PREFIX)
+                                 + r"([0-9]+)/([0-9]+)")
+
+
+def full_suite_part(name: str) -> tuple[int, int] | None:
+    """(часть, число частей) имени проверки части полного набора; None —
+    имя не этой формы или часть вне 1..число."""
+    match = _FULL_SUITE_PART_RE.fullmatch(name or "")
+    if match is None:
+        return None
+    part, parts = int(match.group(1)), int(match.group(2))
+    return (part, parts) if 1 <= part <= parts else None
+
+
+def full_suite_pending(checks: list) -> list[str]:
+    """`[FULL_SUITE_JOB]`, когда среди проверок есть часть полного набора,
+    а проверки итогового задания нет ни одной; иначе `[]`.
+
+    Окно «части готовы, итога ещё нет»: проверка итогового задания
+    появляется, только когда все части завершились, и до того зелёные
+    части читались бы зелёным полным набором (требование 4б)."""
+    has_part = any(full_suite_part(check.get("name")) is not None
+                   for check in checks)
+    has_final = any(check.get("name") == FULL_SUITE_JOB for check in checks)
+    return [FULL_SUITE_JOB] if has_part and not has_final else []
 
 
 def gh(*args: str, timeout: int | None = None,
@@ -821,11 +851,12 @@ def _unexecuted_full_suite(checks: list, repo: Path | None,
 
     При неизвестном событии пропущенного задания решение остаётся закрытым:
     без индекса нельзя подтвердить исполненного близнеца на этом коммите.
-    Прочие `skipped` сюда не входят.
+    Прочие `skipped` сюда не входят. Части полного набора без проверки
+    итогового задания — тоже не исполненный набор (`full_suite_pending`).
     """
     if repo is not None and not repo_context.is_artel(repo):
         return []
-    pending = []
+    pending = full_suite_pending(checks)
     for name in FULL_SUITE_CHECKS:
         siblings = [check for check in checks if check.get("name") == name]
         if not any(check.get("conclusion") == "skipped" for check in siblings):

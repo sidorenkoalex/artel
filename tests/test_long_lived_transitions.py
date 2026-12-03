@@ -100,7 +100,7 @@ class FixtureLongLivedTest(unittest.TestCase):
 
         Ловит мутацию: фикстура песочницы — сумма перестаёт совпадать.
         """
-        seed = random.randrange(1 << 30)
+        seed = 20261202
         self.assertEqual(1 + 1, 2, f"зерно: {{seed}}")
         self.assertNotIn("{red_env}", os.environ)
 '''

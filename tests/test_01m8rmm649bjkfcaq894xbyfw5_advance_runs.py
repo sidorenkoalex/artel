@@ -254,14 +254,16 @@ def put_in_base(box, path: str, text: str) -> None:
 
 @pytest.mark.parametrize("flip_key", ["test_a", "TestC::test_m"])
 def test_ac5_seed_repeats_name_red_shared_node(box, monkeypatch, tmp_path, flip_key):
-    """Общий файл с импортом `random` и двумя функциями задачи: красная в повторе ровно одна — эскалация с её узлом в форме идентификатора перечня.
+    """Канареечная задача, общий файл с импортом `random` и двумя функциями задачи: красная в повторе ровно одна — эскалация с её узлом в форме идентификатора перечня.
 
     Сценарий: `S` (файл базы, ветка его не трогает — гейт формы тестов
     не судит смешение функций модуля и класса) несёт `import random`,
     функцию модуля `test_a` и метод `TestC::test_m` (обе — функции
     задачи по перечню функций лока, обе печатают зерно), плюс функцию
-    другой задачи; обе функции задачи зелёные в первом прогоне
-    `in_dev -> verifying`, а `flip_key` краснеет со второго исполнения.
+    другой задачи; задача канареечная — повтор с зерном остался только у
+    задач, которых не судит гейт формы тестов; обе функции задачи зелёные
+    в первом прогоне `in_dev -> verifying`, а `flip_key` краснеет со
+    второго исполнения.
     Задача в `escalated`; деталь перехода содержит `"<S>::<flip_key> — "`,
     не содержит удвоенного узла `"<S>::<flip_key>::<flip_key>"` и не
     называет вторую функцию задачи.
@@ -274,13 +276,14 @@ def test_ac5_seed_repeats_name_red_shared_node(box, monkeypatch, tmp_path, flip_
     blocks = [function("test_a", "задачи", seeded=True),
               CLASS_HEAD.format(cls="TestC") + method("TestC", "test_m", "задачи", seeded=True),
               function(f"test_ac1_{word(box.rng)}", "другой задачи")]
-    random.Random(box.seed).shuffle(blocks)
+    random.Random(20261203).shuffle(blocks)
     text = shared_head(True) + "".join(blocks)
     put_in_base(box, path, text)
     idents = {"test_a": f"{path}::test_a", "TestC::test_m": f"{path}::TestC::test_m"}
     lock_functions(box, path, text, list(idents.values()))
     monkeypatch.setenv(FLIP_DIR_ENV, str(tmp_path))
     monkeypatch.setenv(FLIP_ENV, flip_key)
+    box.set_row(is_canary=1)
 
     out = box.advance_in_dev()
 

@@ -96,6 +96,15 @@ class _Failure(Exception):
         self.detail = detail
 
 
+class VolumeUnavailable(Exception):
+    """Объём исходников коммита не узнан: `reason` — текст сбоя сборки
+    (`SOURCE_FAILED`, `OVER_LIMITS`, `DEADLINE`…) с подробностью."""
+
+    def __init__(self, reason: str):
+        super().__init__(reason)
+        self.reason = reason
+
+
 def get_reference(conn, task_id: str, *, reason: str,
                   sha: str | None = None) -> Reference:
     """Справочник ядра проекта задачи на коммите `sha` (None — голова ветки
@@ -305,6 +314,39 @@ def branch_commit(clone: Path, branch: str) -> tuple[str | None, str]:
     if res.returncode != 0 or not SHA_FORM.fullmatch(head):
         return None, f"ветки {branch} нет в клоне проекта"
     return head, ""
+
+
+def source_volume(clone: Path, sha: str) -> tuple[int, int]:
+    """(число файлов, объём в байтах) исходников `.py` коммита — те же
+    записи, что `_read_commit` сверяет с пределами чтения; содержимое
+    blob'ов не читается (SPEC 01M8WG2WDARPD4T1A32PAVNYN4, требование 1).
+    Сбой — `VolumeUnavailable`, внутренний `_Failure` наружу не выходит."""
+    deadline = time.monotonic() + config.CORE_REFERENCE_GIT_TIMEOUT_SEC
+    try:
+        if not clone.is_dir():
+            raise _Failure(NO_CLONE, str(clone))
+        entries, _skipped = _list_tree(clone, sha, deadline)
+    except _Failure as failure:
+        reason = (f"{failure.alert}: {failure.detail}" if failure.detail
+                  else failure.alert)
+        raise VolumeUnavailable(reason) from None
+    return len(entries), sum(size for _path, _obj, size in entries)
+
+
+def source_fill_level(files: int, total: int) -> str:
+    """Уровень заполнения пределов чтения: `over` | `alert` | `warn` | `ok`.
+
+    Доля — по каждому пределу отдельно, уровень — по большей; сравнение
+    умножением, без деления и округления: граница доли не сдвигается."""
+    files_limit = config.CORE_REFERENCE_MAX_FILES
+    bytes_limit = config.CORE_REFERENCE_MAX_SOURCE_BYTES
+    if files > files_limit or total > bytes_limit:
+        return "over"
+    for level, ratio in (("alert", config.CORE_REFERENCE_SOURCE_ALERT_RATIO),
+                         ("warn", config.CORE_REFERENCE_SOURCE_WARN_RATIO)):
+        if files >= files_limit * ratio or total >= bytes_limit * ratio:
+            return level
+    return "ok"
 
 
 def _remaining(deadline: float) -> float:
