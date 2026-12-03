@@ -50,7 +50,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import config, fixation, gitcmd, repo_context, store
+from . import config, docs_batch, fixation, gitcmd, repo_context, store
 
 PASSPORT_REL_TMPL = "tasks/{task_id}/PASSPORT.md"
 STEP_NOTE_NAMES = frozenset(
@@ -285,34 +285,17 @@ def write_commit(repo: Path, files: dict, message: str, author_name: str,
     `files`, остаётся в результирующем дереве навсегда (дописывание,
     никогда не удаление). Применяется ПОСЛЕ `files` — вызывающий код не
     имеет права пересекать `files` и `remove` одним и тем же путём.
+
+    Индекс при непустых `files` или `remove` ставится одним
+    `update-index -z --index-info` (SPEC 01M8WSW1GDQ83175PH1JEKVTGJ,
+    требование 5): родитель — записями `ls-tree -r -z`, не `read-tree`.
+    Сбой `ls-tree` родителя — прежняя запись по файлу целиком.
     """
     index_file = repo / f".artel-carpentry-index-{os.getpid()}-{abs(id(files))}"
     env = {**os.environ, "GIT_INDEX_FILE": str(index_file)}
     try:
-        if parent:
-            read_tree = gitcmd.carpentry(repo, ["read-tree", parent], env)
-            if read_tree.returncode != 0:
-                return ""
-        for rel, content in files.items():
-            data = content if isinstance(content, bytes) else content.encode("utf-8")
-            blob = gitcmd.carpentry(repo, ["hash-object", "-w", "--stdin"], env,
-                                    input=data, text=False)
-            if blob.returncode != 0:
-                return ""
-            out = blob.stdout
-            blob_sha = (out.decode() if isinstance(out, bytes) else out or "").strip()
-            if not blob_sha:
-                return ""
-            upd = gitcmd.carpentry(
-                repo, ["update-index", "--add", "--cacheinfo",
-                      f"100644,{blob_sha},{rel}"], env)
-            if upd.returncode != 0:
-                return ""
-        for rel in (remove or []):
-            rm = gitcmd.carpentry(
-                repo, ["update-index", "--force-remove", "--", rel], env)
-            if rm.returncode != 0:
-                return ""
+        if not _stage_index(repo, env, files, parent, remove or []):
+            return ""
         tree = gitcmd.carpentry(repo, ["write-tree"], env)
         if tree.returncode != 0:
             return ""
@@ -333,6 +316,97 @@ def write_commit(repo: Path, files: dict, message: str, author_name: str,
             index_file.unlink(missing_ok=True)
         except OSError:
             pass
+
+
+def _stage_index(repo: Path, env: dict, files: dict, parent: str | None,
+                 remove: list) -> bool:
+    """Отдельный индекс `env` несёт дерево будущего коммита `write_commit`;
+    False — отказ записи."""
+    if not files and not remove:
+        return not parent or _read_tree(repo, env, parent)
+    parent_entries = []
+    if parent:
+        parent_entries = _parent_entries(repo, env, parent)
+        if parent_entries is None:
+            return _stage_by_files(repo, env, files, parent, remove)
+    # `--index-info`, в отличие от `--cacheinfo`, молча заменяет файл
+    # каталогом и наоборот — конфликт отказывает здесь, как отказывал git.
+    if docs_batch.file_dir_conflicts(
+            [os.fsdecode(path) for _, _, path in parent_entries], list(files)):
+        return False
+    blob_shas = {}
+    for rel, content in files.items():
+        blob_shas[rel] = _hash_blob(repo, env, content)
+        if not blob_shas[rel]:
+            return False
+    width = len(next(iter(blob_shas.values()), parent or "")) or 40
+    records = [b"%s %s\t%s" % entry for entry in parent_entries]
+    records += [b"100644 %s\t%s" % (sha.encode(), os.fsencode(rel))
+                for rel, sha in blob_shas.items()]
+    records += [b"0 %s\t%s" % (b"0" * width, os.fsencode(rel)) for rel in remove]
+    upd = gitcmd.carpentry(repo, ["update-index", "-z", "--index-info"], env,
+                           input=b"".join(record + b"\0" for record in records),
+                           text=False)
+    # Отвергнутый путь (`..` и т.п.) `--index-info` пропускает с
+    # предупреждением и кодом 0 — непустой stderr тоже отказ.
+    return upd.returncode == 0 and not upd.stderr
+
+
+def _parent_entries(repo: Path, env: dict, parent: str) -> list | None:
+    """[(режим, oid, путь)] байтами — записи дерева `parent` по
+    `ls-tree -r -z`; None — git отказал или запись не разобрана."""
+    res = gitcmd.carpentry(repo, ["ls-tree", "-r", "-z", parent], env, text=False)
+    if res.returncode != 0 or not isinstance(res.stdout, bytes):
+        return None
+    entries = []
+    for record in res.stdout.split(b"\0"):
+        if not record:
+            continue
+        meta, tab, path = record.partition(b"\t")
+        fields = meta.split(b" ")
+        if not tab or len(fields) != 3:
+            return None
+        entries.append((fields[0], fields[2], path))
+    return entries
+
+
+def _read_tree(repo: Path, env: dict, parent: str) -> bool:
+    return gitcmd.carpentry(repo, ["read-tree", parent], env).returncode == 0
+
+
+def _hash_blob(repo: Path, env: dict, content) -> str:
+    """sha blob `content` (текст — UTF-8, байты — как есть), записанного в
+    объектную базу; пустая строка — git не ответил."""
+    data = content if isinstance(content, bytes) else content.encode("utf-8")
+    blob = gitcmd.carpentry(repo, ["hash-object", "-w", "--stdin"], env,
+                            input=data, text=False)
+    if blob.returncode != 0:
+        return ""
+    out = blob.stdout
+    return (out.decode() if isinstance(out, bytes) else out or "").strip()
+
+
+def _stage_by_files(repo: Path, env: dict, files: dict, parent: str | None,
+                    remove: list) -> bool:
+    """Прежняя постановка индекса: `read-tree` родителя, `--cacheinfo` на
+    файл, `--force-remove` на удаление."""
+    if parent and not _read_tree(repo, env, parent):
+        return False
+    for rel, content in files.items():
+        blob_sha = _hash_blob(repo, env, content)
+        if not blob_sha:
+            return False
+        upd = gitcmd.carpentry(
+            repo, ["update-index", "--add", "--cacheinfo",
+                   f"100644,{blob_sha},{rel}"], env)
+        if upd.returncode != 0:
+            return False
+    for rel in remove:
+        rm = gitcmd.carpentry(
+            repo, ["update-index", "--force-remove", "--", rel], env)
+        if rm.returncode != 0:
+            return False
+    return True
 
 
 def commit_files(task_id: str, files: dict, message: str,
@@ -1031,6 +1105,50 @@ def _cat_blobs(repo: Path, oids: list) -> dict:
     return blobs
 
 
+def read_files(task_id: str, rev: str, paths: list) -> dict:
+    """{путь: текст} файлов `paths` ревизии `rev` (sha коммита) ссылки
+    документов задачи; `None` — документ не прочитан ни пакетом, ни
+    запасным `gitcmd.show`, либо blob не расшифровался (SPEC
+    01M8WSW1GDQ83175PH1JEKVTGJ, требования 2-3)."""
+    return _read_files(task_repo(task_id), rev, paths)
+
+
+def _read_files(repo: Path, rev: str, paths: list) -> dict:
+    """Содержимое — одним `git cat-file --batch` на `<rev>:<путь>` через
+    `gitcmd.carpentry`; путь без blob в ответе пакета (`missing`,
+    подмодуль, путь в кавычках, отказ) дочитывает прежний `gitcmd.show` —
+    его подменяют лёгкие песочницы."""
+    if repo == _NO_REPO:
+        return {rel: None for rel in paths}
+    batched = [rel for rel in paths if not rel.startswith('"')]
+    blobs = dict(zip(batched, _cat_paths(repo, rev, batched)))
+    files = {}
+    for rel in paths:
+        data = blobs.get(rel)
+        if data is not None:
+            files[rel] = _blob_text(data)
+        else:
+            files[rel], _ = gitcmd.show(rev, rel, repo=repo)
+    return files
+
+
+def _cat_paths(repo: Path, rev: str, paths: list) -> list:
+    """Байты blob `<rev>:<путь>` по порядку `paths`; `None` — пакет не дал
+    содержимого blob."""
+    if not paths:
+        return []
+    try:
+        res = gitcmd.carpentry(repo, ["cat-file", "--batch"], dict(os.environ),
+                               input=b"".join(os.fsencode(f"{rev}:{rel}\n")
+                                              for rel in paths),
+                               text=False)
+    except OSError:
+        return [None] * len(paths)
+    if res.returncode != 0 or not isinstance(res.stdout, bytes):
+        return [None] * len(paths)
+    return docs_batch.batch_blobs(res.stdout, len(paths))
+
+
 def _blob_text(data: bytes) -> str | None:
     """Текст blob так же, как его отдал бы `gitcmd.show` (`text=True`):
     кодировка локали строго, универсальные переводы строк; не
@@ -1080,8 +1198,10 @@ def materialize_task_dir(task_id: str, dest_root: Path,
     Ветки нет, или git не ответил на любой из шагов — тихая деградация
     (AC-2): диск не трогается вовсе, возвращается пустая строка. Голова
     ветки читается ОДИН раз в начале (`gitcmd.branch_head_sha`) и дальше
-    используется как ревизия для `ls_tree_files`/`show` — атомарный
-    снимок, не гоняющаяся за движущимся именем ветки между вызовами.
+    используется как ревизия для `ls_tree_files` и чтения содержимого
+    (`read_files`: один пакет `cat-file`, запасной `show` по файлу) —
+    атомарный снимок, не гоняющаяся за движущимся именем ветки между
+    вызовами.
 
     Для проверяющих ролей чужие записки первого уровня убираются до
     возврата вызывающему; одноимённые файлы в подкаталогах остаются.
@@ -1103,11 +1223,11 @@ def materialize_task_dir(task_id: str, dest_root: Path,
     if paths is None:
         restrict_materialized_notes(task_id, dest_root, role)
         return ""
+    paths = [rel for rel in paths if rel.startswith(prefix)]
+    texts = _read_files(repo, head, paths)
     wanted = {}
     for rel in paths:
-        if not rel.startswith(prefix):
-            continue
-        text, _ = gitcmd.show(head, rel, repo=repo)
+        text = texts[rel]
         if text is not None:
             wanted[rel] = text
         elif role in CHECKING_ROLES:

@@ -1470,9 +1470,11 @@ def record_fixation(conn, task_id: str) -> None:
     # 01M484RNV3QBDY3B0M16J916ZP, строка 15): `код=` — голова кодовой ветки
     # задачи в клоне её проекта, база инкрементального diff
     # (`review.previous_verdict_sha` читает именно его); `артефакты=` —
-    # голова ссылки документов `refs/artifacts/<id>`.
+    # голова ссылки документов `refs/artifacts/<id>` — та же, что `sha`
+    # фиксации: второе чтение головы ничего не добавляло (SPEC
+    # 01M8WSW1GDQ83175PH1JEKVTGJ, требование 6).
     code_sha = fixation.default_code_sha(conn, task_id)
-    artifact_sha = fixation.external_artifact_sha(task_id)
+    artifact_sha = sha
     detail = (f"target={target}, sha={sha or '—'}, чисто={clean}, "
               f"код={code_sha or '—'}, артефакты={artifact_sha or '—'}")
     journal(conn, task_id, "fsm", "sha зафиксирован", detail)

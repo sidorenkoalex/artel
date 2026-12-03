@@ -1,5 +1,5 @@
 ---
-built_at_sha: 544efafa132ec20d0551d487eeb050087599497d
+built_at_sha: 56695c403da06c35de11e8a592001ad5f11a5841
 ---
 
 # Codebase-map пульта
@@ -436,6 +436,7 @@ built_at_sha: 544efafa132ec20d0551d487eeb050087599497d
 - `on_foreign_rev`
 - `origin_sync_refusal`
 - `push`
+- `read_files`
 - `read_tree`
 - `ref_head`
 - `repeated_hook_refusal`
@@ -448,7 +449,7 @@ built_at_sha: 544efafa132ec20d0551d487eeb050087599497d
 - `token_sample_hits`
 - `write_commit`
 
-**Импортирует:** `orchestrator/config.py`, `orchestrator/fixation.py`, `orchestrator/gitcmd.py`, `orchestrator/repo_context.py`, `orchestrator/store.py`, `orchestrator/workspace.py`
+**Импортирует:** `orchestrator/config.py`, `orchestrator/docs_batch.py`, `orchestrator/fixation.py`, `orchestrator/gitcmd.py`, `orchestrator/repo_context.py`, `orchestrator/store.py`, `orchestrator/workspace.py`
 
 **Импортируется:** `orchestrator/acceptance.py`, `orchestrator/advance_gates/acceptance.py`, `orchestrator/advance_gates/outcome_integrity.py`, `orchestrator/advance_gates/spec_audit.py`, `orchestrator/advance_gates/test_integrity.py`, `orchestrator/advance_gates/tests_writing.py`, `orchestrator/advance_gates/zones.py`, `orchestrator/amend.py`, `orchestrator/answer.py`, `orchestrator/appendix_tree.py`, `orchestrator/artel.py`, `orchestrator/artifact_source.py`, `orchestrator/auto.py`, `orchestrator/brief.py`, `orchestrator/canary.py`, `orchestrator/catalog.py`, `orchestrator/checkpoint.py`, `orchestrator/cleanup.py`, `orchestrator/docs_fetch.py`, `orchestrator/doctor/__init__.py`, `orchestrator/epics.py`, `orchestrator/fixation.py`, `orchestrator/fsm.py`, `orchestrator/fsm_advance.py`, `orchestrator/fsm_autogate.py`, `orchestrator/fsm_merge_gate.py`, `orchestrator/github_adapter.py`, `orchestrator/lease.py`, `orchestrator/mr_sync.py`, `orchestrator/mutation_run.py`, `orchestrator/plank_run.py`, `orchestrator/preflight.py`, `orchestrator/retro.py`, `orchestrator/review.py`, `orchestrator/runner.py`, `orchestrator/snapshot.py`, `orchestrator/store.py`, `orchestrator/task_files.py`, `orchestrator/workspace.py`, `tests/test_01m3sf7dpfgez7vyeggxgtx49e_main_ci.py`, `tests/test_01m3vfyp4rxby0bg8d3a0b18hd_pult_commit.py`, `tests/test_01m3y8570h9y57ytp3m7e1amhg_required_artifact.py`, `tests/test_01m3ychs4f08vtv6xx10vf92h3_task_model_set.py`, `tests/test_01m5qr7kgyznvwdp5h86s9py04_origin_push_checks.py`, `tests/test_01m5rwnjezt6ya2vp7jk6f3rxs_one_push_per_command.py`, `tests/test_agent_failure.py`, `tests/test_agent_log.py`, `tests/test_agent_prompt.py`, `tests/test_amend.py`, `tests/test_amend_long_lived.py`, `tests/test_amend_remove.py`, `tests/test_answer.py`, `tests/test_answer_branch_reads.py`, `tests/test_answer_mandate.py`, `tests/test_artel_guard_command_forms.py`, `tests/test_artifact_branch_new_parent.py`, `tests/test_artifact_branch_push.py`, `tests/test_artifact_branch_read_node.py`, `tests/test_artifact_branch_server_retry.py`, `tests/test_artifact_materialization.py`, `tests/test_artifact_ref_sync.py`, `tests/test_canary.py`, `tests/test_catalog_new_race.py`, `tests/test_catalog_spawn_subtask.py`, `tests/test_checkpoint_external_step_artifacts.py`, `tests/test_division_parent_cleanup.py`, `tests/test_docs_dir_layout.py`, `tests/test_docs_fetch_edges.py`, `tests/test_doctor.py`, `tests/test_doctor_artifact_branch_sync.py`, `tests/test_doctor_fix_ignored_artifacts.py`, `tests/test_fsm_autogate.py`, `tests/test_fsm_map_conflict_autoresolve.py`, `tests/test_fsm_merge_gate_done_snapshot.py`, `tests/test_fsm_merge_gate_remote_branch_cleanup.py`, `tests/test_git_fixation.py`, `tests/test_guard_task_root_subdirectory.py`, `tests/test_invariants.py`, `tests/test_long_lived_manifest.py`, `tests/test_long_lived_step_end_to_end.py`, `tests/test_long_lived_transitions.py`, `tests/test_multitarget.py`, `tests/test_multitarget_invariants.py`, `tests/test_plan_appendix.py`, `tests/test_plank_helper.py`, `tests/test_preflight.py`, `tests/test_pull.py`, `tests/test_retro.py`, `tests/test_retro_artifact_branch_reads.py`, `tests/test_review_long_lived_exclude.py`, `tests/test_review_package.py`, `tests/test_role_nproc_step.py`, `tests/test_runner_model_preflight.py`, `tests/test_runner_role_model.py`, `tests/test_snapshot_closing_outcome.py`, `tests/test_split_assessment_merge_gate.py`, `tests/test_step_autocommit.py`, `tests/test_step_cost.py`, `tests/test_timeout_checkpoint.py`, `tests/test_workspace_clone_docs_refs.py`, `tests/test_zones_approve.py`, `tests/test_zones_gate.py`
 
@@ -814,6 +815,18 @@ built_at_sha: 544efafa132ec20d0551d487eeb050087599497d
 **Импортирует:** `orchestrator/session.py`, `orchestrator/store.py`
 
 **Импортируется:** `orchestrator/advance_gates/review.py`, `orchestrator/advance_gates/tests_writing.py`, `orchestrator/answer.py`, `orchestrator/auto.py`, `orchestrator/budget.py`, `orchestrator/catalog.py`, `orchestrator/ci_rerun.py`, `orchestrator/doctor/__init__.py`, `orchestrator/fsm.py`, `tests/test_01m4fz6qyppkyqzfex14qh8xt6_hint.py`, `tests/test_01m5fghnb29qa254fm07qr55ab_zone_wait_exit.py`, `tests/test_cycle_hint.py`, `tests/test_pin_update_stale_cycles.py`
+
+## orchestrator/docs_batch.py
+
+**Назначение:** Чистые функции пакетного чтения и записи документов задачи (SPEC
+
+**Публичные функции:**
+- `batch_blobs`
+- `file_dir_conflicts`
+
+**Импортирует:** —
+
+**Импортируется:** `orchestrator/artifact_branch.py`, `tests/test_docs_batch.py`
 
 ## orchestrator/docs_fetch.py
 
@@ -14124,6 +14137,19 @@ built_at_sha: 544efafa132ec20d0551d487eeb050087599497d
 - `write_pending`
 
 **Импортирует:** `orchestrator/acceptance.py`, `orchestrator/artel.py`, `orchestrator/config.py`, `orchestrator/knowledge_cards.py`, `orchestrator/notes.py`, `orchestrator/store.py`, `tests/sandbox.py`
+
+**Импортируется:** —
+
+## tests/test_docs_batch.py
+
+**Назначение:** Чистые функции пакетного чтения и записи документов: разбор ответа `git cat-file --batch` и конфликт «файл против каталога».
+
+**Публичные функции:**
+- `blob_answer`
+- `test_ac8_batch_blobs_reads_answers_in_request_order`
+- `test_ac9_file_dir_conflicts_names_sorted_conflicting_written_paths`
+
+**Импортирует:** `orchestrator/docs_batch.py`
 
 **Импортируется:** —
 
