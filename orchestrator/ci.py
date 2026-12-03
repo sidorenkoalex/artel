@@ -1735,6 +1735,25 @@ def _push_touches_code(base: str, head: str, repo: Path | None = None) -> bool:
                for p in res.stdout.splitlines() if p.strip())
 
 
+_EXPRESSION_RE = re.compile(r"\$\{\{.*?\}\}")
+
+
+def check_name_matches(name: str, run_name: str) -> bool:
+    """Совпадает ли имя прогона `run_name` с именем проверки головы `name`
+    (SPEC 01M8XR2ADQ02X6Q8534J7SJ7G3, требование 1).
+
+    Пропущенное задание-матрица GitHub пишет под нераскрытым именем
+    («Часть полного набора ${{ matrix.part }}/4»), исполненное — под
+    раскрытыми: имя с подстановкой — образец, где каждая `${{ … }}` —
+    непустой текст без перевода строки, остальное буквально. Имя без
+    подстановки — точное равенство."""
+    parts = _EXPRESSION_RE.split(name)
+    if len(parts) == 1:
+        return name == run_name
+    pattern = r"[^\n]+".join(re.escape(p) for p in parts)
+    return re.fullmatch(pattern, run_name) is not None
+
+
 def main_check_verdict(runs: list) -> tuple[str, str] | None:
     """(исход, заключение) одной проверки на коммите по её прогонам: `None`
     — проверка здесь не исполнялась (только `skipped`).
@@ -1775,7 +1794,8 @@ def _main_line_runs(failed: list, running: list, runs_at: dict,
 
     def label(name: str, commit: str, selected) -> str:
         checks = [r for r in runs_at[commit]
-                  if str(r.get("name", "?")) == name and selected(r)]
+                  if check_name_matches(name, str(r.get("name", "?")))
+                  and selected(r)]
         return "; ".join(_run_label(r, indexes[commit]) for r in checks) \
             or UNDEFINED_EVENT
 
@@ -1791,7 +1811,9 @@ def _main_line_runs(failed: list, running: list, runs_at: dict,
     for commit in dict.fromkeys(c for _n, _c, c in failed):
         names = {n for n, _c, c in failed if c == commit}
         items += _event_divergence(
-            [r for r in runs_at[commit] if str(r.get("name", "?")) in names],
+            [r for r in runs_at[commit]
+             if any(check_name_matches(n, str(r.get("name", "?")))
+                    for n in names)],
             indexes[commit], where=f" на {commit[:8]}")
     return labels, _divergence_phrase(items)
 
@@ -1899,7 +1921,8 @@ def main_line_status(sha: str, repo: Path | None = None) -> MainLineStatus:
                     break
         skipped_here = []
         for name in sorted(pending):
-            named = [r for r in runs if str(r.get("name", "?")) == name]
+            named = [r for r in runs
+                     if check_name_matches(name, str(r.get("name", "?")))]
             verdict = main_check_verdict(named)
             if verdict is None:
                 if named:
