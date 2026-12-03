@@ -3,128 +3,116 @@ task: 01M8XRC92XWVHVVWW1T4Q6B2R8
 type: spec_audit
 author_role: spec_auditor
 status: ready
-verdict: concerns
-signals: "в) пути-признаки (тесты): tests/, tests/sandbox.py, tests/test_01m6zemzb8q1pkrxmjbjstpr7t_sandbox_place.py, tests/test_01m8q27wa37fw8m8v5b8pprdkk_form_gate.py, tests/test_01m8q2fwd0gregwqvfg44az8nn_mechanism_removed.py, tests/test_01m8qz91qtb4rxwgr0fwaw9k7h_profile_source.py, tests/test_01m8sjh39m90ek7ms6qw86er4a_gitlab_gh_word.py, tests/test_01m8w8s2rtqnm3bg6yggkm585k_form_node.py, tests/test_01m8w8s2rtqnm3bg6yggkm585k_random_rule.py, tests/test_other.py, tests/test_probe.py, tests/test_test_form.py, tests/test_test_lint.py, tests/test_x.py; в) пути-признаки (гейты): orchestrator/advance_gates/test_form.py, orchestrator/advance_gates/tests_writing.py, orchestrator/fsm_advance.py, orchestrator/fsm_merge_gate.py; в) защищённые пути: skills/spec-audit.md, skills/spec-authoring.md, skills/test-authoring.md; в) SPEC требует приложения PLAN; г) budget_usd 50 ≥ 45; д) ТЗ ссылается на ADR: ADR-0033."
-spec_sha: 55bbc22401680a1c0d5f21fbd837548110537dbe
+verdict: pass
+signals: "в) пути-признаки (тесты): tests/, tests/sandbox.py, tests/test_01m6zemzb8q1pkrxmjbjstpr7t_sandbox_place.py, tests/test_01m8q27wa37fw8m8v5b8pprdkk_form_gate.py, tests/test_01m8q2fwd0gregwqvfg44az8nn_mechanism_removed.py, tests/test_01m8qz91qtb4rxwgr0fwaw9k7h_profile_source.py, tests/test_01m8sjh39m90ek7ms6qw86er4a_gitlab_gh_word.py, tests/test_01m8w8s2rtqnm3bg6yggkm585k_form_node.py, tests/test_01m8w8s2rtqnm3bg6yggkm585k_random_rule.py, tests/test_other.py, tests/test_probe.py, tests/test_test_form.py, tests/test_test_lint.py, tests/test_x.py; в) пути-признаки (гейты): orchestrator/advance_gates/acceptance.py, orchestrator/advance_gates/test_form.py, orchestrator/advance_gates/tests_writing.py, orchestrator/fsm_advance.py, orchestrator/fsm_merge_gate.py; в) защищённые пути: skills/spec-audit.md, skills/spec-authoring.md, skills/test-authoring.md; в) SPEC требует приложения PLAN; г) budget_usd 50 ≥ 45; д) ТЗ ссылается на ADR: ADR-0033."
+spec_sha: f744bd1f9429297fa6a4ca3d344ce9f8c6ec7fca
 schema_version: 5
 ---
 
 # SPEC-AUDIT: правило гейта формы — предмет теста настоящие файлы набора
 
-Аудит пятой редакции SPEC (sha 55bbc224, `git hash-object` совпадает с
-миссией; `scripts/guard.py SPEC.md` — ок). Код — рабочий каталог на 1e813f7f.
+Аудит 6, SPEC f744bd1f (sha содержимого сверен `git hash-object`). Код
+рабочего каталога — 1e813f7fb.
 
 ## ТЗ и SPEC
-- Требования ТЗ 1–8 и приложения (skills/*) перенесены в SPEC 1–9 без
-  потерь; критерии AC-1–AC-5 ТЗ — в SPEC с образцами всех решений гейта.
-- Решения гейта №1 (1–5), №2 (1–3), №3 (1–3) — перенесены (проверены
-  прошлыми аудитами, текст SPEC с тех пор в этих местах не ослаблен).
-- Решение №4.1 (правило связывания) — вводная треб. 2 (SPEC.md:50-57),
-  литералы привязки в 2а, имя от `tempfile` в 2в(1); образцы `PACKAGE`
-  (нет находки), `TESTS` (находка) — AC-1, `tmp = Path(tempfile.mkdtemp())`
-  с `cwd=tmp` — AC-3; строки «Ловит мутацию» — есть. Перенесено.
-- Решение №4.2 — треб. 8 (SPEC.md:209-221). Перенесено дословно по
-  смыслу; следствие решения разобрано ниже (отклонение 1).
-- Требований SPEC сверх ТЗ и решений нет.
+- Требования ТЗ 1–8 и приложения (ТЗ «Приложением») перенесены в SPEC
+  требования 1–9; критерии AC-1–AC-5 — ТЗ плюс образцы решений гейта
+  №1.1–№5.1. Раздел «Не входит» и «Только чтение» ТЗ — в SPEC «Не входит».
+- Решения гейта №1–№4 отражены (проверено прошлыми аудитами, текст SPEC
+  не изменился в этих местах). Решение №5.1 (вариант (б): ложная находка
+  исправляется в правиле, `tests/test_test_lint.py` не правится, образец —
+  строкой таблицы замера в PLAN с пометкой «ложная находка — исправлена в
+  правиле», повторный замер в PLAN) перенесено в требование 8 SPEC
+  дословно по смыслу; прежняя фраза №4.2 «вносит образец в тест критерия»
+  снята — отклонение аудита 5 закрыто.
+- Требований сверх ТЗ и решений гейта нет.
 
 ## Факты против кода
 Подтверждено по рабочему каталогу:
-- `random_input_findings` — orchestrator/test_lint.py:355-393, отбор по
-  базе :366-387 (словарь `ast.dump` по `top_level_functions`, база с
-  `SyntaxError` — базы нет); `top_level_functions` — :229-238;
-  `_mentions_file` :148-151 (видит `X.__file__` любого модуля — сужение
-  задаёт 2а, как и сказано в решении №3.1); `_rooted` :163-168;
-  `_path_parts` :171-183; `_bound_names` :192-209 (только
-  `Assign`/`AnnAssign` — цели `with … as` помощник не связывает, это
-  работа нового кода, SPEC её прямо требует); `_walk_own` :104-117;
-  `CHILD_PYTEST` :412; `_dotted` :427-436; `_is_child_literal` :606;
-  `_carries_child` :611; `_medium_findings` :632-654;
-  `is_sandbox_source_path` (regex `tests/([^/]*_)?sandbox\.py`).
-- orchestrator/advance_gates/test_form.py: `FORM_REFUSAL_ACTION` :22,
-  `SANDBOX_HELPERS` :27, `form_findings` :34-57 (случайный вход :53-56 для
-  всех путей), `applies` :60-66, `_hint` :69-77, `form_gate` :80-123,
-  деталь «нарушения формы tests/ (N): » + «; » :121-123.
-- Адреса решения №4: tests/test_01m4s0jvb85w9ty1esgnbh97fp_importers.py:15
-  (`PACKAGE = Path(__file__).resolve().parent.parent / "orchestrator"`),
-  :46 (`PACKAGE.rglob("*.py")`); tests/test_fsm_advance_tests_writing_test_groups.py:210
-  (`tmp = Path(tempfile.mkdtemp())`, запуск pytest по
-  `"tests/test_long_lived.py"` — :218-220). Верны.
-- `docs/codebase-map.md`, который поменяет новая открытая функция, — в
-  `COMMON_ZONES` (orchestrator/config.py:993), зоны не требует.
-
-Ложных утверждений о коде не найдено.
+- `orchestrator/test_lint.py`: `_walk_own` :104, `_mentions_file` :148,
+  `_rooted` :163, `_path_parts` :171, `_bound_names` :192,
+  `top_level_functions` :229, `findings` :241, `random_input_findings`
+  :355-393 (отбор по базе :366-375, пропуск :385-387), `CHILD_PYTEST` :412,
+  `is_sandbox_source_path` :423, `_dotted` :427, `_is_child_literal` :606
+  (литерал `"pytest"` или суффикс `artel.py` — параметр «только pytest»
+  действительно нужен), `_carries_child` :611, `_medium_findings` :632-654.
+- `orchestrator/advance_gates/test_form.py`: `FORM_REFUSAL_ACTION` :22,
+  `SANDBOX_HELPERS` :27, `form_findings` :34-57 (вызов правила случайного
+  входа :53-56, для всех путей), `applies` :60, `_hint` :69-77,
+  `form_gate` :80.
+- Вызывающие места: `orchestrator/fsm_merge_gate.py:211`
+  (`on_merge_gate(test_form.form_gate)`, подсказка снимается :204),
+  `orchestrator/advance_gates/tests_writing.py:722`,
+  `orchestrator/preflight.py:199`.
+- Новые утверждения решения №5.1: `orchestrator/advance_gates/acceptance.py:327`
+  — `actual != digest` → «<путь> изменён», отказ с
+  `LONG_LIVED_MANIFEST_HINT`; `orchestrator/fsm_advance.py:842` — вызов
+  `_long_lived_manifest_refuses` на выходе из `in_dev` после подтяжки.
+  Верно: файл теста критерия после лока правкой разработчика не пройдёт.
+- `tests/test_test_lint.py`, `tests/test_test_form.py` на базе отсутствуют
+  (новые файлы модуля).
 
 ## Проверяемость критериев
-Все тесты AC-1–AC-4 первым утверждают `hasattr(test_lint,
-"suite_subject_findings")`, AC-4 ч.2 — находку нового правила в выводе
-`form_findings`, AC-5 — `refusal is not None`: на коде базы каждый красен
-провалом проверки; «Зелёного с рождения» нет, раздел не нужен. Тесты —
-на строках-образцах без git и БД (AC-5 — подмена `gitcmd`), рекурсии,
-процессов и меняющих команд против настоящего репозитория нет.
-Поверхность решения указана у каждого критерия-правила; AC-5 — критерий
-подключения с утверждением равенства детали выводу `form_findings` на
-тех же тройках; прочие состояния `form_gate` задача не меняет (SPEC
-обосновывает в AC-5).
+Все критерии — на строках-образцах без git/БД (AC-1–AC-4 ч.1) или с
+подменой `gitcmd` (AC-4 ч.2, AC-5); тесты сами не обходят `tests/`, не
+вызывают чужих тестов и не запускают pytest — красная фаза безопасна
+(нет рекурсии, порождения процессов, меняющих команд). Красная фаза —
+провалом проверки (`hasattr` первым; в AC-4 ч.2 — находка нового правила
+первой; в AC-5 — `refusal is not None`: на базе вызов `old.test_y(...)` ни
+одно правило guard не ловит, отказа нет). Поверхность решения указана у
+каждого критерия; AC-5 — один сценарий подключения с утверждением
+равенства детали выводу `form_findings` (ADR-0032 соблюдён, причина
+одного сценария названа). Раздела «Зелёный с рождения» нет — и не нужен:
+ни один критерий на базе не проходит.
 
 | Критерий | Проверяем | Ловимая мутация |
 |---|---|---|
-| AC-1 | да | признак обхода снят / не видит корня через имя; литерал вне `tests` (в т.ч. из привязки `PACKAGE`) не освобождает; `TESTS` освобождён; `parents[k]` неверно; цикл по перечню; `orchestrator.__file__` принят за `tests/`; `ast.walk` даёт находку |
-| AC-2 | да | только `from…import` или только атрибут; импорт в функции не виден; тестовое имя по первому сегменту (`setUp`); модуль песочниц или свой файл дают находку |
-| AC-3 | да | `*head`/имя-список не видно; `import_module` в аргументе загрузчика; `loadTestsFromTestCase`; `cwd=` от `tmp_path`/`with … as`/`tmp = Path(tempfile.mkdtemp())` не снимает признак; любой `cwd=` снимает; перечень `rng.choice` даёт находку; `-m pytest` у своей обёртки не виден; хвост о п.11 потерян |
-| AC-4 | да | неизменённые функции судятся; база не передана из `form_findings`; неразбираемая база снимает находки; правило в `findings`/`lint_errors_from_files`; `tests/sandbox.py` освобождён |
+| AC-1 | да | признак обхода снят; корень через имя модуля не виден; литерал вне `tests/` не освобождает; `..`/корень уровня `tests/` освобождает; `parents[k]` неверно; цикл по перечню; `__file__` чужого модуля; `ast.walk`; правило связывания (`PACKAGE`/`TESTS`) |
+| AC-2 | да | только `from…import` или только атрибут; импорт внутри функции; сегменты пути модуля как тестовое имя; тестовое имя по первому сегменту (`setUp`); модуль песочниц/свой файл дают находку |
+| AC-3 | да | `"pytest"` только прямым литералом; `import_module` в загрузчике; `loadTestsFromTestCase`; `cwd=` от `__file__`/временного каталога (оба направления, `with … as`, прямое присваивание от `tempfile`); перечень значений с `pytest`; обёртка `-m pytest`; метка-строка; потеря текста п.11 |
+| AC-4 | да | неизменённые функции судятся; база не передана; неразбираемая база снимает всё; правило в `findings`/`lint_errors_from_files`; `tests/sandbox.py` освобождён |
 | AC-5 | да | `form_findings` не зовёт правило; деталь мимо `form_findings`; подсказка не дополнена |
 
+Требование 8 (замер и исправление ложных находок) — разовое, в PLAN,
+отдельного критерия не имеет по решению №5.1; исправление правила,
+сделанное по замеру, долгоживущим тестом не закрепляется — это принятое
+Оператором следствие варианта (б), не отклонение.
+
 ## Зоны
-Зоны (`orchestrator/test_lint.py`, `orchestrator/advance_gates/test_form.py`,
-`tests/test_test_lint.py`, `tests/test_test_form.py`) покрывают требования
-1–7; skills/* — только приложением PLAN (треб. 9), защищённые пути
-(`config.PROTECTED_PATHS`, orchestrator/config.py:871) не входят в зоны.
-Исключение — следствие треб. 8, см. отклонение 1: правка залоченного
-файла теста не запрещена зоной, но закрыта сверкой лока.
+Зоны `orchestrator/test_lint.py`, `orchestrator/advance_gates/test_form.py`,
+`tests/test_test_lint.py`, `tests/test_test_form.py` покрывают требования
+1–6. Требование 8 исправляет только `orchestrator/test_lint.py` (в зоне).
+`scripts/guard.py` не правится (требование 4). Защищённые `skills/*.md` —
+только приложением PLAN (требование 9). `docs/codebase-map.md` — общая
+зона (`config.COMMON_ZONES`). Песочница ролей не расширяется.
 
 ## Матрица неослабления
 
 | Что меняется | Какое свойство сейчас держит (тест, гейт, лимит, проверка — файл:строка) | Остаётся ли свойство после изменения | Чем покрыто после (тест файл:строка) или «не покрыто» | Решение |
 |---|---|---|---|---|
-| Отбор по базе `random_input_findings` выносится в общий помощник (test_lint.py:366-387) | Неизменённые функции не судятся — tests/test_01m8w8s2rtqnm3bg6yggkm585k_random_rule.py:491 | да | тот же тест без правок (треб. 4) | остаётся |
-| `form_findings` получает третий вызов `test_lint` (test_form.py:53-56) | Вывод = guard + случайный вход: tests/test_01m8q27wa37fw8m8v5b8pprdkk_form_rules.py:434-483, tests/test_01m8w8s2rtqnm3bg6yggkm585k_form_node.py:142-144 | да — образцы этих тестов (паузы, живые файлы, случайный вход) признаков нового правила не несут | те же тесты | остаётся |
-| Деталь и подсказка `form_gate` (test_form.py:69-77, :121-123) | tests/test_01m8q27wa37fw8m8v5b8pprdkk_form_gate.py:198-236 (`len(expected) == 2` на образцах-паузах, `artel.py advance`, «эскал» в подсказке) | да — подсказка только дополняется | тот же тест; AC-5 | остаётся |
-| Гейт мержа `test_form_diff_gate` (fsm_merge_gate.py:211) | tests/test_01m8rja4kvbfvn2kktyk71zbm3_form_gate_merge.py | да | тот же тест | остаётся |
-| `guard.lint_errors_from_files`, `test_lint.findings` | `ProtectedTestFilesFormTest`, `test_rule_corpus_is_frozen` (tests/test_invariants.py) | да — не меняются (треб. 4) | те же тесты; AC-4 ч.2 | остаётся |
-| Сверка лока долгоживущих файлов (acceptance.py:311-340) | отказ «изменён» у правленного залоченного файла на in_dev (fsm_advance.py:842) | да — SPEC её не ослабляет, но треб. 8 поручает правку, которую она отклонит | — | отклонение 1 |
+| Отбор по базе `random_input_findings` выносится в общий помощник | `tests/test_01m8w8s2rtqnm3bg6yggkm585k_random_rule.py:491` (`test_ac4_base_spares_unchanged_functions`) | да | те же тесты без правок (требование 4) | принято |
+| `form_findings` получает третий вызов `test_lint` | `tests/test_01m8q27wa37fw8m8v5b8pprdkk_form_rules.py:434-483` (мультимножества с guard) | да — образцы без обхода/вызова чужих тестов/pytest | те же тесты; новое правило на их образцах находок не даёт (ТЗ факт 7) | принято |
+| `_hint` дополняется фразой | `tests/test_01m8q27wa37fw8m8v5b8pprdkk_form_gate.py:233-234` — проверки вхождением | да | те же тесты; AC-5 | принято |
+| `test_lint.findings` / `guard.lint_errors_from_files` | `tests/test_invariants.py` `_RULE_CORPUS`, `test_rule_corpus_is_frozen`, `ProtectedTestFilesFormTest` | да — не меняются (требование 4) | AC-4 ч.2 (guard без находок нового правила) | принято |
+| Помощники `_is_child_literal`/`_carries_child` могут получить параметр | `_medium_findings`, `size_findings` — `tests/test_01m5mvsp9yw0dya4yq1ksg0ahf_test_lint.py` | да — вывод не меняется (требование 1) | те же тесты | принято |
 
-Раздела «Меняемое поведение» нет: существующие тесты не меняются (треб. 7).
+Существующих тестов, которые сломаются, не найдено.
 
 ## Пути обхода гейтов
-- Треб. 8 (решение №4.2): «известная ложная находка» принимается без
-  возврата SPEC, а отнесение находки к «не снимается правилами» делает сам
-  разработчик. Буквальное исполнение позволяет пометить так находку,
-  которую правило связывания на деле снимает. Решение Оператора снимает
-  это по содержанию; проверка — ревью таблицы замера в PLAN. Отклонением
-  не поднимаю.
-- Иных путей не найдено: место правила вне `findings`/guard закреплено
-  AC-4 ч.2, `tests/sandbox.py` не освобождён (AC-4), деталь отказа сверяется
-  с `form_findings` (AC-5).
+- Исправление ложной находки по требованию 8 могло бы расширить
+  исключения правила сверх решений гейта; ограничение — «которую снимает
+  правило связывания требования 2 или уже принятые решения гейта SPEC»,
+  остальное — «известная ложная находка» в таблице PLAN; AC-1–AC-3
+  держат признаки на своих образцах. Ревью видит таблицу замера.
+- Отбор по базе: правка существующей функции файла факта 2 даёт находку
+  (функция изменена) — задумано (требование 4, AC-4).
+Новых путей обхода не найдено.
 
 ## Вердикт
-concerns — одно отклонение, решаемое Оператором на гейте.
-
-1. **Треб. 8 поручает разработчику правку залоченного файла теста, канал не
-   задан** (SPEC.md:213-217, решение №4.2). Замер треб. 8 делается в
-   `in_dev`; исправив ложную находку, разработчик «вносит образец в тест
-   критерия того же признака (AC-1 — AC-3)», то есть в
-   `tests/test_test_lint.py`. Этот файл пишет автор тестов в
-   `tests_writing`, и после лока он в перечне долгоживущих файлов задачи:
-   сверка `_long_lived_manifest_refuses`
-   (orchestrator/advance_gates/acceptance.py:311-340, сравнение sha256
-   блоба :327-332) на выходе из `in_dev` (orchestrator/fsm_advance.py:842)
-   отклонит любой изменённый файл с подсказкой «код чинится под тест;
-   правка теста — `amend-tests` по решению Оператора» (acceptance.py:30-31).
-   Новая функция в том же файле тоже меняет его sha; новый файл тестов —
-   вне зон. Буквально исполнить треб. 8 разработчик не может: шаг
-   кончится отказом или эскалацией. Нужен выбор Оператора: (а) образец
-   вносится через эскалацию и `amend-tests` (ADR-0012) — тогда так и
-   написать в треб. 8; (б) образец исправленной ложной находки остаётся
-   строкой таблицы замера PLAN (разово), без правки теста; (в) образцы
-   известных из прошлых аудитов форм — уже в AC-1–AC-3, а для новых
-   находок замера достаточно (б). Дефолт аудитора — (б).
+pass. Отклонение аудита 5 (канал внесения образца в залоченный тест
+критерия, требование 8) снято решением гейта №5.1: SPEC требование 8
+теперь задаёт исправление в правиле без правки
+`tests/test_test_lint.py`, утверждения решения сверены
+(`orchestrator/advance_gates/acceptance.py:327`,
+`orchestrator/fsm_advance.py:842`). Прочие факты, зоны, критерии и
+матрица без расхождений.
