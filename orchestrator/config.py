@@ -1187,6 +1187,10 @@ CORE_REFERENCE_MAX_SOURCE_BYTES = 32 * 1024 * 1024
 CORE_REFERENCE_MAX_BLOB_BYTES = 1 * 1024 * 1024
 CORE_REFERENCE_MAX_LISTING_BYTES = 64 * 1024 * 1024
 CORE_REFERENCE_GIT_TIMEOUT_SEC = 60
+# доли пределов чтения справочника ядра для строки doctor; значения утверждены Оператором 03.12.2026, класс ADR-0002 „лимит“
+# (SPEC 01M8WG2WDARPD4T1A32PAVNYN4): с WARN — «предупреждение», с ALERT — алерт.
+CORE_REFERENCE_SOURCE_WARN_RATIO = 0.75
+CORE_REFERENCE_SOURCE_ALERT_RATIO = 0.85
 # Предел справочника в брифе developer/test_author (SPEC
 # 01M4S24EBVB72B8WYJ3JY96Y0E, К-3б, требование 7) — байты UTF-8 текста
 # кэша: справочник крупнее в бриф не идёт, решение за Оператором.
