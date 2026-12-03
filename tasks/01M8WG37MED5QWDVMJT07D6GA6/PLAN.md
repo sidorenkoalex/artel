@@ -40,7 +40,11 @@ schema_version: 5
   попытки итогового задания в обеих ветках (с частями и без), прежний
   текст отказа; R1-F2 — `main` сценария проверяет `--part` до команды и
   не ловит `ValueError` вокруг команд, нечитаемая публикация — отказ 1.
-  Новые тесты — отдельными функциями (функции test_author залочены).
+  Новые тесты — отдельными функциями в отдельных файлах
+  `tests/test_forge_suite_job_seconds.py`, `tests/test_ci_suite_parts_main.py`:
+  `tests/test_forge.py` и `tests/test_ci_suite_parts.py` — общие файлы
+  задачи (перечень функций test_author), гейт кода вне тестовых функций
+  отказывает в добавлении в них функций вне перечня.
 - Функция под мандат (требование 6): в теле
   `test_ac11_ci_limit_matches_workflow_timeout` выбор задания — имя с
   префиксом `ci.FULL_SUITE_PART_PREFIX`, иначе `ci.FULL_SUITE_JOB`.
@@ -92,6 +96,12 @@ schema_version: 5
   в `main`.
 
 ## Предложения системе
+- `skills/coding-standards.md` («Свои тесты в `tests/` дописывай только на
+  свойства, не покрытые долгоживущими тестами задачи») не говорит, что
+  дописывать их в общий файл задачи нельзя — только в отдельный файл;
+  узнал отказом гейта `module_code` на `in_dev -> verifying` (лишний круг
+  шага). Добавить в скил одну строку «новые свои тесты — в новом файле, не
+  в файле с функциями перечня».
 - Круговой импорт на базе ef7a7e5: `python3 -c "from orchestrator import
   checkpoint"` падает `AttributeError: partially initialized module
   'orchestrator.fixation' ... FIXATION_AUTHOR_NAME` (fixation → workspace →
