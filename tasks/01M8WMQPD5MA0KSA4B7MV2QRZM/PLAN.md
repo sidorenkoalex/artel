@@ -66,6 +66,15 @@ schema_version: 5
    `test_01m484rnv3qbdy3b0m16j916zp_external_flow`,
    `test_01m6rn8ey72k25gz60nsjvvegg_template_commits`,
    `test_01m5n9v4s984grrxsmbk5jx7v1_fixtures`) — 307 passed, 1248 subtests.
+2. Ответ Оператора ANSWER-1 (мандат `Ослабление тестов разрешено:
+   tests/sandbox.py` на находки гейта неослабления — литералы команд git
+   ушли из тела `make_project_repo` в построение шаблона, файлы тестов не
+   менялись). Код в объёме мандата: правка только помощников построения
+   стенда в `tests/sandbox.py` под требования SPEC, вызывающие тесты и их
+   утверждения не тронуты — новых правок кода не требуется. Повторная
+   проверка на текущей голове ветки (40c864ca7): `python3 -m pytest
+   tests/test_sandbox.py` — 17 passed, 11 subtests; `artel.py plank-run` —
+   13 passed.
 
 ## Покрытие требований
 
@@ -78,7 +87,7 @@ schema_version: 5
 | 5 | 1 (`no_stand_templates`, `count_git_launches`, `stand_state`, `stand_git`) |
 | 6 | 1 (шаблоны только в `_SANDBOX_CONFIG_DIR`, отдаются копией; `fixtures.py` и `PATCHED_ATTRS` не тронуты) |
 | 7 | 1 (имена и содержимое `_clone_stub_template`, `_real_git_template`, `seed_artel_clone_stub`, `init_bare_origin`, `GITIGNORE_TEXT` не менялись) |
-| 8 | 1 (файлы тестов не правились) |
+| 8 | 1, 2 (файлы тестов не правились; находки гейта неослабления закрыты мандатом ANSWER-1) |
 
 ## Влияние на систему
 Задевает механизм песочниц, на который опираются инварианты 33, 37, 42
@@ -106,3 +115,10 @@ schema_version: 5
   (`appended_test_functions`/`code_outside_tests_digest`) считает новый
   класс кодом вне тестовых функций — test_author дописал в существующий
   класс. Стоит сверять форму «новый класс» с guard на аудите SPEC.
+- Гейт неослабления (`orchestrator/advance_gates/test_integrity.py`)
+  засчитал перенос литералов команд git из тела помощника
+  `make_project_repo` в построение шаблона как «утверждение удалено» по 44
+  функциям 11 неизменённых файлов (плюс сдвиг нумерации «помощник word»).
+  Для задач, чья зона — сам помощник песочницы, такой отказ предсказуем:
+  стоит учитывать литералы помощника по транзитивным вызовам или
+  предупреждать о мандате ещё на гейте SPEC.
