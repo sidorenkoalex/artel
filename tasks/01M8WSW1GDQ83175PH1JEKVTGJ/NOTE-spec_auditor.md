@@ -1,19 +1,22 @@
-# Записка spec_auditor
+# Записка spec_auditor (аудит 2, spec_sha 877c1ddb)
 
 ## Выяснено
-- Опыт git 2.50.1 (временный каталог): `--index-info` молча пропускает `tasks/../x.md`, `./q.md`, `x//y`, `.git/x`, `t/`, пустой путь — во всех случаях «Ignoring path» в stderr, код 0; `--cacheinfo` — 128. D/F-конфликт `--index-info` молча заменяет, stderr пуст (Факт 3 подтверждён). Запись `k` + удаление `k/l` одной пачкой — `--index-info` молча пишет `k`.
-- `cat-file --batch` для подмодуля по запросу `<sha>:sub` печатает `<sha>:sub missing`, НЕ `<oid> missing` (утверждение SPEC треб. 2 / AC-8 неверно по форме; на разбор по порядку не влияет). Путь с пробелом в `missing` — заголовок из 3+ слов.
-- `gitcmd.carpentry` (gitcmd.py:1680) — `subprocess.run(cwd=repo)`; SpyRun (tests/sandbox.py:1373-1374) фейкует только hash-object/write-tree/commit-tree/update-index/update-ref/read-tree; новый `ls-tree`/`ls-files`/`cat-file` через carpentry в режиме passthrough уходит в настоящий git → риск для write_commit с родителем и для AC-7.
-- record_fixation: store.py:1467 и 1475 — два ref_head; external_artifact_sha других пользователей нет.
-- ANSWER-файлов и ANSWER-CR2-mandate.md в каталоге документов нет.
-- AC-6 не покрывает конфликт между записываемыми путями и «remove не снимает конфликт».
-- Строки SPEC: SpyRun 1315→факт 1326 (дрейф).
+- Решения гейта 1–6 и ANSWER-2 перенесены в SPEC полностью (зоны, треб. 5 вариант А + запасной путь, AC-6 (1)–(6), AC-9 входы, AC-8 форма missing, SpyRun :1326).
+- Адреса сверены на 97c8d1f3: write_commit :264, read-tree :293, cacheinfo :306-308, force-remove :312-313; materialize_task_dir :1069/:1097/:1102/:1110/:1114; materialize_from_branch acceptance.py:3635; record_fixation store.py:1445/:1467/:1475; test_review_package :1140, :1288-1289 (rev-parse ref после refs/heads), комментарий :1212-1218; SpyRun :1326, _PLUMBING_* :1373-1374.
+- Опыт git 2.50.1: удаления несуществующих путей/каталога, пробелы в пути — --index-info = база. cat-file --batch: путь в кавычках (не ASCII) — `<sha>:"..." missing`; симлинк — blob цели.
+- Опыт: черновая реализация чтения (треб. 2–3: read_files + batch_blobs) в копии дерева — первый батч тестов (materialization, acceptance, plank_helper, docs_dir_layout, batched_reads, branch_freshness_gate): краснеет только функция под мандатом (:115).
 
-- Требование 6 ломает tests/test_review_package.py:1244-1291 (точный список FakeGit, :1288-1289 — второй rev-parse ref из external_artifact_sha) — мандата и зоны нет.
-- tests/test_budget_live_lease_and_escalation.py:199,:212 — branch_head_sha подменён на "a"*40, запись паспорта пойдёт с родителем под SpyRun passthrough.
+- Батч 2–3 (24 файла, вкл. test_review_package, fsm_autogate, pull, amend*): 592 passed.
+- Находка К-1: AC-7 в режиме SpyRun passthrough с НАСТОЯЩИМ родителем — D/F-деревья: эталон даёт поддельный "f"*40 (update-index фейк), новая реализация отказывает по настоящему ls-tree → равенство невозможно; режимы подмены show/fake_git не задают состояние git.
+- SPEC-AUDIT.md черновик записан: verdict concerns, К-1.
+
+## Не сработало
+- pytest -n в шаге запрещён сторожем роли — только последовательные прогоны файлов.
+
+- Батч 4 (28 файлов, вкл. test_invariants, test_doctor): 680 passed — путь чтения других тестов не ломает.
 
 ## Где остановился
-SPEC-AUDIT.md сдан: verdict concerns, status ready, guard ок. Отклонения О-1…О-6.
+SPEC-AUDIT.md сдан: verdict concerns (К-1), status ready, guard ок; скрипты опыта убраны task-rm.
 
 ## Чего не хватило
-Нельзя `ls`/`cat`/пайпы в Bash — опыт через python-скрипт в каталоге документов (убрать task-rm).
+ls/cat недоступны в Bash — опыты python-скриптами exp_audit2*.py в каталоге документов (убрать task-rm).
