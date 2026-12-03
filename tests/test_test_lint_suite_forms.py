@@ -78,7 +78,7 @@ import sys
 
 
 def test_x():
-    subprocess.run([sys.executable, "orchestrator/artel.py", "status"])
+    subprocess.run([sys.executable, "orchestrator/artel.py", "suite-run", "tests/test_other.py"])
 '''
 
 
