@@ -105,13 +105,23 @@ class MaterializeTaskDirTest(RealGitSandbox):
         """Нечитаемый файл ссылки не превращается в неполную выкладку.
 
         Ловит мутацию: ошибка чтения `show` молча пропускает документ,
-        после чего проверяющая роль стартует с неполной выкладкой.
+        после чего проверяющая роль стартует с неполной выкладкой; отказ
+        пакетного чтения `cat-file` принят за пустой документ вместо
+        дочитывания запасным `show` — выкладка без `OSError`.
         """
         self.commit_artifact({f"tasks/{self.TASK}/SPEC.md": "спецификация\n"},
                              "документ")
         dest = self.root / "unreadable_docs"
+        carpentry = artifact_branch.gitcmd.carpentry
+
+        def no_batch_answer(repo, args, env, **kwargs):
+            if args[:1] == ["cat-file"]:
+                return mock.Mock(returncode=1, stdout=b"", stderr=b"")
+            return carpentry(repo, args, env, **kwargs)
         with mock.patch.object(artifact_branch.gitcmd, "show",
-                               return_value=(None, "сбой чтения")):
+                               return_value=(None, "сбой чтения")), \
+                mock.patch.object(artifact_branch.gitcmd, "carpentry",
+                                  no_batch_answer):
             with self.assertRaises(OSError):
                 artifact_branch.materialize_task_dir(self.TASK, dest,
                                                      role="spec_auditor")
