@@ -1,18 +1,11 @@
-# Записка spec_auditor — 01M8XRCG95QM4KV4XB4N8EK4DQ
+# Записка spec_auditor — 01M8XRCG95QM4KV4XB4N8EK4DQ (аудит 2, SPEC 6690339e)
 
 ## Выяснено
-- Адреса SPEC сверены: tests/sandbox.py:1376/1390/1447/1461, test_git_fixation.py:541, 549–575, 162; наследники :146/:180/:253/:131 — верны.
-- Опыт (временный каталог): после copytree репозитория diff-files/diff-index отвечают 1, после одного `git update-index -q --refresh` — 0. Факт 7 и способ требования 2 подтверждены.
-- ГЛАВНОЕ: AC-5 как новый класс в конце tests/test_git_fixation.py — `guard.appended_test_functions` даёт «код вне тестовых функций изменён» (проверено вызовом); а сам файл станет «общим файлом задачи» и `advance_gates/module_code.py` откажет in_dev->verifying на правке RealPultGitTest.setUp и нового помощника в том же файле.
-- AC-4 мутацию «хук вызван после построения базы» описанными наблюдениями не ловит; AC-1 мутацию «наследник строит другую базу» при эталоне no_stand_templates() не ловит (обе стороны — новый код).
-- SPEC не задаёт подпись/возврат `_pult_stand_template`, а AC-3/AC-5 должны знать каталог шаблона.
-
-## Не сработало
-- bash с перенаправлениями в heredoc отклоняется песочницей — опыты через `python3 -c`.
+- Решения 1–6 гейта отражены в SPEC; цитаты guard.py:5299-5300, module_code.py:152-157, long_lived_transitions.py:160-165 верны.
+- `base_sha` = голова main после базы: верно — cmd_new ветку не создаёт (catalog.py:816), workspace.ensure (workspace.py:316-325) создаёт её от origin main, куда база отправлена.
+- Перечень «Состояние стенда» совпадает с stand_state (tests/sandbox.py:1493-1562).
+- НОВОЕ: после cmd_new ссылка документов несёт путь `tasks/<id>/SPEC.md` (catalog.py:1232-1236) и тему с id → дерево (sha) в цепочке stand_state различается у двух песочниц с разными ULID; «id заменён меткой» этого не снимает. Нужен закреплённый id (подмена idgen.new_task_id литералом, catalog.py:970) либо сравнение деревьев по содержимому. Также `git worktree list --porcelain` несёт строки `HEAD <sha>`.
+- Шпион before_base в AC-4 обязан звать исходный хук — иначе нет зерна/rng.
 
 ## Где остановился
-- SPEC-AUDIT.md сдан: status ready, verdict concerns, отклонения О-1…О-6; guard — ок.
-- Матрица неослабления в аудите — черновик для ANSWER; ломающихся существующих тестов по коду не найдено.
-
-## Чего не хватило
-- Правило «общий файл задачи» (module_code.py) и appended_test_functions (guard.py:5268) — нашёл не сразу; в ТЗ ссылка только на guard.py:4112-4369.
+- SPEC-AUDIT.md: verdict concerns, О-1…О-3.
