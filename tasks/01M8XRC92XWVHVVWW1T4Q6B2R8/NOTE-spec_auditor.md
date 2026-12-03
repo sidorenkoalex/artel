@@ -1,17 +1,18 @@
-# Записка spec_auditor (аудит 2, SPEC d21139e3)
+# Записка spec_auditor (аудит 3, SPEC aebbc262)
 
 ## Выяснено
-- Решения Оператора 1–5 перенесены в SPEC (2в(1) cwd, 2б последний сегмент, AC-2 исключения, 2а parents[k], 2в(2) loadTestsFromTestCase); адреса решений сверены с кодом — верны.
-- Факты SPEC о коде (test_lint.py:104,148-238,355-393,606-654; test_form.py:22-123; fsm_merge_gate.py:211; tests_writing.py:722; preflight.py:199) подтверждены.
-- Существующие тесты гейта формы и test_lint новым правилом не меняются (в образцах нет обхода/pytest/импорта tests.test_*).
-- Разовый AST-скан tests/ по 2в(1): ложные находки по букве — subtest_failures.py:677 (cwd=holder, holder от `with tempfile.TemporaryDirectory() as raw` — связь не присваиванием), ci_full_suite.py:168 и github_ci_report.py:358 (`rng.choice(('full-suite','pytest','tests'))`).
-- Вердикт: concerns, три отклонения + пути обхода.
+- Решения гейта №1 (1–5) и №2 (1–3) перенесены в SPEC полностью; факты кода (test_lint.py:104,148-238,355-393,606-654; test_form.py:22-123; вызывающие места) подтверждены.
+- Новое отклонение: `_mentions_file` (test_lint.py:148) принимает `X.__file__` любого модуля, а 2а считает «один шаг вверх» каталогом tests/ → ложная находка у `Path(orchestrator.__file__).resolve().parent.rglob` (launch_hint.py:287, observation_freshness.py:165, unsupported_project.py:520, commands.py:26 — тесты кода пульта). Требование 8 исправлять её не обязывает.
+- AC-1 не закрепляет «walk у получателя»: `ast.walk(tree)` при `tree`, связанном с корнем, — потенциальная ложная находка (6 мест в базе).
+- Адреса решений возврата 2 сдвинуты: subtest_failures 669-670, bare_python3_guard 94-95.
+- Существующие тесты гейта формы новым правилом не ломаются (hint проверяется вхождением, form_gate.py:233-234).
+- Вердикт concerns, 3 пункта; guard ок.
 
 ## Не сработало
-- `for f in …; do … $f` в bash отклоняется (simple_expansion) — перечислять файлы явно.
+- Запись в /tmp и `$VAR` в bash отклоняются — временный скрипт клал в каталог документов, убрал task-rm.
 
 ## Где остановился
-- SPEC-AUDIT.md записан, guard прогнан.
+- SPEC-AUDIT.md записан (status ready, verdict concerns), guard прогнан.
 
 ## Чего не хватило
-- Готового перечня вызовов «список с pytest» в tests/ — собирал своим AST-сканом.
+- Готового перечня форм корня (`X.__file__` vs `__file__`) в тестах — собирал своим AST-сканом.
