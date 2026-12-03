@@ -1,16 +1,17 @@
 # Записка spec_auditor
 
 ## Выяснено
-- Факты SPEC подтверждены: константа tests_writing.py:919, _spec_anchor :950, approve fsm.py:1615-1617, канареечный переход canary.py:1376-1379; set_state пишет фиксацию сразу после перехода (store.py:1330-1339) — опора найдётся.
-- Деталь SPEC_GATE_PASSED_DETAIL литералом также в auto._LEGIT_FIRST_ENTRY_DETAILS (auto.py:352-354): после правки канареечный вход в tests_writing — «легитимный первый вход» для auto (как у approve). SPEC это не называет.
-- AC-1 сравнением `==` не ловит копию литерала (опыт: `==` True, `is` False). AC-3 не ловит безусловную опорную деталь при in_dev.
-- Существующие тесты деталь канарейки не сверяют (grep по tests/ пуст).
+- Второй аудит (spec_sha e4fe8360…): решения Оператора 1–3 отражены в SPEC, факты сверены — tests_writing.py:919/:950, fsm.py:1613-1617, canary.py:1351-1379, auto.py:352-367, store.py:1330-1339.
+- Опыт: литерал в другом модуле `==` константе True, `is` False — AC-1 ловит копию.
+- AC-3 в песочнице: без прежней фиксации fixation.ref_drift -> None, set_state пишет паспорт и фиксацию — _spec_anchor найдёт опору.
+- Существующие тесты деталь канарейки не утверждают (SpecGateArtifactSourceTest tests/test_canary.py:1519-1625 — только next_state и kill).
+- Замечание: tests/test_canary.py не импортирует tests_writing; модульный импорт меняет сумму кода вне функций (guard.py:5218) — либо лок перечнем, либо импорт внутри функции.
 
 ## Не сработало
-- grep с `--include=*.py` в zsh-обёртке (глоб) — без него работает.
+- Bash с `cd …; sed` и переменными в путях отклоняется песочницей — нужны абсолютные пути, по одной команде.
 
 ## Где остановился
-- SPEC-AUDIT.md сдан: verdict concerns, status ready.
+- SPEC-AUDIT.md сдан: verdict pass, status ready, guard ок.
 
 ## Чего не хватило
-- Где ещё читается деталь перехода гейта SPEC — нашёл только grep по тексту (auto.py, brief.py), имени константы там нет.
+- Формат поля signals (с точкой или без) — нашёл в spec_audit.py:160 (`"; ".join`, без точки).
