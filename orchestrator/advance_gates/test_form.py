@@ -7,7 +7,9 @@
 `guard.pytest_style_errors_from_files`) с базой файла в `lint_base`: «какая
 функция изменена» решает guard, пары «база — голова» — разбор записей диффа
 гейта неослабления (`test_integrity._pair`). Своих копий правил и перечня
-живых файлов здесь нет.
+живых файлов здесь нет. Правила случайного входа и предмета теста
+(настоящие файлы набора, SPEC 01M8XRC92XWVHVVWW1T4Q6B2R8) — из `test_lint`
+с той же базой файла.
 """
 import ast
 
@@ -50,10 +52,12 @@ def form_findings(triples: list[tuple[str, str | None, str]]) -> list[str]:
                                                    lint_base=lint_base)
         errors += guard.pytest_style_errors_from_files([(path, head)],
                                                        lint_base=lint_base)
-        # Правило случайного входа — у всех путей, и у помощников песочницы.
-        errors += [f"{key}: {text}" for key, texts
-                   in test_lint.random_input_findings(head, path, base).items()
-                   for text in texts]
+        # Правила случайного входа и предмета теста — у всех путей, и у
+        # помощников песочницы.
+        for rule in (test_lint.random_input_findings,
+                     test_lint.suite_subject_findings):
+            errors += [f"{key}: {text}" for key, texts
+                       in rule(head, path, base).items() for text in texts]
     return errors
 
 
@@ -71,7 +75,9 @@ def _hint(task_id: str) -> str:
             f"помощником tests/sandbox.py (например wait_processes_gone, "
             f"patch_sleep); живой файл — копией в песочнице; чтение живого "
             f"документа, который сам предмет теста, — помощником "
-            f"tests/sandbox.py; стиль — по разделу «Стиль pytest» скила "
+            f"tests/sandbox.py; предмет теста — настоящие файлы набора: "
+            f"разовая проверка — в документы задачи (ADR-0033 п.11); "
+            f"стиль — по разделу «Стиль pytest» скила "
             f"автора тестов; находка в залоченном долгоживущем файле задачи — "
             f"эскалация (правку делает amend-tests), не правка; затем повтори "
             f"artel.py advance {task_id}")
