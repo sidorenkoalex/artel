@@ -61,8 +61,10 @@ rel, base=None)` рядом с `random_input_findings`, вывод той же �
    образцов критериев — `os.listdir`, `glob.glob` с `os.path.join`,
    `from tests import <имя>`, `.run()` экземпляра, `loadTestsFromNames`,
    `discover`, список запуска в имени; без находки — путь `os.path` к
-   `orchestrator`, дочерний `artel.py`. Мутация проверена: без
-   `os.listdir`/`glob.glob` в `WALK_FUNCTIONS` два случая красные.
+   `orchestrator`, дочерний `artel.py suite-run tests/test_other.py`.
+   Мутации проверены: без `os.listdir`/`glob.glob` в `WALK_FUNCTIONS` два
+   случая красные; без `pytest_only=True` в `_runs_pytest_on_suite`
+   (`orchestrator/test_lint.py:1147`) краснеет `quiet-child-artel`.
 4. Карта `docs/codebase-map.md` регенерирована.
 5. Разовый замер (требование 8) — ниже.
 
@@ -76,11 +78,15 @@ tests/test_01m8q27wa37fw8m8v5b8pprdkk_form_rules.py tests/test_01m5mvsp9yw0dya4y
 нет. Планки у задачи нет (`plank-run`: «планки нет»).
 
 ## Замер (требование 8, разовый, не тест)
-Правило по всем `tests/**/*.py` базы `1e813f7f` без отбора по функциям
-(`suite_subject_findings(text, rel)`): **19 находок** — обход каталога 5,
-вызов теста другого файла 6, запуск pytest/загрузчика 8. Ложных находок
-нет; исправлений правила по замеру не потребовалось, повторный замер после
-последней правки дал тот же перечень.
+Правило по всем `tests/**/*.py` головы `a42d71d` (после подтяжки main) без
+отбора по функциям (`suite_subject_findings(text, rel)`): **20 находок** —
+обход каталога 5, вызов теста другого файла 6, запуск pytest/загрузчика 9.
+Из них 19 — тесты о тестах, 1 — известная ложная находка (пришла подтяжкой
+main, файл `…01m8xxa5…`): правилом связывания и решениями гейта SPEC она не
+снимается — `cwd=root`, где `root` идёт от цели `with
+appendix_tree.suite_tree(...) as tree`, не от `tempfile`/`tmp_path`.
+Исправлений правила по замеру не потребовалось. Прежний замер по базе
+`1e813f7f` давал 19 находок — тот же перечень без строки `…01m8xxa5…`.
 
 | Адрес | Признак | Пометка |
 |---|---|---|
@@ -98,6 +104,7 @@ tests/test_01m8q27wa37fw8m8v5b8pprdkk_form_rules.py tests/test_01m5mvsp9yw0dya4y
 | test_01m8sjh39m90ek7ms6qw86er4a_gitlab_gh_word.py::test_ac2_… :107 | `old.test_ac10_…` | тест о тестах |
 | test_01m8sjh39m90ek7ms6qw86er4a_gitlab_gh_word.py::test_ac3_… :132 | `old.test_ac10_…` | тест о тестах |
 | test_01m8sjh39m90ek7ms6qw86er4a_gitlab_gh_word.py::test_ac4_… :170, :178 | `old.test_ac13_…` | тест о тестах |
+| test_01m8xxa5dgccxwydkhcb0886hr_suite_tree_real_path.py::test_ac2_pytest_classname_on_tree_root :136 | `subprocess.Popen` pytest с `"tests/{module}.py::test_probe"`, `cwd=root` от `appendix_tree.suite_tree` | известная ложная находка (стенд во временном дереве, не настоящий файл набора) |
 | test_agent_failure_cli_isolation.py::CliIsolationTest::run_flaky_test :62 | экземпляр `test_agent_failure.CmdRunFailureTest` | тест о тестах |
 | test_invariants.py::ProtectedTestFilesFormTest::test_protected_… :2308 | обход `(REPO_ROOT / 'tests').rglob` | тест о тестах |
 | test_invariants.py::SandboxPatchedAttrsCoverWorktreesInvariantTest::test_repo_tree_… :2909 | обход `(REPO_ROOT / 'tests').glob` | тест о тестах |
@@ -212,6 +219,20 @@ tests/test_01m8q27wa37fw8m8v5b8pprdkk_form_gate.py` — 112 passed.
 `tests/test_test_form.py` и зелёные; у задачи нет ни одного `suite-run`
 (команда `--wait` отказывает: «прогонов нет»), отчёт прогона ветки строит
 пульт.
+
+## Ответ на ревью (итерация 1)
+- R1-F1 — fixed: образец `QUIET_CHILD_ARTEL`
+  (`tests/test_test_lint_suite_forms.py:81`) теперь
+  `[sys.executable, "orchestrator/artel.py", "suite-run",
+  "tests/test_other.py"]`. Временная мутация — снят `pytest_only=True` на
+  `orchestrator/test_lint.py:1147`: `quiet-child-artel` красный (находка
+  «запуск pytest … — subprocess.run»); код возвращён, `git status` — правка
+  только в файле теста и карте.
+- R1-F2 — fixed: замер повторён по голове `a42d71d` — 20 находок; строка
+  `…01m8xxa5…::test_ac2_pytest_classname_on_tree_root :136` дописана с
+  пометкой «известная ложная находка», итог исправлен.
+- Прогон: те же 8 файлов, что в «Проверено» — 130 passed, 23 subtests
+  passed. Карта регенерирована (сменился только `built_at_sha`).
 
 ## Предложения системе
 - Отказ «теста нет в отчёте прогона ветки» при зелёных тестах критериев в
