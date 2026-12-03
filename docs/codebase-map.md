@@ -1,5 +1,5 @@
 ---
-built_at_sha: 544efafa132ec20d0551d487eeb050087599497d
+built_at_sha: d4e715952a0505073286234f370758d0409a5ad8
 ---
 
 # Codebase-map пульта
@@ -683,6 +683,8 @@ built_at_sha: 544efafa132ec20d0551d487eeb050087599497d
 - `failed_check_names`
 - `find_run_id`
 - `first_parent_line`
+- `full_suite_part`
+- `full_suite_pending`
 - `full_suite_publication`
 - `gh`
 - `gh_bytes`
@@ -705,7 +707,7 @@ built_at_sha: 544efafa132ec20d0551d487eeb050087599497d
 
 **Импортирует:** `orchestrator/config.py`, `orchestrator/forge.py`, `orchestrator/gitcmd.py`, `orchestrator/repo_context.py`, `orchestrator/targets.py`, `orchestrator/workspace.py`, `scripts/ci_push_class.py`
 
-**Импортируется:** `orchestrator/acceptance.py`, `orchestrator/advance_gates/outcome_integrity.py`, `orchestrator/auto.py`, `orchestrator/ci_rerun.py`, `orchestrator/cleanup.py`, `orchestrator/doctor/__init__.py`, `orchestrator/forge.py`, `orchestrator/fsm.py`, `orchestrator/fsm_advance.py`, `orchestrator/fsm_autogate.py`, `orchestrator/fsm_merge_gate.py`, `orchestrator/github_adapter.py`, `orchestrator/pin.py`, `orchestrator/suite_cost.py`, `orchestrator/watch.py`, `tests/merge_outcome_sandbox.py`, `tests/test_01m3rwa2786hcac8pt3xsbkqt4_autogate.py`, `tests/test_01m3xtf1cebxt4j7p0ekg5j342_plan_escalation_marker.py`, `tests/test_01m3y75c9ty76083cg1pk00em4_stuck_check.py`, `tests/test_01m3y75gcresc2kds9vprjk4ps_stale_cycles.py`, `tests/test_01m3yqb4kmady0bet5n8279n6b_start_precision.py`, `tests/test_01m443hv9sjyvyqthjsq87qv68_merge_gate_applied.py`, `tests/test_01m44enqcrk02t2mwzb9hc3xhh_origin_push.py`, `tests/test_01m44ep0d47f498tee08mngbyt_merge_gate_merge_after.py`, `tests/test_01m45fk56dwmnbrka1vwm12h19_merge_gate.py`, `tests/test_01m46c776szemypbqgpnjn1txy_appendix_gates.py`, `tests/test_01m46d5t8sz9d6s34tzfx8s46v_full_suite_lock.py`, `tests/test_01m46d5zzqy7gbew5tbvq0p3zv_ci_event.py`, `tests/test_01m484rnv3qbdy3b0m16j916zp_artel_predicate.py`, `tests/test_01m484rnv3qbdy3b0m16j916zp_external_flow.py`, `tests/test_01m48wre8bhfdy011q0hqgq91b_full_suite_limit_runs.py`, `tests/test_01m49b90t16ar81etfeyy164h1_full_suite_once.py`, `tests/test_01m4begqavvwchfcw6bebb0xvt_ci_acceptance.py`, `tests/test_01m4jd3srn66sd6bm63xaghb11_merge_gate_in_base.py`, `tests/test_01m4jmmh70nwjg72g422bfy1kc_postmerge_map_interpreter.py`, `tests/test_01m4pmqsypr2kd6n1jcvg9zabv_branch_verdict.py`, `tests/test_01m52eehsrd93wmphwb5vjyrkd_profile_callers.py`, `tests/test_01m545edths47hsb59akc1ez9c_project_token.py`, `tests/test_01m55v7wb94c9bzxtxtth83ywv_project_gh.py`, `tests/test_01m574a6yqhapass9716z11g4q_actions_verdict.py`, `tests/test_01m5k9m5dgpdrxg2m5b4kkgq54_pin_update_wait_ci.py`, `tests/test_01m5m675f6k2te7ttjn3aet4pp_pin_prune_refs.py`, `tests/test_01m5rwnjezt6ya2vp7jk6f3rxs_one_push_per_command.py`, `tests/test_01m5t19041xe2kb6a52f0at0nf_wrapper_gates.py`, `tests/test_01m5wcxbm7wcmrwcbwnchmar3t_gitlab_forge.py`, `tests/test_01m5wdb7jy0vjghvkcaba2qc5t_rewrite_flow.py`, `tests/test_01m5xz9z68xe2ekpdhycak25kf_mr_delivery.py`, `tests/test_01m5xzskk8gzteca2kwafhe029_ci_full_suite.py`, `tests/test_01m6ab4ve2r0q2v5d4mmjgngh7_mr_sync.py`, `tests/test_01m6ezxvfg405y1btfdsgbks8e_pair_support.py`, `tests/test_01m6ezxvfgh5z2876xwmqg35fp_gitlab_doctor_lines.py`, `tests/test_01m6ezxvfgxc6wbda9qjesazrw_hosting_registry.py`, `tests/test_01m6f3dkm3kb2jymd0j50yrbpe_verify_flow.py`, `tests/test_01m6m1799ycy5hxmhhd71shjet_github_mr_gate.py`, `tests/test_01m6m1799ycy5hxmhhd71shjet_github_mr_units.py`, `tests/test_01m6n7cykdamakenx60cbk7vqx_entry_checks.py`, `tests/test_01m6n7cykdamakenx60cbk7vqx_pair_open.py`, `tests/test_01m6n7cykdamakenx60cbk7vqx_people_flow.py`, `tests/test_01m6p1z0zhvndywn3fzszwbcg3_submodule_tokens.py`, `tests/test_01m6rjdrr027g50d81w8t3t8ak_mr_title.py`, `tests/test_01m6rn8ey72k25gz60nsjvvegg_template_commits.py`, `tests/test_01m6trky1a41qszmcxy9tkyxg7_ci_result.py`, `tests/test_01m6trm2ekzjv2fxp6c5yne9fc_main_ci_wait.py`, `tests/test_01m6trm6h57tn8v14hgfv0nqxj_github_ci_report.py`, `tests/test_01m6y44zpxpqcnydxqg6fmzpk5_suite_cost.py`, `tests/test_01m8q1735wy8tkfdh80narsamm_base_report_search.py`, `tests/test_01m8rg08btryrw0j2w2da0fwv0_http422.py`, `tests/test_01m8rja4kvbfvn2kktyk71zbm3_merge_route.py`, `tests/test_01m8sjh8ajg16fe6zx1z9950nr_ci_rerun_cmd.py`, `tests/test_01m8sjh8ajg16fe6zx1z9950nr_watch_retry.py`, `tests/test_01m8sy8bhp1ze2mdbvdpczab82_main_verdict.py`, `tests/test_01m8sy8bhp1ze2mdbvdpczab82_merge_gate.py`, `tests/test_acceptance.py`, `tests/test_auto.py`, `tests/test_auto_cycle.py`, `tests/test_ci_actions_fallback.py`, `tests/test_ci_callers_project_repo.py`, `tests/test_ci_job_full_suite.py`, `tests/test_ci_project_gh_address.py`, `tests/test_ci_publication_parse.py`, `tests/test_ci_rerun_command.py`, `tests/test_ci_rerun_watch_limit.py`, `tests/test_ci_status.py`, `tests/test_ci_status_kind_gate.py`, `tests/test_ci_stuck_check_run.py`, `tests/test_fsm_autogate.py`, `tests/test_fsm_merge_gate_done_snapshot.py`, `tests/test_fsm_merge_gate_remote_branch_cleanup.py`, `tests/test_invariants.py`, `tests/test_long_lived_transitions.py`, `tests/test_main_ci_fetched_repo.py`, `tests/test_main_ci_line.py`, `tests/test_merge_gate_ci_wait.py`, `tests/test_pin.py`, `tests/test_pin_prune_orphan_guards.py`, `tests/test_plan_appendix.py`, `tests/test_pull_conflict_marker_states.py`, `tests/test_suite_cost_units.py`, `tests/test_verifying_ceiling.py`
+**Импортируется:** `orchestrator/acceptance.py`, `orchestrator/advance_gates/outcome_integrity.py`, `orchestrator/auto.py`, `orchestrator/ci_rerun.py`, `orchestrator/cleanup.py`, `orchestrator/doctor/__init__.py`, `orchestrator/forge.py`, `orchestrator/fsm.py`, `orchestrator/fsm_advance.py`, `orchestrator/fsm_autogate.py`, `orchestrator/fsm_merge_gate.py`, `orchestrator/github_adapter.py`, `orchestrator/pin.py`, `orchestrator/suite_cost.py`, `orchestrator/watch.py`, `tests/merge_outcome_sandbox.py`, `tests/test_01m3rwa2786hcac8pt3xsbkqt4_autogate.py`, `tests/test_01m3xtf1cebxt4j7p0ekg5j342_plan_escalation_marker.py`, `tests/test_01m3y75c9ty76083cg1pk00em4_stuck_check.py`, `tests/test_01m3y75gcresc2kds9vprjk4ps_stale_cycles.py`, `tests/test_01m3yqb4kmady0bet5n8279n6b_start_precision.py`, `tests/test_01m443hv9sjyvyqthjsq87qv68_merge_gate_applied.py`, `tests/test_01m44enqcrk02t2mwzb9hc3xhh_origin_push.py`, `tests/test_01m44ep0d47f498tee08mngbyt_merge_gate_merge_after.py`, `tests/test_01m45fk56dwmnbrka1vwm12h19_merge_gate.py`, `tests/test_01m46c776szemypbqgpnjn1txy_appendix_gates.py`, `tests/test_01m46d5t8sz9d6s34tzfx8s46v_full_suite_lock.py`, `tests/test_01m46d5zzqy7gbew5tbvq0p3zv_ci_event.py`, `tests/test_01m484rnv3qbdy3b0m16j916zp_artel_predicate.py`, `tests/test_01m484rnv3qbdy3b0m16j916zp_external_flow.py`, `tests/test_01m48wre8bhfdy011q0hqgq91b_full_suite_limit_runs.py`, `tests/test_01m49b90t16ar81etfeyy164h1_full_suite_once.py`, `tests/test_01m4begqavvwchfcw6bebb0xvt_ci_acceptance.py`, `tests/test_01m4jd3srn66sd6bm63xaghb11_merge_gate_in_base.py`, `tests/test_01m4jmmh70nwjg72g422bfy1kc_postmerge_map_interpreter.py`, `tests/test_01m4pmqsypr2kd6n1jcvg9zabv_branch_verdict.py`, `tests/test_01m52eehsrd93wmphwb5vjyrkd_profile_callers.py`, `tests/test_01m545edths47hsb59akc1ez9c_project_token.py`, `tests/test_01m55v7wb94c9bzxtxtth83ywv_project_gh.py`, `tests/test_01m574a6yqhapass9716z11g4q_actions_verdict.py`, `tests/test_01m5k9m5dgpdrxg2m5b4kkgq54_pin_update_wait_ci.py`, `tests/test_01m5m675f6k2te7ttjn3aet4pp_pin_prune_refs.py`, `tests/test_01m5rwnjezt6ya2vp7jk6f3rxs_one_push_per_command.py`, `tests/test_01m5t19041xe2kb6a52f0at0nf_wrapper_gates.py`, `tests/test_01m5wcxbm7wcmrwcbwnchmar3t_gitlab_forge.py`, `tests/test_01m5wdb7jy0vjghvkcaba2qc5t_rewrite_flow.py`, `tests/test_01m5xz9z68xe2ekpdhycak25kf_mr_delivery.py`, `tests/test_01m5xzskk8gzteca2kwafhe029_ci_full_suite.py`, `tests/test_01m6ab4ve2r0q2v5d4mmjgngh7_mr_sync.py`, `tests/test_01m6ezxvfg405y1btfdsgbks8e_pair_support.py`, `tests/test_01m6ezxvfgh5z2876xwmqg35fp_gitlab_doctor_lines.py`, `tests/test_01m6ezxvfgxc6wbda9qjesazrw_hosting_registry.py`, `tests/test_01m6f3dkm3kb2jymd0j50yrbpe_verify_flow.py`, `tests/test_01m6m1799ycy5hxmhhd71shjet_github_mr_gate.py`, `tests/test_01m6m1799ycy5hxmhhd71shjet_github_mr_units.py`, `tests/test_01m6n7cykdamakenx60cbk7vqx_entry_checks.py`, `tests/test_01m6n7cykdamakenx60cbk7vqx_pair_open.py`, `tests/test_01m6n7cykdamakenx60cbk7vqx_people_flow.py`, `tests/test_01m6p1z0zhvndywn3fzszwbcg3_submodule_tokens.py`, `tests/test_01m6rjdrr027g50d81w8t3t8ak_mr_title.py`, `tests/test_01m6rn8ey72k25gz60nsjvvegg_template_commits.py`, `tests/test_01m6trky1a41qszmcxy9tkyxg7_ci_result.py`, `tests/test_01m6trm2ekzjv2fxp6c5yne9fc_main_ci_wait.py`, `tests/test_01m6trm6h57tn8v14hgfv0nqxj_github_ci_report.py`, `tests/test_01m6y44zpxpqcnydxqg6fmzpk5_suite_cost.py`, `tests/test_01m8q1735wy8tkfdh80narsamm_base_report_search.py`, `tests/test_01m8rg08btryrw0j2w2da0fwv0_http422.py`, `tests/test_01m8rja4kvbfvn2kktyk71zbm3_merge_route.py`, `tests/test_01m8sjh8ajg16fe6zx1z9950nr_ci_rerun_cmd.py`, `tests/test_01m8sjh8ajg16fe6zx1z9950nr_watch_retry.py`, `tests/test_01m8sy8bhp1ze2mdbvdpczab82_main_verdict.py`, `tests/test_01m8sy8bhp1ze2mdbvdpczab82_merge_gate.py`, `tests/test_acceptance.py`, `tests/test_auto.py`, `tests/test_auto_cycle.py`, `tests/test_ci.py`, `tests/test_ci_actions_fallback.py`, `tests/test_ci_callers_project_repo.py`, `tests/test_ci_job_full_suite.py`, `tests/test_ci_project_gh_address.py`, `tests/test_ci_publication_parse.py`, `tests/test_ci_rerun_command.py`, `tests/test_ci_rerun_watch_limit.py`, `tests/test_ci_status.py`, `tests/test_ci_status_kind_gate.py`, `tests/test_ci_stuck_check_run.py`, `tests/test_forge.py`, `tests/test_forge_suite_job_seconds.py`, `tests/test_fsm_autogate.py`, `tests/test_fsm_merge_gate_done_snapshot.py`, `tests/test_fsm_merge_gate_remote_branch_cleanup.py`, `tests/test_invariants.py`, `tests/test_long_lived_transitions.py`, `tests/test_main_ci_fetched_repo.py`, `tests/test_main_ci_line.py`, `tests/test_merge_gate_ci_wait.py`, `tests/test_pin.py`, `tests/test_pin_prune_orphan_guards.py`, `tests/test_plan_appendix.py`, `tests/test_pull_conflict_marker_states.py`, `tests/test_suite_cost_units.py`, `tests/test_verifying_ceiling.py`
 
 ## orchestrator/ci_rerun.py
 
@@ -1426,13 +1428,14 @@ built_at_sha: 544efafa132ec20d0551d487eeb050087599497d
 - `project_info`
 - `protections`
 - `senior`
+- `suite_job_seconds`
 - `token_expiry`
 - `token_user`
 - `undraft_mr`
 
 **Импортирует:** `orchestrator/ci.py`, `orchestrator/config.py`, `orchestrator/gitlab_adapter.py`, `orchestrator/repo_context.py`, `orchestrator/targets.py`
 
-**Импортируется:** `orchestrator/advance_gates/outcome_integrity.py`, `orchestrator/artel.py`, `orchestrator/ci.py`, `orchestrator/cleanup.py`, `orchestrator/doctor/__init__.py`, `orchestrator/fsm_merge_gate.py`, `orchestrator/gitcmd.py`, `orchestrator/github_adapter.py`, `orchestrator/gitlab_adapter.py`, `orchestrator/mr_sync.py`, `orchestrator/suite_cost.py`, `orchestrator/targets.py`, `tests/test_01m5wcxbr9k8cn586w1ap3zn6q_gitlab_doctor_probe.py`, `tests/test_01m5wdb7jy0vjghvkcaba2qc5t_rewrite_flow.py`, `tests/test_01m5xz9z68xe2ekpdhycak25kf_mr_delivery.py`, `tests/test_01m5xzskk8gzteca2kwafhe029_ci_full_suite.py`, `tests/test_01m5xzskk8gzteca2kwafhe029_component_fields.py`, `tests/test_01m5xzskk8h096fd3cpn05bqnm_ci_outcome_gate.py`, `tests/test_01m6ab4ve2r0q2v5d4mmjgngh7_mr_fields.py`, `tests/test_01m6ab4ve2r0q2v5d4mmjgngh7_mr_sync.py`, `tests/test_01m6bmg29kzv1rx21hfaxzg3cm_verifying_outcome_gate.py`, `tests/test_01m6ezxvfgh5z2876xwmqg35fp_forge_probe_ref_sha.py`, `tests/test_01m6ezxvfgh5z2876xwmqg35fp_gitlab_doctor_lines.py`, `tests/test_01m6ezxvfgh5z2876xwmqg35fp_http_status.py`, `tests/test_01m6ezxvfgxc6wbda9qjesazrw_hosting_registry.py`, `tests/test_01m6f3dkm3kb2jymd0j50yrbpe_verify_flow.py`, `tests/test_01m6m1799ycy5hxmhhd71shjet_github_mr_units.py`, `tests/test_01m6n7cykdamakenx60cbk7vqx_entry_checks.py`, `tests/test_01m6rb74h9bdtjaa5d2s4qpk1e_token_user.py`, `tests/test_01m6rjdrr027g50d81w8t3t8ak_mr_title.py`, `tests/test_01m6trky1a41qszmcxy9tkyxg7_ci_result.py`, `tests/test_01m6trm6h57tn8v14hgfv0nqxj_github_ci_report.py`, `tests/test_01m6trm6h57tn8v14hgfv0nqxj_registry_without_report.py`, `tests/test_01m6tt4fkd1jwsjfvj7328k03y_ci_base_doctor.py`, `tests/test_01m6tt4fkd1jwsjfvj7328k03y_ci_base_gate.py`, `tests/test_01m6y44zpxpqcnydxqg6fmzpk5_suite_cost.py`, `tests/test_01m8q1735wy8tkfdh80narsamm_base_report_search.py`, `tests/test_01m8sjh39m90ek7ms6qw86er4a_gitlab_gh_word.py`, `tests/test_ci_base_push_guard.py`, `tests/test_ci_job_full_suite.py`, `tests/test_doctor_gitlab_ci_file.py`, `tests/test_fail_closed_on_read_failure.py`, `tests/test_forge_gitlab_request.py`, `tests/test_invariants.py`, `tests/test_mr_delivery_units.py`, `tests/test_suite_cost_units.py`, `tests/test_verify_profile.py`
+**Импортируется:** `orchestrator/advance_gates/outcome_integrity.py`, `orchestrator/artel.py`, `orchestrator/ci.py`, `orchestrator/cleanup.py`, `orchestrator/doctor/__init__.py`, `orchestrator/fsm_merge_gate.py`, `orchestrator/gitcmd.py`, `orchestrator/github_adapter.py`, `orchestrator/gitlab_adapter.py`, `orchestrator/mr_sync.py`, `orchestrator/suite_cost.py`, `orchestrator/targets.py`, `tests/test_01m5wcxbr9k8cn586w1ap3zn6q_gitlab_doctor_probe.py`, `tests/test_01m5wdb7jy0vjghvkcaba2qc5t_rewrite_flow.py`, `tests/test_01m5xz9z68xe2ekpdhycak25kf_mr_delivery.py`, `tests/test_01m5xzskk8gzteca2kwafhe029_ci_full_suite.py`, `tests/test_01m5xzskk8gzteca2kwafhe029_component_fields.py`, `tests/test_01m5xzskk8h096fd3cpn05bqnm_ci_outcome_gate.py`, `tests/test_01m6ab4ve2r0q2v5d4mmjgngh7_mr_fields.py`, `tests/test_01m6ab4ve2r0q2v5d4mmjgngh7_mr_sync.py`, `tests/test_01m6bmg29kzv1rx21hfaxzg3cm_verifying_outcome_gate.py`, `tests/test_01m6ezxvfgh5z2876xwmqg35fp_forge_probe_ref_sha.py`, `tests/test_01m6ezxvfgh5z2876xwmqg35fp_gitlab_doctor_lines.py`, `tests/test_01m6ezxvfgh5z2876xwmqg35fp_http_status.py`, `tests/test_01m6ezxvfgxc6wbda9qjesazrw_hosting_registry.py`, `tests/test_01m6f3dkm3kb2jymd0j50yrbpe_verify_flow.py`, `tests/test_01m6m1799ycy5hxmhhd71shjet_github_mr_units.py`, `tests/test_01m6n7cykdamakenx60cbk7vqx_entry_checks.py`, `tests/test_01m6rb74h9bdtjaa5d2s4qpk1e_token_user.py`, `tests/test_01m6rjdrr027g50d81w8t3t8ak_mr_title.py`, `tests/test_01m6trky1a41qszmcxy9tkyxg7_ci_result.py`, `tests/test_01m6trm6h57tn8v14hgfv0nqxj_github_ci_report.py`, `tests/test_01m6trm6h57tn8v14hgfv0nqxj_registry_without_report.py`, `tests/test_01m6tt4fkd1jwsjfvj7328k03y_ci_base_doctor.py`, `tests/test_01m6tt4fkd1jwsjfvj7328k03y_ci_base_gate.py`, `tests/test_01m6y44zpxpqcnydxqg6fmzpk5_suite_cost.py`, `tests/test_01m8q1735wy8tkfdh80narsamm_base_report_search.py`, `tests/test_01m8sjh39m90ek7ms6qw86er4a_gitlab_gh_word.py`, `tests/test_ci_base_push_guard.py`, `tests/test_ci_job_full_suite.py`, `tests/test_ci_suite_parts.py`, `tests/test_doctor_gitlab_ci_file.py`, `tests/test_fail_closed_on_read_failure.py`, `tests/test_forge.py`, `tests/test_forge_gitlab_request.py`, `tests/test_forge_suite_job_seconds.py`, `tests/test_invariants.py`, `tests/test_mr_delivery_units.py`, `tests/test_suite_cost_units.py`, `tests/test_verify_profile.py`
 
 ## orchestrator/fsm.py
 
@@ -2958,6 +2961,22 @@ built_at_sha: 544efafa132ec20d0551d487eeb050087599497d
 
 **Импортируется:** `orchestrator/advance_gates/outcome_integrity.py`, `orchestrator/ci.py`, `orchestrator/pull.py`, `tests/test_01m41vtqj9dsx64nfmfaf9w53b_artifact_mode_removed.py`, `tests/test_01m4pmr5evfk4kqdpwb1kegm7v_pull_main.py`, `tests/test_01m8q1735wy8tkfdh80narsamm_base_report_search.py`, `tests/test_ci_push_class.py`, `tests/test_pull.py`, `tests/test_pull_additive_conflict.py`
 
+## scripts/ci_suite_parts.py
+
+**Назначение:** Деление полного набора `tests/` на части CI и склейка отчётов junit
+
+**Публичные функции:**
+- `latest_part_dirs`
+- `main`
+- `merge_reports`
+- `part_of`
+- `publication_errors`
+- `select`
+
+**Импортирует:** —
+
+**Импортируется:** `tests/test_ci_suite_parts.py`, `tests/test_ci_suite_parts_main.py`
+
 ## scripts/codebase_map.py
 
 **Назначение:** Codebase-map пульта: детерминированная карта модулей пакетов.
@@ -3152,6 +3171,7 @@ built_at_sha: 544efafa132ec20d0551d487eeb050087599497d
 - `check_workflow_on_run`
 - `condition_push_only`
 - `docs_ref_for_branch`
+- `emit_publication`
 - `in_base`
 - `main`
 - `plan_text`
@@ -13603,6 +13623,19 @@ built_at_sha: 544efafa132ec20d0551d487eeb050087599497d
 
 **Импортируется:** —
 
+## tests/test_ci.py
+
+**Назначение:** Распознавание проверок частей полного набора в `orchestrator/ci.py`: имя проверки части (`ci.full_suite_part`) и окно «части готовы, итога нет» (`ci.full_suite_pending`).
+
+**Публичные функции:**
+- `check`
+- `test_ac7_full_suite_part_parses_exact_form`
+- `test_ac8_full_suite_pending_window_parts_ready_final_absent`
+
+**Импортирует:** `orchestrator/ci.py`
+
+**Импортируется:** —
+
 ## tests/test_ci_actions_fallback.py
 
 **Назначение:** Узлы пути Actions статуса CI внешнего проекта и строки doctor
@@ -13759,6 +13792,43 @@ built_at_sha: 544efafa132ec20d0551d487eeb050087599497d
 - `iso_ago`
 
 **Импортирует:** `orchestrator/ci.py`, `orchestrator/ci_rerun.py`, `orchestrator/config.py`, `orchestrator/store.py`
+
+**Импортируется:** —
+
+## tests/test_ci_suite_parts.py
+
+**Назначение:** Сценарий деления полного набора на части `scripts/ci_suite_parts.py`: номер части по sha256 пути, выбор файлов части, склейка отчётов junit частей, каталоги артефактов частей, сверка публикаций и командная строка.
+
+**Публичные функции:**
+- `as_zip`
+- `make_part_dirs`
+- `make_tree`
+- `one_case_report`
+- `publication`
+- `test_ac1_part_of_is_sha256_of_path_plus_one`
+- `test_ac1_select_partitions_test_files`
+- `test_ac2_merge_reports_refusals`
+- `test_ac2_merge_reports_sums_counts_and_takes_max_time`
+- `test_ac3_latest_part_dirs_refusals`
+- `test_ac3_latest_part_dirs_takes_highest_attempt`
+- `test_ac3_publication_errors_name_the_part`
+- `test_ac4_bad_arguments_return_two`
+- `test_ac4_check_publication_command`
+- `test_ac4_merge_command_writes_parseable_report_or_nothing`
+- `test_ac4_select_command_writes_part_or_refuses_empty`
+
+**Импортирует:** `orchestrator/forge.py`, `scripts/ci_suite_parts.py`
+
+**Импортируется:** —
+
+## tests/test_ci_suite_parts_main.py
+
+**Назначение:** Коды выхода командной строки `scripts/ci_suite_parts.py`: нечитаемая публикация части — отказ 1, часть вне 1..N — неверные аргументы 2.
+
+**Публичные функции:**
+- `test_unreadable_publication_is_refusal_not_bad_arguments`
+
+**Импортирует:** `scripts/ci_suite_parts.py`
 
 **Импортируется:** —
 
@@ -14488,6 +14558,22 @@ built_at_sha: 544efafa132ec20d0551d487eeb050087599497d
 
 **Импортируется:** —
 
+## tests/test_forge.py
+
+**Назначение:** Длительность полного набора по проверкам коммита `forge.suite_job_seconds`: без частей — попытка итогового задания, с частями — наибольшая из частей check suite попытки.
+
+**Публичные функции:**
+- `check`
+- `part`
+- `scene`
+- `stamp`
+- `test_ac7_suite_job_seconds_refusals`
+- `test_ac7_suite_job_seconds_values`
+
+**Импортирует:** `orchestrator/ci.py`, `orchestrator/forge.py`
+
+**Импортируется:** —
+
 ## tests/test_forge_gitlab_request.py
 
 **Назначение:** Функция запроса `gitlab_adapter.request` и признак `forge.ci_by_pipeline` на подменённых записи и транспорте.
@@ -14507,6 +14593,18 @@ built_at_sha: 544efafa132ec20d0551d487eeb050087599497d
 - `test_transport_does_not_follow_redirect`
 
 **Импортирует:** `orchestrator/forge.py`, `orchestrator/gitlab_adapter.py`, `orchestrator/targets.py`
+
+**Импортируется:** —
+
+## tests/test_forge_suite_job_seconds.py
+
+**Назначение:** Длительность полного набора `forge.suite_job_seconds`: незавершённая попытка итогового задания — отказ и при наличии частей.
+
+**Публичные функции:**
+- `check`
+- `test_suite_job_seconds_refuses_unfinished_final_attempt_with_parts`
+
+**Импортирует:** `orchestrator/ci.py`, `orchestrator/forge.py`
 
 **Импортируется:** —
 
