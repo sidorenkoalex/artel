@@ -54,7 +54,11 @@ ADR-0033 п.13 (`docs/adr/0033-test-suite-rules.md:31`) запрещает по�
      модуля или функции). Уровень корня: `__file__` с ровно одним шагом
      вверх (`.parent`, `.resolve().parent`, os.path.dirname один раз) —
      каталог `tests/`, обход от него и от любого пути под ним — признак при
-     любых литералах; два шага и больше — корень репозитория. Путь от корня
+     любых литералах; два шага и больше — корень репозитория.
+     `Path(__file__).parents[k]` и `Path(__file__).resolve().parents[k]` с
+     целым литералом `k` — это k+1 шагов вверх (`parents[0]` — каталог
+     `tests/`, `parents[1]` — корень репозитория); `parents` с нелитеральным
+     индексом — уровень не определяется, признак. Путь от корня
      репозитория освобождается, только если первый сегмент-каталог его
      литералов — каталог, отличный от `tests`; литералы — части пути (`/`,
      `joinpath`, os.path.join) и шаблон в аргументе `glob`, `rglob`;
@@ -70,14 +74,19 @@ ADR-0033 п.13 (`docs/adr/0033-test-suite-rules.md:31`) запрещает по�
      импортированного из модуля `tests.<имя>` (`from tests.<имя> import …`),
      либо атрибута модуля `tests.<имя>`, доступного через
      `import tests.<имя> [as …]` или `from tests import <имя> [as …]`.
-     Тестовое имя проверяется только у сегментов ПОСЛЕ пути модуля:
-     импортированное имя либо первый и следующие сегменты атрибута после
-     модуля (`old.test_y`, `old.ProbeTest`, `tests.test_other.test_y`);
-     тестовое — начинается с `test` или `Test` либо оканчивается на `Test`.
-     Сегменты самого пути модуля (`tests`, `test_other`) признака не дают:
-     `tests.test_other.gh_spy()` и `test_other.helper()` — не признак. Модуль
-     самого файла (`rel`) и модули песочниц (функция
-     `is_sandbox_source_path`) признака не дают;
+     Тестовое имя судится по ПОСЛЕДНЕМУ сегменту вызываемого имени: вызов
+     даёт признак, если последний сегмент — тестовое имя (начинается с
+     `test` или `Test` либо оканчивается на `Test`) или `run`, `debug` у
+     тестового класса. Вызов прочих атрибутов импортированного тестового
+     класса (`setUp`, `tearDown`, `setUpClass`, `tearDownClass`, помощники)
+     признака не даёт. Сегменты самого пути модуля (`tests`, `test_other`)
+     признака не дают. Примеры: `old.test_y()`, `old.ProbeTest("test_z")`,
+     `old.ProbeTest.test_x(self)`, `old.ProbeTest("test_z").run()` —
+     признак; `RealPultGitTest.setUp(self)` при
+     `from tests.test_git_fixation import RealPultGitTest`,
+     `old.ProbeTest.helper()`, `tests.test_other.gh_spy()` и
+     `test_other.helper()` — не признак. Модуль самого файла (`rel`) и
+     модули песочниц (функция `is_sandbox_source_path`) признака не дают;
    - в) **запуск pytest или загрузчика unittest по настоящему файлу
      набора**:
      (1) вызов pytest.main (с учётом `pytest_aliases`) с аргументом-списком,
@@ -87,20 +96,31 @@ ADR-0033 п.13 (`docs/adr/0033-test-suite-rules.md:31`) запрещает по�
      раскрытие `*имя` такого имени внутри списка. Признак — если среди
      элементов того же списка (включая раскрытые `*имя`) есть путь от
      `__file__`, имя, связанное с ним, или строковый литерал, равный `tests`
-     либо начинающийся с `tests/`. Прочие именованные аргументы (`cwd=`,
-     `env=`) не смотрятся: `cwd=str(Path(__file__).parent)` при запуске
-     pytest по файлу из `tmp_path` — не признак;
+     либо начинающийся с `tests/`. Исключение (требование 3 главнее):
+     относительный строковый литерал `tests` или `tests/…` признака не
+     даёт, если у того же вызова есть именованный аргумент `cwd=`, выражение
+     которого упоминает имя `tmp_path` или `tmp_path_factory`, вызов функции
+     модуля `tempfile` или имя, связанное с таким выражением. Путь от
+     `__file__` в списке остаётся признаком при любом `cwd=`. Иначе
+     именованные аргументы (`cwd=`, `env=`) признака не дают и не снимают:
+     `cwd=str(Path(__file__).parent)` при запуске pytest по файлу из
+     `tmp_path` — не признак;
      (2) вызов `loadTestsFromModule`, `loadTestsFromName`,
      `loadTestsFromNames`, `discover` с аргументом: строковым литералом
      `tests.…` или `tests/…`; именем, связанным с таким литералом; вызовом
      importlib.import_module от такого литерала или имени; именем, связанным
      с таким вызовом; именем, импортированным из `tests.<имя>`, или модулем
-     `tests.<имя>`; у `discover` — также путём от `__file__`.
+     `tests.<имя>`; у `discover` — также путём от `__file__`. Вызов
+     `loadTestsFromTestCase` — признак, если аргумент — имя, импортированное
+     из `tests.<имя>` (кроме модулей песочниц и своего файла), или атрибут
+     модуля `tests.<имя>`.
 3. Граница «не находка» (п.13: код пульта, проверяющий тесты, на образцах):
    путь под `tmp_path`, `tempfile` или корнем песочницы config.ROOT; модуль,
    загруженный из временного файла (importlib.util.spec_from_file_location);
    строка вида `"tests/test_probe.py"`, переданная как метка в функцию
-   пульта, а не элементом списка запуска pytest; текст образца внутри
+   пульта, а не элементом списка запуска pytest, либо элементом списка
+   запуска pytest при `cwd=` от временного каталога (требование 2в(1));
+   текст образца внутри
    строкового литерала; импорт из `tests.<имя>` фикстуры или помощника, имя
    которых не тестовое; вызов тестовой функции своего же файла; дочерний
    `artel.py`.
@@ -195,26 +215,39 @@ AC-1. Обход каталога: находка с адресом функци
 `ROOT = Path(__file__).resolve().parent.parent` уровня модуля, у
 `os.walk(os.path.dirname(__file__))`, у `(CODE_ROOT / rel).rglob("*")` в
 цикле по перечню имён, у `(Path(__file__).parent / "sub").glob("*")`, у
-`(Path(__file__).parent / ".." / "tests").glob("*")`; нет находки у
+`(Path(__file__).parent / ".." / "tests").glob("*")`, у
+`Path(__file__).parents[0].glob("test_*.py")`; нет находки у
 `(ROOT / "orchestrator").rglob("*.py")`, `ROOT.glob("orchestrator/*.py")`,
+`Path(__file__).resolve().parents[1].glob("orchestrator/*.py")`,
 `tmp_path.rglob("*")`, `(config.ROOT / "tests").glob("*.py")`. Ловит
 мутацию: признак обхода снят либо не видит корня через имя модуля; литерал
 каталога вне `tests/` не освобождает путь; литерал под корнем уровня
-`tests/` или сегмент `..` освобождает путь; шаблон `glob` не учитывается.
+`tests/` или сегмент `..` освобождает путь; шаблон `glob` не учитывается;
+`parents[1]` даёт ложную находку (`parents[k]` считается уровнем «не
+определяется»); `parents[0]` принят за корень репозитория.
 Поверхность решения: orchestrator.test_lint.suite_subject_findings(source, rel) -> dict
 
 AC-2. Вызов чужого теста: находка у `from tests.test_other import test_x` с
 вызовом `test_x(...)`, у `import tests.test_other as old` с вызовом
-`old.test_y(...)`, у `old.ProbeTest("test_z")`, у импорта
+`old.test_y(...)`, у `old.ProbeTest("test_z")`, у
+`old.ProbeTest.test_x(self)`, у импорта
 `from tests.test_other import test_x` внутри функции с вызовом `test_x()`;
 нет находки у импорта фикстуры `from tests.test_other import gh_spy` без
 вызова её как теста, у `import tests.test_other` с вызовом
-`tests.test_other.gh_spy()`, у вызова `wait_processes_gone` из модуля
-песочниц `tests/sandbox.py`, у вызова тестовой функции своего же файла
-`tests/test_probe.py`. Ловит мутацию: признак смотрит только
-`from … import` или только атрибут модуля; импорт внутри функции не виден;
-сегменты пути модуля считаются тестовым именем; модули песочниц или свой
-файл дают находку.
+`tests.test_other.gh_spy()`, у `RealPultGitTest.setUp(self)` при
+`from tests.test_git_fixation import RealPultGitTest`, у вызова
+`wait_processes_gone` из модуля песочниц `tests/sandbox.py`, у
+`from tests.sandbox import TmpRootTest` с вызовом `TmpRootTest()` и с
+вызовом `TmpRootTest.setUp(self)` в файле `tests/test_probe.py` (модуль
+песочниц; тестовое имя `TmpRootTest` проверяет исключение именно вызов
+`TmpRootTest()`), у `from tests.test_probe import test_x` с вызовом
+`test_x()` в самом файле `tests/test_probe.py` (`rel`, свой файл). Ловит
+мутацию: признак смотрит только `from … import` или только атрибут модуля;
+импорт внутри функции не виден; сегменты пути модуля считаются тестовым
+именем; тестовое имя судится по первому сегменту после модуля (ложная
+находка у `setUp` базового класса); вызов тестового метода импортированного
+класса не виден; модуль песочницы даёт находку; вызов тестовой функции
+своего файла через импорт даёт находку.
 Поверхность решения: orchestrator.test_lint.suite_subject_findings(source, rel) -> dict
 
 AC-3. Запуск pytest и загрузчика: находка у
@@ -223,16 +256,25 @@ AC-3. Запуск pytest и загрузчика: находка у
 `files = [f"{Path(__file__).resolve().parent.name}/test_other.py"]` в
 `[*head, *files]`, у `pytest.main([str(Path(__file__).parent / "test_other.py")])`,
 у `unittest.defaultTestLoader.loadTestsFromModule(importlib.import_module(MODULE))`
-при `MODULE = "tests.test_other"` уровня модуля; нет находки у
+при `MODULE = "tests.test_other"` уровня модуля, у
+`unittest.TestLoader().loadTestsFromTestCase(ProbeTest)` при
+`from tests.test_other import ProbeTest`, у
+`subprocess.run([sys.executable, "-m", "pytest", "tests/test_probe.py"], cwd=str(Path(__file__).parent))`;
+нет находки у
 `subprocess.run([sys.executable, "-m", "pytest", str(tmp_path / "test_probe.py")])`,
-у того же вызова с `cwd=str(Path(__file__).parent)`, у загрузчика по модулю
-из `spec_from_file_location` во временном каталоге, у
+у того же вызова с `cwd=str(Path(__file__).parent)`, у
+`subprocess.run([sys.executable, "-m", "pytest", "tests/test_probe.py"], cwd=tmp_path)`,
+у загрузчика по модулю из `spec_from_file_location` во временном каталоге, у
 `form_findings([("tests/test_probe.py", None, SOURCE)])`. Каждая находка
 AC-1–AC-3 оканчивается текстом «разовая проверка — в документы задачи
 (ADR-0033 п.11)». Ловит мутацию: признак требует литерал `"pytest"` прямо в
 вызове (имя-список или `*head` не видно); вызов `import_module` в аргументе
-загрузчика не виден; именованный `cwd=` даёт находку; метка-строка
-`tests/…` вне аргументов pytest даёт находку; подсказка о п.11 потеряна.
+загрузчика не виден; `loadTestsFromTestCase` с классом чужого файла не даёт
+находки; именованный `cwd=` с путём от `__file__` при списке без пути набора
+даёт находку; `cwd=` от временного каталога не снимает признак
+относительного литерала (ложная находка у образца во временной песочнице);
+признак снимает любой `cwd=`; метка-строка `tests/…` вне аргументов pytest
+даёт находку; подсказка о п.11 потеряна.
 Поверхность решения: orchestrator.test_lint.suite_subject_findings(source, rel) -> dict
 
 AC-4. Отбор по функциям и место правила. Первая часть
@@ -271,6 +313,24 @@ AC-5. Подключение (один сценарий): ветка задач�
 отказа через `form_gate` с подменой `gitcmd`; связка с четырьмя
 вызывающими местами (требование 5) не меняется задачей и держится их
 прежними тестами.
+
+## Решения Оператора на гейте SPEC (возврат 1)
+
+Утверждения решений сверены с кодом ветки: `cwd=tmp_path` —
+`tests/test_fixtures_plugin_conditional.py:64-68`;
+`RealPultGitTest.setUp(self)` — `tests/test_01m8rmm0e4vhef5cdce1nrey70_module_code_gate.py:53`, `:185`;
+`TmpRootTest` — `tests/sandbox.py:1881`; `parents[1]` —
+`tests/test_01m4p4zp37wv81410ytzhkqc8d_preflight.py:79`;
+`loadTestsFromTestCase` — `tests/test_01m5nhxja3x7c66xtjn4j3e25w_shared_fixtures.py:189`.
+Все проверки — на строках-образцах (временный дублёр), не на настоящих
+файлах `tests/`.
+
+- Решение 1 (`cwd=` от временного каталога) — требования 2в(1), 3; AC-3.
+- Решение 2 (тестовое имя по последнему сегменту) — требование 2б; AC-2.
+- Решение 3 (исключения модуля песочниц и своего файла) — требование 2б;
+  AC-2.
+- Решение 4 (`parents[k]`) — требование 2а; AC-1.
+- Решение 5 (`loadTestsFromTestCase`) — требование 2в(2); AC-3.
 
 ## Оценка объёма и деление
 
