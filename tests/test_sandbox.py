@@ -140,6 +140,302 @@ class SandboxFixtureBuildersTest(unittest.TestCase):
         self.assertIn("    test_profile:\n", entry)
         self.assertIn("      long_lived_dir: tests\n", entry)
 
+    def test_ac1_warm_stand_templates_copy_without_git(self):
+        """Прогретый шаблон стенда копируется без единого запуска git.
+
+        Группа: долгоживущий
+
+        Сначала проверяется сам счётчик: один `stand_git` внутри
+        `count_git_launches()` — ровно одна запись. Затем для каждого из
+        четырёх видов стенда (клон с origin, клон без origin, origin
+        `add_synced_origin`, корень `GitignoreCommittedRealGitSandbox`) —
+        свой подтест: прогревающее построение того же вида в одной
+        песочнице, затем построение в новой песочнице под счётчиком — ноль
+        запусков git. В конце, вне подтестов, контроль: после нового коммита
+        в репозитории песочницы `add_synced_origin()` идёт прежним путём —
+        ровно `init`, `remote`, `push`, и ветка базы в bare указывает на
+        новый HEAD.
+
+        Ловит мутацию: шаблона нет (помощники строят стенд настоящим git
+        как прежде) — в подтестах 7, 4, 3 и 2 запуска вместо 0.
+        Ловит мутацию: ключ шаблона никогда не совпадает (в ключ попал путь
+        дома или временного каталога песочницы) — второе построение снова
+        строит шаблон, запусков больше нуля.
+        Ловит мутацию: копия готового origin при сдвинутом HEAD — в
+        контроле 0 запусков вместо трёх, ветка bare на старом коммите.
+        Ловит мутацию: счётчик не видит запусков через `_REAL_RUN` —
+        запуск `stand_git` не записан, записей 0 вместо 1.
+        """
+        from tests import sandbox
+        assert hasattr(sandbox, "count_git_launches")
+        import contextlib
+
+        from orchestrator import config
+
+        def subcommands(calls):
+            names = []
+            for argv in calls:
+                tokens = argv.split() if isinstance(argv, str) else [
+                    str(token) for token in argv]
+                tokens = tokens[1:]
+                while tokens[:1] in (["-C"], ["-c"]):
+                    tokens = tokens[2:]
+                names.append(tokens[0] if tokens else "")
+            return names
+
+        def open_sandbox(stack, cls):
+            sb = cls()
+            stack.callback(sb.doCleanups)
+            sb.setUp()
+            return sb
+
+        with contextlib.ExitStack() as stack:
+            sb = open_sandbox(stack, sandbox.RealGitSandbox)
+            with sandbox.count_git_launches() as calls:
+                sandbox.stand_git(sb.root, "rev-parse", "HEAD")
+            self.assertEqual(1, len(calls), calls)
+
+        def warm_project_repo(origin):
+            def build(stack):
+                open_sandbox(stack, sandbox.RealGitSandbox)
+                sandbox.make_project_repo("demo", origin=origin)
+            return build
+
+        def warm_synced_origin(stack):
+            open_sandbox(stack, sandbox.RealGitSandbox).add_synced_origin()
+
+        def warm_gitignore(stack):
+            open_sandbox(stack, sandbox.GitignoreCommittedRealGitSandbox)
+
+        def measure_project_repo(origin):
+            def build(stack):
+                open_sandbox(stack, sandbox.RealGitSandbox)
+                with sandbox.count_git_launches() as calls:
+                    sandbox.make_project_repo("demo", origin=origin)
+                return calls
+            return build
+
+        def measure_synced_origin(stack):
+            sb = open_sandbox(stack, sandbox.RealGitSandbox)
+            with sandbox.count_git_launches() as calls:
+                sb.add_synced_origin()
+            return calls
+
+        def measure_gitignore(stack):
+            sb = sandbox.GitignoreCommittedRealGitSandbox()
+            stack.callback(sb.doCleanups)
+            with sandbox.count_git_launches() as calls:
+                sb.setUp()
+            return calls
+
+        cases = (
+            ("make_project_repo с origin", warm_project_repo(True),
+             measure_project_repo(True)),
+            ("make_project_repo без origin", warm_project_repo(False),
+             measure_project_repo(False)),
+            ("add_synced_origin", warm_synced_origin, measure_synced_origin),
+            ("GitignoreCommittedRealGitSandbox.setUp", warm_gitignore,
+             measure_gitignore),
+        )
+        for label, warm, measure in cases:
+            with self.subTest(стенд=label):
+                with contextlib.ExitStack() as stack:
+                    warm(stack)
+                    calls = measure(stack)
+                    self.assertEqual([], calls, f"{label}: запуски git {calls}")
+
+        with contextlib.ExitStack() as stack:
+            sb = open_sandbox(stack, sandbox.RealGitSandbox)
+            sb.git("commit", "-q", "--allow-empty", "-m", "сдвиг HEAD")
+            head = sb.git("rev-parse", "HEAD").strip()
+            with sandbox.count_git_launches() as calls:
+                origin = sb.add_synced_origin()
+            self.assertEqual(["init", "remote", "push"], subcommands(calls),
+                             calls)
+            self.assertEqual(head, sandbox.stand_git(
+                origin, "rev-parse",
+                f"refs/heads/{config.MAIN_BRANCH}").strip())
+
+    def test_ac2_template_stand_equals_fallback_stand(self):
+        """Стенд копией шаблона неотличим от стенда прежнего пути.
+
+        Группа: долгоживущий
+
+        Окружение — без `GIT_AUTHOR_*` и `GIT_COMMITTER_*`. Для каждого из
+        четырёх стендов (клон с origin, клон без origin, `add_synced_origin`
+        на `RealGitSandbox` и на `GitignoreCommittedRealGitSandbox`) —
+        подтест: первый стенд копией получает коммит, `push` в свой origin
+        (если он есть) и правку `.git/config`; следующий стенд копией в
+        новой песочнице от этого не меняется — его `stand_state` не равно
+        состоянию изменённого и равно `stand_state` того же стенда,
+        построенного внутри `no_stand_templates()`, где запусков git ровно
+        7, 4, 3 и 2 + 3 (`setUp()` целиком после прогрева
+        `RealGitSandbox`, затем `add_synced_origin`). Клон с origin
+        отличается от клона без origin, `remote.origin.url` клона — путь
+        bare-копии в песочнице теста. Отдельный подтест: при
+        фиксированных `GIT_AUTHOR_*`/`GIT_COMMITTER_*` первый коммит клонов
+        `make_project_repo` и коммит `gitignore` несут автора и коммитера
+        окружения; клон, построенный после этого без переменных, — с
+        прежним автором `artel tests`.
+
+        Ловит мутацию: `no_stand_templates()` не переключает путь — внутри
+        блока 0 запусков вместо 7.
+        Ловит мутацию: `stand_state` не видит ссылок и коммитов — состояние
+        изменённого стенда равно состоянию свежей копии.
+        Ловит мутацию: клон и bare скопированы из шаблонов разных построений
+        — `refs/remotes/origin/<база>` клона и `<база>` bare на разных
+        коммитах, состояние копии не равно прежнему пути.
+        Ловит мутацию: адрес origin в копии не переписан — url указывает на
+        шаблон, а не на bare-копию песочницы.
+        Ловит мутацию: ключ шаблона без окружения — первый коммит под
+        переменными окружения с автором `artel tests`.
+        Ловит мутацию: нет `refs/remotes/origin/<база>` или настройки
+        `fetch` — состояние копии не равно прежнему пути.
+        Ловит мутацию: шаблон `.gitignore` без коммита или с другим текстом
+        — состояние корня `GitignoreCommittedRealGitSandbox` не равно.
+        Ловит мутацию: в копию попали файлы, которых прежний путь не
+        создаёт, — список файлов и `status` копии не равны прежнему пути.
+        """
+        from tests import sandbox
+        assert hasattr(sandbox, "no_stand_templates")
+        import contextlib
+        import os
+
+        from orchestrator import config
+
+        main = config.MAIN_BRANCH
+        identity_keys = ("GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL",
+                         "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL")
+        identity = {"GIT_AUTHOR_NAME": "Автор Окружения",
+                    "GIT_AUTHOR_EMAIL": "author@env.invalid",
+                    "GIT_COMMITTER_NAME": "Коммитер Окружения",
+                    "GIT_COMMITTER_EMAIL": "committer@env.invalid"}
+        people = "--format=%an|%ae|%cn|%ce"
+
+        def open_sandbox(stack, cls):
+            sb = cls()
+            stack.callback(sb.doCleanups)
+            sb.setUp()
+            return sb
+
+        def project_stand(stack, origin):
+            sb = open_sandbox(stack, sandbox.RealGitSandbox)
+            clone = sandbox.make_project_repo("demo", origin=origin)
+            stand = {"clone": clone}
+            if origin:
+                stand["bare"] = clone.parent / "origin.git"
+            return sb, stand
+
+        def project_fallback(origin, launches):
+            def build(stack):
+                sb = open_sandbox(stack, sandbox.RealGitSandbox)
+                with sandbox.no_stand_templates():
+                    with sandbox.count_git_launches() as calls:
+                        clone = sandbox.make_project_repo("demo", origin=origin)
+                self.assertEqual(launches, len(calls), calls)
+                stand = {"clone": clone}
+                if origin:
+                    stand["bare"] = clone.parent / "origin.git"
+                return sb, stand
+            return build
+
+        def project_copy(origin):
+            def build(stack):
+                return project_stand(stack, origin)
+            return build
+
+        def synced_copy(cls):
+            def build(stack):
+                sb = open_sandbox(stack, cls)
+                return sb, {"clone": sb.root, "bare": sb.add_synced_origin()}
+            return build
+
+        def synced_fallback(stack):
+            sb = open_sandbox(stack, sandbox.RealGitSandbox)
+            with sandbox.no_stand_templates():
+                with sandbox.count_git_launches() as calls:
+                    bare = sb.add_synced_origin()
+            self.assertEqual(3, len(calls), calls)
+            return sb, {"clone": sb.root, "bare": bare}
+
+        def gitignore_fallback(stack):
+            open_sandbox(stack, sandbox.RealGitSandbox)
+            sb = sandbox.GitignoreCommittedRealGitSandbox()
+            stack.callback(sb.doCleanups)
+            with sandbox.no_stand_templates():
+                with sandbox.count_git_launches() as calls:
+                    sb.setUp()
+            self.assertEqual(2, len(calls), calls)
+            with sandbox.no_stand_templates():
+                with sandbox.count_git_launches() as calls:
+                    bare = sb.add_synced_origin()
+            self.assertEqual(3, len(calls), calls)
+            return sb, {"clone": sb.root, "bare": bare}
+
+        cases = (
+            ("make_project_repo с origin", project_copy(True),
+             project_fallback(True, 7)),
+            ("make_project_repo без origin", project_copy(False),
+             project_fallback(False, 4)),
+            ("add_synced_origin на RealGitSandbox",
+             synced_copy(sandbox.RealGitSandbox), synced_fallback),
+            ("add_synced_origin на GitignoreCommittedRealGitSandbox",
+             synced_copy(sandbox.GitignoreCommittedRealGitSandbox),
+             gitignore_fallback),
+        )
+        with mock.patch.dict(os.environ):
+            for name in [name for name in os.environ
+                         if name.startswith(("GIT_AUTHOR_", "GIT_COMMITTER_"))]:
+                os.environ.pop(name)
+            states = {}
+            for label, copy, fallback in cases:
+                with self.subTest(стенд=label), contextlib.ExitStack() as stack:
+                    _prev_sb, prev = copy(stack)
+                    sandbox.stand_git(prev["clone"], "commit", "-q",
+                                      "--allow-empty", "-m", "после копии")
+                    if "bare" in prev:
+                        sandbox.stand_git(prev["clone"], "push", "-q",
+                                          "origin", main)
+                    sandbox.stand_git(prev["clone"], "config",
+                                      "artel.edited", "yes")
+                    next_sb, nxt = copy(stack)
+                    _ref_sb, ref = fallback(stack)
+                    state = sandbox.stand_state(nxt)
+                    states[label] = state
+                    self.assertEqual(sandbox.stand_state(ref), state)
+                    self.assertNotEqual(sandbox.stand_state(prev), state)
+                    if label == "make_project_repo с origin":
+                        url = Path(sandbox.stand_git(
+                            nxt["clone"], "config", "--get",
+                            "remote.origin.url").strip())
+                        self.assertEqual(nxt["bare"].resolve(), url.resolve())
+                        self.assertTrue(url.resolve().is_relative_to(
+                            next_sb.root.resolve()), url)
+            self.assertNotEqual(states.get("make_project_repo с origin"),
+                                states.get("make_project_repo без origin"))
+
+            with self.subTest(стенд="автор и коммитер из окружения"):
+                expected = "|".join(identity[key] for key in identity_keys)
+                with mock.patch.dict(os.environ, identity), \
+                        contextlib.ExitStack() as stack:
+                    for origin in (True, False):
+                        _sb, stand = project_stand(stack, origin)
+                        self.assertEqual(expected, sandbox.stand_git(
+                            stand["clone"], "log", "-1", people,
+                            main).strip(), f"origin={origin}")
+                    sb = open_sandbox(stack,
+                                      sandbox.GitignoreCommittedRealGitSandbox)
+                    self.assertEqual(expected + "|gitignore", sandbox.stand_git(
+                        sb.root, "log", "-1", people + "|%s",
+                        "HEAD").strip())
+                with contextlib.ExitStack() as stack:
+                    _sb, stand = project_stand(stack, True)
+                    self.assertEqual(
+                        "artel tests|artel@example.invalid|"
+                        "artel tests|artel@example.invalid",
+                        sandbox.stand_git(stand["clone"], "log", "-1", people,
+                                          main).strip())
+
 
 if __name__ == "__main__":
     unittest.main()
