@@ -9,3 +9,4 @@
 2026-12-03 10:58:49Z  in_dev  actor=fsm
 2026-12-03 11:01:20Z  verifying  actor=fsm
 2026-12-03 11:11:10Z  review  actor=fsm
+2026-12-03 11:13:44Z  acceptance  actor=fsm
