@@ -1,15 +1,16 @@
 # Записка developer
 
 ## Выяснено
-- Код задачи реализован прошлым шагом и лежит на ветке (sha 0773e17): scripts/ci_suite_parts.py, scripts/plan_appendix_ci.py, orchestrator/ci.py, orchestrator/forge.py, функция под мандат. Локально тесты зелёные.
-- Отказ «AC-7 — теста нет в отчёте прогона ветки» ложный. Его даёт гейт `orchestrator/advance_gates/acceptance.py:637` (`file_records`): узел перечня функций `путь::функция` сравнивается с именем записи на равенство, а суффикс параметризации `[...]` не снимается. Все три функции AC-7 (test_ci.py, test_forge.py) параметризованы, поэтому записей у них ноль. Проверено пробой на `file_records` / `branch_criterion_problems`.
-- PLAN.md: status escalate, вопрос: (а) починить гейт расширением зоны — дефолт; (б) amend-tests с непараметризованной функцией AC-7.
+- Код задачи реализован ранее (ветка, sha 0773e17 + подтяжка main 4d71bc39e): scripts/ci_suite_parts.py, scripts/plan_appendix_ci.py, orchestrator/ci.py, orchestrator/forge.py, функция под мандат.
+- ANSWER-2 (вариант A): ложный отказ AC-7 закрыт задачей 01M8WJQ9266BZ64G4H5N3N86R9 — `node_test_name` в orchestrator/advance_gates/acceptance.py:611, уже в ветке после подтяжки main. Правок кода/тестов не нужно.
+- tests/test_ci.py, test_forge.py, test_ci_suite_parts.py — 38 passed.
+- Карта перегенерирована: изменилась только отметка built_at_sha.
 
 ## Не сработало
-- Heredoc и `;` в Bash требуют подтверждения — правки документов только через Edit/Write.
+- Bash с `$?`/heredoc требует подтверждения — использовать python3 -c и Edit.
 
 ## Где остановился
-- Эскалация сдана, ждёт ответа Оператора. При варианте (а): правка `file_records` — принимать `name == node.name` или `name.startswith(node.name + "[")`, юнит-тест в tests/ на параметризованный узел.
+- PLAN.md: раздел «Эскалация» снят, status: ready, guard ок. Ждёт повтора перехода in_dev -> verifying.
 
 ## Чего не хватило
-- Пульт не показывает, какие записи прогона ветки он сопоставил с критериями; причину пришлось искать по коду `branch_criterion_problems`.
+- —
