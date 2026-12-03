@@ -65,6 +65,15 @@ SPEC, мандат CR-3б) и вспомогательный код шаблон
 passed; шесть файлов зоны и `tests/test_01m8se352g4bym2tdh4ghyyn86_module_exit.py`
 (`ModuleSandbox`) — 192 passed, 15 subtests passed. Откат — revert коммита задачи.
 
+ANSWER-1 (мандат тестов) отработан: находки гейта неослабления «параметризация
+изменена» у `test_ac4_changed_function_refused_at_every_boundary`
+(manifest_boundaries), `test_ac3_second_def_of_base_function_outside_manifest` и
+`test_ac4_second_def_of_task_function_refused` (module_code_gate) вызваны только
+новой строкой модуля `<Класс>.BASE_FILES = {SHARED: SHARED_SOURCE}` (требование 4);
+декораторы, значения параметров, тела и имена функций не менялись — правки кода
+по ответу не требуется, мандат покрывает эти три функции. После подтяжки main
+карта регенерирована (`scripts/codebase_map.py`, сменился только `built_at_sha`).
+
 ## Риски
 - Требование 6 называет в `tests/test_git_fixation.py` только `setUp` и
   `_pult_stand_template`; ради «одного рецепта на оба пути» добавлены ещё
