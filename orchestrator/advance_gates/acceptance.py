@@ -608,11 +608,18 @@ def record_criterion(record, cfile: CriterionFile) -> int | None:
     return int(match.group(1)) if match else None
 
 
+def node_test_name(full_name: str) -> str:
+    """Полное имя записи без хвоста варианта `parametrize`: хвост — с первой
+    `[` всего имени, не сегмента по `::` (хвост сам может нести `::`; имена
+    класса и функции Python `[` не содержат)."""
+    return full_name.split("[", 1)[0]
+
+
 def file_records(files: list[CriterionFile], runs: dict) -> dict:
     """{файл: [записи]} — записи прогона компонента файла (`runs`: имя
     компонента -> записи `CaseResult`) с путём файла. Элементу узла функции
-    общего файла — только записи его функции; элемент с `problem` записей
-    не получает."""
+    общего файла — только записи его функции, в том числе всех её вариантов
+    `parametrize`; элемент с `problem` записей не получает."""
     found: dict = {f: [] for f in files}
     by_key: dict = {}
     nodes: dict = {}
@@ -634,7 +641,8 @@ def file_records(files: list[CriterionFile], runs: dict) -> dict:
             if cfile is not None:
                 found[cfile].append(record)
             for node in nodes.get(key, ()):
-                if node.name == f"{node.rel}{guard.TEST_NAME_SEP}{where[2]}":
+                test_name = node_test_name(where[2])
+                if node.name == f"{node.rel}{guard.TEST_NAME_SEP}{test_name}":
                     found[node].append(record)
     return found
 

@@ -1,5 +1,5 @@
 ---
-built_at_sha: 6704939180e035ccb3e03a6eb971fddfd1e2411c
+built_at_sha: b34790df5abd05b5c612d7d15b9580493fca33e0
 ---
 
 # Codebase-map пульта
@@ -128,6 +128,7 @@ built_at_sha: 6704939180e035ccb3e03a6eb971fddfd1e2411c
 - `long_lived_manifest_rel`
 - `long_lived_targets`
 - `long_lived_texts`
+- `node_test_name`
 - `not_passed_kind`
 - `outcome_kind`
 - `record_criterion`
@@ -135,7 +136,7 @@ built_at_sha: 6704939180e035ccb3e03a6eb971fddfd1e2411c
 
 **Импортирует:** `orchestrator/acceptance.py`, `orchestrator/advance_gates/plan_appendix.py`, `orchestrator/advance_gates/refusal_classes.py`, `orchestrator/agent_log.py`, `orchestrator/appendix_tree.py`, `orchestrator/artifact_branch.py`, `orchestrator/config.py`, `orchestrator/fsm.py`, `orchestrator/gitcmd.py`, `orchestrator/project_profile.py`, `orchestrator/repo_context.py`, `orchestrator/reporters/outcome.py`, `orchestrator/store.py`, `orchestrator/workspace.py`, `orchestrator/yamlmini.py`, `scripts/guard.py`
 
-**Импортируется:** `orchestrator/advance_gates/mandate.py`, `orchestrator/advance_gates/module_code.py`, `orchestrator/advance_gates/outcome_integrity.py`, `orchestrator/advance_gates/tests_writing.py`, `orchestrator/advance_gates/two_sided.py`, `orchestrator/amend.py`, `orchestrator/doctor/cli.py`, `orchestrator/fsm.py`, `orchestrator/fsm_advance.py`, `orchestrator/fsm_autogate.py`, `orchestrator/fsm_merge_gate.py`, `orchestrator/plank_run.py`, `orchestrator/pull.py`, `orchestrator/review.py`, `tests/test_01m5aa5ts90rdj2afxb882wtpd_labelled_gates.py`, `tests/test_01m5aqh8m2dkbv30nby86j34a7_fail_to_pass.py`, `tests/test_01m5d02n3b428v8bwc3pam9qct_id_mandate_answer.py`, `tests/test_01m5gxzk2wtz89axq7qy2rjd9r_amend_labelled.py`, `tests/test_01m5gxzk2wtz89axq7qy2rjd9r_replaced_approve.py`, `tests/test_01m5hj3yfbvk8tsr7vq7jpyj7c_amend_plank_only.py`, `tests/test_01m5s6m2mzv68qh9qhwy0xp0ya_vitest4.py`, `tests/test_01m6mzaeg0m8q2gpbx4rsak71z_junit_hidden_dir.py`, `tests/test_01m6paj61d4pyap79adrpa6mwv_compose_run.py`, `tests/test_01m8q3y2vwrmr3qrsp3rkvebe4_amend_functions.py`, `tests/test_01m8q3y2vwrmr3qrsp3rkvebe4_manifest_boundaries.py`, `tests/test_01m8rmm0e4vhef5cdce1nrey70_module_code_gate.py`, `tests/test_01m8rmm649bjkfcaq894xbyfw5_targets_texts.py`, `tests/test_01m8rvd3atst7ns041nse3wmxf_amend_shared.py`, `tests/test_amend_long_lived.py`, `tests/test_amend_remove.py`, `tests/test_docs_dir_layout.py`, `tests/test_external_code_copy_refusal.py`, `tests/test_fsm_autogate_long_lived.py`, `tests/test_guard_plank_bans.py`, `tests/test_long_lived_manifest.py`, `tests/test_long_lived_step_end_to_end.py`, `tests/test_long_lived_transitions.py`, `tests/test_project_profile_gates.py`, `tests/test_refusal_classes.py`, `tests/test_review_long_lived_exclude.py`
+**Импортируется:** `orchestrator/advance_gates/mandate.py`, `orchestrator/advance_gates/module_code.py`, `orchestrator/advance_gates/outcome_integrity.py`, `orchestrator/advance_gates/tests_writing.py`, `orchestrator/advance_gates/two_sided.py`, `orchestrator/amend.py`, `orchestrator/doctor/cli.py`, `orchestrator/fsm.py`, `orchestrator/fsm_advance.py`, `orchestrator/fsm_autogate.py`, `orchestrator/fsm_merge_gate.py`, `orchestrator/plank_run.py`, `orchestrator/pull.py`, `orchestrator/review.py`, `tests/test_01m5aa5ts90rdj2afxb882wtpd_labelled_gates.py`, `tests/test_01m5aqh8m2dkbv30nby86j34a7_fail_to_pass.py`, `tests/test_01m5d02n3b428v8bwc3pam9qct_id_mandate_answer.py`, `tests/test_01m5gxzk2wtz89axq7qy2rjd9r_amend_labelled.py`, `tests/test_01m5gxzk2wtz89axq7qy2rjd9r_replaced_approve.py`, `tests/test_01m5hj3yfbvk8tsr7vq7jpyj7c_amend_plank_only.py`, `tests/test_01m5s6m2mzv68qh9qhwy0xp0ya_vitest4.py`, `tests/test_01m6mzaeg0m8q2gpbx4rsak71z_junit_hidden_dir.py`, `tests/test_01m6paj61d4pyap79adrpa6mwv_compose_run.py`, `tests/test_01m8q3y2vwrmr3qrsp3rkvebe4_amend_functions.py`, `tests/test_01m8q3y2vwrmr3qrsp3rkvebe4_manifest_boundaries.py`, `tests/test_01m8rmm0e4vhef5cdce1nrey70_module_code_gate.py`, `tests/test_01m8rmm649bjkfcaq894xbyfw5_targets_texts.py`, `tests/test_01m8rvd3atst7ns041nse3wmxf_amend_shared.py`, `tests/test_advance_gates_acceptance.py`, `tests/test_amend_long_lived.py`, `tests/test_amend_remove.py`, `tests/test_docs_dir_layout.py`, `tests/test_external_code_copy_refusal.py`, `tests/test_fsm_autogate_long_lived.py`, `tests/test_guard_plank_bans.py`, `tests/test_long_lived_manifest.py`, `tests/test_long_lived_step_end_to_end.py`, `tests/test_long_lived_transitions.py`, `tests/test_project_profile_gates.py`, `tests/test_refusal_classes.py`, `tests/test_review_long_lived_exclude.py`
 
 ## orchestrator/advance_gates/capacity.py
 
@@ -2197,7 +2198,7 @@ built_at_sha: 6704939180e035ccb3e03a6eb971fddfd1e2411c
 
 **Импортирует:** `orchestrator/project_profile.py`
 
-**Импортируется:** `orchestrator/acceptance.py`, `orchestrator/advance_gates/acceptance.py`, `orchestrator/advance_gates/outcome_integrity.py`, `orchestrator/advance_gates/tests_writing.py`, `orchestrator/advance_gates/two_sided.py`, `orchestrator/mutation_run.py`, `tests/test_01m5aqh8m2dkbv30nby86j34a7_fail_to_pass.py`, `tests/test_01m5edw6kd1escevrsv2wpnxap_file_level.py`, `tests/test_01m5s6m2mzv68qh9qhwy0xp0ya_vitest4.py`, `tests/test_01m5xzskk8h096fd3cpn05bqnm_ci_outcome_gate.py`, `tests/test_01m6mzaeg0m8q2gpbx4rsak71z_junit_hidden_dir.py`, `tests/test_01m6mzaeg0m8q2gpbx4rsak71z_junit_prior_parse.py`, `tests/test_component_report_run.py`, `tests/test_guard_plank_bans.py`, `tests/test_outcome_gate_module.py`, `tests/test_report_outcome_module.py`
+**Импортируется:** `orchestrator/acceptance.py`, `orchestrator/advance_gates/acceptance.py`, `orchestrator/advance_gates/outcome_integrity.py`, `orchestrator/advance_gates/tests_writing.py`, `orchestrator/advance_gates/two_sided.py`, `orchestrator/mutation_run.py`, `tests/test_01m5aqh8m2dkbv30nby86j34a7_fail_to_pass.py`, `tests/test_01m5edw6kd1escevrsv2wpnxap_file_level.py`, `tests/test_01m5s6m2mzv68qh9qhwy0xp0ya_vitest4.py`, `tests/test_01m5xzskk8h096fd3cpn05bqnm_ci_outcome_gate.py`, `tests/test_01m6mzaeg0m8q2gpbx4rsak71z_junit_hidden_dir.py`, `tests/test_01m6mzaeg0m8q2gpbx4rsak71z_junit_prior_parse.py`, `tests/test_advance_gates_acceptance.py`, `tests/test_component_report_run.py`, `tests/test_guard_plank_bans.py`, `tests/test_outcome_gate_module.py`, `tests/test_report_outcome_module.py`
 
 ## orchestrator/retro.py
 
@@ -12756,6 +12757,22 @@ built_at_sha: 6704939180e035ccb3e03a6eb971fddfd1e2411c
 **Импортирует:** `orchestrator/acceptance.py`, `orchestrator/agent_log.py`, `orchestrator/catalog.py`, `orchestrator/config.py`, `orchestrator/fsm.py`, `orchestrator/gitcmd.py`, `orchestrator/github_adapter.py`, `orchestrator/runner.py`, `orchestrator/store.py`, `orchestrator/workspace.py`, `scripts/guard.py`, `tests/sandbox.py`
 
 **Импортируется:** `tests/test_amend.py`, `tests/test_amend_remove.py`
+
+## tests/test_advance_gates_acceptance.py
+
+**Назначение:** Записи вариантов параметризованной функции засчитываются её узлу.
+
+**Публичные функции:**
+- `test_ac1_method_without_bracket_keeps_class`
+- `test_ac1_name_without_bracket_unchanged`
+- `test_ac1_tail_from_first_bracket_of_full_name`
+- `test_ac1_tail_removed_from_plain_function`
+- `test_ac1_tail_removed_keeps_class_segment`
+- `test_ac2_variant_records_go_to_function_node_exactly`
+
+**Импортирует:** `orchestrator/advance_gates/acceptance.py`, `orchestrator/reporters/outcome.py`
+
+**Импортируется:** —
 
 ## tests/test_advance_guard.py
 
