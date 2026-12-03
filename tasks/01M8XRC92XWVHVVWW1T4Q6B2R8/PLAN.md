@@ -198,7 +198,26 @@ diff --git a/skills/spec-audit.md b/skills/spec-audit.md
    (сверь с кодом), а каждый критерий, который проходит до кода, — в
 ```
 
+## Повторная сдача (после обрыва шага)
+Шаг 4 оборвался ошибкой связи агента (ECONNREFUSED, 3/3 попытки) — код
+не менялся. После подтяжки main (`8425e11f3`) карта перегенерирована
+(`python3 scripts/codebase_map.py`, сменился только `built_at_sha`).
+Повторно: `python3 -m pytest tests/test_test_lint.py tests/test_test_form.py
+tests/test_test_lint_suite_forms.py tests/test_01m8w8s2rtqnm3bg6yggkm585k_random_rule.py
+tests/test_01m8w8s2rtqnm3bg6yggkm585k_form_node.py
+tests/test_01m8q27wa37fw8m8v5b8pprdkk_form_gate.py` — 112 passed.
+Прежний отказ advance «AC-1..AC-5 — теста нет в отчёте прогона ветки»
+(`orchestrator/advance_gates/acceptance.py:705`) кодом ветки не
+вызывается: тесты критериев есть в `tests/test_test_lint.py` и
+`tests/test_test_form.py` и зелёные; у задачи нет ни одного `suite-run`
+(команда `--wait` отказывает: «прогонов нет»), отчёт прогона ветки строит
+пульт.
+
 ## Предложения системе
+- Отказ «теста нет в отчёте прогона ветки» при зелёных тестах критериев в
+  `tests/` не называет, какой отчёт (CI/suite-run, sha) смотрел гейт —
+  роль не может отличить свой дефект от отсутствия/устаревания отчёта;
+  добавить в текст отказа источник и sha отчёта.
 - Bash-инструмент роли отклоняет длинный heredoc («Parser aborted») и
   перенаправление в путь с `$VAR`: разовые сценарии замера приходится
   писать файлом в каталог документов и убирать `task-rm`. Команда пульта
