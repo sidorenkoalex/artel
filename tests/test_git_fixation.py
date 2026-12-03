@@ -43,6 +43,8 @@ from tests.sandbox import (FakeProc, TmpRootTest, artel_target_entry, capture,  
                            is_claude_call, link_artel_clone_to_root,
                            make_project_repo, network_guarded_real_run,
                            resilient_tmp_cleanup)
+from tests.sandbox import (_REAL_RUN, _stand_env_key,  # noqa: E402
+                           _template_dir)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -526,6 +528,79 @@ def _provision_stub_venv(root: Path) -> None:
                   | stat.S_IXOTH)
 
 
+def _init_pult_stand(root: Path, git) -> None:
+    """Рецепт репозитория пульта `RealPultGitTest` до коммита `init`
+    включительно — один на прежний путь и на шаблон (SPEC
+    01M8XRCG95QM4KV4XB4N8EK4DQ, требование 1)."""
+    git("init", "-q", "-b", config.MAIN_BRANCH)
+    git("config", "user.email", "artel@example.invalid")
+    git("config", "user.name", "artel tests")
+    shutil.copytree(REPO_ROOT / "templates", root / "templates")
+    shutil.copytree(REPO_ROOT / "skills", root / "skills")
+    shutil.copy(REPO_ROOT / ".gitignore", root / ".gitignore")
+    # T028: бриф роли developer/analyst читает docs/codebase-map.md и
+    # CLAUDE.md из config.ROOT — без них шаг падает ENOENT до того, как
+    # дойдёт до реального git, который эта песочница проверяет.
+    (root / "docs").mkdir()
+    (root / "docs" / "codebase-map.md").write_text(
+        "---\nbuilt_at_sha: 0000000000000000000000000000000000000000\n"
+        "---\n\n# Карта\n", encoding="utf-8")
+    (root / "CLAUDE.md").write_text("# Конвенции\n", encoding="utf-8")
+    # SPEC 01M1NWCHVTYQ0M8PCJ1YJ2N78P: `.artel/venv` согласованный с
+    # `requirements.lock` — иначе `runner.role_env` отказывает шагу
+    # роли ДО его начала любому потребителю этой песочницы, кто
+    # реально исполняет шаг отдельным процессом (см. докстринг
+    # `_provision_stub_venv`). `.gitignore` уже скопирован выше —
+    # `.artel/` в коммит ниже не попадёт, как и в настоящем пульте.
+    _provision_stub_venv(root)
+    git("add", "-A")
+    git("commit", "-q", "-m", "init")
+
+
+# Шаблоны репозитория пульта по ключу окружения `_stand_env_key()`;
+# `None` — шаблон для ключа не построился, подготовка идёт прежним путём.
+_PULT_STAND_TEMPLATES: dict = {}
+
+
+def _pult_stand_template() -> Path | None:
+    """Каталог шаблона «репозиторий пульта после коммита `init`» (`.git` и
+    отслеживаемые файлы, без игнорируемых) для окружения момента вызова
+    либо `None` — шаблон неприменим, `RealPultGitTest` строит стенд прежним
+    путём. Строится настоящим git один раз на процесс и ключ окружения в
+    `_SANDBOX_CONFIG_DIR` (SPEC 01M8XRCG95QM4KV4XB4N8EK4DQ, требование 1)."""
+    key = _stand_env_key()
+    if key is None:
+        return None
+    if key not in _PULT_STAND_TEMPLATES:
+        template = _template_dir("pult-stand-")
+
+        def git(*args: str) -> str:
+            return _REAL_RUN(["git", *args], cwd=template, check=True,
+                             capture_output=True, text=True).stdout
+
+        try:
+            # В песочнице `targets.yaml` пишет `setUp` до рецепта, и он
+            # входит в коммит `init`.
+            (template / "targets.yaml").write_text(ARTEL_TARGETS_YAML,
+                                                   encoding="utf-8")
+            _init_pult_stand(template, git)
+            # Заглушка окружения несёт абсолютные пути шаблона — в копию
+            # она не идёт: `setUp` заводит свою на каждый тест.
+            for rel in git("ls-files", "-z", "--others", "--ignored",
+                           "--exclude-standard", "--directory").split("\0"):
+                if not rel:
+                    continue
+                path = template / rel
+                if path.is_dir() and not path.is_symlink():
+                    shutil.rmtree(path)
+                else:
+                    path.unlink()
+        except (subprocess.CalledProcessError, OSError):
+            template = None
+        _PULT_STAND_TEMPLATES[key] = template
+    return _PULT_STAND_TEMPLATES[key]
+
+
 class RealPultGitTest(_GitFixationTmpRootTest):
     """Песочница self/артель (A7, generic-путь, ANSWER-1 вопрос 1): self
     (`config.DEFAULT_TARGET`) фиксируется тем же кодом, что и ЛЮБОЙ
@@ -546,33 +621,26 @@ class RealPultGitTest(_GitFixationTmpRootTest):
         # SPEC T094, требование 10: артефактная ветка пульта и её чтение
         # (`artifact_source.resolve`) живут в РЕАЛЬНОМ git-репозитории
         # `config.ROOT`, не в подменённом одними путями `config` каталоге.
-        subprocess.run(["git", "init", "-q", "-b", config.MAIN_BRANCH],
-                       cwd=config.ROOT, check=True)
-        subprocess.run(["git", "config", "user.email", "artel@example.invalid"],
-                       cwd=config.ROOT, check=True)
-        subprocess.run(["git", "config", "user.name", "artel tests"],
-                       cwd=config.ROOT, check=True)
-        shutil.copytree(REPO_ROOT / "templates", config.ROOT / "templates")
-        shutil.copytree(REPO_ROOT / "skills", config.ROOT / "skills")
-        shutil.copy(REPO_ROOT / ".gitignore", config.ROOT / ".gitignore")
-        # T028: бриф роли developer/analyst читает docs/codebase-map.md и
-        # CLAUDE.md из config.ROOT — без них шаг падает ENOENT до того, как
-        # дойдёт до реального git, который эта песочница проверяет.
-        (config.ROOT / "docs").mkdir()
-        (config.ROOT / "docs" / "codebase-map.md").write_text(
-            "---\nbuilt_at_sha: 0000000000000000000000000000000000000000\n"
-            "---\n\n# Карта\n", encoding="utf-8")
-        (config.ROOT / "CLAUDE.md").write_text("# Конвенции\n", encoding="utf-8")
-        # SPEC 01M1NWCHVTYQ0M8PCJ1YJ2N78P: `.artel/venv` согласованный с
-        # `requirements.lock` — иначе `runner.role_env` отказывает шагу
-        # роли ДО его начала любому потребителю этой песочницы, кто
-        # реально исполняет шаг отдельным процессом (см. докстринг
-        # `_provision_stub_venv`). `.gitignore` уже скопирован выше —
-        # `.artel/` в коммит ниже не попадёт, как и в настоящем пульте.
-        _provision_stub_venv(config.ROOT)
-        subprocess.run(["git", "add", "-A"], cwd=config.ROOT, check=True)
-        subprocess.run(["git", "commit", "-q", "-m", "init"],
-                       cwd=config.ROOT, check=True)
+        template = _pult_stand_template()
+        if template is None:
+            def git(*args: str) -> None:
+                subprocess.run(["git", *args], cwd=config.ROOT, check=True)
+
+            _init_pult_stand(config.ROOT, git)
+        else:
+            # Копия — настоящие файлы, свои у каждого теста; блокировки git
+            # шаблона в копию не идут.
+            shutil.copytree(template / ".git", config.ROOT / ".git",
+                            ignore=shutil.ignore_patterns("*.lock"))
+            shutil.copytree(
+                template, config.ROOT, dirs_exist_ok=True,
+                ignore=lambda directory, names:
+                    [".git"] if Path(directory) == template else [])
+            _provision_stub_venv(config.ROOT)
+            # Отметки индекса шаблона — о его файлах: без обновления
+            # `git diff-files` видит дерево копии изменённым.
+            subprocess.run(["git", "update-index", "-q", "--refresh"],
+                           cwd=config.ROOT, check=True)
         # Клон артели — сам `config.ROOT` (ADR-0021 п.1, этап 2): ветки и
         # ссылки документов задач артели живут в клоне, сценарии сверяют
         # их git'ом корня песочницы.

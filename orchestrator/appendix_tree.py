@@ -269,7 +269,11 @@ def suite_tree(conn, task_id: str, wt: Path, branch: str | None = None,
     if not appendices:
         yield SuiteTree(wt, "", "", unread)
         return
-    holder = Path(tempfile.mkdtemp(prefix="artel-appendix-suite-"))
+    # Настоящий путь: на macOS `/var` — ссылка на `/private/var`, и pytest
+    # с корнем по настоящему пути, а целью по пути со ссылкой пишет в JUnit
+    # пустой `classname`; `shutil.rmtree` по ссылке молча ничего не удаляет
+    # (SPEC 01M8XXA5DGCCXWYDKHCB0886HR).
+    holder = Path(tempfile.mkdtemp(prefix="artel-appendix-suite-")).resolve()
     tree = holder / "tree"
     try:
         refusal = _checked_out(wt, branch, tree, not_run)
