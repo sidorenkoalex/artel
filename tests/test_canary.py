@@ -118,6 +118,51 @@ class ExpectedEscalationMarkerTest(unittest.TestCase):
     def test_missing_marker_is_none(self):
         self.assertIsNone(canary._expected_escalation("просто текст без маркера"))
 
+    def test_ac1_spec_gate_detail_for_tests_writing_is_gate_constant(self):
+        """Деталь перехода канарейки в `tests_writing` — сама константа гейта.
+
+        Группа: долгоживущий
+
+        `canary.spec_gate_detail("tests_writing")` обязана вернуть тот же
+        объект, что `tests_writing.SPEC_GATE_PASSED_DETAIL`: тождество, а не
+        равенство, — только так деталь не разойдётся с опорой гейта
+        «честный FAIL_TO_PASS», когда текст константы поменяют.
+
+        Ловит мутацию: функция возвращает прежний текст канарейки «canary:
+        гейт SPEC пройден автоматически…» для любого состояния — вывод не
+        равен и не тождественен константе гейта.
+        Ловит мутацию: текст константы скопирован в `canary.py` литералом —
+        строки равны, но `is` даёт False (другой объект).
+        """
+        assert hasattr(canary, "spec_gate_detail"), "функции ещё нет"
+        from orchestrator.advance_gates import tests_writing
+
+        detail = canary.spec_gate_detail("tests_writing")
+
+        assert detail is tests_writing.SPEC_GATE_PASSED_DETAIL, (
+            f"деталь {detail!r} — не объект константы гейта "
+            f"{tests_writing.SPEC_GATE_PASSED_DETAIL!r}")
+
+    def test_ac2_spec_gate_detail_for_in_dev_is_canary_text(self):
+        """Деталь перехода канарейки в `in_dev` — прежний текст канарейки.
+
+        Группа: долгоживущий
+
+        Переход мимо `tests_writing` не должен нести опорную деталь гейта:
+        `canary.spec_gate_detail("in_dev")` равна строке «canary: гейт SPEC
+        пройден автоматически (эквивалент operator approve)».
+
+        Ловит мутацию: функция возвращает `SPEC_GATE_PASSED_DETAIL` при любом
+        состоянии — вывод для `in_dev` станет текстом константы гейта, а не
+        текстом канарейки.
+        """
+        assert hasattr(canary, "spec_gate_detail"), "функции ещё нет"
+
+        detail = canary.spec_gate_detail("in_dev")
+
+        assert detail == ("canary: гейт SPEC пройден автоматически "
+                          "(эквивалент operator approve)"), detail
+
 
 class SamplePoolTemplatesTest(unittest.TestCase):
     """`canary._sample_pool_templates` — выборка `k` из `N` (требование 1,
