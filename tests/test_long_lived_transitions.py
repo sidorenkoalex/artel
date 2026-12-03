@@ -146,17 +146,27 @@ class _TransitionSandbox(RealPultGitTest):
 
     CRITERIA = "AC-1. Единственный критерий песочницы."
     EXISTING = "tests/test_existing.py"
+    # Параметры подготовки наследников (SPEC 01M8XRCG95QM4KV4XB4N8EK4DQ,
+    # требование 4): файлы и сообщение коммита базы, начальное состояние.
+    BASE_FILES = {EXISTING: EXISTING_SOURCE}
+    BASE_MESSAGE = "база: существующие tests/"
+    INITIAL_STATE = "tests_writing"
+
+    def before_base(self) -> None:
+        """Хук наследника: после подготовки `RealPultGitTest`, до базы."""
 
     def setUp(self):
         super().setUp()
+        self.before_base()
         origin = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, origin, ignore_errors=True)
         init_bare_origin(origin, self.git)
         self.git("remote", "add", "origin", str(origin))
-        (self.root / "tests").mkdir(exist_ok=True)
-        (self.root / self.EXISTING).write_text(EXISTING_SOURCE, encoding="utf-8")
-        self.git("add", "tests")
-        self.git("commit", "-q", "-m", "база: существующие tests/")
+        for rel, text in self.BASE_FILES.items():
+            (self.root / rel).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / rel).write_text(text, encoding="utf-8")
+        self.git("add", "--", *self.BASE_FILES)
+        self.git("commit", "-q", "-m", self.BASE_MESSAGE)
         self.git("push", "-q", "origin",
                  f"{config.MAIN_BRANCH}:{config.MAIN_BRANCH}")
         self.branch = self.row()["branch"]
@@ -168,7 +178,7 @@ class _TransitionSandbox(RealPultGitTest):
              "acceptance_tests/test_ac1_plank.py": plank_source()},
             "SPEC и планка")
         self.own = f"tests/test_{self.TASK.lower()}_alpha.py"
-        self.set_row(state="tests_writing")
+        self.set_row(state=self.INITIAL_STATE)
 
     def set_row(self, **fields) -> None:
         store.update_task(store.db(), self.TASK, **fields)

@@ -132,36 +132,19 @@ class AmendFunctionsSandbox(_TransitionSandbox):
     """`_TransitionSandbox` с локом, положенным тестом: кодовая ветка несёт
     долгоживущий файл задачи; задача в `in_dev`."""
 
-    def setUp(self):
-        RealPultGitTest.setUp(self)
-        self.seed = random.randrange(1 << 30)
+    BASE_FILES = {"tests/test_base.py":
+                  '"""Файл tests/ базы."""\n\n\ndef test_base():\n    assert True\n'}
+    BASE_MESSAGE = "база: tests/"
+
+    def before_base(self) -> None:
+        self.seed = 20261203
         print(f"зерно: {self.seed}")
-        self.rng = random.Random(self.seed)
-        origin = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, origin, ignore_errors=True)
-        init_bare_origin(origin, self.git)
-        self.git("remote", "add", "origin", str(origin))
-        (self.root / "tests").mkdir(exist_ok=True)
-        (self.root / "tests" / "test_base.py").write_text(
-            '"""Файл tests/ базы."""\n\n\ndef test_base():\n    assert True\n',
-            encoding="utf-8")
-        self.git("add", "tests")
-        self.git("commit", "-q", "-m", "база: tests/")
-        self.git("push", "-q", "origin",
-                 f"{config.MAIN_BRANCH}:{config.MAIN_BRANCH}")
-        self.branch = self.row()["branch"]
-        self.wt, error = workspace.ensure(self.TASK, self.branch)
-        if error is not None:
-            raise RuntimeError(f"рабочая копия не заведена: {error}")
-        self.base_sha = self.wt_git("rev-parse", "HEAD").strip()
-        self.artifact_commit(
-            {"SPEC.md": SPEC_TEXT.format(task=self.TASK, criteria=self.CRITERIA),
-             f"{PLANK}/{PLANK_FILE}": plank_source()},
-            "SPEC и планка")
-        self.own = f"tests/test_{self.TASK.lower()}_alpha.py"
+        self.rng = random.Random(20261203)
+
+    def setUp(self):
+        super().setUp()
         self.functions = {word(self.rng): n for n in range(1, 4)}
         self.own_text = own_source(self.functions)
-        self.set_row(state="tests_writing")
 
     def note(self, text: str = "") -> str:
         return f"зерно: {self.seed}; {text}"
