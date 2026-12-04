@@ -1,5 +1,5 @@
 ---
-built_at_sha: a39181bba66ff9f763c817a34fb2cf1fa7334ab7
+built_at_sha: 7d8ad19272fdd1b2b18ba3b0248c0420649ca548
 ---
 
 # Codebase-map пульта
@@ -896,6 +896,7 @@ built_at_sha: a39181bba66ff9f763c817a34fb2cf1fa7334ab7
 **Назначение:** Пакет orchestrator/doctor -- изоляция пула канарейки от ролей и охват токена.
 
 **Публичные функции:**
+- `check_canary_escalation_template`
 - `check_canary_live`
 - `check_canary_pool_drift`
 - `check_canary_trigger`

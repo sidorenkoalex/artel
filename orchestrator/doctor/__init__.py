@@ -161,6 +161,8 @@ from .orphans import (_is_legit_task_worktree, _orphan_worktrees,
                        check_compose_stands, _fix_compose_stands)
 from .canary_pool import (check_role_log_pool_leak, check_canary_pool_drift,
                           check_token_repo_scope, check_canary_trigger,
+                          CANARY_ESCALATION_CHECK,
+                          check_canary_escalation_template,
                           CANARY_LIVE_CHECK, check_canary_live,
                           _fix_canary_live)
 from .canary_sets import CANARY_SETS_CHECK, check_canary_sets
