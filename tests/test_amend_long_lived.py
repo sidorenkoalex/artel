@@ -65,7 +65,7 @@ class FixtureLongLivedTest(unittest.TestCase):
         """Фикстурный метод.
 {claim}
         """
-        seed = random.randrange(1 << 30)
+        seed = random.Random(20261203).randrange(1 << 30)
         self.assertEqual(1 + 1, {rhs}, f"зерно: {{seed}}")
 {tail}'''
 

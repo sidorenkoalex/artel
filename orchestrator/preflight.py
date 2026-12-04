@@ -249,14 +249,18 @@ def _groups(task_id: str, docs: Path, profile, rule,
 
 
 def _long_lived(task_id: str, files: list[tuple[str, str]], profile, rule,
-                network_addresses: bool, project_imports) -> list[str]:
+                network_addresses: bool, project_imports,
+                random_input: bool = False) -> list[str]:
     """Проверки `_tests_writing_long_lived_gate`, исполнимые без git: строка
-    группы каждого файла, затем ядро долгоживущих файлов; `rule` — как у
-    перехода (`project_profile.long_lived_rule`)."""
+    группы каждого файла и, при `random_input`, правило случайного входа
+    (`tests_writing.new_file_random_input_errors`), затем ядро долгоживущих
+    файлов; `rule` — как у перехода (`project_profile.long_lived_rule`)."""
     errors = []
     for path, text in files:
         errors += guard.long_lived_group_errors([(path, text)],
                                                 profile.long_lived_dir, rule)
+        if random_input:
+            errors += tests_writing.new_file_random_input_errors(path, text)
     return (errors + guard.long_lived_errors_from_files(
         files, task_id, network_addresses=network_addresses,
         project_imports=project_imports, rule=rule)
@@ -340,9 +344,12 @@ def cmd_preflight(arg: str) -> None:
         # предпроверка не открывает.
         project_imports = project_profile.long_lived_imports(target, profile)
         long_lived_rule = project_profile.long_lived_rule(target, profile)
+        # Условие гейта формы (`test_form.applies`) по строке задачи — без
+        # соединения с БД (SPEC 01M8ZJQTZ2HGTWF4VN80DT279B, требование 3).
+        random_input = repo_context.is_artel(target) and not row["is_canary"]
         refused |= _report(CHECK_LONG_LIVED, long_lived_read_errors + _long_lived(
             task_id, long_lived, profile, long_lived_rule, network_addresses,
-            project_imports) + module_errors)
+            project_imports, random_input) + module_errors)
         refused |= _report(CHECK_GROUPS, _groups(task_id, docs, profile, rule,
                                                  network_addresses,
                                                  project_imports))
