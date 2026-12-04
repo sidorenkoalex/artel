@@ -1,16 +1,18 @@
 # Записка spec_auditor
 
 ## Выяснено
-- Круг 2: SPEC sha 018ee56b совпадает с миссией; решения гейта 1–9 перенесены (SPEC.md:169–171, 215–230, 312–318, 439–446, 463–468, 488–496, 531–536, 541–547, 580–606, 623–628, 640–644).
-- Опыт: TOOL_ID 4 свободен, повторный use_tool_id(4) — ValueError «tool 4 is already in use»; DEBUGGER/COVERAGE/PROFILER/OPTIMIZER = 0/1/2/5 (константы, в рантайме get_tool все None); realpath("<string>") при chdir в tmp/orchestrator = tmp/orchestrator/<string>; tmp_path pytest уже realpath; qualname лямбды в методе C.m.<locals>.<lambda>, CO_OPTIMIZED у тела модуля/класса нет. Литерал AC-12 — шесть знаков ASCII (repr проверен).
-- Новые пробелы ловли (были и в круге 1, не названы): AC-15 — последовательность AC-13 без logfinish/setup, мутация «map без переменной» не ловится; test_outcome «только setup passed» → None не закреплено; два определения с одним именем; годность прочего без записи контроля; оба фильтра ENV_IDS+ENV_PATHS.
-- Сканы пакета (dead_definitions, bare_python3, terminal_literal, sleep_guard) новые модули не задевают.
+- Круг 3: SPEC sha 155ecc33 совпадает с миссией; решения гейта №2 (1–6) перенесены: AC-15 полный ход (SPEC.md:641–649), AC-6 «setup passed»→None (:458–460), AC-11 прочий без контроля (:537–539), AC-1 два определения + elif/return (:386–395), AC-12 обе переменные и пустые (:561–567), AC-13 форма без reprcrash (:587–591), AC-8 исполненных 9 (:497–500), текст карты (:691–693).
+- Опыты круга 3 (python3 -c во временном каталоге): ast.walk обходит в ширину — `if a: g(a)` / `h(b)` даёт h(b) раньше g(a), не порядок текста; git diff без перевода строки в конце ставит «\ No newline» после «-» и после «+», difflib — ни одной; патч с одной пометкой после «+» — `git apply --check` код 1, с двумя — 0; вставка после строки 3: -U0 `@@ -3,0 +4 @@`, -U3 `@@ -1,6 +1,7 @@`; real Popen аудит: executable=None подменяется args[0] до sys.audit (3.13.12).
+- Новые пробелы ловли (были и раньше): условие (4) «частично/предел времени» избыточности не закреплено ни одним AC; restart_events в setup не утверждается; collect-error на отчёте сбора passed; одна пометка «\ No newline»; форма ханка в AC-3; порядок текста mutation_sites; ONLY_CATCHER при частичной поимке; начальный порядок видов перед shuffle.
+- Гейт формы судит только tests/** ветки; AC-16 в документах, cwd под tmp_path — не находка suite_subject.
 
 ## Не сработало
-- `cd … && git` и `cd /tmp && timeout` отклоняются — python3 -c с абсолютными путями.
+- `cd … && git`, heredoc в /tmp, Write в /tmp, `\` в python -c отклоняются — python3 -c с chr(92).
 
 ## Где остановился
-- SPEC-AUDIT.md: status ready, verdict concerns.
+- SPEC-AUDIT.md круга 3: status ready, verdict concerns, отклонения 1–8 + малое 9; guard ок.
+- Сканы tests/ по новым модулям: не ломаются (SQL-слова заглавными в orchestrator/*.py запрещены test_multitarget.py:515; проекция карты 107 КБ из 128 КБ).
+- Опыт: хук pytest_runtest_setup плагина из -p идёт раньше фикстуры теста.
 
 ## Чего не хватило
 - нет.
