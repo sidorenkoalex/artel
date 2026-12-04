@@ -136,7 +136,7 @@ def long_lived_source(name: str, acs, *, claims: bool = True,
         if claims:
             lines.append(f"        Ловит мутацию: фикстура {name} — сумма "
                          f"перестаёт совпадать.")
-        lines += ['        """', "        seed = random.randrange(1 << 30)",
+        lines += ['        """', "        seed = random.Random(20261203).randrange(1 << 30)",
                   '        print(f"зерно: {seed}")',
                   '        self.assertEqual(seed + 1, 1 + seed, f"зерно: {seed}")',
                   ""]

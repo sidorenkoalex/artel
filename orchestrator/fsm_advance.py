@@ -43,6 +43,7 @@ from .advance_gates.review import (_answer_gate,
                                    _review_rework_gate,
                                    _review_rework_gate_refuses,
                                    _reviewer_verdict_baseline)
+from .advance_gates import test_form
 from .advance_gates.module_code import module_code_gate
 from .advance_gates.test_form import form_gate
 from .advance_gates.test_integrity import (TEST_INTEGRITY_REFUSAL_ACTION,
@@ -638,7 +639,8 @@ def tests_writing(conn, task_id: str, t, tdir, target: str, state: str) -> bool:
     if code_diff is not None:
         gates.append(lambda: _tests_writing_long_lived_gate(
             task_id, t["branch"], code_diff, long_lived, profile,
-            network_addresses=network_addresses))
+            network_addresses=network_addresses,
+            random_input=test_form.applies(conn, task_id, t)))
     # `pytest-own` и профиль с отчётом — профилем целиком (SPEC
     # 01M52EEHSRD93WMPHWB5VJYRKD, 01M590GJAF0EDV4NBC4C99MFVH).
     command = (acceptance.place_channel(profile)
