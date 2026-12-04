@@ -57,6 +57,285 @@ class ResolveSessionIdTest(TmpRootTest):
             self.assertEqual(lease.resolve_session_id(None),
                              lease.resolve_session_id(None))
 
+    def test_ac1_touch_heartbeat_updates_only_own_row_of_the_task(self):
+        """Обновление отметки живости трогает только свою строку задачи и только отметку.
+
+        Группа: долгоживущий
+
+        Соединение sqlite в памяти со схемой `schema.create_schema`, строки
+        заводятся `store.insert_lease` с отметкой-заготовкой; каждый случай —
+        своё свежее соединение. (а) Строка задачи с pid и машиной вызывающего
+        процесса и pgid 4242 → `True`, отметка свежая (моложе 60 с), сессия,
+        pid, машина и pgid прежние. (б) pid вызывающего процесса + 1 →
+        `False`, строка прежняя. (в) своя pid, машина «другая-машина» →
+        `False`, строка прежняя. (г) строки нет → `False`, строк ноль.
+        (д) своя строка другой задачи → `False`, её отметка прежняя.
+
+        Ловит мутацию: запись без условия на pid — (б) вернёт `True` и
+        перепишет отметку; без условия на машину — (в); заведение строки при
+        её отсутствии — (г) найдёт строку; без условия на задачу — (д)
+        перепишет отметку чужой задачи; перезапись прочих полей (в том числе
+        `SET pgid=NULL`) — (а) увидит иной pgid/сессию; возврат истины без
+        изменённой строки — (б)–(г) вернут `True`.
+        """
+        import sqlite3
+        from datetime import datetime, timezone
+
+        from orchestrator import schema
+
+        self.assertTrue(hasattr(lease, "touch_heartbeat"),
+                        "функции lease.touch_heartbeat ещё нет")
+        stub_ts = "2026-01-01 00:00:00Z"  # заготовка SPEC: старше любой store.now()
+        task, other_task = "T001", "T002"
+        pid, host = os.getpid(), socket.gethostname()
+
+        def fresh_conn():
+            conn = sqlite3.connect(":memory:")
+            conn.row_factory = sqlite3.Row
+            schema.create_schema(conn)
+            return conn
+
+        def snapshot(conn, task_id):
+            row = store.lease_row(conn, task_id)
+            return None if row is None else dict(row)
+
+        # (а) своя строка задачи.
+        conn = fresh_conn()
+        store.insert_lease(conn, task, "sess-own", pid, host, stub_ts)
+        store.update_lease_pgid(conn, task, 4242)
+        self.assertIs(lease.touch_heartbeat(conn, task), True,
+                      "(а) своя строка не обновлена")
+        row = snapshot(conn, task)
+        self.assertNotEqual(row["heartbeat_ts"], stub_ts,
+                            "(а) отметка осталась заготовкой")
+        touched_at = datetime.strptime(
+            row["heartbeat_ts"], "%Y-%m-%d %H:%M:%SZ").replace(
+                tzinfo=timezone.utc)
+        age = (datetime.now(timezone.utc) - touched_at).total_seconds()
+        self.assertLess(abs(age), 60, f"(а) отметка не свежая: {row}")
+        self.assertEqual(
+            (row["session_id"], row["pid"], row["hostname"], row["pgid"]),
+            ("sess-own", pid, host, 4242), "(а) тронуты прочие поля строки")
+
+        # (б) чужой pid на своей машине.
+        conn = fresh_conn()
+        store.insert_lease(conn, task, "sess-other-pid", pid + 1, host, stub_ts)
+        before = snapshot(conn, task)
+        self.assertIs(lease.touch_heartbeat(conn, task), False,
+                      "(б) обновлена строка с чужим pid")
+        self.assertEqual(snapshot(conn, task), before, "(б) строка изменилась")
+
+        # (в) свой pid на другой машине.
+        conn = fresh_conn()
+        store.insert_lease(conn, task, "sess-other-host", pid, "другая-машина",
+                           stub_ts)
+        before = snapshot(conn, task)
+        self.assertIs(lease.touch_heartbeat(conn, task), False,
+                      "(в) обновлена строка другой машины")
+        self.assertEqual(snapshot(conn, task), before, "(в) строка изменилась")
+
+        # (г) строки задачи нет.
+        conn = fresh_conn()
+        self.assertIs(lease.touch_heartbeat(conn, task), False,
+                      "(г) без строки вернулась истина")
+        self.assertEqual(
+            conn.execute("SELECT COUNT(*) FROM leases").fetchone()[0], 0,
+            "(г) обновление завело строку")
+
+        # (д) своя строка другой задачи.
+        conn = fresh_conn()
+        store.insert_lease(conn, other_task, "sess-own", pid, host, stub_ts)
+        self.assertIs(lease.touch_heartbeat(conn, task), False,
+                      "(д) обновление чужой задачи вернуло истину")
+        self.assertEqual(snapshot(conn, other_task)["heartbeat_ts"], stub_ts,
+                         "(д) переписана отметка другой задачи")
+
+    def test_ac2_step_heartbeat_touches_from_own_thread_and_stops_on_exit(self):
+        """Фоновое обновление отметки: свой поток, своё соединение, остановка на выходе.
+
+        Группа: долгоживущий
+
+        `lease.touch_heartbeat` подменён заглушкой, которая записывает id
+        задачи, соединение, поток и метку `time.monotonic()` каждого вызова
+        и подаёт событие N-го вызова; `store.db` подменён фабрикой
+        заместителя соединения (настоящая база не открывается);
+        `config.LEASE_HEARTBEAT_PERIOD_SEC` подменён. Поток — значение входа
+        в контекст. (а) период 0.05: три вызова из потока-значения с id
+        задачи, первый не раньше полупериода после входа, промежутки не
+        меньше полупериода, после выхода поток не жив и вызовов не
+        прибавляется. (б) период 3600, вход и немедленный выход: вызовов
+        ноль, фабрика не вызывалась, поток не жив. (в) первый вызов бросает
+        `RuntimeError` — второй вызов всё равно случается, тело без
+        исключения. (г) тело бросает `ValueError` — оно выходит наружу,
+        поток не жив. (д) поток — демон с именем `lease-heartbeat-<id>`.
+        (е) соединение: фабрика вызвана один раз из потока, оба вызова
+        получили её заместитель, `close()` — ровно один раз из того же потока.
+
+        Ловит мутацию: обновление только на входе или однократное — в (а)
+        нет третьего вызова; цикл без паузы — промежуток меньше полупериода;
+        первое обновление на входе — (а) по метке и (б) по числу вызовов;
+        `time.sleep(period)` вместо прерываемого ожидания — (б) выход висит
+        до таймаута теста; обновление из вызывающего потока — (а) чужой
+        поток; падение потока на первой ошибке — (в) нет второго вызова;
+        поток не останавливается/не дожидается при выходе (в том числе по
+        исключению) — (а), (в), (г) поток жив; не демон или другое имя — (д);
+        соединение открыто в вызывающем потоке, заново на каждое обновление,
+        не закрыто или закрыто не в потоке — (е); открыто при входе до
+        первого обновления — (б) фабрика вызвана.
+        """
+        import time
+        import types
+
+        for name in ("step_heartbeat", "touch_heartbeat"):
+            self.assertTrue(hasattr(lease, name), f"lease.{name} ещё нет")
+        self.assertTrue(hasattr(config, "LEASE_HEARTBEAT_PERIOD_SEC"),
+                        "константы config.LEASE_HEARTBEAT_PERIOD_SEC ещё нет")
+        task = "T001"
+
+        def harness(period, fail_first=False):
+            """Заглушка обновления, фабрика соединений и подмены сценария."""
+            calls, made, db_threads = [], [], []
+            events = {n: threading.Event() for n in (1, 2, 3)}
+
+            def stub(conn, task_id):
+                calls.append((task_id, conn, threading.current_thread(),
+                              time.monotonic()))
+                if len(calls) in events:
+                    events[len(calls)].set()
+                if fail_first and len(calls) == 1:
+                    raise RuntimeError("сбой обновления отметки")
+                return True
+
+            def fake_db(*args, **kwargs):
+                closes = []
+                proxy = types.SimpleNamespace(closes=closes)
+                proxy.close = lambda: closes.append(threading.current_thread())
+                made.append(proxy)
+                db_threads.append(threading.current_thread())
+                return proxy
+
+            patchers = (mock.patch.object(lease, "touch_heartbeat", stub),
+                        mock.patch.object(store, "db", fake_db),
+                        mock.patch.object(config, "LEASE_HEARTBEAT_PERIOD_SEC",
+                                          period))
+            return calls, made, db_threads, events, patchers
+
+        def run(patchers, body):
+            for patcher in patchers:
+                patcher.start()
+            try:
+                return body()
+            finally:
+                for patcher in reversed(patchers):
+                    patcher.stop()
+
+        # (а) три обновления из фонового потока с паузой не меньше полупериода.
+        period = 0.05
+        calls, _, _, events, patchers = harness(period)
+        seen = {}
+
+        def body_a():
+            seen["entered"] = time.monotonic()
+            with lease.step_heartbeat(task) as thread:
+                seen["thread"] = thread
+                seen["third"] = events[3].wait(30)  # аварийный предел
+            seen["alive"] = seen["thread"].is_alive()
+            seen["count"] = len(calls)
+
+        run(patchers, body_a)
+        thread = seen["thread"]
+        self.assertTrue(seen["third"], "(а) третьего обновления не было")
+        for task_id, _conn, caller, _ts in calls:
+            self.assertEqual(task_id, task, "(а) обновление не своей задачи")
+            self.assertIs(caller, thread, "(а) обновление не из потока входа")
+            self.assertIsNot(caller, threading.current_thread(),
+                             "(а) обновление из потока теста")
+        stamps = [ts for *_, ts in calls]
+        self.assertGreaterEqual(stamps[0] - seen["entered"], period / 2,
+                                "(а) первое обновление — на входе")
+        for earlier, later in zip(stamps, stamps[1:]):
+            self.assertGreaterEqual(later - earlier, period / 2,
+                                    "(а) обновления без паузы")
+        self.assertFalse(seen["alive"], "(а) поток жив после выхода")
+        self.assertEqual(len(calls), seen["count"],
+                         "(а) обновления после выхода")
+
+        # (б) долгий период: вход и немедленный выход.
+        calls, made, db_threads, _, patchers = harness(3600)
+        seen = {}
+
+        def body_b():
+            with lease.step_heartbeat(task) as thread:
+                seen["thread"] = thread
+            seen["alive"] = seen["thread"].is_alive()
+
+        run(patchers, body_b)
+        self.assertEqual(calls, [], "(б) обновление до конца первого периода")
+        self.assertEqual(db_threads, [], "(б) соединение открыто до обновления")
+        self.assertFalse(seen["alive"], "(б) поток жив после выхода")
+
+        # (в) исключение первого обновления поток гасит.
+        calls, _, _, events, patchers = harness(0.05, fail_first=True)
+        seen = {}
+
+        def body_c():
+            with lease.step_heartbeat(task) as thread:
+                seen["thread"] = thread
+                seen["second"] = events[2].wait(30)  # аварийный предел
+            seen["alive"] = seen["thread"].is_alive()
+
+        run(patchers, body_c)
+        self.assertTrue(seen["second"], "(в) после ошибки обновлений нет")
+        self.assertFalse(seen["alive"], "(в) поток жив после выхода")
+
+        # (г) исключение тела контекста выходит наружу, поток остановлен.
+        _, _, _, _, patchers = harness(0.05)
+        seen = {}
+
+        def body_d():
+            with self.assertRaises(ValueError):
+                with lease.step_heartbeat(task) as thread:
+                    seen["thread"] = thread
+                    raise ValueError("сбой тела шага")
+            seen["alive"] = seen["thread"].is_alive()
+
+        run(patchers, body_d)
+        self.assertFalse(seen["alive"], "(г) поток жив после исключения тела")
+
+        # (д) поток — демон с именем задачи.
+        _, _, _, _, patchers = harness(3600)
+        seen = {}
+
+        def body_e():
+            with lease.step_heartbeat(task) as thread:
+                seen["daemon"], seen["name"] = thread.daemon, thread.name
+
+        run(patchers, body_e)
+        self.assertIs(seen["daemon"], True, "(д) поток не демон")
+        self.assertEqual(seen["name"], f"lease-heartbeat-{task}",
+                         "(д) имя потока")
+
+        # (е) соединение открывает, отдаёт обновлениям и закрывает сам поток.
+        calls, made, db_threads, events, patchers = harness(0.05)
+        seen = {}
+
+        def body_f():
+            with lease.step_heartbeat(task) as thread:
+                seen["thread"] = thread
+                seen["second"] = events[2].wait(30)  # аварийный предел
+            seen["closes"] = [list(proxy.closes) for proxy in made]
+
+        run(patchers, body_f)
+        thread = seen["thread"]
+        self.assertTrue(seen["second"], "(е) второго обновления не было")
+        self.assertEqual(len(db_threads), 1,
+                         "(е) соединение открыто не ровно один раз")
+        self.assertIs(db_threads[0], thread, "(е) соединение открыто не в потоке")
+        self.assertIs(calls[0][1], made[0], "(е) первое обновление без соединения потока")
+        self.assertIs(calls[1][1], made[0], "(е) второе обновление без соединения потока")
+        self.assertEqual(seen["closes"][0], [thread],
+                         "(е) close() не ровно один раз из потока")
+
 
 class AcquireReleaseTest(TaskSeededTmpRootTest):
 
