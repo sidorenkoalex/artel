@@ -1,0 +1,1 @@
+6fdbbbd3adcafed254e3c7ce591cffc64238b22b862da182400d767b96b32861 -  tests/test_mandate.py
