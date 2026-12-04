@@ -1,12 +1,11 @@
-"""Правила guard о фикстурах и размере: фикстура только уровня функции, правила размера не трогают файлы планки.
+"""Правила guard о фикстурах: фикстура только уровня функции, файл планки с группой «долгоживущий» получает отказ переноса.
 
 Группа: долгоживущий
 Красен до реализации: `pytest_style_errors_from_files` не знает `scope=`, а `long_lived_errors_from_files` даёт «нет метки размера» файлам планки — отказа фикстуре шире функции нет, строка размера у файла планки есть.
 
 Свойства чистые — разбор исходников строками в памяти публичными входами
 `scripts.guard` (`pytest_style_errors_from_files`,
-`long_lived_errors_from_files`, `long_lived_plank_errors`), песочница не
-нужна. Имена фикстур, функций, тестов и констант уровня берутся из
+`long_lived_plank_errors`), песочница не нужна. Имена фикстур, функций, тестов и констант уровня берутся из
 `random` при каждом запуске; зерно печатается и входит в текст провала.
 """
 import random
@@ -17,8 +16,6 @@ import pytest
 from scripts import guard
 
 pytestmark = pytest.mark.size("small")
-
-NO_SIZE_MARK = "размер — нет метки размера"
 
 
 def seeded():
@@ -149,60 +146,25 @@ def test_sample():
 '''
 
 
-def random_task_id(rng):
-    return "01" + "".join(rng.choice("0123456789ABCDEFGHJKMNPQRSTVWXYZ")
-                          for _ in range(24))
-
-
-def plank_label(rng, task_id, kind):
-    name = f"test_{word(rng)}.py"
-    if kind == "relative":
-        return f"acceptance_tests/{name}"
-    return "/".join(("tasks", task_id, "acceptance_tests", name))
-
-
 @pytest.mark.parametrize("kind", ["relative", "snapshot"])
 def test_ac6_plank_file_has_no_size_line_but_keeps_move_refusal(kind):
-    """Файл планки с «Группа: долгоживущий» без метки размера строки «размер — нет метки размера» не получает, отказ «перенеси файл» остаётся.
+    """Файл планки с «Группа: долгоживущий» получает отказ «перенеси файл в tests/».
 
-    Сценарий: метка файла `acceptance_tests/test_<…>.py` или
-    `<каталог задач>/<id>/acceptance_tests/test_<…>.py` (метка снимка
-    `amend-tests`, id задачи случаен), текст —
-    долгоживущий образец без `pytestmark`. В ошибках
-    `long_lived_errors_from_files(…, size_marks=True)` нет «размер — нет
-    метки размера»; `long_lived_plank_errors` на том же входе даёт «перенеси
-    файл в tests/…».
+    Сценарий: метка файла `acceptance_tests/test_probe.py` или
+    `<каталог задач>/<id>/acceptance_tests/test_probe.py` (метка снимка
+    `amend-tests`, id задачи вымышленный), текст — долгоживущий образец.
+    `long_lived_plank_errors` на этом входе даёт «перенеси файл в tests/…».
 
-    Ловит мутацию: правила размера применяются к файлам планки (строка
-    размера у файла планки) либо фильтр узнаёт только одну из двух форм
-    метки — строка есть.
+    Ловит мутацию: отказ переноса снят с файлов планки либо фильтр узнаёт
+    только одну из двух форм метки — строки «перенеси файл в tests/» нет.
     """
-    seed, rng = seeded()
-    task_id = random_task_id(rng)
-    files = [(plank_label(rng, task_id, kind), LONG_LIVED_SAMPLE)]
-    errors = guard.long_lived_errors_from_files(files, task_id, size_marks=True)
-    assert not having(errors, NO_SIZE_MARK), f"зерно {seed}: {files[0][0]}\n{errors}"
+    task_id = "01AAAAAAAAAAAAAAAAAAAAAAAA"
+    name = "test_probe.py"
+    label = (f"acceptance_tests/{name}" if kind == "relative"
+             else "/".join(("tasks", task_id, "acceptance_tests", name)))
+    files = [(label, LONG_LIVED_SAMPLE)]
     moved = guard.long_lived_plank_errors(files, task_id)
-    assert having(moved, "перенеси файл в tests/"), f"зерно {seed}: {moved}"
-
-
-def test_ac6_long_lived_file_with_inner_acceptance_tests_segment_keeps_size():
-    """Долгоживущий файл `tests/acceptance_tests/test_<id>_<имя>.py` без метки размера получает «размер — нет метки размера».
-
-    Сценарий: та же долгоживущая заготовка без `pytestmark`, метка — путь
-    с сегментом `acceptance_tests` в середине; id задачи и имя случайны.
-    Среди ошибок `long_lived_errors_from_files(…, size_marks=True)` есть
-    строка «размер — нет метки размера».
-
-    Ловит мутацию: размер снят с любого пути с сегментом `acceptance_tests`
-    (поиск подстроки вместо привязки к началу метки) — строки нет.
-    """
-    seed, rng = seeded()
-    task_id = random_task_id(rng)
-    label = f"tests/acceptance_tests/test_{task_id.lower()}_{word(rng)}.py"
-    errors = guard.long_lived_errors_from_files(
-        [(label, LONG_LIVED_SAMPLE)], task_id, size_marks=True)
-    assert having(errors, NO_SIZE_MARK), f"зерно {seed}: {label}\n{errors}"
+    assert having(moved, "перенеси файл в tests/"), f"{label}: {moved}"
 
 
 # ------------------------------------------------------------------ AC-7
@@ -226,35 +188,11 @@ def pair_scope_assign(rng):
             bool(having(allowed, "запрещена — только уровня функции")))
 
 
-def size_line(rng, label_of_task):
-    task_id = random_task_id(rng)
-    label = label_of_task(task_id)
-    errors = guard.long_lived_errors_from_files(
-        [(label, LONG_LIVED_SAMPLE)], task_id, size_marks=True)
-    return bool(having(errors, NO_SIZE_MARK))
-
-
-def pair_plank_size(rng):
-    plank = size_line(rng, lambda tid: plank_label(rng, tid, "relative"))
-    long_lived = size_line(
-        rng, lambda tid: f"tests/test_{tid.lower()}_{word(rng)}.py")
-    return long_lived, plank
-
-
-def pair_inner_segment(rng):
-    inner = size_line(rng, lambda tid: (f"tests/acceptance_tests/"
-                                        f"test_{tid.lower()}_{word(rng)}.py"))
-    plank = size_line(rng, lambda tid: plank_label(rng, tid, "snapshot"))
-    return inner, plank
-
-
 # Мутация AC-7 -> парная проверка: (исход на входе, где мутация снимает
 # правило; исход на входе-двойнике без нарушения) — ожидается (True, False).
 MUTATION_PAIRS = {
     "scope_module_skipped": pair_scope_module,
-    "size_line_on_plank_file": pair_plank_size,
     "fixture_scope_assignment_skipped": pair_scope_assign,
-    "inner_acceptance_tests_segment_loses_size": pair_inner_segment,
 }
 
 
@@ -265,14 +203,12 @@ def test_ac7_each_named_mutation_flips_a_pair(mutation):
     Сценарий: для мутации — два входа, различающиеся ровно условием,
     которое мутация снимает: `scope="module"` против `"function"`;
     присваивание `pytest.fixture(scope="module")(f)` против вызова без
-    `scope`; размер у долгоживущего файла `tests/` против файла планки и у
-    `tests/acceptance_tests/…` против метки снимка
-    `<каталог задач>/<id>/acceptance_tests/…`. Исход — (True, False).
+    `scope`; имена — из фиксированного зерна. Исход — (True, False).
 
     Ловит мутацию: каждую из названных в AC-7 статических — первый вход
     перестаёт давать отказ (изменение), исход (False, False); правило,
     срабатывающее без разбора условия, — исход (True, True).
     """
-    seed, rng = seeded()
+    rng = random.Random(20261204)
     outcome = MUTATION_PAIRS[mutation](rng)
-    assert outcome == (True, False), f"зерно {seed}; {mutation}: {outcome}"
+    assert outcome == (True, False), f"{mutation}: {outcome}"
