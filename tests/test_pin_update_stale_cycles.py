@@ -108,6 +108,89 @@ class CycleCommandTest(unittest.TestCase):
         built.assert_called_once_with("auto", "T1", obs)
         self.assertTrue(line.endswith("затем <из cycle_hint>"), line)
 
+    def test_ac4_check_stale_cycles_takes_moment_from_last_pin_record(self):
+        """Момент пина `doctor` — последняя по `id` запись «pin обновлён» либо «pin откатан».
+
+        Группа: долгоживущий
+
+        Каждый случай — своя база `sqlite3` в памяти с литеральной таблицей
+        `steps`, `doctor.stale_cycles` подменён и возвращает пустой список.
+        Случай 1: «pin обновлён» 1 декабря (id 1), «pin откатан» 2 декабря
+        (id 2), «pin откатан» другой задачи 5 декабря (id 3) — отбор с
+        моментом 2 декабря. Случай 2: только «pin откатан» 2 декабря —
+        отбор с этим моментом, статус «ok». Случай 3: «pin откатан» 3
+        декабря (id 1), затем «pin обновлён» 1 декабря (id 2) — момент 1
+        декабря из записи id 2. Случай 4: записей нет — «ok», текст
+        называет «pin обновлён» и «pin откатан», отбор не вызван.
+
+        Ловит мутацию: проверка читает только «pin обновлён» — случай 1
+        даёт 1 декабря, случай 2 не вызывает отбор; берётся первая запись
+        вместо последней — случай 1 даёт 1 декабря, случай 3 — 3 декабря;
+        порядок по метке вместо `id` — случай 3 даёт 3 декабря; снято
+        условие на задачу журнала пина — случай 1 даёт 5 декабря; текст
+        «ok» без записей не называет «pin откатан» — случай 4.
+        """
+        import sqlite3
+
+        pin_task = config.PIN_UPDATE_JOURNAL_TASK_ID
+
+        def check(records):
+            conn = sqlite3.connect(":memory:")
+            conn.row_factory = sqlite3.Row
+            self.addCleanup(conn.close)
+            conn.execute("CREATE TABLE steps (id INTEGER PRIMARY KEY, "
+                         "task_id TEXT, actor TEXT, action TEXT, "
+                         "detail TEXT, ts TEXT)")
+            for row_id, task_id, action, ts in records:
+                conn.execute(
+                    "INSERT INTO steps (id, task_id, actor, action, detail, "
+                    "ts) VALUES (?,?,?,?,?,?)",
+                    (row_id, task_id, "operator", action, action, ts))
+            conn.commit()
+            moments = []
+
+            def fake_stale_cycles(conn, pin_moment):
+                moments.append(pin_moment)
+                return []
+
+            with mock.patch.object(doctor, "stale_cycles",
+                                   side_effect=fake_stale_cycles):
+                result = doctor.check_stale_cycles(conn)
+            return result, moments
+
+        # Случай 1: последняя запись пина — откат; чужая задача не в счёт.
+        result, moments = check([
+            (1, pin_task, "pin обновлён", "2026-12-01 10:00:00Z"),
+            (2, pin_task, "pin откатан", "2026-12-02 10:00:00Z"),
+            (3, "01BBBBBBBBBBBBBBBBBBBBBBBB", "pin откатан",
+             "2026-12-05 10:00:00Z")])
+        self.assertEqual(
+            moments, [datetime(2026, 12, 2, 10, 0, 0, tzinfo=timezone.utc)],
+            "случай 1")
+
+        # Случай 2: только запись отката.
+        result, moments = check([
+            (1, pin_task, "pin откатан", "2026-12-02 10:00:00Z")])
+        self.assertEqual(
+            moments, [datetime(2026, 12, 2, 10, 0, 0, tzinfo=timezone.utc)],
+            "случай 2")
+        self.assertEqual(result.status, "ok", "случай 2")
+
+        # Случай 3: порядок по id и порядок по метке расходятся.
+        result, moments = check([
+            (1, pin_task, "pin откатан", "2026-12-03 10:00:00Z"),
+            (2, pin_task, "pin обновлён", "2026-12-01 10:00:00Z")])
+        self.assertEqual(
+            moments, [datetime(2026, 12, 1, 10, 0, 0, tzinfo=timezone.utc)],
+            "случай 3")
+
+        # Случай 4: записей пина нет.
+        result, moments = check([])
+        self.assertEqual(result.status, "ok", "случай 4")
+        self.assertIn("pin обновлён", result.detail, "случай 4")
+        self.assertIn("pin откатан", result.detail, "случай 4")
+        self.assertEqual(moments, [], "случай 4")
+
 
 if __name__ == "__main__":
     unittest.main()
