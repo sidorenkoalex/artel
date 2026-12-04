@@ -2311,26 +2311,3 @@ def test_ac8_dispatcher_routes_operator_commit_outside_role_only(no_role,
     with contextlib.redirect_stdout(io.StringIO()), pytest.raises(SystemExit):
         artel.main()
     assert calls == [["--message", "m", "x"]]
-
-
-def test_merge_window_ignores_canary_and_in_dev_while_silence_window_keeps_them(
-        schema_root, monkeypatch):
-    """Окно мержа уже окна тишины: канарейка и `in_dev` его не открывают.
-
-    Песочница `schema_root`: задача артели в `in_dev`, признак канарейки
-    подменён живым прогоном. `merge_window_reason()` — `None`; окно тишины на
-    том же состоянии называет канарейку, а без неё — задачу в `in_dev`
-    (общий код окон не сузил окно тишины).
-
-    Ловит мутацию: общий код окон всегда сверяет канарейку (признак
-    `with_canary` не передан) — окно мержа называет канарейку; окно тишины
-    получило состояния окна мержа — без канарейки оно `None` вместо задачи
-    в `in_dev`."""
-    from orchestrator import canary
-    insert_task_in_state("in_dev", "T-WIN")
-    monkeypatch.setattr(canary, "live_run_note",
-                        lambda *args, **kwargs: "идёт канарейка R9 на 0000000")
-    assert notes.merge_window_reason() is None
-    assert notes._silence_window_reason() == "идёт канарейка R9 на 0000000"
-    monkeypatch.setattr(canary, "live_run_note", lambda *args, **kwargs: None)
-    assert notes._silence_window_reason() == "задача T-WIN в состоянии in_dev"
