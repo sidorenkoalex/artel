@@ -342,7 +342,9 @@ class ParametrizeGateSandbox(RealGitSandbox):
                          covered_by: str) -> None:
         """`answer` Оператора с мандатом ослабления на `element`, строкой
         независимой проверки и годной по форме матрицей."""
-        row = (f"`{element}`", "фикстура сценария", "да", covered_by, "ок")
+        row = (f"`{element}`", "фикстура сценария", "да", "не покрыто",
+               f"ок при условии: {covered_by} зелёный с прежними "
+               f"утверждениями")
         text = (f"{WEAKENING} {element}\n\n"
                 f"Основание: решение Оператора ({self.seed}).\n\n"
                 f"{INDEPENDENT_CHECK}\n\n"
