@@ -241,6 +241,8 @@ workspace, tasks, knowledge, logs). БД одна на все проекты: с
   doc-commit <путь-в-репозитории> --from <файл> --message "<основание>"
              [--accept-red "<основание>"] |
   doc-commit --flush |
+  operator-commit --from <каталог> --message "<основание>"
+                  [--during-canary "<основание>"] <путь> [<путь> ...] |
   watch [--tasks <id>[,<id>...]] [--mine] [--all] [--observation <id>]
         [--notify] [--takeover]
         [--events <класс>[,...]]
@@ -296,6 +298,15 @@ models.yaml) гоняет перед отправкой на дереве с у�
 Набор красный или не запустился вовсе — отказ, называющий упавшие тесты,
 без коммита и без удержанной записи; с флагом коммит проходит, а путь и
 основание уходят в журнал пульта. Пути `docs/**` набор не гоняют.
+
+`operator-commit --from <каталог> --message "<основание>" <путь> …` (SPEC
+01M90APXCSQYXW90SMAVX93FK9) — коммит Оператора в защищённые пути и подъём
+числовых пределов `orchestrator/config.py` (ADR-0002, каналы 4 и 6).
+`--from` — корень рабочего дерева git от origin/main с незакоммиченной
+правкой. Все пути уходят одним коммитом «оператор: <основание>» после
+сверки свежести каждого пути, окна мержа и канарейки и зелёного полного
+набора tests/ во временной рабочей копии клона; обхода красного набора и
+удержания записи нет. Пути `doc-commit` эта команда не принимает.
 
 `admit <роль> <модель> --basis "<основание>"` (SPEC
 01M3YCHP14179R32SFJVKQB32G) — допуск пары «роль — модель» в разделе
@@ -2916,6 +2927,7 @@ def main() -> None:
         "venv-sync": lambda: venv.cmd_venv_sync(),
         "note": lambda: notes.cmd_note(rest),
         "doc-commit": lambda: notes.cmd_doc_commit(rest),
+        "operator-commit": lambda: notes.cmd_operator_commit(rest),
         "watch": lambda: watch.cmd_watch(rest),
         "observe": lambda: _cmd_observe(rest),
         "hook-migrate": lambda: _cmd_hook_migrate(rest),

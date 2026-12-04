@@ -104,11 +104,17 @@ blob-sha, а не файл дерева (`_content_already_in_origin`). Без �
 (R1-F1 ревью итерации 1).
 """
 import argparse
+import ast
+import io
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
 import time
+import tokenize
 import uuid
 from datetime import date
 from pathlib import Path, PurePosixPath
@@ -281,10 +287,33 @@ def _silence_window_reason() -> str | None:
     Живой прогон канарейки любого набора (SPEC 01M5C6QA6S3RY9PS4H9ZJ58WQ0,
     требование 4) — первый триггер: канарейка идёт на вершине main, которая
     станет пином, и запись в main сдвинула бы её под прогоном."""
-    from . import canary
-    canary_note = canary.live_run_note()
-    if canary_note is not None:
-        return canary_note
+    return _window_reason(config.NOTE_SILENCE_WINDOW_STATES,
+                          with_canary=True)
+
+
+# Состояния задачи, закрывающие `operator-commit` (требование 5).
+MERGE_WINDOW_STATES = ("merge_gate",)
+
+
+def merge_window_reason() -> str | None:
+    """Окно мержа для `operator-commit` (SPEC 01M90APXCSQYXW90SMAVX93FK9,
+    требование 5): живой держатель мьютекса мержа либо задача в
+    `merge_gate` — по тем же правилам проекта и с теми же текстами, что у
+    `_silence_window_reason`. Канарейку и прочие состояния окна тишины не
+    учитывает: канарейку команда сверяет отдельно, с `--during-canary`, а
+    задача в `in_dev` коммиту Оператора не мешает."""
+    return _window_reason(MERGE_WINDOW_STATES, with_canary=False)
+
+
+def _window_reason(states, with_canary: bool) -> str | None:
+    """Общее тело окна тишины и окна мержа: `states` — состояния задач,
+    открывающие окно, `with_canary` — живой прогон канарейки тоже его
+    открывает."""
+    if with_canary:
+        from . import canary
+        canary_note = canary.live_run_note()
+        if canary_note is not None:
+            return canary_note
     conn = store.db()
     # Мьютекс держится по проекту (SPEC 01M57PM7NBFX34319TR0F9CB4F,
     # требование 9): строк несколько, и держатель артели может стоять
@@ -305,7 +334,7 @@ def _silence_window_reason() -> str | None:
         if project is None:
             return f"{holder}: {_UNKNOWN_PROJECT}"
     for task in store.all_tasks(conn):
-        if task["state"] not in config.NOTE_SILENCE_WINDOW_STATES:
+        if task["state"] not in states:
             continue
         project = _task_project(task)
         if project == _ARTEL:
@@ -2173,3 +2202,380 @@ def doc_commit_content(rel: str, content: str, message: str) -> str | None:
     if refusal is not None:
         sys.exit(refusal)
     return _doc_commit_request(str(PurePosixPath(rel)), content, message)
+
+
+# ---------------------------------------------------------------------------
+# `operator-commit` (SPEC 01M90APXCSQYXW90SMAVX93FK9): коммит Оператора в
+# защищённые пути и подъём числового предела — каналы 4 и 6 ADR-0002; до
+# этой команды — ручной push с маркером пульта без сверки путей, свежести и
+# набора. Механика `doc-commit` (свежий fetch клона, сверка базы
+# `_build_doc_commit`, повтор push), но запись и прогон идут не в общем
+# дереве клона, а во временной рабочей копии от свежего sha: общий клон
+# двигают `note`/`doc-commit`, и их принудительный checkout посреди
+# многоминутного прогона снял бы записанную правку (AC-13). Удержания
+# записи нет: команда либо коммитит, либо отказывает.
+
+OPERATOR_COMMIT = "operator-commit"
+
+# Файл пределов (требование 2): не защищён, но его числовые константы
+# поднимает коммит Оператора (ADR-0002, канал 4) — и только их
+# (`limit_change_refusal`).
+OPERATOR_COMMIT_LIMIT_FILE = "orchestrator/config.py"
+
+OPERATOR_COMMIT_JOURNAL_ACTION = "коммит Оператора в защищённые пути"
+
+OPERATOR_COMMIT_ROLE_REFUSAL = (
+    "operator-commit отказана — вызов из окружения роли (role_env): "
+    "защищённые пути и пределы коммитит Оператор")
+OPERATOR_COMMIT_NOT_WORKTREE = "не рабочее дерево git"
+OPERATOR_COMMIT_NOT_UNCOMMITTED = (
+    "правка должна быть незакоммиченной поверх origin/main")
+OPERATOR_COMMIT_NOTHING_SENT = "в origin ничего не ушло"
+
+# Бинарные операторы выражения предела (требование 3): арифметика, без
+# сдвигов, битовых операций и умножения матриц.
+_LIMIT_BINARY_OPS = (ast.Add, ast.Sub, ast.Mult, ast.Div, ast.FloorDiv,
+                     ast.Mod, ast.Pow)
+
+
+def operator_commit_path_refusal(rel: str) -> str | None:
+    """Текст отказа для пути `operator-commit`, `None` — путь допустим
+    (требование 2). Путь сверяется в том виде, в каком назван: неканоничный
+    отказан до сверки защищённости, иначе «./orchestrator/config.py» после
+    нормализации ушёл бы мимо сверки предела, а «templates/../x» прошёл бы
+    префиксом `templates/`."""
+    parts = rel.split("/")
+    if (not rel or rel.startswith("/") or ".." in parts or "." in parts
+            or "\\" in rel or str(PurePosixPath(rel)) != rel):
+        return (f"{rel!r}: путь должен быть каноничным относительным путём "
+                f"внутри репозитория — без «..», «.», «\\», двойной и "
+                f"концевой косой")
+    if _doc_commit_path_refusal(rel) is None:
+        return f"{rel}: этот путь — командой doc-commit, не {OPERATOR_COMMIT}"
+    if config.is_protected_path(rel) or rel == OPERATOR_COMMIT_LIMIT_FILE:
+        return None
+    return (f"{rel}: не защищённый путь пульта и не файл пределов — "
+            f"меняется задачей конвейера или note")
+
+
+def _is_numeric_expr(node: ast.AST) -> bool:
+    """Выражение из одних числовых констант (`int`/`float`, не `bool`),
+    унарных `+`/`-` и арифметических бинарных операторов."""
+    if isinstance(node, ast.Constant):
+        return type(node.value) in (int, float)
+    if isinstance(node, ast.UnaryOp):
+        return (isinstance(node.op, (ast.UAdd, ast.USub))
+                and _is_numeric_expr(node.operand))
+    if isinstance(node, ast.BinOp):
+        return (isinstance(node.op, _LIMIT_BINARY_OPS)
+                and _is_numeric_expr(node.left)
+                and _is_numeric_expr(node.right))
+    return False
+
+
+def _masked_statements(tree: ast.Module) -> list[str]:
+    """Дампы операторов верхнего уровня без позиций, где числа значения
+    присваивания-предела заменены одним и тем же нулём: сравнение таких
+    дампов пропускает ровно смену чисел (требование 3)."""
+    dumps = []
+    for stmt in tree.body:
+        value = None
+        if (isinstance(stmt, ast.Assign) and len(stmt.targets) == 1
+                and isinstance(stmt.targets[0], ast.Name)):
+            value = stmt.value
+        elif (isinstance(stmt, ast.AnnAssign)
+              and isinstance(stmt.target, ast.Name)):
+            value = stmt.value
+        if value is not None and _is_numeric_expr(value):
+            for node in ast.walk(value):
+                if isinstance(node, ast.Constant):
+                    node.value = 0
+        dumps.append(ast.dump(stmt))
+    return dumps
+
+
+def _limit_tree(text: bytes, side: str) -> tuple[ast.Module | None, str | None]:
+    """(дерево, None) либо (None, отказ): кодировка — по самим байтам и
+    только `utf-8`, разбор — из байтов, как их прочтёт интерпретатор."""
+    try:
+        encoding, _lines = tokenize.detect_encoding(io.BytesIO(text).readline)
+    except SyntaxError as exc:
+        return None, f"{side}: кодировка не прочитана ({exc})"
+    if encoding != "utf-8":
+        return None, f"{side}: кодировка {encoding}, нужна utf-8"
+    try:
+        return ast.parse(text), None
+    except (SyntaxError, ValueError) as exc:
+        return None, f"{side}: файл не разбирается ({exc})"
+
+
+def limit_change_refusal(old: bytes, new: bytes) -> str | None:
+    """Текст отказа правки файла пределов, `None` — правка сводится к смене
+    значений существующих числовых констант верхнего уровня (требование 3).
+
+    Сравниваются деревья разбора, не строки диффа: комментарии меняются
+    свободно, а код, спрятанный в комментарий переводом строки `\\r` или
+    кодировкой `unicode_escape`, в дереве виден. Числа маскируются только в
+    значении присваивания одному имени на верхнем уровне и только когда всё
+    значение — арифметика чисел: число в вызове, в теле функции или в
+    условии остаётся кодом."""
+    old_tree, refusal = _limit_tree(old, "прежний файл")
+    if refusal is not None:
+        return f"{OPERATOR_COMMIT_LIMIT_FILE}: {refusal}"
+    new_tree, refusal = _limit_tree(new, "новый файл")
+    if refusal is not None:
+        return f"{OPERATOR_COMMIT_LIMIT_FILE}: {refusal}"
+    old_dumps = _masked_statements(old_tree)
+    new_dumps = _masked_statements(new_tree)
+    for index, (was, now) in enumerate(zip(old_dumps, new_dumps)):
+        if was != now:
+            return (f"{OPERATOR_COMMIT_LIMIT_FILE}: строка "
+                    f"{new_tree.body[index].lineno} — правка не сводится к "
+                    f"смене чисел существующих констант")
+    if len(old_dumps) != len(new_dumps):
+        return (f"{OPERATOR_COMMIT_LIMIT_FILE}: число операторов верхнего "
+                f"уровня изменилось ({len(old_dumps)} → {len(new_dumps)}) — "
+                f"константы не добавляются и не удаляются")
+    return None
+
+
+def _parse_operator_commit_args(argv: list[str]) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(prog=OPERATOR_COMMIT, add_help=False)
+    parser.add_argument("paths", nargs="*")
+    parser.add_argument("--from", dest="source")
+    parser.add_argument("--message")
+    _add_during_canary_arg(parser)
+    return parser.parse_intermixed_args(argv)
+
+
+def _operator_commit_sources(source: str | None,
+                             paths: list[str]) -> dict[str, bytes]:
+    """Байты каждого пути из каталога `--from` (требование 4, пп. 7-8)."""
+    if not source or not Path(source).is_dir():
+        sys.exit("--from <каталог> обязателен: корень рабочего дерева git с "
+                 "правкой поверх origin/main")
+    contents = {}
+    for rel in paths:
+        path = Path(source) / rel
+        if not path.is_file():
+            sys.exit(f"{rel}: файла нет в --from {source}")
+        data = path.read_bytes()
+        try:
+            data.decode("utf-8")
+        except UnicodeDecodeError:
+            sys.exit(f"{rel}: файл в --from {source} не в UTF-8")
+        contents[rel] = data
+    return contents
+
+
+def _operator_commit_windows(during_canary: str | None, state: dict) -> None:
+    """Окно мержа (требование 5), затем канарейка (требование 6). Строка
+    журнала канарейки — одна за вызов: после неё повторная сверка ничего не
+    пишет, основание то же и уже записано."""
+    reason = merge_window_reason()
+    if reason is not None:
+        sys.exit(f"{OPERATOR_COMMIT} отказана — окно мержа: {reason}")
+    if state["canary_journaled"]:
+        return
+    from . import canary
+    if canary.live_run_note() is None:
+        return
+    canary.refuse_main_move_during_canary(OPERATOR_COMMIT, during_canary)
+    state["canary_journaled"] = True
+
+
+def _git_ok(res) -> bool:
+    """Успешно завершённый процесс git; всё прочее (в том числе `None`
+    подмены) — неудача (требование 7 (а))."""
+    return (isinstance(res, subprocess.CompletedProcess)
+            and res.returncode == 0)
+
+
+def _from_worktree_refusal(source: Path) -> str | None:
+    """`--from` — корень рабочего дерева git (требование 7 (а)): подкаталог
+    чужого дерева дал бы базу от другого файла."""
+    res = gitcmd.in_repo(source, "rev-parse", "--show-toplevel")
+    if not _git_ok(res):
+        return f"--from {source}: {OPERATOR_COMMIT_NOT_WORKTREE}"
+    top = res.stdout.strip()
+    if not top or os.path.realpath(top) != os.path.realpath(source):
+        return (f"--from {source}: {OPERATOR_COMMIT_NOT_WORKTREE} (корень "
+                f"дерева — {top or 'не назван'})")
+    return None
+
+
+def _fresh_origin_sha(work_dir: Path) -> str | None:
+    """Свежий fetch клона и sha `FETCH_HEAD` сразу после него — точка
+    отсчёта всей попытки (требование 7 (б)); `None` — fetch отказал."""
+    fetch = gitcmd.in_repo(work_dir, "fetch", "-q", "origin",
+                           config.MAIN_BRANCH)
+    if not _git_ok(fetch):
+        return None
+    res = gitcmd.in_repo(work_dir, "rev-parse", "--verify", "--quiet",
+                         "FETCH_HEAD^{commit}")
+    if not _git_ok(res):
+        return None
+    return res.stdout.strip() or None
+
+
+def _operator_commit_freshness(work_dir: Path, source: Path, from_head: str,
+                               sha: str, paths: list[str],
+                               contents: dict[str, bytes],
+                               message: str) -> None:
+    """Сверка свежести (требование 7 (в)-(д)) от `sha`; отказ — `sys.exit`."""
+    ancestor = gitcmd.in_repo(work_dir, "merge-base", "--is-ancestor",
+                              from_head, sha)
+    if not _git_ok(ancestor):
+        sys.exit(f"--from {source}: HEAD {from_head[:12]} не предок "
+                 f"origin/{config.MAIN_BRANCH} {sha[:12]} — "
+                 f"{OPERATOR_COMMIT_NOT_UNCOMMITTED}")
+    for rel in paths:
+        _build_doc_commit(work_dir, {
+            "kind": DOC_COMMIT_KIND, "path": rel,
+            "content": contents[rel].decode("utf-8"), "message": message,
+            HELD_BASE_KEY: _blob_sha(source, f"HEAD:{rel}")}, ref=sha)
+    if OPERATOR_COMMIT_LIMIT_FILE in paths:
+        old = gitcmd.read(work_dir, "cat-file", "blob",
+                          f"{sha}:{OPERATOR_COMMIT_LIMIT_FILE}")
+        if not _git_ok(old):
+            sys.exit(f"{OPERATOR_COMMIT_LIMIT_FILE}: файла нет в "
+                     f"origin/{config.MAIN_BRANCH} {sha[:12]} — пределы "
+                     f"только поднимаются, файл не заводится")
+        refusal = limit_change_refusal(old.stdout,
+                                       contents[OPERATOR_COMMIT_LIMIT_FILE])
+        if refusal is not None:
+            sys.exit(refusal)
+
+
+def _symlink_on_path(tree: Path, rel: str) -> str | None:
+    """Первая символическая ссылка среди пути и его каталогов во временной
+    копии (требование 9): запись сквозь ссылку ушла бы в другой файл."""
+    current = tree
+    for part in PurePosixPath(rel).parts:
+        current = current / part
+        if current.is_symlink():
+            return str(current.relative_to(tree))
+    return None
+
+
+def _operator_commit_attempt(work_dir: Path, sha: str, paths: list[str],
+                             contents: dict[str, bytes], message: str,
+                             during_canary: str | None,
+                             state: dict) -> str | None:
+    """Одна попытка во временной рабочей копии от `sha` (требования 8-11):
+    запись, гейт полного набора, повторная сверка окон, коммит, push. sha
+    коммита в origin; `None` — push отказан, нужна новая попытка. Копия
+    снимается при любом исходе."""
+    parent = Path(tempfile.mkdtemp(prefix="artel-operator-commit-"))
+    tree = parent / "tree"
+    try:
+        add = gitcmd.in_repo(work_dir, "worktree", "add", "--detach",
+                             str(tree), sha)
+        if not _git_ok(add):
+            detail = (add.stderr or "").strip() if add is not None else ""
+            sys.exit(f"временная рабочая копия не заведена: "
+                     f"{detail or 'нет ответа git'} — "
+                     f"{OPERATOR_COMMIT_NOTHING_SENT}")
+        for rel in paths:
+            link = _symlink_on_path(tree, rel)
+            if link is not None:
+                sys.exit(f"{rel}: {link} — символическая ссылка, запись "
+                         f"ушла бы в другой файл; коммита нет")
+        for rel in paths:
+            target = tree / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(contents[rel])
+        gitcmd.in_repo(tree, "add", "--", *paths)
+        staged = gitcmd.in_repo(tree, "diff", "--cached", "--name-only", "-z")
+        staged_paths = (set(filter(None, staged.stdout.split("\0")))
+                        if _git_ok(staged) else None)
+        if staged_paths != set(paths):
+            sys.exit(f"индекс временной копии ({', '.join(sorted(staged_paths or ()))}) "
+                     f"не совпал с путями команды ({', '.join(paths)}) — "
+                     f"коммита нет")
+        green, output = acceptance.run_full_suite(tree,
+                                                  **_suite_limit_kwargs())
+        if not green:
+            sys.exit(f"{', '.join(paths)}: полный набор tests/ не зелёный на "
+                     f"дереве с правкой — коммита нет; "
+                     f"{acceptance.run_digest(output)}")
+        _operator_commit_windows(during_canary, state)
+        commit = gitcmd.in_repo(
+            tree, "-c", f"user.name={NOTE_AUTHOR_NAME}",
+            "-c", f"user.email={NOTE_AUTHOR_EMAIL}",
+            "commit", "-q", "-m", f"{NOTE_COMMIT_SUBJECT_PREFIX}{message}")
+        if not _git_ok(commit):
+            detail = (commit.stderr or "").strip() if commit is not None else ""
+            sys.exit(f"коммит не создан: {detail or 'нет ответа git'} — "
+                     f"{OPERATOR_COMMIT_NOTHING_SENT}")
+        push = gitcmd.in_repo(tree, "push", "-q", "origin",
+                              f"HEAD:{config.MAIN_BRANCH}")
+        if not _git_ok(push):
+            return None
+        return gitcmd.head_sha(tree) or None
+    finally:
+        gitcmd.in_repo(work_dir, "worktree", "remove", "--force", str(tree))
+        gitcmd.in_repo(work_dir, "worktree", "prune")
+        shutil.rmtree(parent, ignore_errors=True)
+
+
+def cmd_operator_commit(argv: list[str]) -> None:
+    """`operator-commit --from <каталог> --message "<основание>"
+    [--during-canary "<основание>"] <путь> [<путь>…]` (SPEC
+    01M90APXCSQYXW90SMAVX93FK9).
+
+    Порядок — требования 4-11: рубеж роли первым действием; отказы разбора
+    до git и БД; окно мержа и канарейка; проверка корня `--from` — первое
+    обращение к git; затем до `MAX_PUSH_ATTEMPTS` попыток, каждая от
+    свежего fetch: свежесть путей, временная копия, полный набор, повторная
+    сверка окон, коммит и push. Журнал пульта — только при успехе."""
+    if runner.in_role_environment():
+        sys.exit(OPERATOR_COMMIT_ROLE_REFUSAL)
+    args = _parse_operator_commit_args(argv)
+    during_canary = _during_canary_or_refuse(args, OPERATOR_COMMIT)
+    paths = list(args.paths)
+    if not paths:
+        sys.exit(f"укажи пути: {OPERATOR_COMMIT} --from <каталог> --message "
+                 f"\"<основание>\" <путь> [<путь>…]")
+    for rel in paths:
+        refusal = operator_commit_path_refusal(rel)
+        if refusal is not None:
+            sys.exit(refusal)
+    seen = set()
+    for rel in paths:
+        if rel in seen:
+            sys.exit(f"{rel}: путь назван дважды")
+        seen.add(rel)
+    if not args.message or not args.message.strip():
+        sys.exit("--message обязателен: основание правки — тема коммита")
+    message = args.message.strip()
+    contents = _operator_commit_sources(args.source, paths)
+    source = Path(args.source)
+    state = {"canary_journaled": False}
+    _operator_commit_windows(during_canary, state)
+    refusal = _from_worktree_refusal(source)
+    if refusal is not None:
+        sys.exit(refusal)
+    from_head = gitcmd.head_sha(source)
+    if not from_head:
+        sys.exit(f"--from {source}: HEAD не прочитан — "
+                 f"{OPERATOR_COMMIT_NOT_WORKTREE}")
+    work_dir = _ensure_work_repo()
+    for _attempt_no in range(1, MAX_PUSH_ATTEMPTS + 1):
+        sha = _fresh_origin_sha(work_dir)
+        if sha is None:
+            sys.exit(f"fetch клона {work_dir} отказал — "
+                     f"{OPERATOR_COMMIT_NOTHING_SENT}")
+        _operator_commit_freshness(work_dir, source, from_head, sha, paths,
+                                   contents, message)
+        sent = _operator_commit_attempt(work_dir, sha, paths, contents,
+                                        message, during_canary, state)
+        if sent is not None:
+            store.journal(store.db(), None, "operator",
+                          OPERATOR_COMMIT_JOURNAL_ACTION,
+                          f"{sent}: {', '.join(paths)}; основание: {message}")
+            print(f"{', '.join(paths)} закоммичены в "
+                  f"origin/{config.MAIN_BRANCH}: {sent}")
+            return
+    sys.exit(f"push отказан {MAX_PUSH_ATTEMPTS} раз подряд — "
+             f"{OPERATOR_COMMIT_NOTHING_SENT}")
