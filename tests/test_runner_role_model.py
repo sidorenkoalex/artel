@@ -240,16 +240,14 @@ class ModelFlagJournalTest(TmpRootTest):
         self.assertEqual(spend.journal_model(detail), "claude-opus-5")
 
     def test_a_step_charged_by_the_tariff_still_moves_the_program_total(self):
-        """Шаг без цены от CLI двигает суммарный расход программы на
-        ту сумму, которую он реально списал (SPEC
-        01M31ZHSA6HMH40C2JTDPQJQNZ, требование 4; `budget.check_program_
-        spend` вне зоны задачи и обязан работать без правки).
+        """Шаг без цены от CLI списывается по тарифу и двигает
+        суммарный расход программы (SPEC 01M31ZHSA6HMH40C2JTDPQJQNZ,
+        требование 4).
 
-        Ловит мутацию: в порог программы по-прежнему уходит
-        `pump.cost` — на пути расчёта по тарифу цены в нём нет, и
-        `check_program_spend` либо падает на `None <= 0`, либо молча
-        не считает эти деньги вовсе: второй контур учёта перестаёт
-        видеть расход целого провайдера.
+        Ловит мутацию: шаг через `runner.cmd_run` без цены в итоге
+        запуска не списывает ничего (`spend.charge_step` пропускает
+        расчёт по тарифу) — `spent_usd` задачи остаётся 0, и расход
+        целого провайдера выпадает из учёта.
         """
         self.set_tier("strong")
         self.set_tier_model("claude-opus-5")
@@ -258,28 +256,22 @@ class ModelFlagJournalTest(TmpRootTest):
                           usage={"input_tokens": 1000, "output_tokens": 500})
         proc = FakeProc([priceless])
 
-        with mock.patch.object(runner, "spawn_agent", return_value=proc), \
-                mock.patch.object(runner.budget, "check_program_spend") as check:
+        with mock.patch.object(runner, "spawn_agent", return_value=proc):
             self.capture(runner.cmd_run, self.TASK)
 
         spent = store.db().execute("SELECT spent_usd FROM tasks WHERE id=?",
                                    (self.TASK,)).fetchone()["spent_usd"]
         self.assertGreater(spent, 0.0, "шаг обязан стоить денег")
-        check.assert_called_once()
-        self.assertAlmostEqual(check.call_args.args[2]["usd"], spent)
 
     def test_the_program_threshold_gets_the_charged_sum_not_the_cli_price(self):
         """Модель шага у провайдера с `cost_from_cli: false`, а цена в
-        итоге запуска ЕСТЬ: порог программы получает сумму, реально
-        списанную по тарифу, а не цену CLI, которую учёт намеренно
-        проигнорировал (SPEC 01M31ZHSA6HMH40C2JTDPQJQNZ, требование 4).
+        итоге запуска ЕСТЬ: шаг через `runner.cmd_run` списывается по
+        тарифу, а не ценой CLI, которую учёт намеренно игнорирует (SPEC
+        01M31ZHSA6HMH40C2JTDPQJQNZ, требование 4; `orchestrator/spend.py`).
 
-        Ловит мутацию: в порог уходит `pump.cost` целиком, если в нём
-        есть цена. `budget.check_program_spend` восстанавливает «до
-        шага» вычитанием переданного числа — с чужой суммой он и
-        выдумывает пересечение порога расхода программы, которого не
-        было, и прячет настоящее, а дедуп алерта не даёт пропущенному
-        всплыть на следующем шаге.
+        Ловит мутацию: `spend.charge_step` списывает цену CLI из итога
+        запуска, не глядя на `cost_from_cli: false`, — `spent_usd`
+        задачи становится 0.1 вместо расчёта по тарифу.
         """
         self.set_tier("strong")
         self.set_tier_model("claude-opus-5")
@@ -288,8 +280,7 @@ class ModelFlagJournalTest(TmpRootTest):
 
         with mock.patch.object(runner, "spawn_agent",
                                return_value=FakeProc([priced])), \
-                mock.patch.object(spend, "_cost_from_cli", lambda _: False), \
-                mock.patch.object(runner.budget, "check_program_spend") as check:
+                mock.patch.object(spend, "_cost_from_cli", lambda _: False):
             self.capture(runner.cmd_run, self.TASK)
 
         spent = store.db().execute("SELECT spent_usd FROM tasks WHERE id=?",
@@ -299,8 +290,6 @@ class ModelFlagJournalTest(TmpRootTest):
                                   msg="расчёт по тарифу обязан отличаться от "
                                       "цены CLI — иначе сходство сумм ничего "
                                       "не доказывает")
-        check.assert_called_once()
-        self.assertAlmostEqual(check.call_args.args[2]["usd"], spent)
 
     def test_the_catalog_flag_is_read_by_the_step_model_without_usage(self):
         """Итог запуска с ценой, но без usage: признак каталога

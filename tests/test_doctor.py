@@ -30,8 +30,8 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from orchestrator import (alerts, artifact_branch, budget, canary,  # noqa: E402
-                          catalog, config, doctor, gitcmd, liveness, projects, runner, spend,
+from orchestrator import (alerts, artifact_branch, canary,  # noqa: E402
+                          catalog, config, doctor, gitcmd, liveness, projects, runner,
                           store)
 from tests import sandbox as sandbox_module  # noqa: E402
 from tests.sandbox import (FakeStream, InitializedTmpRootTest, init_bare_origin,  # noqa: E402
@@ -900,27 +900,12 @@ class PinUnpushedCheckTest(RealGitSandbox):
 
 
 class ProgramThresholdAlertTest(TmpRootTest):
-    """Критерий 5: пороги 70/90% программы — alerts kind=threshold, без дублей."""
+    """Критерий 5: alerts kind=threshold не дублируют повтор, а после
+    подтверждения то же условие оповещает снова."""
 
     def setUp(self):
         super().setUp()
         self.TASK = self.new_task_in_fake_git("Порог программы")
-
-    def test_crossing_seventy_percent_creates_a_threshold_alert(self):
-        store.update_task(store.db(), self.TASK,
-                          spent_usd=config.PROGRAM_STOP_LOSS_USD * 0.7 - 1)
-        cost = {"usd": 2.0, "tokens": None}
-        conn = store.db()
-        # Тот же порядок, что и в `runner.run_agent_once`: стоимость
-        # учитывается в spent_usd ДО проверки порога, порог считает уже
-        # пересечённую сумму (tests/test_multitarget.py::ProgramSpendTest).
-        spend.charge_step(conn, self.TASK, "developer", cost, "1/1")
-
-        budget.check_program_spend(conn, self.TASK, cost)
-
-        thresholds = alerts.open_alerts(store.db(), "threshold")
-        self.assertEqual(len(thresholds), 1)
-        self.assertIn("70%", thresholds[0]["message"])
 
     def test_repeated_alert_is_not_duplicated(self):
         ok1 = alerts.raise_alert(store.db(), None, "threshold",

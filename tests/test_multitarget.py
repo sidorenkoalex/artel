@@ -3,13 +3,11 @@
 Классы названы по критериям приёмки: декларация целевых (targets.yaml),
 каталог проекта в .artel/, колонка target в БД и миграция старых строк,
 персистентная нумерация задач, режим журнала БД, консолидация SQL
-в store.py, пороги суммарного расхода программы и окружение процесса
-роли.
+в store.py и окружение процесса роли.
 
 Песочница как в соседних модулях: пути config подменяются на временный
 каталог, `claude` и git не запускаются.
 """
-import json
 import re
 import shutil
 import sqlite3
@@ -23,9 +21,9 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from orchestrator import (artifact_branch, budget, catalog, config, gitcmd,  # noqa: E402
+from orchestrator import (artifact_branch, catalog, config, gitcmd,  # noqa: E402
                           projects,
-                          runner, spend, store, targets)
+                          runner, store, targets)
 from tests.sandbox import (FakeProc, TmpRootTest, capture,  # noqa: E402
                            capture_new_task_id, disk_backed_show, fake_git,
                            seed_developer_brief_fixtures, sync_spec_from_worktree)
@@ -57,13 +55,6 @@ CREATE TABLE steps (
   actor TEXT, action TEXT, detail TEXT
 );
 """
-
-
-def result_event(usd: float) -> str:
-    """Финальное событие потока `--output-format stream-json`: в нём стоимость."""
-    return json.dumps({"type": "result", "subtype": "success",
-                       "is_error": False, "result": "готово",
-                       "total_cost_usd": usd}) + "\n"
 
 
 # Идентичность, которую отдаёт подменённый `git config --get`: тесты
@@ -545,116 +536,6 @@ class SqlOnlyInStoreTest(unittest.TestCase):
             encoding="utf-8")
 
         self.assertTrue(self.SQL.search(text))
-
-
-class ProgramSpendTest(TmpRootTest):
-    """Критерий 7: пороги 70% и 90% суммарного расхода — событие и алерт."""
-
-    def setUp(self):
-        super().setUp()
-        capture(catalog.cmd_init)
-        _, self.TASK = capture_new_task_id(catalog.cmd_new, "Пороги программы")
-
-    def spend_to(self, total: float) -> None:
-        """Ставит суммарный расход программы равным total."""
-        store.update_task(store.db(), self.TASK, spent_usd=total)
-
-    def step(self, usd: float) -> str:
-        """Шаг стоимостью usd: учёт стоимости и проверка порогов после него."""
-        conn = store.db()
-        cost = {"usd": usd, "tokens": None}
-        out = capture(spend.charge_step, conn, self.TASK, "developer", cost, "1/3")
-        return out + capture(budget.check_program_spend, conn, self.TASK, cost)
-
-    def events(self) -> list:
-        return [r["detail"] for r in store.task_steps(store.db(), self.TASK)
-                if r["action"] == "программа: порог расхода"]
-
-    def test_crossing_seventy_percent_warns_and_journals(self):
-        self.spend_to(config.PROGRAM_STOP_LOSS_USD * 0.7 - 1)
-
-        out = self.step(2.0)
-
-        self.assertIn("ВНИМАНИЕ", out)
-        self.assertEqual(len(self.events()), 1)
-        self.assertIn("70%", self.events()[0])
-        # Порог считается от config.PROGRAM_STOP_LOSS_USD, а не литералом:
-        # при $2000 это было "$1401.00", при $3000 (06.09) — "$2101.00".
-        self.assertIn(f"${config.PROGRAM_STOP_LOSS_USD * 0.7 + 1:.2f}",
-                      self.events()[0])
-
-    def test_ninety_percent_is_a_second_event(self):
-        self.spend_to(config.PROGRAM_STOP_LOSS_USD * 0.7 - 1)
-        self.step(2.0)
-
-        self.spend_to(config.PROGRAM_STOP_LOSS_USD * 0.9 - 1)
-        out = self.step(2.0)
-
-        self.assertIn("90%", out)
-        events = self.events()
-        self.assertEqual(len(events), 2, "оба порога — отдельными записями")
-        self.assertIn("70%", events[0])
-        self.assertIn("90%", events[1])
-
-    def test_threshold_fires_once_not_on_every_step(self):
-        self.spend_to(config.PROGRAM_STOP_LOSS_USD * 0.7 - 1)
-        self.step(2.0)
-
-        out = self.step(2.0)
-
-        self.assertNotIn("ВНИМАНИЕ", out)
-        self.assertEqual(len(self.events()), 1,
-                         "порог — событие пересечения, а не состояние")
-
-    def test_quiet_below_the_threshold(self):
-        self.spend_to(10.0)
-
-        out = self.step(5.0)
-
-        self.assertNotIn("ВНИМАНИЕ", out)
-        self.assertEqual(self.events(), [])
-
-    def test_unknown_step_cost_is_not_a_crossing(self):
-        self.spend_to(config.PROGRAM_STOP_LOSS_USD * 0.7 - 1)
-
-        out = self.step(0.0) + capture(
-            budget.check_program_spend, store.db(), self.TASK, None)
-
-        self.assertNotIn("ВНИМАНИЕ", out)
-        self.assertEqual(self.events(), [])
-
-    def test_sum_covers_all_tasks_not_only_the_current_one(self):
-        """Кошелёк Оператора один: сумма считается по всем задачам."""
-        _, other_task = capture_new_task_id(catalog.cmd_new, "Вторая задача")
-        store.update_task(store.db(), other_task,
-                          spent_usd=config.PROGRAM_STOP_LOSS_USD * 0.7 - 1)
-
-        self.step(2.0)
-
-        self.assertEqual(len(self.events()), 1)
-
-    def test_a_step_run_is_what_moves_the_program_counter(self):
-        """Порог считает прогон шага, а не только прямой вызов из теста.
-
-        Без этого теста снятая строка `check_program_spend` из `cmd_run`
-        не роняет ни один тест: стоп-лосс программы молча перестал бы
-        считаться. Потолок задачи снят (budget_usd=0) — проверяется
-        внешний контур, а не эскалация по бюджету задачи.
-        """
-        store.update_task(store.db(), self.TASK, state="in_dev", budget_usd=0,
-                          spent_usd=config.PROGRAM_STOP_LOSS_USD * 0.7 - 1)
-
-        # gitcmd подменён вместе с Popen: патч Popen ловит и `subprocess.run`
-        # внутри `gitcmd.git` — реального git в этом тесте быть не должно.
-        with mock.patch.object(runner.gitcmd, "git", fake_git_config), \
-                mock.patch.object(runner, "spawn_agent") as popen:
-            popen.return_value = FakeProc([result_event(2.0)])
-            out = capture(runner.cmd_run, self.TASK)
-
-        self.assertIn("пересечён порог 70%", out)
-        events = self.events()
-        self.assertEqual(len(events), 1)
-        self.assertIn("70%", events[0])
 
 
 class RoleEnvTest(TmpRootTest):

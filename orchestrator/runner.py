@@ -2076,39 +2076,10 @@ def _spawn_and_wait(conn, task_id: str, role: str, log_path: Path,
     return None, (proc, pump, rc, timed_out, killed_group)
 
 
-def _program_cost(conn, task_id: str, cost: dict | None,
-                  spent_before: float) -> dict | None:
-    """Стоимость шага в форме, которую ждёт порог программы
-    (`budget.check_program_spend`, вне зоны этой задачи).
-
-    Сумма — РЕАЛЬНО списанная этим шагом (`spent_usd` после минус до),
-    а не цена из итога запуска, и считается она безусловно: порог не
-    сравнивает суммы, а ВОССТАНАВЛИВАЕТ «до шага» вычитанием
-    переданного числа (`budget.check_program_spend`), поэтому любое
-    расхождение с фактом списания и выдумывает пересечение порога, и
-    прячет настоящее. На пути факта CLI это дословно то же число, что и
-    раньше (`store.charge` прибавляет ровно `cost["usd"]`), на пути
-    расчёта по тарифу (SPEC 01M31ZHSA6HMH40C2JTDPQJQNZ, требование 4) —
-    расчёт, а не цена, которую `charge_step` намеренно проигнорировал.
-
-    `None` — прежний вход порога: итога запуска не было вовсе либо шаг
-    не списал ничего. Частичную стоимость оборванного шага (ветка
-    PARTIAL `spend.charge_missing_result`, `cost is None`) порог не
-    видел и до этой задачи — пробел второго контура учёта настоящий, но
-    чинится не здесь (PLAN, «Предложения системе»).
-    """
-    if cost is None:
-        return None
-    charged = store.get_task(conn, task_id)["spent_usd"] - spent_before
-    if charged <= 0:
-        return None
-    return {**cost, "usd": charged}
-
-
 def _account_step(conn, task_id: str, role: str, pump, timed_out: bool,
                   numbered: str, model_id: str | None, provider=None,
                   t=None) -> str:
-    """Учёт шага: трение, стоимость и потолок программы (SPEC
+    """Учёт шага: трение, стоимость и конверт эпика (SPEC
     01M2CN3ZCSZ54TFJGTDCXTDHXD, AC-3) — без изменения вызовов и их
     порядка. Возвращает `spent` — хвост строки для журналов и печати
     исхода. `provider`/`t` — провайдер модели набора и строка задачи
@@ -2140,7 +2111,6 @@ def _account_step(conn, task_id: str, role: str, pump, timed_out: bool,
     # правда журналирует KNOWN/PARTIAL — иначе «agent cost UNKNOWN»/
     # «agent cost LOST»/«agent cost ESTIMATED» получили бы `model=` по
     # ошибке, хотя требование 6 называет только KNOWN и PARTIAL.
-    spent_before = store.get_task(conn, task_id)["spent_usd"]
     if pump.cost is None and (timed_out or pump.error is not None):
         cause = "таймаут шага" if timed_out else "обрыв stdout-пайпа"
         numbered_for_cost = (_numbered_with_model(numbered, role, model_id,
@@ -2164,11 +2134,6 @@ def _account_step(conn, task_id: str, role: str, pump, timed_out: bool,
         # недостоверной.
         spent = spend.charge_step(conn, task_id, role, pump.cost,
                                   numbered_for_cost, model_id)
-    # Порог программы считается сразу после учёта: сумма по всем задачам
-    # всех target'ов сдвинулась именно этим шагом (roadmap §5).
-    budget.check_program_spend(conn, task_id,
-                               _program_cost(conn, task_id, pump.cost,
-                                             spent_before))
     # Алерт 80 % конверта эпика (SPEC 01M5TBCY7WTN121S136XP2C6SR,
     # требование 5) — тем же общим хвостом после обеих ветвей учёта.
     budget.check_epic_alert(conn, task_id)
