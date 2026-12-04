@@ -382,7 +382,7 @@ class Ac19StrictModeTest(StrictSandbox):
                 project = self.vitest({rel: names})
                 t = self.task(project)
                 cid = self.case_id(project, rel, names[0])
-                covered = f"`{rel}`"
+                covered = "не покрыто"
                 if label == "путь":
                     self.grant(t, paths=[rel], covered=covered)
                 elif label == "идентификатор":

@@ -132,6 +132,20 @@ def matrix(elements, covered_by: str) -> str:
             + "| " + " | ".join(row) + " |\n")
 
 
+def covering_source(ref: str) -> str:
+    """Текст файла тестов, в котором ссылка покрытия `ref` (`путь`,
+    `путь:строка`, `путь::имя`, `путь::Класс::метод`) находит свой тест:
+    `answer` сверяет её с кодовой веткой (SPEC 01M91E2C2JAW3XZK81F2XK1NAY).
+    Тело функции — 100 строк: строка до 99 лежит внутри теста."""
+    _path, _sep, name = ref.partition(SEP)
+    parts = name.split(SEP) if name else ["test_covering"]
+    body = "    x = 1\n" * 98 + "    assert x\n"
+    if len(parts) == 1:
+        return f"def {parts[0]}():\n{body}"
+    return (f"class {parts[0]}:\n    def {parts[1]}(self):\n"
+            + body.replace("    ", "        "))
+
+
 def class_source(cls: str, methods) -> str:
     body = "".join(f"\n    def {m}(self):\n        self.assertEqual(1, 1)\n"
                    for m in methods)
@@ -224,6 +238,19 @@ class MandateScopeSandbox(RealGitSandbox):
         checkpoint.commit_step_artifacts(self.conn, task_id, "developer")
         return task_id
 
+    def commit_covering(self, task_id: str, ref: str) -> None:
+        """Файл ссылки покрытия `ref` с её тестом — в кодовой ветке задачи,
+        если его там ещё нет."""
+        rel = ref.partition(SEP)[0].split(":", 1)[0]
+        wt = workspace.path(task_id)
+        if (wt / rel).exists():
+            return
+        (wt / rel).parent.mkdir(parents=True, exist_ok=True)
+        (wt / rel).write_text(covering_source(ref), encoding="utf-8")
+        self.git("-C", str(wt), "add", "-A")
+        self.git("-C", str(wt), "commit", "-q", "-m",
+                 f"{task_id}: тест покрытия")
+
     def commit_ext_base(self, rel: str, text: str) -> None:
         """Файл `rel` на базовой ветке клона учебного проекта и в его
         `origin` — до заведения рабочей копии задачи."""
@@ -259,7 +286,9 @@ class MandateScopeSandbox(RealGitSandbox):
     def weakening_answer(self, task_id: str, element: str,
                          covered_by: str) -> tuple:
         """`answer` с мандатом ослабления на `element`, строкой
-        независимой проверки и годной по форме матрицей."""
+        независимой проверки и годной по форме матрицей; файл ссылки
+        покрытия `covered_by` — в кодовой ветке задачи."""
+        self.commit_covering(task_id, covered_by)
         text = (f"{WEAKENING} {element}\n\n"
                 f"Основание: решение Оператора ({self.seed}).\n\n"
                 f"{INDEPENDENT_CHECK}\n\n" + matrix([element], covered_by))
@@ -536,6 +565,8 @@ class MatrixTestReferenceByProfileTest(MandateScopeSandbox):
                       (channel, "артель", artel_task, artel_ref, True)]
         for channel, who, task_id, ref, accepted in cases:
             with self.subTest(channel=channel, who=who, ref=ref):
+                if channel == "answer":
+                    self.commit_covering(task_id, ref)
                 failed, out, added = self.matrix_outcome(channel, task_id, ref)
                 if accepted:
                     self.assertFalse(failed, self.why(f"отказ:\n{out}"))
