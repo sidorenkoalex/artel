@@ -285,6 +285,38 @@ class DoctorCommandTest(TmpRootTest):
         self.assertEqual(by_name["orphans-dirs"].status, "fail")
         self.assertIn("T999-orphan", by_name["orphans-dirs"].detail)
 
+    def test_ac5_canary_escalation_template_line_follows_canary_trigger(self):
+        """Строка `canary-escalation-template` одна и стоит сразу за `canary-trigger`.
+
+        Под здоровыми подменами на пустой таблице прогонов `all_checks`
+        несёт ровно одну строку с именем `doctor.CANARY_ESCALATION_CHECK`
+        (значение — `canary-escalation-template`) со статусом `warn`, и
+        стоит она сразу за строкой `canary-trigger`.
+
+        Группа: долгоживущий
+
+        Ловит мутацию: проверка не добавлена в `all_checks` или добавлена
+        дважды — строк с этим именем не одна.
+        Ловит мутацию: строка стоит не сразу за `canary-trigger` — индексы
+        не соседние.
+        Ловит мутацию: имя строки не `canary-escalation-template`.
+        """
+        assert hasattr(doctor, "CANARY_ESCALATION_CHECK")
+        self.assertEqual(doctor.CANARY_ESCALATION_CHECK,
+                         "canary-escalation-template")
+
+        p1, p2, p3 = self.healthy_mocks()
+        with p1, p2, p3:
+            checks = doctor.all_checks(store.db())
+
+        names = [c.name for c in checks]
+        found = [c for c in checks if c.name == doctor.CANARY_ESCALATION_CHECK]
+        self.assertEqual(len(found), 1, names)
+        self.assertEqual(found[0].status, "warn", found[0].detail)
+        self.assertIn("canary-trigger", names)
+        self.assertEqual(names.index(doctor.CANARY_ESCALATION_CHECK),
+                         names.index("canary-trigger") + 1, names)
+
 
 class PreflightBlocksMissingTokenTest(TmpRootTest):
     """Критерий 2: pre-flight ловит отсутствие токена до запуска агента."""
