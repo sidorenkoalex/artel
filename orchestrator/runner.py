@@ -2043,7 +2043,11 @@ def _spawn_and_wait(conn, task_id: str, role: str, log_path: Path,
     timed_out = False
     killed_group = None
     try:
-        rc = proc.wait(timeout=config.AGENT_TIMEOUT_SEC)
+        # Только ожидание с пределом (SPEC 01M91H9WMPXB3WZBS5F82010E1,
+        # требование 4): `proc.wait()` после снятия группы ниже идёт без
+        # продления отметки — зависший процесс не выглядит живым без конца.
+        with lease.step_heartbeat(task_id):
+            rc = proc.wait(timeout=config.AGENT_TIMEOUT_SEC)
     except subprocess.TimeoutExpired:
         if isinstance(agent_pid, int):
             # Группа целиком (AC-3), не только сам процесс — потомок,
