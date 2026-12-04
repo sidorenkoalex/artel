@@ -30,7 +30,7 @@ from unittest import mock
 import pytest
 
 from orchestrator import (alerts, cleanup, config, doctor, fixation, fsm,
-                          fsm_merge_gate, snapshot, store)
+                          fsm_merge_gate, manual_check, snapshot, store)
 from orchestrator.doctor import artifact_branches
 
 pytestmark = pytest.mark.size("medium")
@@ -180,6 +180,10 @@ def why(e, text: str) -> str:
 def env(origin_real_git):
     """Пульт с bare-origin; задача артели `TASK` в `in_dev`, её ссылка документов совпадает с `origin` и зафиксирована."""
     sb = origin_real_git
+    # Отметки manual-критериев (SPEC 01M8Y1F3H4E1WSP8RGMMP0NA8V) — не
+    # предмет стенда: SPEC.md и планки в ссылке документов нет.
+    sb.enterContext(mock.patch.object(manual_check, "approve_refuses",
+                                      return_value=False))
     sb.add_origin()
     sb.git("push", "-q", "origin", f"{config.MAIN_BRANCH}:{config.MAIN_BRANCH}")
     seed = random.randrange(2 ** 32)

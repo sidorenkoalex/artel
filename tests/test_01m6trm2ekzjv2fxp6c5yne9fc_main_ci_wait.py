@@ -44,7 +44,8 @@ from unittest import mock
 
 import pytest
 
-from orchestrator import artel, catalog, ci, config, fsm_merge_gate, store
+from orchestrator import (artel, catalog, ci, config, fsm_merge_gate,
+                          manual_check, store)
 from orchestrator.advance_gates import outcome_integrity
 from tests.sandbox import ARTEL_TEST_PROFILE, capture, patch_pult_sleep
 
@@ -138,6 +139,9 @@ class MergeEnv:
             mock.patch("time.time", side_effect=lambda: base_wall + self.clock),
             mock.patch.object(ci, "main_line_status", side_effect=self.main_status),
             mock.patch.object(ci, "branch_status", side_effect=self.branch_status),
+            # Отметки manual-критериев (SPEC 01M8Y1F3H4E1WSP8RGMMP0NA8V) —
+            # не предмет стенда: SPEC.md и планки в ссылке документов нет.
+            mock.patch.object(manual_check, "approve_refuses", return_value=False),
         ]
         for patcher in patchers:
             patcher.start()

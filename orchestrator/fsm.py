@@ -1718,6 +1718,14 @@ def _acceptance_full_suite_ok(conn, task_id: str, t,
 def _approve_acceptance(conn, task_id: str, t, state: str, sid: str,
                         accept_red: str | None = None,
                         fresh_suite: bool = False) -> None:
+    # Отметки manual-критериев планки (SPEC 01M8Y1F3H4E1WSP8RGMMP0NA8V,
+    # требование 3) — первым, до подтяжки main: без заявления Оператора об
+    # исполнении ручной проверки приёмку не начинать; флаги её не снимают.
+    # Импорт внутри функции: модуль тянет автогейт, а тот — гейты,
+    # импортирующие fsm.
+    from . import manual_check
+    if manual_check.approve_refuses(conn, task_id, t):
+        return
     # Сверка свежести ветки до гейта (SPEC T051, требования 1, 4):
     # тот же узел, что и на входе в review — approve не выносит на
     # merge_gate срез, который мог устареть, пока задача ждала приёмки.
@@ -1759,6 +1767,12 @@ def _approve_merge_gate(conn, task_id: str, t, state: str, sid: str,
                         fixes_main: str | None = None,
                         fresh_suite: bool = False,
                         during_canary: str | None = None) -> None:
+    # Отметки manual-критериев (SPEC 01M8Y1F3H4E1WSP8RGMMP0NA8V, требование
+    # 3) — первым, до зависимостей мержа: задача, принятая до выпуска
+    # проверки или сменившая голову после приёмки, без отметки не мержится.
+    from . import manual_check
+    if manual_check.approve_refuses(conn, task_id, t):
+        return
     # Мьютекс merge-окна (SPEC T053, требования 1-3): один держатель
     # на весь пульт, не на задачу — вторая сессия, вызвавшая approve
     # из merge_gate, пока мьютекс занят, получает немедленный

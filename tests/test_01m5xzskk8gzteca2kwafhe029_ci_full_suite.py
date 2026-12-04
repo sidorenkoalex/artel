@@ -28,7 +28,7 @@ from unittest import mock
 import pytest
 
 from orchestrator import (acceptance, ci, config, fixation, forge, fsm, gates,
-                          github_adapter, pull, store, workspace)
+                          github_adapter, manual_check, pull, store, workspace)
 from tests.sandbox import make_project_repo
 
 PROJECT = "uchcisuite"
@@ -200,6 +200,9 @@ def stand(light_transition):
 
     s.wt_path.mkdir(parents=True, exist_ok=True)
     for target, name, kwargs in (
+            # Отметки manual-критериев (SPEC 01M8Y1F3H4E1WSP8RGMMP0NA8V) —
+            # не предмет стенда: SPEC.md и планки в ссылке документов нет.
+            (manual_check, "approve_refuses", {"return_value": False}),
             (pull, "evaluate", {"return_value": pull.Fresh()}),
             (fsm, "confirm_fixation", {"return_value": True}),
             (fixation, "approve_sha_hint", {"return_value": ""}),

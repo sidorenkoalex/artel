@@ -35,7 +35,7 @@ from unittest import mock
 
 import pytest
 
-from orchestrator import artel, catalog, ci, config, store
+from orchestrator import artel, catalog, ci, config, manual_check, store
 from tests.sandbox import ARTEL_TEST_PROFILE, capture, patch_pult_sleep
 
 pytestmark = pytest.mark.size("medium")
@@ -85,6 +85,9 @@ class Env:
         patchers = [
             mock.patch.object(ci, "gh", side_effect=self.gh),
             mock.patch.object(ci, "branch_status", side_effect=self.branch_status),
+            # Отметки manual-критериев (SPEC 01M8Y1F3H4E1WSP8RGMMP0NA8V) —
+            # не предмет стенда: SPEC.md и планки в ссылке документов нет.
+            mock.patch.object(manual_check, "approve_refuses", return_value=False),
         ]
         for patcher in patchers:
             patcher.start()

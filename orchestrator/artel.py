@@ -190,6 +190,7 @@ workspace, tasks, knowledge, logs). БД одна на все проекты: с
            [--during-canary "<основание>"] [--as-epic] [--note <файл>] |
   reject <id> "<причина>" | reject <id> --decision <файл> | spec-audit <id> |
   verify-ok <id> <имя> <sha> "<итог>" | verify-fail <id> <имя> "<причина>" |
+  manual-check <id> AC-<n> <sha> pass|fail "<итог>" |
   answer <id> <файл-с-ответом> |
   zones-extend <id> <путь>[, <путь>...] --matrix <файл> |
   kill <id> [--yes] [--reason "<текст>"] | release <id> | worktree-db-clean <id> |
@@ -649,6 +650,19 @@ main, не флейк» (урок 12.09: перезапуск замаскиро
 только для имени из профиля. Пульт стенд не разворачивает: этап только
 ждёт отметок.
 
+`manual-check <id> AC-<n> <sha> pass|fail "<итог>"` (SPEC
+01M8Y1F3H4E1WSP8RGMMP0NA8V) — итог ручной проверки manual-критерия планки
+(пометка `# AC-<n>: manual — …`) по голове кодовой ветки задачи; только в
+`acceptance` и `merge_gate`, только для номера manual-критерия планки,
+процессу роли — отказ. Отметка пишется записью журнала с полным sha
+головы; sha другой головы — отказ «отметка для другой головы». `approve`
+на приёмке и на гейте мержа первым делом требует последней отметки `pass`
+по каждому manual-критерию: учитываются отметки Оператора текущего визита
+приёмки по голове или коммиту, от которого до головы дошли только
+слияниями (подтяжками main); новый коммит-не-слияние отметку снимает.
+Флаги `approve` этот отказ не снимают; печать отказа несёт готовые к
+копированию команды `manual-check` и `reject`.
+
 `mr-sync [<id>…]` (SPEC 01M6AB4VE2R0Q2V5D4MMJGNGH7) — сверка MR задач
 проектов `merge_gate: target-human` в `awaiting_human` (без id — всех) и
 нахождения правки задачи в `base`: статус MR, признаки (а) коммит вливания —
@@ -877,7 +891,7 @@ from orchestrator import (amend, answer, artifact_branch,  # noqa: E402
                           budget, canary, catalog, ci_rerun, cleanup,
                           conventions, doctor,
                           docs_fetch, dry_run, epics, explore_metric, forge, fsm,
-                          knowledge_cards, lease, liveness, models, mr_sync, mutation_run, notes, pause, pin, plank_run,
+                          knowledge_cards, lease, liveness, manual_check, models, mr_sync, mutation_run, notes, pause, pin, plank_run,
                           pool_seal, preflight, projects, prune, pull_main,
                           release,
                           report, runner, session, snapshot, store,
@@ -2750,6 +2764,14 @@ def _verify_args(rest: list, count: int, command: str) -> list:
     return rest
 
 
+def _manual_check_args(rest: list) -> list:
+    """Позиционные аргументы `manual-check`: ровно пять."""
+    if len(rest) != 5:
+        sys.exit('Использование: manual-check <id> AC-<n> <sha> pass|fail '
+                 '"<итог>"')
+    return rest
+
+
 def main() -> None:
     _refuse_if_worktree()
     args = sys.argv[1:]
@@ -2796,6 +2818,10 @@ def main() -> None:
                                                                 "verify-ok")),
         "verify-fail": lambda: verify.cmd_verify_fail(
             *_verify_args(rest, 3, "verify-fail")),
+        # Отметка ручной проверки manual-критерия — команда Оператора, вне
+        # белого списка ролей (SPEC 01M8Y1F3H4E1WSP8RGMMP0NA8V, требование 4).
+        "manual-check": lambda: manual_check.cmd_manual_check(
+            *_manual_check_args(rest)),
         "answer": lambda: answer.cmd_answer(*_answer_args(rest)),
         "zones-extend": lambda: _cmd_zones_extend(rest),
         "kill": lambda: _cmd_kill(rest),

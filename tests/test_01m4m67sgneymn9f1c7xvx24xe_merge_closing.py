@@ -67,7 +67,7 @@ from pathlib import Path
 from unittest import mock
 
 from orchestrator import (alerts, artel, catalog, cleanup, config,
-                          fsm_postmerge, retro, store)
+                          fsm_postmerge, manual_check, retro, store)
 from scripts import guard
 from tests.sandbox import (RealGitSandbox, capture, make_project_repo,
                            patch_pult_sleep)
@@ -524,6 +524,11 @@ class ArtelMergeTest(MergeSandbox):
             "acceptance_tests/test_ac1_fixture.py": plank_text(tests, manual)})
         store.update_task(self.conn, task["id"], spent_usd=cost,
                           review_iters=iters, accept_rejects=rejects)
+        head = self.in_repo(task["repo"], "rev-parse", task["branch"]).strip()
+        for n in range(90, 90 + manual):
+            ok, mark_out = self.cli("manual-check", task["id"], f"AC-{n}", head,
+                                    "pass", "проверено руками в песочнице")
+            self.assertTrue(ok, self.msg(mark_out))
 
         out = self.approve(task)
 
@@ -731,6 +736,8 @@ class ArtelMergeTest(MergeSandbox):
 
         self.assert_refused(task, before, name, out)
 
+    @mock.patch.object(manual_check, "approve_refuses",
+                       new=mock.Mock(return_value=False))
     def test_ac11_unreadable_docs_ref_refuses(self):
         """Ссылка документов задачи на проверке документов: её нет вовсе
         (ни в репозитории задачи, ни в origin) либо её дерево не читается

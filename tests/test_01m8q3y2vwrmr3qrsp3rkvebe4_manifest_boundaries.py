@@ -32,11 +32,12 @@ import re
 import shutil
 import string
 import tempfile
+from unittest import mock
 from pathlib import Path
 
 import pytest
 
-from orchestrator import config, store, workspace
+from orchestrator import config, manual_check, store, workspace
 from orchestrator.advance_gates import acceptance as acceptance_gates
 from orchestrator.advance_gates import tests_writing
 from scripts import guard
@@ -157,6 +158,10 @@ class FunctionsSandbox(_TransitionSandbox):
 
     def setUp(self):
         super().setUp()
+        # Отметки manual-критериев (SPEC 01M8Y1F3H4E1WSP8RGMMP0NA8V) — не
+        # предмет стенда: долгоживущие тексты ветки не прочитаны.
+        self.enterContext(mock.patch.object(manual_check, "approve_refuses",
+                                            return_value=False))
 
     def note(self, text: str = "") -> str:
         return f"зерно: {self.seed}; {text}"

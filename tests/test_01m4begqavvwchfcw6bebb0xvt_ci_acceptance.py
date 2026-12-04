@@ -12,6 +12,7 @@ from unittest import mock
 
 from orchestrator import (acceptance, ci, config, fixation, fsm, gates,
                           github_adapter, pull, store, workspace)
+from orchestrator import manual_check
 from tests.sandbox import LightTransitionSandbox, RealGitSandbox
 
 
@@ -20,6 +21,10 @@ class CiAcceptanceTest(RealGitSandbox):
 
     def setUp(self):
         super().setUp()
+        # Отметки manual-критериев (SPEC 01M8Y1F3H4E1WSP8RGMMP0NA8V) — не
+        # предмет стенда: SPEC.md и планки в ссылке документов нет.
+        self.enterContext(mock.patch.object(manual_check, "approve_refuses",
+                                            return_value=False))
         self.seed = random.randrange(1 << 32)
         print(f"зерно: {self.seed}")
         rng = random.Random(self.seed)

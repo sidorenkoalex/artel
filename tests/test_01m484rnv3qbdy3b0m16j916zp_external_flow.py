@@ -33,6 +33,7 @@ from orchestrator import (acceptance, catalog, checkpoint, ci, config, fsm,
                           github_adapter, idgen, project_profile,
                           repo_context, review, store, workspace)
 from orchestrator.advance_gates import test_integrity
+from orchestrator import manual_check
 from tests.sandbox import RealGitSandbox, capture, make_project_repo
 
 ZONES_ACTION = "переход отклонён: гейт зон"
@@ -128,6 +129,10 @@ class ExternalFlowSandbox(RealGitSandbox):
 
     def setUp(self):
         super().setUp()
+        # Отметки manual-критериев (SPEC 01M8Y1F3H4E1WSP8RGMMP0NA8V) — не
+        # предмет стенда: SPEC.md и планки в ссылке документов нет.
+        self.enterContext(mock.patch.object(manual_check, "approve_refuses",
+                                            return_value=False))
         self.seed = random.randrange(1 << 30)
         print(f"зерно: {self.seed}")
         self.rng = random.Random(self.seed)

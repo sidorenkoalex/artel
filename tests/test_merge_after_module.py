@@ -69,8 +69,8 @@ from unittest import mock
 
 import pytest
 
-from orchestrator import (answer, catalog, config, fsm, idgen, merge_after,
-                          schema, store)
+from orchestrator import (answer, catalog, config, fsm, idgen, manual_check,
+                          merge_after, schema, store)
 from orchestrator import github_adapter, workspace
 from orchestrator.advance_gates import mandate
 from scripts import guard
@@ -230,6 +230,10 @@ def division_stand(division_sandbox):
     держат P в `merge_after` в паре с соседями X."""
     division_sandbox.seed = random.randrange(1 << 30)
     print(f"зерно: {division_sandbox.seed}")
+    # Отметки manual-критериев (SPEC 01M8Y1F3H4E1WSP8RGMMP0NA8V) — не
+    # предмет стенда: SPEC.md и планки в ссылке документов нет.
+    division_sandbox.enterContext(mock.patch.object(
+        manual_check, "approve_refuses", return_value=False))
     division_sandbox.rnd = random.Random(division_sandbox.seed)
     division_sandbox.parent = division_sandbox.TASK
     division_sandbox.parts = division_sandbox.rnd.randint(2, 4)
