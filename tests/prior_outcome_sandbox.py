@@ -270,7 +270,7 @@ class PriorSandbox(MergeOutcomeSandbox):
         store.journal(self.conn, t.id, "operator",
                       mandate.REPLACED_TESTS_ACTION, detail)
 
-    def operator_answer(self, t, paths=(), ids=(), covered="tests/sandbox.py:1"):
+    def operator_answer(self, t, paths=(), ids=(), covered="не покрыто"):
         """ANSWER Оператора (`answer.cmd_answer`) с мандатом на `paths`
         (прежний маркер) и `ids` (по строке маркера по идентификатору):
         (принят ли, вывод)."""
@@ -279,7 +279,8 @@ class PriorSandbox(MergeOutcomeSandbox):
             head.append(f"{MANDATE_MARKER} {', '.join(paths)}")
         head += [f"{ID_MARKER} {cid}" for cid in ids]
         row = (", ".join(f"`{e}`" for e in (*paths, *ids)),
-               "фикстура теста — tests/sandbox.py:1", "да", covered, "ок")
+               "фикстура теста — tests/sandbox.py:1", "да", covered,
+               "ок при условии: замена фикстуры сценария")
         text = ("\n\n".join(head) + "\n\n"
                 "Независимая проверка: матрица подтверждена\n\n"
                 f"Основание: решение Оператора ({self.seed}).\n\n"
@@ -299,7 +300,7 @@ class PriorSandbox(MergeOutcomeSandbox):
                 code = exc.code
         return code in (None, 0), f"код {code}: {buf.getvalue()}"
 
-    def grant(self, t, paths=(), ids=(), covered="tests/sandbox.py:1") -> None:
+    def grant(self, t, paths=(), ids=(), covered="не покрыто") -> None:
         ok, output = self.operator_answer(t, paths, ids, covered)
         self.assertTrue(ok, self.note(f"answer отказала: {output}"))
 

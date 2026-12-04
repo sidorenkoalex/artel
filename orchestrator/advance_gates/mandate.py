@@ -19,6 +19,8 @@ TEST_WEAKENING_MANDATE_MARKER` — теперь реэкспорт): прове�
 `mandate`).
 """
 import re
+from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 from scripts import guard
@@ -630,6 +632,28 @@ def _conditional_with_replacements(cell: str) -> bool:
                for ch in rest)
 
 
+def _cell_context(decision) -> dict:
+    """Правило ячейки «Чем покрыто после» по решению профиля задачи:
+    `profile`, `outcome_bounds` и `others` — аргументы `_covered`. У артели,
+    без задачи и без профиля — `profile=None`, прежнее правило `tests/…`."""
+    from .. import repo_context
+    profile = None
+    if decision is not None and not repo_context.is_artel(decision.target):
+        profile = decision.profile
+    return {"profile": profile,
+            "outcome_bounds": profile is not None
+            and _outcome_profile(decision) is not None,
+            "others": _record_outcome_profiles(decision)}
+
+
+def coverage_context(conn, task_id: str | None) -> dict:
+    """Аргументы `profile`/`outcome_bounds`/`others` для `coverage_refusals`
+    и `coverage_warning` у задачи ответа — то же вычисление, что у
+    `matrix_refusals` (SPEC 01M91E2C2JAW3XZK81F2XK1NAY, требование 5):
+    ссылку сверяют ровно по тому правилу, по которому форма её признала."""
+    return _cell_context(_task_decision(conn, task_id))
+
+
 def matrix_refusals(text: str, elements: list[str], *, conn=None,
                     task_id: str | None = None,
                     test_ids: list[str] = ()) -> list[str]:
@@ -647,7 +671,7 @@ def matrix_refusals(text: str, elements: list[str], *, conn=None,
     `test_ids` — идентификаторы мандата `TEST_ID_MANDATE_MARKER` (SPEC
     01M5D02N3B428V8BWC3PAM9QCT, требование 4): «Что меняется» называет
     каждый целиком между одинарными обратными кавычками, побайтно."""
-    from .. import project_profile, repo_context
+    from .. import project_profile
     decision = _task_decision(conn, task_id)
     if decision is not None and decision.refusal and \
             project_profile.is_multi(decision.target):
@@ -655,12 +679,10 @@ def matrix_refusals(text: str, elements: list[str], *, conn=None,
         # `tests/…` (SPEC 01M5JGSAANR1NZYQD4FCSVE48Y, требование 2).
         return [f"матрица неослабления не сверена — решение профиля тестов "
                 f"проекта: отказ: {decision.refusal}"]
-    profile = None
-    if decision is not None and not repo_context.is_artel(decision.target):
-        profile = decision.profile
-    outcome_bounds = profile is not None and \
-        _outcome_profile(decision) is not None
-    others = _record_outcome_profiles(decision)
+    context = _cell_context(decision)
+    profile = context["profile"]
+    outcome_bounds = context["outcome_bounds"]
+    others = context["others"]
     section = matrix_section(text)
     if section is None:
         return ["нет раздела «## Матрица неослабления»"]
@@ -698,6 +720,264 @@ def matrix_refusals(text: str, elements: list[str], *, conn=None,
                          f"покрыто, а «Решение» не начинается с «ок при "
                          f"условии» с перечнем замен")
     return found
+
+
+# Сверка ссылок «Чем покрыто после» с кодовой веткой задачи и с мандатом
+# ослабления того же файла (SPEC 01M91E2C2JAW3XZK81F2XK1NAY): форма признаёт
+# ссылку по одному её виду, а по чтению прошлых ответов покрытием нередко
+# назван несуществующий либо ослабляемый этим же мандатом тест.
+COVERAGE_REFUSAL_HEADER = ("матрица неослабления: ссылки «Чем покрыто после» "
+                           "не сходятся с кодовой веткой задачи либо с "
+                           "мандатом, ANSWER не создан")
+
+# Правило артели `_covered` ищет `_TEST_REF_RE` в тексте нижнего регистра;
+# ссылка же берётся в исходном регистре — тем же выражением без учёта
+# регистра.
+_TEST_REF_ANY_CASE_RE = re.compile(_TEST_REF_RE.pattern, re.IGNORECASE)
+
+# Хвост ссылки `.py`: квалифицированное имя (вариант `parametrize` в
+# квадратных скобках отбрасывается) либо номер строки.
+_REF_TAIL_RE = re.compile(
+    r"(?P<name>(?:::[A-Za-z_][A-Za-z0-9_]*)+)(?:\[[^\]]*\])?|:(?P<line>[0-9]+)")
+
+
+@dataclass(frozen=True)
+class _Ref:
+    """Ссылка на тест в ячейке: путь от корня репозитория, имя (`None` — не
+    названо), строка (`None` — не названа); `shown` — как написана."""
+    shown: str
+    path: str
+    name: str | None = None
+    line: int | None = None
+
+    @property
+    def key(self) -> tuple:
+        return self.path, self.name, self.line
+
+
+def _with_tail(text: str, match) -> _Ref:
+    """Ссылка из совпадения пути `.py` в `text` и хвоста сразу за ним."""
+    path = match.group(0)
+    tail = _REF_TAIL_RE.match(text, match.end())
+    if tail is None:
+        return _Ref(path, path)
+    shown = path + tail.group(0)
+    if tail.group("name"):
+        return _Ref(shown, path, name=tail.group("name")[len(
+            guard.TEST_NAME_SEP):])
+    return _Ref(shown, path, line=int(tail.group("line")))
+
+
+def _component_refs(cell: str, profile) -> list[_Ref]:
+    """Ссылки, по которым ячейку признаёт `_component_covered`, из того же
+    текста (`cell.strip()`, выделение не снято)."""
+    from .. import project_profile
+    found = []
+    for span in _backtick_spans(cell):
+        try:
+            component, path, name, _n = project_profile.parse_test_id(span)
+        except ValueError:
+            continue
+        if component == profile.component and profile.in_weakening_scope(path):
+            found.append(_Ref(span, path, name=name))
+    for token in _backtick_spans(cell) + _TOKEN_SPLIT_RE.split(cell):
+        token = token.strip("*_")
+        match = _FILE_PATH_TOKEN_RE.fullmatch(token)
+        if match is None or not profile.in_weakening_scope(match.group("path")):
+            continue
+        line = token[match.end("path"):].lstrip(":")
+        found.append(_Ref(token, match.group("path"),
+                          line=int(line) if line else None))
+    return found
+
+
+def _profile_refs(cell: str, profile, outcome_bounds: bool) -> list[_Ref]:
+    """Ссылки ячейки по ветке `_covered` с профилем: пути `.py` в области
+    (текст со снятым выделением), в границе гейта исходов — и ссылки
+    `_component_covered`."""
+    raw = _EMPHASIS_RE.sub("", cell.strip())
+    found = [_with_tail(raw, m) for m in _PY_PATH_RE.finditer(raw)
+             if profile.in_weakening_scope(m.group(0))]
+    if outcome_bounds:
+        found += _component_refs(cell.strip(), profile)
+    return found
+
+
+def _cell_refs(cell: str, profile, outcome_bounds: bool,
+               others: tuple) -> list[_Ref] | None:
+    """Ссылки ячейки, признанной покрытием, без повторов; `None` — ячейку
+    `_covered` покрытием не признаёт (такая ячейка не сверяется)."""
+    own = _covered(cell, profile, outcome_bounds)
+    claimed = [other for other in others if _covered(cell, other, True)]
+    if not own and not claimed:
+        return None
+    if profile is None:
+        raw = _EMPHASIS_RE.sub("", cell.strip())
+        refs = [_with_tail(raw, m) for m in _TEST_REF_ANY_CASE_RE.finditer(raw)]
+    else:
+        refs = _profile_refs(cell, profile, outcome_bounds)
+    for other in others:
+        refs += _profile_refs(cell, other, True)
+    unique: dict[tuple, _Ref] = {}
+    for ref in refs:
+        unique.setdefault(ref.key, ref)
+    return list(unique.values())
+
+
+def _coverage_rows(text: str, profile, outcome_bounds: bool,
+                   others: tuple) -> list[tuple[int, list[_Ref] | None]]:
+    """(номер строки данных с 1, ссылки ячейки «Чем покрыто после» или
+    `None`) по таблице матрицы; нет раздела или таблицы — пусто."""
+    section = matrix_section(text)
+    table = _matrix_table(section) if section is not None else None
+    if table is None:
+        return []
+    column = MATRIX_HEADERS.index("Чем покрыто после")
+    return [(number, _cell_refs(row[column] if len(row) > column else "",
+                                profile, outcome_bounds, others))
+            for number, row in enumerate(table[1], start=1)]
+
+
+def _weakened_elements(text: str) -> list[tuple[str, str, str | None]]:
+    """(элемент как написан, путь, имя или `None` — весь файл) каждого
+    элемента ВСЕХ строк мандатов ослабления тестов и по идентификатору."""
+    from .. import project_profile
+    found = []
+    for line in text.splitlines():
+        for element in line_elements(line, TEST_WEAKENING_MANDATE_MARKER) or ():
+            path, sep, name = element.partition(guard.TEST_NAME_SEP)
+            found.append((element, path, name if sep else None))
+        for element in id_elements(line) or ():
+            try:
+                _component, path, name, _n = project_profile.parse_test_id(
+                    element)
+            except ValueError:
+                continue
+            found.append((element, path, name))
+    return found
+
+
+def _within(name: str, outer: str) -> bool:
+    """`name` — сам `outer` либо тест внутри него; граница — только `::`."""
+    return name == outer or name.startswith(outer + guard.TEST_NAME_SEP)
+
+
+def _functions_at(functions: dict, line: int) -> list[str]:
+    return [name for name, node in functions.items()
+            if node.lineno <= line <= (node.end_lineno or node.lineno)]
+
+
+def _existence_reason(ref: _Ref, text: str | None,
+                      functions: dict) -> str | None:
+    """Причина требования 3 для ссылки на файл `.py` из дерева с текстом
+    `text`; `None` — замечания нет либо текст не прочитан."""
+    if text is None:
+        return None
+    if ref.name is not None:
+        if not any(_within(name, ref.name) for name in functions):
+            return f"в файле нет теста «{ref.name}»"
+        return None
+    if ref.line is not None:
+        total = len(text.splitlines())
+        if ref.line == 0 or ref.line > total:
+            return f"в файле {total} строк, строки {ref.line} нет"
+        if not _functions_at(functions, ref.line):
+            return f"строка {ref.line} не внутри теста"
+        return None
+    if not functions:
+        return "в файле нет тестов"
+    return None
+
+
+def _weakened_reason(ref: _Ref, weakened: list, text: str | None,
+                     functions: dict) -> str | None:
+    """Причина требования 4: ссылка называет тест, который ослабляет
+    элемент мандата с тем же путём; `None` — не называет."""
+    for shown, path, name in weakened:
+        if path != ref.path:
+            continue
+        inside = (f"входит в ослабляемые этим мандатом (элемент «{shown}»)")
+        if name is None:
+            return inside
+        if ref.name is not None:
+            if _within(ref.name, name) or _within(name, ref.name):
+                return inside
+            continue
+        if ref.line is None:
+            return (f"в файле есть ослабляемый тест «{shown}» — назовите "
+                    f"покрывающий тест по имени")
+        if not ref.path.endswith(".py") or text is None:
+            return "строку нельзя отнести к тесту — назовите тест по имени"
+        if any(_within(found, name)
+               for found in _functions_at(functions, ref.line)):
+            return inside
+    return None
+
+
+def coverage_refusals(text: str, files: list[str] | None,
+                      read: Callable[[str], str | None], *, profile=None,
+                      outcome_bounds: bool = False,
+                      others: tuple = ()) -> list[str]:
+    """Причины, по которым ссылки «Чем покрыто после» матрицы файла ответа
+    `text` не сходятся с кодовой веткой задачи либо с мандатом ослабления
+    этого же файла (SPEC 01M91E2C2JAW3XZK81F2XK1NAY, требования 2-4); пустой
+    список — замечаний нет.
+
+    `files` — пути дерева головы кодовой ветки, `None` — дерево не
+    прочитано (существование не сверяется); `read(path)` — текст файла
+    головы ветки, `None` — не прочитан (имя, строка и «нет тестов» по этой
+    ссылке не сверяются). Сверка с мандатом действует в обоих случаях.
+    `profile`/`outcome_bounds`/`others` — правило `_covered`
+    (`coverage_context`); `profile=None` — правило артели."""
+    weakened = _weakened_elements(text)
+    found = []
+    for number, refs in _coverage_rows(text, profile, outcome_bounds, others):
+        if refs is None:
+            continue
+        prefix = f"строка данных {number}"
+        if not refs:
+            found.append(f"{prefix}: ссылку на тест не удалось выделить — "
+                         f"назовите путь явно")
+            continue
+        for ref in refs:
+            is_py = ref.path.endswith(".py")
+            present = files is not None and ref.path in files
+            source = read(ref.path) if is_py and present else None
+            functions = guard.qualified_test_methods(source) \
+                if source is not None else {}
+            reasons = []
+            if files is not None and not present:
+                reasons.append("файла нет в кодовой ветке задачи")
+            elif is_py and present:
+                reasons.append(_existence_reason(ref, source, functions))
+            reasons.append(_weakened_reason(ref, weakened, source, functions))
+            found.extend(f"{prefix}: «{ref.shown}» — {reason}"
+                         for reason in reasons if reason is not None)
+    return found
+
+
+def coverage_warning(text: str, branch: str | None, files: list[str] | None,
+                     read: Callable[[str], str | None], *, profile=None,
+                     outcome_bounds: bool = False,
+                     others: tuple = ()) -> str | None:
+    """Строка предупреждения: сверка существования хотя бы одной ссылки
+    признанных ячеек не применена — ветки нет, дерево не прочитано либо не
+    прочитан текст файла `.py` ссылки (SPEC 01M91E2C2JAW3XZK81F2XK1NAY,
+    требование 3); `None` — сверены все ссылки или ссылок нет."""
+    refs = [ref for _number, row_refs in _coverage_rows(
+                text, profile, outcome_bounds, others)
+            for ref in row_refs or ()]
+    if not refs:
+        return None
+    lead = "предупреждение: сверка существования тестов матрицы не выполнена"
+    if not branch:
+        return f"{lead} — кодовой ветки нет"
+    unread = files is None or any(
+        ref.path.endswith(".py") and ref.path in files
+        and read(ref.path) is None for ref in refs)
+    if unread:
+        return f"{lead} — кодовая ветка «{branch}» не прочитана"
+    return None
 
 
 # Утверждённые заменяемые тесты (SPEC 01M5GXZK2WTZ89AXQ7QY2RJD9R, требование
