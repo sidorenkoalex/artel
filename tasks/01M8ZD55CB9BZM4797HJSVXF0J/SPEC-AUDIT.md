@@ -4,227 +4,165 @@ type: spec_audit
 author_role: spec_auditor
 status: ready
 verdict: concerns
-signals: в) пути-признаки (тесты): tests/, tests/test_01m6xhjh6ej8d0br5prngzay8c_size_gate_paths.py, tests/test_01m6xhjh6ej8d0br5prngzay8c_size_rules.py, tests/test_01m6y2p1jdcffc88nr1jcrwwh9_shared_state_rules.py, tests/test_01m8q2fwd0gregwqvfg44az8nn_size_rules.py, tests/test_other.py, tests/test_probe.py, tests/test_size_marks_sources.py, tests/test_targets.py, tests/test_test_lint.py; в) пути-признаки (гейты): orchestrator/advance_gates/tests_writing.py; г) budget_usd 70 ≥ 45; д) ТЗ ссылается на ADR: ADR-0032, ADR-0033.
-spec_sha: 583bb3fbf7e4c7b2a1db43e893b9f22a53441356
+signals: б) мандат в ANSWER: Ослабление тестов разрешено: tests/test_01m6xhjh6ej8d0br5prngzay8c_size_gate_paths.py, tests/test_01m6xhjh6ej8d0br5prngzay8c_size_rules.py, tests/test_01m8q2fwd0gregwqvfg44az8nn_size_rules.py, tests/test_size_marks_sources.py, tests/test_01m6y2p1jdcffc88nr1jcrwwh9_shared_state_rules.py::test_ac6_long_lived_file_with_inner_acceptance_tests_segment_keeps_size, tests/test_01m6y2p1jdcffc88nr1jcrwwh9_shared_state_rules.py::test_ac7_each_named_mutation_flips_a_pair, tests/test_01m6y2p1jdcffc88nr1jcrwwh9_shared_state_rules.py::test_ac6_plank_file_has_no_size_line_but_keeps_move_refusal; в) пути-признаки (тесты): tests/, tests/fixtures.py, tests/test_01m6xhjh6ej8d0br5prngzay8c_size_gate_paths.py, tests/test_01m6xhjh6ej8d0br5prngzay8c_size_rules.py, tests/test_01m6y2p1jdcffc88nr1jcrwwh9_shared_state_rules.py, tests/test_01m8q2fwd0gregwqvfg44az8nn_size_rules.py, tests/test_other.py, tests/test_probe.py, tests/test_size_marks_sources.py, tests/test_targets.py, tests/test_test_lint.py; в) пути-признаки (гейты): orchestrator/advance_gates/tests_writing.py; г) budget_usd 70 ≥ 45; д) ТЗ ссылается на ADR: ADR-0032, ADR-0033.
+spec_sha: 37133f0dae3d40749c9c04982e3f82b44fc21ac9
 schema_version: 5
 ---
 
 # SPEC-AUDIT: снять проверку метки размера
 
-Второй аудит, после первого решения Оператора на гейте SPEC (решения 1–4).
-Глубина — полный разбор. Код сверен по рабочему каталогу: HEAD d5052404,
-та же база, что в ТЗ. sha SPEC сверен: `git hash-object` = 583bb3fb….
-В каталоге документов есть только TZ.md, SPEC.md, PASSPORT.md, записка и
-прежний SPEC-AUDIT.md; файлов ANSWER-n.md нет.
+Третий аудит, после второго решения Оператора на гейте SPEC (решения 1–3).
+Глубина — полный разбор. Код сверен по рабочему каталогу: HEAD d5052404c5,
+та же база, что в ТЗ. sha SPEC сверен: `git hash-object` = 37133f0d….
+В каталоге документов теперь есть ANSWER-1.md со строкой мандата,
+матрицей и строкой независимой проверки.
 
 ## ТЗ и SPEC
 
-Требования 1–8 ТЗ перенесены в SPEC по существу. Номера критериев
-сдвинуты, соответствие названо в SPEC «Материалы»: AC-5/AC-6 ТЗ →
-AC-4/AC-5 SPEC, AC-4 ТЗ → «Не входит».
+Требования 1–8 ТЗ перенесены в SPEC по существу, без изменений с прошлого
+аудита. Соответствие номеров названо в «Материалах»: AC-5/AC-6 ТЗ →
+AC-4/AC-5 SPEC, AC-4 ТЗ → «Не входит», AC-6 SPEC — новый разовый критерий
+по решению №1.3.
 
-Как отражены решения гейта SPEC:
-- Решение 1 — строка о мандате и исчезающих идентификаторах
-  `test_sandbox_source_path[…]` есть в «Материалах» дословно.
-- Решение 2 — AC-2 дополнен утверждениями по сигнатуре семи функций
-  путей и `hasattr` для `amend._sandbox_sources`. AC-1 дополнен осью слоя
-  `local=True`. Строки «Ловит мутацию» перенесены.
-- Решение 3 — распределение работ записано в требовании 6. Решение
-  называет проверкой «AC-5», но в SPEC AC-5 занят критерием
-  `SUBPROCESS_CALLS` (нумерация ТЗ против нумерации SPEC). Поэтому SPEC
-  вынес проверку переноса в новый разовый AC-6 и объяснил это в
-  «Материалах». Перенос верен по смыслу и по ADR-0033 пп.11, 13: критерий
-  о тексте файлов `tests/` разовый. Это не отклонение.
-- Решение 4 — первый пункт «Не входит» со ссылкой на решение.
+Как отражены решения гейта №2:
+- Решение 1 — AC-2 переписан дословно по решению: `inspect.getsource(
+  amend._rule_plank_errors)` без `size_marks`/`sandbox_sources`;
+  `inspect.signature` без `sandbox_sources` у шести функций; утверждения
+  «нет `size_marks`» сняты; `hasattr(amend, "_sandbox_sources")` ложно.
+- Решение 2 — SPEC не меняется, отражено в «Материалах» (ревью сверяет
+  фиксированный вход).
+- Решение 3 — вводный абзац «Критериев приёмки»: «без настоящего git и
+  процессов; AC-1 берёт фикстуру `tmp_root` (`tests/fixtures.py:65`)».
 
-Сверх ТЗ и решений в SPEC требований нет. AC-6 — следствие решения 3,
-не новое требование.
+ANSWER-1: мандат охватывает ровно перечень требования 6 SPEC; раздел «Что
+не разрешено» совпадает с требованием 6 б–г SPEC. Требований сверх ТЗ,
+решений и ANSWER в SPEC нет.
 
 ## Факты против кода
 
-Подтверждены и не изменились с первого аудита:
-- `orchestrator/test_lint.py:407–706` с перечнем имён и их пользователей
-  (:822, :850, :864, :892, :1146, :1147);
-- `scripts/guard.py:4432–4549`, :4632–4634, :1417–1419;
-- `orchestrator/project_profile.py:26`, :72–75, :145, :252–275, :532;
-- `orchestrator/targets.py:79`, :98, :103, :136, :1289–1293, :1336–1339,
-  :2016–2018;
-- `orchestrator/advance_gates/tests_writing.py:526–530`, :747–761;
-- `orchestrator/amend.py:311–335`, :343, :362, :1075, :1103, :1552–1563,
-  :1879–1910, :1958–2008;
-- `orchestrator/preflight.py:235`, :250, :256, :268, :308, :320, :355, :359.
+Факты прежней редакции (test_lint.py:407–706 с пользователями :822, :850,
+:864, :892, :1146, :1147; guard.py:4432–4549, :4632–4634, :1417–1419;
+project_profile.py:26, :72–75, :145, :252–275, :532; targets.py:79, :98,
+:103, :136, :556, :991–992, :1289–1293, :1336–1339, :2016–2018;
+tests_writing.py:526–530, :643, :747–761; amend.py, preflight.py по
+требованию 5; guard.py:5470; plank_helper.py:109) не менялись, база та же,
+подтверждены вторым аудитом.
 
-Поиск `size_marks|sandbox_sources|size_findings|…` по `orchestrator/`,
-`scripts/`, `tests/` находит только файлы зон.
+Новые утверждения этой редакции — проверены опытом на базе
+(`inspect` по загруженным модулям рабочей копии, без git):
+- `amend._rule_plank_errors` — сигнатура `(task_id, files, rule, profile)`
+  (`orchestrator/amend.py:296–297`); `getsource` содержит `size_marks` и
+  `sandbox_sources` (аргументы вызова guard, :311–315). Подтверждено:
+  утверждение AC-2 на базе ложно.
+- Параметр `sandbox_sources` есть у всех шести названных функций
+  (`_labelled_long_lived_errors`, `_long_lived_errors`,
+  `_check_code_head_long_lived`, `_refuse_code_head_static`,
+  `preflight._groups`, `preflight._long_lived`), параметра `size_marks` нет
+  ни у одной. Подтверждено.
+- `hasattr(amend, "_sandbox_sources")` на базе истинно. Подтверждено.
 
-Новые утверждения этой редакции:
-- `targets.merge_local` → `check(name, flat, source, local=True)` —
-  `orchestrator/targets.py:556`; сигнатура `check(name, entry, source=None,
-  *, local=False)` — :991–992. Подтверждено.
-- `scripts/guard.py:5470` — строка группы у дописанной функции
-  обязательна: `appended_function_errors`, :5471–5475 («в файл модуля
-  дописывается только «Группа: долгоживущий»»). Подтверждено, ±3 строки.
-- `orchestrator/advance_gates/tests_writing.py:643` —
-  `_diff_entry_error`: «M» и «D» файла базы на выходе из `tests_writing`
-  отклоняются (:652–655). Подтверждено. Файлы модуля из зон
-  (`guard.module_test_files`, `scripts/guard.py:5031`) идут отдельной
-  веткой (`tests_writing.py:614–630`) только для «M» с дописанными
-  функциями. Удаление четырёх файлов и правка `shared_state_rules`
-  возможны только в `in_dev` — распределение верно.
-- Исходная `tests/test_size_marks_sources.py:67–83`: шесть вариантов
-  `parametrize`, докстринг без строки группы, тело — одно утверждение
-  `test_lint.is_sandbox_source_path(rel) is expected`. В
-  `tests/test_test_lint.py:22` импорт `from orchestrator import test_lint`
-  тот же, так что тело переносится без правки. Формулировка AC-6
-  «декоратор + тело без докстринга по `ast.dump`» выполнима.
-- `_pult.branch_diff()` — `orchestrator/plank_helper.py:109`: закоммиченный
-  дифф `DIFF_BASE..HEAD`. Подтверждено.
-- `tests/test_targets.py` в базе нет — файл новый.
+Ссылки матрицы ANSWER-1 (строка `test_ac6_rule_path_locked_without_mark_not_refused`):
+`orchestrator/amend.py:360` — `lint_base=lint_base` в вызове guard;
+:1554, :1888 — передача `lint_base` в `_labelled_long_lived_errors`;
+:292 — `_by_rule`; `orchestrator/project_profile.py:713–714` —
+`is_artel` → `guard.DEFAULT_PLANK_RULE`; `scripts/guard.py:4486–4490` —
+линт и стиль с `lint_base` только при `network_addresses`. Все
+подтверждены.
 
-Проверено опытом на базе (процесс вне pytest, песочница `TmpRootTest`,
-временный файл в каталоге документов удалён `task-rm`):
-- Запись образца без ключа проходит `targets.check` во всех четырёх
-  случаях (`test_profile`/компонент `default` × `local=False/True`).
-- С `size_marks: required` все четыре случая принимаются: AC-1 на базе
-  красен `DID NOT RAISE`, как сказано в SPEC.
-- Неизвестный ключ даёт «поле 'test_profile': неизвестное подполе '…'»
-  и «компонент 'default': неизвестное поле '…'» одним текстом в обоих
-  слоях. Ожидание AC-1 после снятия выполнимо.
-- `inspect.signature` на базе: параметра `size_marks` нет ни у одной из
-  семи функций AC-2. `sandbox_sources` есть у шести, у
-  `amend._rule_plank_errors` его нет (см. отклонение 2).
-
-Ложное утверждение — в решении Оператора 2 и вслед за ним в AC-2:
-`amend._rule_plank_errors` названа функцией, у которой по сигнатуре
-снимаются параметры `size_marks`/`sandbox_sources`. Её сигнатура —
-`(task_id, files, rule, profile)` (`orchestrator/amend.py:296–297`).
-Размер в ней — именованные аргументы вызова guard в теле (:311–315), а не
-параметры.
+Ложных утверждений в SPEC и решениях гейта №2 не найдено.
 
 ## Проверяемость критериев
 
-Все тесты критериев разбирают строки в памяти или зовут `targets.check`
-во временной песочнице. Процессов, git против репозитория пульта,
-рекурсии и меняющих команд нет, красная фаза безопасна. AC-6 читает
-текст файлов рабочей копии и закоммиченный дифф — это только чтение.
-Долгоживущие AC-1, AC-4, AC-5 не обходят `tests/`, не зовут чужих тестов
-и не запускают pytest по файлам набора. Строка поверхности есть у AC-1,
-AC-3, AC-4, AC-5; у AC-2 и AC-6 названо, почему её нет; критериев
-подключения нет.
+Все тесты критериев разбирают строки в памяти, зовут `targets.check` во
+временной песочнице путей или читают текст модулей через `inspect`.
+Процессов, git против репозитория пульта, рекурсии и меняющих команд нет —
+красная фаза безопасна. Долгоживущие AC-1, AC-4, AC-5 не обходят `tests/`,
+не зовут чужих тестов и не запускают pytest по файлам набора. Строка
+поверхности есть у AC-1, AC-3, AC-4, AC-5; у AC-2 и AC-6 названо, почему
+её нет; критериев подключения нет.
 
-«Зелёный с рождения»: AC-3, AC-4, AC-5 на базе проходят (первый аудит,
-опытом). AC-1, AC-2, AC-6 на базе красны. Перечень верен, критериев
-нового поведения в нём нет. Функции критериев различаются по имени
-`test_ac<n>_` у своего узла (`orchestrator/advance_gates/acceptance.py:597`,
-`record_criterion`; узлы дописанных функций — :533–534, :549). Поэтому
-`test_ac4_…` задачи 01M8XRC92X в том же файле записей нового AC-4 не
-даёт; имена новых функций должны лишь не совпасть со старыми.
+«Зелёный с рождения»: AC-3, AC-4, AC-5 на базе проходят (опытом в первом
+аудите); AC-1, AC-2, AC-6 на базе красны. Перечень верен.
 
 | Критерий | Проверяем | Ловимая мутация |
 |---|---|---|
 | AC-1 | да; 4 случая, до кода `DID NOT RAISE` (опытом) | подполе оставлено в `PROFILE_FIELDS`; оставлено в полях компонента; пропуск особым случаем; особый случай только при `local=True` |
-| AC-2 | да (разовый); до кода красный первым утверждением | имена test_lint/guard/профиля/схемы оставлены; `sandbox_sources` оставлен у шести функций путей; `amend._sandbox_sources` оставлен. Не ловит: остаток в теле `_rule_plank_errors` (:311–315) и чтение в `cmd_preflight` (:308, :320) — отклонение 2 |
+| AC-2 | да (разовый); до кода красный первым утверждением, каждое утверждение на базе ложно (опытом) | имена test_lint/guard/профиля/схемы оставлены; передача размера в теле `_rule_plank_errors` оставлена; `sandbox_sources` оставлен у шести функций путей; `amend._sandbox_sources` оставлен |
 | AC-3 | да (разовый, зелёный с рождения) | правила размера в guard включены безусловно |
 | AC-4 | да (зелёный с рождения) | `_mark_name` не разворачивает псевдоним `pt` |
 | AC-5 | да (зелёный с рождения), 5 вариантов | имя выпало из `SUBPROCESS_CALLS` либо не учтено `_subprocess_calls` |
 | AC-6 | да (разовый); до кода красный первым утверждением (файл есть) | перенос изменил утверждение, вариант или их порядок; функция перенесена дважды; исходный файл не удалён |
 
-Замечание о форме: вводный абзац «Критериев приёмки» говорит о «трёх
-малых функциях … без песочницы», а AC-1 берёт фикстуру `tmp_root`
-(`tests/fixtures.py:65`, `TmpRootTest`). Это песочница путей `config`,
-она нужна, потому что `check` называет файл записи. Противоречие только
-в словах, на исполнимость не влияет.
+Остаток в `cmd_preflight` (`orchestrator/preflight.py:308`, :320) и в
+`tests_writing.py:526–530`, :747–761 AC-2 по имени не видит, но он не
+молчалив: зовёт `guard.sandbox_sources_from_dir` и
+`project_profile.size_marks_required`, отсутствие которых AC-2 утверждает,
+и упадёт на первом же исполнении пути в полном наборе.
 
 ## Зоны
 
-- Зоны SPEC покрывают все места, которые меняют требования 1–8, и с
-  первого аудита не изменились. Защищённых путей в зонах нет. Песочница
-  ролей не расширяется.
-- `tests/test_targets.py`, `tests/test_test_lint.py` и
-  `tests/test_size_marks_sources.py` подходят под форму файла модуля
-  (`scripts/guard.py:5031–5048`). Новый `tests/test_targets.py` на выходе
-  из `tests_writing` проходит как файл модуля, а не как файл без
-  префикса задачи (`tests_writing.py:696–699`; текст файла — :626–627).
-- Распределение работ (требование 6) согласовано с гейтами: в
-  `tests_writing` только «M» с дописанными функциями `tests/test_test_lint.py`
-  и «A» `tests/test_targets.py`, остальное — в `in_dev`.
+Зоны SPEC покрывают все места, которые меняют требования 1–8; защищённых
+путей нет; песочница ролей не расширяется. `tests/test_targets.py` и
+`tests/test_test_lint.py` — файлы модуля (`scripts/guard.py:5031–5048`).
+Распределение работ требования 6 согласовано с гейтом выхода из
+`tests_writing` (`orchestrator/advance_gates/tests_writing.py:614–630`,
+:643–655): там только «A» `tests/test_targets.py` и дописанные функции
+`tests/test_test_lint.py`, удаления и правка `shared_state_rules` — в
+`in_dev`.
 
 ## Матрица неослабления
 
+Матрица ANSWER-1 построчна (строка на каждую функцию удаляемых файлов и на
+каждую правку `shared_state_rules`), «не покрыто» без замены нет: снятые
+свойства — правило, снятое ADR-0033 п.15; сохраняемые (отбор путей, разбор
+псевдонима, полнота `SUBPROCESS_CALLS`, пары `scope=`, «перенеси файл в
+tests/») названы с тестом-держателем. Сводка аудита:
+
 | Что меняется | Какое свойство сейчас держит (тест, гейт, лимит, проверка — файл:строка) | Остаётся ли свойство после изменения | Чем покрыто после (тест файл:строка) или «не покрыто» | Решение |
 |---|---|---|---|---|
-| Правила метки размера в guard (`scripts/guard.py:4476–4514`) и разбор (`orchestrator/test_lint.py:410–705`) | Метка размера долгоживущего файла — `tests/test_01m6xhjh6ej8d0br5prngzay8c_size_rules.py` (16 функций), `tests/test_01m8q2fwd0gregwqvfg44az8nn_size_rules.py:56`, :75 | нет — снято ADR-0033 п.15, выключено у всех | не покрыто (свойство снимается); отсутствие кода — AC-2, неизменность исхода — AC-3 | мандат Оператора 03.12 — строкой в ANSWER на гейте (решение 1); пока не подан |
-| Подполе `size_marks` (`orchestrator/targets.py:79`, :98, :103, :2016–2018) | Проверка значения `required` — `tests/test_size_marks_sources.py:87` | заменяется отказом «неизвестное подполе/поле» в обоих слоях | AC-1 (`tests/test_targets.py`, новый, 4 случая) | требование 4 + мандат |
-| Пути `tests_writing`/`amend-tests`/`preflight` с размером | `tests/test_01m6xhjh6ej8d0br5prngzay8c_size_gate_paths.py` (3 функции) | нет (размер); передача `lint_base` — без влияния на исход (Факт 12 ТЗ) | AC-2 (сигнатуры шести функций, `amend._sandbox_sources`); комментарий над `_labelled_long_lived_errors` | мандат; решение автора ТЗ 04.12 |
-| `is_sandbox_source_path` (`orchestrator/test_lint.py:434`) | `tests/test_size_marks_sources.py:75` | да | перенос в `tests/test_test_lint.py`, неизменность — AC-6 | требование 6; исчезающие идентификаторы — в мандат (решение 1) |
-| Разбор псевдонима pytest в `_mark_name` (`orchestrator/test_lint.py:1146`) | удаляемый `…_size_rules.py` | да | AC-4 | требование 8 |
-| Полнота `SUBPROCESS_CALLS`/`_subprocess_calls` (:421, :631) | удаляемый `…_size_rules.py` | да | AC-5, пять вариантов | требование 8 |
-| Исключение планки из правил размера (`scripts/guard.py:4527`) | `shared_state_rules.py:165` (утверждение о строке размера), :189, пары AC-7 :253–258 | нет (вместе с правилом) | не покрыто | мандат |
-| Отказ «перенеси файл в tests/» (`guard.long_lived_plank_errors`) | `shared_state_rules.py:165` (второе утверждение); `tests/test_long_lived_manifest.py:126`; `tests/test_01m5aa5ts90rdj2afxb882wtpd_labelled_gates.py:1094` | да | те же функции (требование 6б) | без ослабления |
-| Пары `scope=` AC-7 | `test_ac7_…[scope_module_skipped]`, `[fixture_scope_assignment_skipped]` | да | тот же тест, `(True, False)` | без ослабления |
-| Существующие тесты, которые зовут меняемые функции | `tests/test_docs_dir_layout.py:485`; `tests/test_01m5mvsp9yw0dya4yq1ksg0ahf_test_lint.py:244`; `tests/test_01m4kaj0bj9ec37rwxnfkqn7dw_amend_network_scope.py:410`; вызовы Факта 8 | да | без правок (сверено по коду) | правок не нужно |
+| Правила метки размера (`scripts/guard.py:4476–4514`, `orchestrator/test_lint.py:410–705`) | 4 удаляемых файла, `shared_state_rules.py:165` (утверждение размера), :189, пары :253–258 | нет — снято ADR-0033 п.15 | отсутствие кода — AC-2, неизменность исхода — AC-3 | мандат ANSWER-1 |
+| Подполе `size_marks` (`orchestrator/targets.py:79`, :98, :103, :2016–2018) | `tests/test_size_marks_sources.py:87`, `…_size_rules.py::test_ac8_bad_size_marks_value_named` | заменяется отказом неизвестного ключа в обоих слоях | AC-1, `tests/test_targets.py` (новый) | мандат + требование 4 |
+| `is_sandbox_source_path` (`orchestrator/test_lint.py:434`) | `tests/test_size_marks_sources.py:75` | да | перенос в `tests/test_test_lint.py`, неизменность — AC-6 | без ослабления |
+| Разбор псевдонима в `_mark_name` (:1146) | `…_size_rules.py::test_ac5_mark_forms_recognized` | да | AC-4 | требование 8 |
+| Полнота `SUBPROCESS_CALLS` (:421, :631) | `…_size_rules.py::test_ac4_medium_child_…` | да | AC-5, 5 вариантов | требование 8 |
+| Передача `lint_base` на пути правила планки (`orchestrator/amend.py:360`) | `…_size_gate_paths.py:473` | на исход не влияет (факты подтверждены выше) | не покрыто — тест невозможен; комментарий над `_labelled_long_lived_errors` | решение автора ТЗ 04.12, независимая проверка в ANSWER-1 |
+| «перенеси файл в tests/», пары `scope=` | `shared_state_rules.py:165`, :262; `tests/test_long_lived_manifest.py:126`; `tests/test_01m5aa5ts90rdj2afxb882wtpd_labelled_gates.py:1094` | да | те же функции | без ослабления |
+| Прочие тесты, зовущие меняемые функции | вызовы Факта 8 ТЗ; `tests/test_01m4kaj0bj9ec37rwxnfkqn7dw_amend_network_scope.py:410` | да | без правок (сверено по коду) | правок не нужно |
 
-Существующих тестов, которые сломаются без правки из перечня мандатов,
-не найдено. Раздела «Меняемое поведение» в SPEC нет, и он не нужен.
+Существующих тестов, которые сломаются без правки из перечня мандата, не
+найдено. Раздела «Меняемое поведение» в SPEC нет и он не нужен.
 
 ## Пути обхода гейтов
 
-1. Правки `test_ac7_…` и `test_ac6_plank_file_…` на фиксированный вход
-   (требование 6 б–в) можно не сделать: оставить `seeded()` и
-   `random_task_id(rng)` (`shared_state_rules.py:24–27`, :152, :180–181,
-   :276). Правило случайного входа (`orchestrator/test_lint.py:341–404`)
-   видит только прямые обращения к `random` в функции и вызов локального
-   помощника находкой не считает. Требование нарушается без находки
-   гейта формы; держит только ревью. Это перенесено с первого аудита,
-   новая редакция пути не закрыла.
-2. Остаток размера в теле `amend._rule_plank_errors` (:311–315) и чтение
-   модулей песочниц в `cmd_preflight` (:308, :320) AC-2 по сигнатуре не
-   видит. Сохранить их молча всё же нельзя: guard теряет параметры и
-   `sandbox_sources_from_dir` (это проверяет AC-2), и остаток упадёт
-   `TypeError`/`AttributeError` на прогоне пути. Путь `_rule_plank_errors`
-   исполняется только при правиле планки не по умолчанию, то есть у
-   внешних проектов. Поломку там поймает только тест этого пути в полном
-   наборе.
-3. Строка мандата должна точно назвать варианты
-   `test_ac7_each_named_mutation_flips_a_pair[size_line_on_plank_file]`,
-   `[inner_acceptance_tests_segment_loses_size]`, снятое утверждение
-   `test_ac6_plank_file_…` и идентификаторы
-   `tests/test_size_marks_sources.py::test_sandbox_source_path[…]`. Строка
-   шире (весь файл `shared_state_rules`) прикрыла бы пары `scope=` и
-   «перенеси файл», которые мандатом не снимаются.
+1. Строка мандата ANSWER-1 называет функции
+   `test_ac7_each_named_mutation_flips_a_pair` и
+   `test_ac6_plank_file_has_no_size_line_but_keeps_move_refusal` целиком,
+   а не снимаемые варианты/утверждения. Буквально она прикрывает и пары
+   `scope=`, и утверждение «перенеси файл в tests/», которые по разделу
+   «Что не разрешено» снимать нельзя. Граница держится только текстом
+   ANSWER и ревью, гейт неослабления по строке мандата её не увидит.
+2. Фиксированный вход вместо `seeded()` (требование 6 б–в) правило А5 не
+   видит — держит ревью (решение №2.2 это принимает).
 
 ## Вердикт
 
-**concerns** — SPEC годен для гейта. Отклонения первого аудита 2–4
-сняты решениями 2–4 и отражены в SPEC. Факты о коде подтверждены, кроме
-одного (отклонение 2). Критерии проверяемы, AC-1 в четырёх случаях
-проверен опытом, зоны полны. Решать за Оператором:
+**concerns** — SPEC годен для гейта. Отклонения второго аудита сняты:
+мандат подан (ANSWER-1), ложный факт о `_rule_plank_errors` исправлен в
+AC-2 и проверен опытом, вводный абзац приведён к AC-1, `seeded()` отдан
+ревью решением №2.2. Факты о коде подтверждены, критерии проверяемы и
+безопасны, зоны полны. Замечания на решение Оператора:
 
-1. Мандата на снятие тестов в ANSWER нет: файлов ANSWER-n.md в каталоге
-   документов нет. Решение 1 откладывает его подачу на этот гейт, но
-   раздел решений мандат не создаёт. Без строки мандата удаление
-   четырёх файлов, `test_ac6_long_lived_file_with_inner_acceptance_tests_segment_keeps_size`,
-   двух вариантов `test_ac7_…` и утверждения в `test_ac6_plank_file_…`
-   (SPEC требование 6) — ослабление. Подать строку на гейте с матрицей,
-   точными элементами (п.3 «Путей обхода») и строкой независимой
-   проверки.
-2. Ложный факт в решении 2, перенесённый в AC-2 SPEC:
-   `amend._rule_plank_errors` названа функцией с параметрами
-   `size_marks`/`sandbox_sources`. Её сигнатура —
-   `(task_id, files, rule, profile)` (`orchestrator/amend.py:296–297`).
-   Размер в ней — аргументы вызова guard в теле (:311–315). Утверждение
-   AC-2 о её сигнатуре на базе уже истинно и ничего не ловит. Утверждения
-   «нет `size_marks`» у всех семи функций тоже истинны на базе: такого
-   параметра нет ни у одной, есть только `sandbox_sources` у шести (опыт
-   `inspect.signature`). Заявка «Ловит мутацию: путь `amend-tests` …
-   сохранил параметр размера» шире проверяемого для `_rule_plank_errors`.
-   Остаток там всё же не молчалив (п.2 «Путей обхода»). Решение — принять
-   как есть (держит прогон пути и ревью) либо заменить утверждение для
-   `_rule_plank_errors` проверкой текста функции (`inspect.getsource` без
-   `size_marks`/`sandbox_sources`) в разовом AC-2.
-3. Требование 6 б–в (фиксированный вход вместо `seeded()`) держит только
-   ревью: правило А5 вызов локального помощника не видит (п.1 «Путей
-   обхода»). Замечание, перенесено с первого аудита.
-4. Замечание: вводный абзац «Критериев приёмки» говорит «без песочницы»,
-   а AC-1 берёт фикстуру `tmp_root` (`tests/fixtures.py:65`). Расхождение
-   только в словах.
+1. Строка мандата шире снимаемого (п.1 «Путей обхода»):
+   `ANSWER-1.md`, раздел «Мандат» — функции `test_ac7_…` и
+   `test_ac6_plank_file_…` названы целиком, хотя пары `scope=`
+   (`tests/test_01m6y2p1jdcffc88nr1jcrwwh9_shared_state_rules.py:254`,
+   :256) и утверждение «перенеси файл в tests/» (:165) не
+   снимаются. Принять (граница — раздел «Что не разрешено» и ревью) либо
+   сузить строку до вариантов `[size_line_on_plank_file]`,
+   `[inner_acceptance_tests_segment_loses_size]`.
+2. Нумерация критериев в матрице ANSWER-1 — по ТЗ, не по SPEC: строки
+   `test_ac4_medium_child_artel_or_pytest_reported_large_clean` и
+   `test_ac5_mark_forms_recognized` ссылаются на «AC-6 SPEC» и «AC-5 SPEC»,
+   а в SPEC это AC-5 и AC-4; «AC-6 SPEC» в SPEC — разовая проверка переноса
+   (SPEC «Материалы», соответствие номеров). Смысл однозначен по
+   описанию теста; редакционная правка ANSWER при желании.
