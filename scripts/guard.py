@@ -1415,8 +1415,8 @@ def _is_parametrize(node: ast.AST) -> bool:
 
 
 # Разбор `pytestmark` и псевдонимов pytest живёт в `orchestrator/test_lint.py`
-# (SPEC 01M6XHJH6EJ8D0BR5PRNGZAY8C, решение Оператора 7): им пользуются и
-# правила метки размера, а импорт guard оттуда замкнул бы цикл.
+# (SPEC 01M6XHJH6EJ8D0BR5PRNGZAY8C, решение Оператора 7): импорт guard
+# оттуда замкнул бы цикл.
 _is_pytestmark_assign = test_lint.is_pytestmark_assign
 
 
@@ -4428,9 +4428,7 @@ def long_lived_errors_from_files(files: list[tuple[str, str]],
                                  network_addresses: bool = True,
                                  project_imports=None,
                                  rule: "PlankRule | None" = None,
-                                 lint_base: dict[str, str] | None = None,
-                                 size_marks: bool = False,
-                                 sandbox_sources: dict[str, str] | None = None
+                                 lint_base: dict[str, str] | None = None
                                  ) -> list[str]:
     """Ошибки долгоживущих файлов планки (требования 3, 4) по (label,
     текст) парам `test_*.py`: файлы иной группы (и без распознанной
@@ -4460,23 +4458,9 @@ def long_lived_errors_from_files(files: list[tuple[str, str]],
     `lint_base` — {метка: залоченный текст}; см. `lint_errors_from_files`.
     Там же и при том же условии — стиль pytest
     (`pytest_style_errors_from_files`, SPEC 01M5N9WK9SGB7KDYJP736DP6CV,
-    требования 6-7).
-
-    `size_marks` — правила метки размера (ADR-0032 п. 2; SPEC
-    01M6XHJH6EJ8D0BR5PRNGZAY8C): вызывающий включает их по подполю
-    профиля `size_marks: required`. Они относятся к Python-файлам группы
-    «долгоживущий» без метки `AC-<n>: `; залоченный текст `lint_base` без
-    метки размера на уровне модуля освобождает файл (залочен до правила).
-    `sandbox_sources` — {путь: текст} модулей песочниц дерева проверки
-    (`tests/sandbox.py`, `tests/*_sandbox.py`), по ним один раз на вызов
-    строится перечень `test_lint.heavy_sandbox_names`; `None` — модули
-    песочниц `config.ROOT`."""
+    требования 6-7)."""
     errors: list[str] = []
     foreign_explanation = _foreign_import_explanation(project_imports)
-    heavy = (test_lint.heavy_sandbox_names(
-        sandbox_sources if sandbox_sources is not None
-        else sandbox_sources_from_dir(config.ROOT))
-        if size_marks else frozenset())
     for label, source in files:
         labelled = _is_labelled(rule, label)
         if rule is not None and not labelled and not label.endswith(".py"):
@@ -4507,46 +4491,7 @@ def long_lived_errors_from_files(files: list[tuple[str, str]],
                           f"рождения» её не заменяет)")
         if network_addresses:
             errors += network_address_errors_from_files([(label, source)])
-        if size_marks and label.endswith(".py") and \
-                _size_rules_apply(label, lint_base):
-            errors += [f"{label}:{lineno}: размер — {finding} ({SIZE_ADR})"
-                       for lineno, finding in test_lint.size_findings(
-                           source, label, heavy)]
     return errors
-
-
-SIZE_ADR = "ADR-0032 п. 2"
-
-
-def _size_rules_apply(label: str, lint_base: dict[str, str] | None) -> bool:
-    """Файл, залоченный без метки размера на уровне модуля, правилам размера
-    не подлежит; залоченный с меткой и новый — подлежит. Файл планки
-    (`PLANK_LABEL_RE`) не подлежит никогда: отказ ему даёт
-    `long_lived_plank_errors` (SPEC 01M6Y2P1JDCFFC88NR1JCRWWH9, требование
-    5)."""
-    if PLANK_LABEL_RE.match(label):
-        return False
-    if lint_base is None or label not in lint_base:
-        return True
-    return test_lint.has_module_size_mark(lint_base[label])
-
-
-def sandbox_sources_from_dir(root: Path) -> dict[str, str]:
-    """{путь от `root`: текст} модулей песочниц `tests/sandbox.py` и
-    `tests/*_sandbox.py` на диске; нечитаемый файл пропускается."""
-    sources: dict[str, str] = {}
-    tests_dir = Path(root) / "tests"
-    if not tests_dir.is_dir():
-        return sources
-    for path in sorted(tests_dir.glob("*sandbox.py")):
-        rel = f"tests/{path.name}"
-        if not test_lint.is_sandbox_source_path(rel) or not path.is_file():
-            continue
-        try:
-            sources[rel] = path.read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError):
-            continue
-    return sources
 
 
 def _method_dumps(source: str) -> dict[str, str]:
@@ -4629,9 +4574,6 @@ class _StyleViolation(NamedTuple):
 # Фикстура только уровня функции (SPEC 01M6Y2P1JDCFFC88NR1JCRWWH9,
 # требование 1; SPEC 01M8Q2FWD0GREGWQVFG44AZ8NN, требование 4).
 WIDE_FIXTURE_SCOPES = ("class", "module", "package", "session")
-# Метка файла планки у guard: путь от каталога задачи либо снимок
-# `amend-tests` `tasks/<id>/acceptance_tests/…` (требование 5).
-PLANK_LABEL_RE = re.compile(r"^(tasks/[^/]+/)?acceptance_tests/")
 
 
 def _fixture_scope_text(call: ast.Call) -> str | None:
