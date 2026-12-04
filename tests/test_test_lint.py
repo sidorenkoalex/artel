@@ -728,3 +728,78 @@ def test_ac4_base_spares_unchanged_functions(case, expected, count):
         f"{case}: {result}"
     for key, texts in result.items():
         assert all(PHRASE in text for text in texts), f"{key}: {texts}"
+
+
+@pytest.mark.parametrize("rel, expected", [
+    ("tests/sandbox.py", True),
+    ("tests/outcome_gate_sandbox.py", True),
+    ("tests/sandbox_helpers.py", False),
+    ("tests/test_sandbox.py", True),
+    ("tests/sub/sandbox.py", False),
+    ("orchestrator/sandbox.py", False),
+])
+def test_sandbox_source_path(rel, expected):
+    """Путь модуля песочниц — `tests/sandbox.py` и `tests/*_sandbox.py` без подкаталогов.
+
+    Группа: долгоживущий
+
+    Сценарий: каждый путь перечня сверяется `is_sandbox_source_path`.
+
+    Ловит мутацию: шаблон пути принимает подкаталог `tests/`, иной корень
+    или имя, лишь начинающееся с `sandbox`.
+    """
+    assert test_lint.is_sandbox_source_path(rel) is expected
+
+
+def test_ac4_pytest_alias_main_found():
+    """Запуск `pt.main` по файлу набора при `import pytest as pt` — находка с именем вызова `pt.main`.
+
+    Группа: долгоживущий
+
+    Сценарий: исходник импортирует pytest под псевдонимом `pt` и в
+    `test_x` зовёт `pt.main(["tests/test_other.py"])`; без аргумента
+    `base`. Ключи вывода — ровно `test_x`, находка на строке вызова несёт
+    слова правила, называет `pt.main` и оканчивается подсказкой о разовой
+    проверке.
+
+    Ловит мутацию: `_mark_name` перестаёт разворачивать псевдоним `pt` в
+    `pytest` — вызов не сравнивается с `pytest.main`, находки у `test_x`
+    нет.
+    """
+    source = ("import pytest as pt\n\n\n"
+              "def test_x():\n"
+              '    pt.main(["tests/test_other.py"])  # <-hit\n')
+    result = test_lint.suite_subject_findings(source, REL)
+    check_findings(result, source, {"test_x": "hit"})
+    texts = result[f"{REL}::test_x"]
+    assert any("запуск pytest или загрузчика unittest по файлу набора" in text
+               and "pt.main" in text for text in texts), texts
+
+
+@pytest.mark.parametrize("call", ["run", "Popen", "call", "check_call",
+                                  "check_output"])
+def test_ac5_every_subprocess_call_name_found(call):
+    """Запуск `uv run pytest` по файлу набора любым вызовом `subprocess` перечня — находка с именем этого вызова.
+
+    Группа: долгоживущий
+
+    Сценарий: исходник в `test_x` зовёт `subprocess.<имя>` со списком
+    `["uv", "run", "pytest", "tests/test_other.py"]` (`"pytest"` не первым
+    и не после `"-m"` — виден только по имени вызова); пять вариантов —
+    `run`, `Popen`, `call`, `check_call`, `check_output`. Ключи вывода —
+    ровно `test_x`, находка на строке вызова называет `subprocess.<имя>` и
+    оканчивается подсказкой о разовой проверке.
+
+    Ловит мутацию: из перечня `SUBPROCESS_CALLS` выпало любое имя (или
+    `_subprocess_calls` его не учитывает) — у варианта этого имени находки
+    нет.
+    """
+    source = ("import subprocess\n\n\n"
+              "def test_x():\n"
+              f'    subprocess.{call}(["uv", "run", "pytest", '
+              '"tests/test_other.py"])  # <-hit\n')
+    result = test_lint.suite_subject_findings(source, REL)
+    check_findings(result, source, {"test_x": "hit"})
+    texts = result[f"{REL}::test_x"]
+    assert any("запуск pytest или загрузчика unittest по файлу набора" in text
+               and f"subprocess.{call}" in text for text in texts), texts
