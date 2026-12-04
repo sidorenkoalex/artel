@@ -1,14 +1,14 @@
 # Записка analyst — 01M90APXCSQYXW90SMAVX93FK9
 
 ## Выяснено
-- Шаг 3 (второй возврат со spec_gate, решения 1–4 по SPEC-AUDIT concerns круга 2) — все внесены в SPEC.
-- Решение 1: AC-5 — `store.db` подменён шпионом (config.DB при импорте, config.py:14; store.py:404); проверка «нет файлов в tmp_path» убрана.
-- Решение 2: AC-1 — входы «CLAUDE.md\x» и «templates\PLAN.md». Опыт: «CLAUDE.md\x» защищён и каноничен для PurePosixPath (ловит только запрет `\`); «templates\PLAN.md» не защищён — отказ и так, вход дополнительный.
-- Решение 3: общий абзац стенда AC-9–AC-20 (real_git tests/fixtures.py:79, clone_artel_from_origin из tests/sandbox.py, как apply_box tests/test_notes_module.py:216; утверждение путей под временным каталогом).
-- Решение 4: треб. 7(а) — `--from` = корень рабочего дерева (`rev-parse --show-toplevel` после realpath); AC-17 — сценарий подкаталога.
+- Шаг 4 (третий возврат со spec_gate, решения 1–3 по SPEC-AUDIT concerns круга 3) — все внесены в SPEC.
+- Решение 1: AC-4 — пары «S = "a"» → «S = "b"» и «N = None» → «N = 1»; ловит маскировку любой не-bool константы. Сверено: config.py:91 `ARTEL_ROLE_ENV`, config.py:610 `MAIN_BRANCH`.
+- Решение 2: AC-4 — пары с `B = 1` → `B = 2` внутри `if` и в теле функции; ловит маскировку на любой глубине (`ast.walk`).
+- Решение 3: AC-9 — утверждение строки вывода «.github/workflows/ci.yml, tests/test_invariants.py закоммичены в origin/main: <sha>» (порядок командной строки задан явно, sha — вершина origin main после команды).
+- Требования 3 и 12 не менялись: их текст уже покрывает уточнения (только int/float верхнего уровня; строка вывода).
 
 ## Не сработало
-- Составные bash-команды (`D=…; ls …`) требуют подтверждения — по одной команде.
+- Составные bash-команды с `cd` требуют подтверждения — по одной команде, абсолютные пути.
 
 ## Где остановился
 - SPEC.md: status ready, 20 AC, budget_usd 80, guard ок.
