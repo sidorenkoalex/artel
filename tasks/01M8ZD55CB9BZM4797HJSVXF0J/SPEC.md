@@ -148,7 +148,8 @@ budget_usd: 70
 
 ## Критерии приёмки
 
-Долгоживущий код тестов — три малые функции стиля pytest без песочницы,
+Долгоживущий код тестов — три малые функции стиля pytest без настоящего
+git и процессов; AC-1 берёт фикстуру `tmp_root` (`tests/fixtures.py:65`),
 входы — литералы (А5; поправка ADR-0033 от 02.12: А1, А6 — файл модуля из
 зон; сценариев по А2 нет): AC-1 — в новом файле `tests/test_targets.py`;
 AC-4 и AC-5 — дописываются в `tests/test_test_lint.py` (их критерии стоят в
@@ -207,17 +208,28 @@ AC-2. Разовый тест в документах задачи; факт с�
 нет `size_marks`; в `orchestrator/targets.py` нет `SIZE_MARKS_REQUIRED`, а
 ключа `size_marks` нет в `PROFILE_FIELDS`, `COMPONENT_FIELDS` и
 `PROFILE_OPTIONAL`; у `guard.long_lived_errors_from_files` по сигнатуре
-нет параметров `size_marks` и `sandbox_sources`. Пути требования 5 (решение
-Оператора на гейте SPEC, решение 2) — утверждениями по сигнатуре
-(`inspect.signature`): у `amend._rule_plank_errors`,
-`amend._labelled_long_lived_errors`, `amend._long_lived_errors`,
-`amend._check_code_head_long_lived`, `amend._refuse_code_head_static`,
-`preflight._groups`, `preflight._long_lived` нет параметров `size_marks` и
-`sandbox_sources`; у модуля `orchestrator/amend.py` нет `_sandbox_sources`
-(`hasattr` ложно). Закрытые имена здесь — предмет разового теста факта
-снятия, не поверхность решения. На базе — красный первым же утверждением.
-Ловит мутацию: любая из перечисленных частей проверки оставлена; путь
-`amend-tests` или `preflight` сохранил параметр размера.
+нет параметров `size_marks` и `sandbox_sources`. Пути требования 5
+(решения Оператора на гейте SPEC: первый возврат, решение 2; второй
+возврат, решение 1): у `amend._rule_plank_errors` параметров размера нет и
+на базе (сигнатура `(task_id, files, rule, profile)`,
+`orchestrator/amend.py:296`; размер передаётся аргументами вызова guard в
+теле, `:311`), поэтому утверждение — по тексту функции:
+`inspect.getsource(amend._rule_plank_errors)` не содержит `size_marks` и
+`sandbox_sources`; у шести функций, у которых параметр `sandbox_sources`
+есть на базе, — `amend._labelled_long_lived_errors`,
+`amend._long_lived_errors`, `amend._check_code_head_long_lived`,
+`amend._refuse_code_head_static`, `preflight._groups`,
+`preflight._long_lived`, — утверждение по сигнатуре (`inspect.signature`):
+параметра `sandbox_sources` нет (параметра `size_marks` у них нет и на
+базе, такое утверждение ничего не ловит и в тест не входит); у модуля
+`orchestrator/amend.py` нет `_sandbox_sources` (`hasattr` ложно). Каждое
+утверждение этого критерия на базе ложно (проверено опытом на d5052404:
+текст `_rule_plank_errors` содержит оба имени, у шести функций параметр
+`sandbox_sources` есть, `amend._sandbox_sources` есть) — автор теста
+сверяет это опытом при написании. Закрытые имена здесь — предмет разового
+теста факта снятия, не поверхность решения. На базе — красный первым же
+утверждением. Ловит мутацию: любая из перечисленных частей проверки
+оставлена; путь `amend-tests` или `preflight` сохранил передачу размера.
 
 AC-3. Разовый тест в отдельном файле планки с маркером `Зелёный с рождения:
 правило размера выключено у всех проектов, задача сохраняет это поведение и
@@ -364,3 +376,11 @@ AC-5 — перечень `SUBPROCESS_CALLS` на базе уже содержи
   проверка переноса со строкой «Ловит мутацию: переносимая функция
   изменила утверждения или варианты» вынесена в отдельный AC-6; решение 4 —
   первый пункт «Не входит».
+- Решения Оператора на гейте SPEC (второй возврат) и чем они проверяются:
+  решение 1 — AC-2 (текст `_rule_plank_errors` по `inspect.getsource`,
+  параметр `sandbox_sources` у шести функций, `amend._sandbox_sources`;
+  разовый тест на загруженных модулях рабочей копии, не на настоящем
+  репозитории пульта и без git); решение 2 — фиксированный вход
+  `test_ac7_each_named_mutation_flips_a_pair` (требование 6 в) сверяет
+  ревью, SPEC не меняется; решение 3 — вводный абзац «Критериев приёмки»
+  (фикстура `tmp_root` у AC-1), файлов не меняет.
