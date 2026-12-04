@@ -1502,18 +1502,27 @@ def full_suite_publication(sha: str, repo: Path | None = None
     """(публикация, причина отказа) проверки `FULL_SUITE_JOB` коммита `sha`
     — той, итог которой принимает `accepted_full_suite`; публикации других
     проверок того же коммита (тот же сценарий идёт и в `python-min`) не
-    читаются. Ни одной или больше одной проверки `FULL_SUITE_JOB`, ни одной
-    или больше одной аннотации `PUBLICATION_TITLE`, текст не в форме,
-    сбой чтения — отказ одной строкой."""
+    читаются.
+
+    Публикацию несёт только проверка, исполненная на коммите: завершённая
+    по `check_finished` с заключением не `skipped`. Пропущенная проверка
+    (прогон события `push` у ветки, которую CI гоняет и на `pull_request`,
+    ADR-0016) публикации не несёт и в отбор не входит (SPEC
+    01M8YHN8BBTGFP77HYDN9TADX9). Ни одной или больше одной исполненной
+    проверки `FULL_SUITE_JOB`, ни одной или больше одной аннотации
+    `PUBLICATION_TITLE`, текст не в форме, сбой чтения — отказ одной
+    строкой."""
     if repo is not None and not repo_context.is_artel(repo):
         return None, "публикация CI проекта не читается"
     runs, why = check_runs(sha)
     if runs is None:
         return None, f"CI не ответил: {why}"
-    suite = [run for run in runs if run.get("name") == FULL_SUITE_JOB]
+    suite = [run for run in runs if run.get("name") == FULL_SUITE_JOB
+             and check_finished(run)[0]
+             and run.get("conclusion") != "skipped"]
     if len(suite) != 1:
-        return None, (f"проверок «{FULL_SUITE_JOB}» у коммита {len(suite)}, "
-                      f"ждётся одна")
+        return None, (f"исполненных проверок «{FULL_SUITE_JOB}» у коммита "
+                      f"{len(suite)}, ждётся одна")
     check_id = _int_or_none(suite[0].get("id"))
     if check_id is None:
         return None, f"у проверки «{FULL_SUITE_JOB}» нет id"
