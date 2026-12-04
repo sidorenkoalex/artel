@@ -1,19 +1,17 @@
-# Записка spec_auditor — 01M91H9WMPXB3WZBS5F82010E1
+# Записка spec_auditor — 01M91H9WMPXB3WZBS5F82010E1 (круг 2, spec_sha 1cef991c)
 
 ## Выяснено
-- Факты SPEC о коде подтвердились: lease.py:148-151/164/209 (update_lease), store.py:1718/1728, runner.py:2046/2057/1029-1062, config.py:176/340-349/481-488, suite_run.py:884, cleanup.py:441, parallel_limit.py:31, artel.py:1081-1086, budget.py:589, zone_lock.py:595.
-- Линт детерминизма (orchestrator/test_lint.py:121-141, findings :261) метит `time.sleep` с ненулевой паузой в любой функции/методе класса файла tests/; `threading.Event().wait(x)` не метит. Опыт: findings() на образце дал находки для `SlowProc::wait` (time.sleep(1.5)) и `test_a` (time.sleep(0.5)), для Event.wait — нет. AC-2 «пауза 0.5 с» и AC-3 «wait спит 1.5/1.0 с» упираются в это.
-- tests/sandbox.py:948-956 FakeProc без `kill`; runner.py:2056 зовёт proc.kill() при pid не int — AC-3(б) упадёт AttributeError, если наследник не даст kill.
-- store.insert_lease (store.py:1708-1715) не пишет pgid → в AC-1(а) pgid NULL, сохранность pgid не наблюдаема.
-- AC-3(а) смотрит только итог после шага: однократный touch после wait в runner проходит.
-- tests/test_runner.py нет (новый), tests/test_lease.py есть (unittest-стиль).
-- Существующих тестов, ломающихся от изменения, не нашёл (нет патчей runner.lease/threading в runner-тестах).
+- Пять отклонений круга 1 закрыты: паузы по часам заменены ожиданием события с пределом 30 с (опыт: test_lint.findings на образце формы SPEC — {}), AC-3(а) наблюдает из wait процесса, pgid 4242 в AC-1(а), kill() у процесса AC-3, daemon/имя/соединение — AC-2(д)(е).
+- Прецедент таймаута run_agent_once в песочнице есть: tests/test_01m4g8kpp8dvnbcpgcapsvmakz_main_copy_watch.py:73-82 (TimeoutProc с kill).
+- AC-3 ловит и пропуск commit в store.touch_lease_heartbeat: wait читает своим соединением.
+- Остались пробелы: требование 2 «без чтения перед записью» (SELECT+UPDATE проходит AC-1), «записей в журнал нет», «период берётся при входе» — без критерия и без явной передачи ревьюеру; адрес store.py:1706-1713 → фактически 1708-1715.
+- Сломанных существующих тестов нет (нет патчей runner.lease/threading).
 
 ## Не сработало
-- Составные bash-команды с `cd …;` и `ls` песочница отклоняет. Работают Read, одиночный grep/find и `cd X && cmd`.
+- `ls`, `sha1sum` в оболочке нет; работают `cd X && grep/sed`, git hash-object.
 
 ## Где остановился
-Вердикт fail, SPEC-AUDIT.md записан, guard ок. Пять отклонений: паузы по часам в AC-2/AC-3 против линта; AC-3 не ловит однократный touch; pgid NULL в AC-1; нет kill у FakeProc; daemon/имя/закрытие соединения без проверки.
+Вердикт concerns, SPEC-AUDIT.md записан.
 
 ## Чего не хватило
-Правило «ожидание по часам» — в orchestrator/test_lint.py, не в скиле автора SPEC; искал дольше всего.
+Нет.
