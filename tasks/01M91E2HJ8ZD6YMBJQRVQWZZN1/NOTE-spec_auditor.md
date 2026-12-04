@@ -1,17 +1,16 @@
-# Записка аудитора SPEC (круг 2, spec_sha 1bfb98b5)
+# Записка аудитора SPEC (круг 3, spec_sha 0f7efdc2)
 
 ## Выяснено
-- Факты круга 1 подтверждены повторно: store.py:2105-2169 (insert_canary_run берёт now(), green_canary_runs ORDER BY created_at DESC, id DESC), alerts.py:111 open_alerts(conn, kind=None), cli.py:276-280 (canary-trigger :277, canary-live :280).
-- doctor.Check = namedtuple("Check", "name status detail") — orchestrator/doctor/__init__.py:119; SPEC в строках поверхности пишет Check(name, status, text) — поля `text` нет.
-- Решения 1–4 гейта внесены в SPEC; числа AC-2/AC-4 (17/14, 7/14, 5/3, 5/14) различимы на датах 2026-11-20 и 2026-11-29.
-- Пробел: ветка now=None проверена только на свежей строке (ok); мутацию «по умолчанию возраст не превышает предел» (all_checks зовёт только без now) не ловит ни один критерий.
-- Существующие тесты не ломаются: test_doctor.py:238 ждёт только отсутствия [FAIL]/«DOCTOR: ок» (warn не мешает).
+- Решения гейта №1.1–1.4 и №2.1–2.2 перенесены в SPEC; AC-2 теперь проверяет вызов без now с обеих сторон срока (canary-delta → warn, canary-gamma → ok).
+- Факты подтверждены: store.py:2146 (now() в insert_canary_run), :2168 (ORDER BY), doctor/__init__.py:119 (Check.detail), :162 (экспорт canary_pool), cli.py:277/:383-387 (warn не роняет «DOCTOR: ок», test_doctor.py:245).
+- Опыт на Python: 14 суток ровно — не > 14; числа re.findall различимы с датой.
+- Неточность: SPEC говорит «не раньше 2026-12-05», реальное UTC на аудите 2026-12-04 21:20 — исход warn всё равно верен (порог 2026-12-04 10:00Z пройден).
 
 ## Не сработало
-- Bash с `cd …;` и `W=…;` отклоняется — пользоваться Read и абсолютными путями.
+- Bash с `W=…;` и несколькими командами требует подтверждения — использовать Read и одиночные команды.
 
 ## Где остановился
-- SPEC-AUDIT.md: verdict concerns, 2 отклонения.
+- SPEC-AUDIT.md: verdict pass, status ready, guard ок.
 
 ## Чего не хватило
 - Нет.
