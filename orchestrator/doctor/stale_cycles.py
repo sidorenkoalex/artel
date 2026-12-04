@@ -4,10 +4,12 @@ SPEC 01M3Y75GCRESC2KDS9VPRJK4PS: отвязанный цикл `auto`/`run` за
 модули пульта при старте процесса и после сдвига пина исполняет прежний
 код до своего завершения. `stale_cycles` — один отбор на две точки
 вывода: `pin.cmd_pin_update` после успешного `merge --ff-only`
-(требование 1) и проверка `check_stale_cycles` с моментом пина из
-последней записи журнала «pin обновлён» (требование 3). Обе только
-называют циклы и готовые команды перезапуска — сигналов процессам не
-шлют, решение за Оператором (требование 2).
+(требование 1; с SPEC 01M91E22GDC4A4RSP6XP64MVA6 — и `pin.cmd_pin_to`
+после успешного отката) и проверка `check_stale_cycles` с моментом пина
+из последней по `id` записи журнала «pin обновлён» либо «pin откатан»
+(требование 3; SPEC 01M91E22GDC4A4RSP6XP64MVA6, требование 6). Обе
+только называют циклы и готовые команды перезапуска — сигналов процессам
+не шлют, решение за Оператором (требование 2).
 
 Отбор живёт здесь, а не в `pin.py`: `pin.py` — плотницкий модуль без
 прямых вызовов `subprocess` (инвариант 33), а `ps` нужен обоим потребителям.
@@ -170,13 +172,14 @@ def stale_cycle_lines(cycles: list[dict]) -> list[str]:
 
 def check_stale_cycles(conn) -> "doctor.Check":
     row = conn.execute(
-        "SELECT ts FROM steps WHERE task_id=? AND action=? "
+        "SELECT ts FROM steps WHERE task_id=? AND action IN (?, ?) "
         "ORDER BY id DESC LIMIT 1",
-        (doctor.config.PIN_UPDATE_JOURNAL_TASK_ID, "pin обновлён")).fetchone()
+        (doctor.config.PIN_UPDATE_JOURNAL_TASK_ID, "pin обновлён",
+         "pin откатан")).fetchone()
     if row is None:
         return doctor.Check(STALE_CYCLES_CHECK, "ok",
-                            "записи «pin обновлён» в журнале нет — "
-                            "сверять старт циклов не с чем")
+                            "записей «pin обновлён» и «pin откатан» в "
+                            "журнале нет — сверять старт циклов не с чем")
     pin_moment = datetime.strptime(row["ts"], "%Y-%m-%d %H:%M:%SZ").replace(
         tzinfo=timezone.utc)
     cycles = doctor.stale_cycles(conn, pin_moment)
