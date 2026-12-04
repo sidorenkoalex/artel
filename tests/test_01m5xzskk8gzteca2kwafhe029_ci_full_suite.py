@@ -154,6 +154,15 @@ def set_ci(s, status: str = "success", *, allow_failure: bool = False,
                   else outcomes)
 
 
+@pytest.fixture(autouse=True)
+def no_manual_check():
+    """Отметки manual-критериев (SPEC 01M8Y1F3H4E1WSP8RGMMP0NA8V) — не предмет
+    стенда: SPEC.md и планки в ссылке документов нет."""
+    with mock.patch.object(manual_check, "approve_refuses",
+                           return_value=False):
+        yield
+
+
 @pytest.fixture
 def stand(light_transition):
     """Задача внешнего проекта в `acceptance` с подменённым хостингом и
@@ -200,9 +209,6 @@ def stand(light_transition):
 
     s.wt_path.mkdir(parents=True, exist_ok=True)
     for target, name, kwargs in (
-            # Отметки manual-критериев (SPEC 01M8Y1F3H4E1WSP8RGMMP0NA8V) —
-            # не предмет стенда: SPEC.md и планки в ссылке документов нет.
-            (manual_check, "approve_refuses", {"return_value": False}),
             (pull, "evaluate", {"return_value": pull.Fresh()}),
             (fsm, "confirm_fixation", {"return_value": True}),
             (fixation, "approve_sha_hint", {"return_value": ""}),

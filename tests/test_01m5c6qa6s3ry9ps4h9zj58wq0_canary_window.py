@@ -197,12 +197,16 @@ def merge_refusal(stamp: str, sha: str) -> str:
 class CanaryWindowTest(RealGitSandbox):
     """Главная копия пульта с origin, бэклогом и пулом канарейки; БД без задач."""
 
-    def setUp(self):
-        super().setUp()
+    @classmethod
+    def setUpClass(cls):
         # Отметки manual-критериев (SPEC 01M8Y1F3H4E1WSP8RGMMP0NA8V) — не
         # предмет стенда: SPEC.md и планки в ссылке документов нет.
-        self.enterContext(mock.patch.object(manual_check, "approve_refuses",
-                                            return_value=False))
+        super().setUpClass()
+        cls.enterClassContext(mock.patch.object(
+            manual_check, "approve_refuses", return_value=False))
+
+    def setUp(self):
+        super().setUp()
         self.seed = random.randrange(1 << 30)
         print(f"зерно: {self.seed}")
         self.rng = random.Random(self.seed)

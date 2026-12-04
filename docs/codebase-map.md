@@ -1,5 +1,5 @@
 ---
-built_at_sha: 2b81ef7d1bca2ea81bdad8197d153bec13088bda
+built_at_sha: 5e5d9b4c2ced1644ed8918f90d07ab1932e3ccbb
 ---
 
 # Codebase-map пульта
@@ -8918,6 +8918,7 @@ built_at_sha: 2b81ef7d1bca2ea81bdad8197d153bec13088bda
 - `autogate`
 - `break_condition`
 - `journal`
+- `no_manual_check`
 - `reason_of`
 - `refusals`
 - `set_ci`
@@ -11164,6 +11165,7 @@ built_at_sha: 2b81ef7d1bca2ea81bdad8197d153bec13088bda
 - `local_head`
 - `move_ref`
 - `new_commit`
+- `no_manual_check`
 - `origin_head`
 - `parents`
 - `problems_about`
@@ -15730,6 +15732,7 @@ built_at_sha: 2b81ef7d1bca2ea81bdad8197d153bec13088bda
 - `new_declares_unique_prefix`
 - `new_task`
 - `no_code_tree`
+- `no_manual_check`
 - `plan_advance_with_plan`
 - `plan_approve_spec`
 - `plan_branch_not_behind`

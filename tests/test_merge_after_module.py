@@ -223,6 +223,15 @@ def division_sandbox():
     yield from _sandbox(DivisionSandbox)
 
 
+@pytest.fixture(autouse=True)
+def no_manual_check():
+    """Отметки manual-критериев (SPEC 01M8Y1F3H4E1WSP8RGMMP0NA8V) — не предмет
+    стенда: SPEC.md и планки в ссылке документов нет."""
+    with mock.patch.object(manual_check, "approve_refuses",
+                           return_value=False):
+        yield
+
+
 @pytest.fixture
 def division_stand(division_sandbox):
     """Стенд бывшего `DivisionRewritesDependentsTest`: родитель P (задача
@@ -230,10 +239,6 @@ def division_stand(division_sandbox):
     держат P в `merge_after` в паре с соседями X."""
     division_sandbox.seed = random.randrange(1 << 30)
     print(f"зерно: {division_sandbox.seed}")
-    # Отметки manual-критериев (SPEC 01M8Y1F3H4E1WSP8RGMMP0NA8V) — не
-    # предмет стенда: SPEC.md и планки в ссылке документов нет.
-    division_sandbox.enterContext(mock.patch.object(
-        manual_check, "approve_refuses", return_value=False))
     division_sandbox.rnd = random.Random(division_sandbox.seed)
     division_sandbox.parent = division_sandbox.TASK
     division_sandbox.parts = division_sandbox.rnd.randint(2, 4)

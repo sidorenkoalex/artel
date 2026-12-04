@@ -176,14 +176,19 @@ def why(e, text: str) -> str:
     return f"{text} (зерно {e.seed})"
 
 
+@pytest.fixture(autouse=True)
+def no_manual_check():
+    """Отметки manual-критериев (SPEC 01M8Y1F3H4E1WSP8RGMMP0NA8V) — не предмет
+    стенда: SPEC.md и планки в ссылке документов нет."""
+    with mock.patch.object(manual_check, "approve_refuses",
+                           return_value=False):
+        yield
+
+
 @pytest.fixture
 def env(origin_real_git):
     """Пульт с bare-origin; задача артели `TASK` в `in_dev`, её ссылка документов совпадает с `origin` и зафиксирована."""
     sb = origin_real_git
-    # Отметки manual-критериев (SPEC 01M8Y1F3H4E1WSP8RGMMP0NA8V) — не
-    # предмет стенда: SPEC.md и планки в ссылке документов нет.
-    sb.enterContext(mock.patch.object(manual_check, "approve_refuses",
-                                      return_value=False))
     sb.add_origin()
     sb.git("push", "-q", "origin", f"{config.MAIN_BRANCH}:{config.MAIN_BRANCH}")
     seed = random.randrange(2 ** 32)

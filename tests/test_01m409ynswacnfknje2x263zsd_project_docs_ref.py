@@ -53,12 +53,16 @@ class ProjectDocsRefSandbox(AutoOriginSandbox):
     ART = "01UNITPROJDOCSART001"
     EXT = "01UNITPROJDOCSEXT001"
 
-    def setUp(self):
-        super().setUp()
+    @classmethod
+    def setUpClass(cls):
         # Отметки manual-критериев (SPEC 01M8Y1F3H4E1WSP8RGMMP0NA8V) — не
         # предмет стенда: SPEC.md и планки в ссылке документов нет.
-        self.enterContext(mock.patch.object(manual_check, "approve_refuses",
-                                            return_value=False))
+        super().setUpClass()
+        cls.enterClassContext(mock.patch.object(
+            manual_check, "approve_refuses", return_value=False))
+
+    def setUp(self):
+        super().setUp()
         self.seed = random.randrange(2 ** 32)
         print(f"зерно: {self.seed}")
         self.rng = random.Random(self.seed)
