@@ -190,6 +190,241 @@ class RoleLogPoolLeakCheckTest(unittest.TestCase):
         self.assertNotIn(self.SESSION_LOG, check.detail)
         self.assertIn(role_log, seen)
 
+    def test_ac1_escalation_template_counts_only_green_default_yes_rows(self):
+        """Пустая таблица и четыре незасчитываемые строки дают одно и то же «ни разу».
+
+        Сначала таблица прогонов пуста; затем записаны зелёная `default`
+        с меткой `no`, зелёная `default` без метки, но с фактом эскалации,
+        красная `default` с `yes` и зелёная набора `c-other` с `yes`. Оба
+        раза проверка отвечает `warn` с «ни разу», командой `--template` и
+        пояснением про метку шаблона `canary-expect-escalation: yes`.
+
+        Группа: долгоживущий
+
+        Ловит мутацию: не учтена метка (строка `no` или `None` засчитана) —
+        ответ сменился бы на `ok`/`warn` про возраст без «ни разу».
+        Ловит мутацию: строка засчитана по факту эскалации без метки,
+        красная строка засчитана или засчитана строка набора `c-other` —
+        во втором вызове пропало бы «ни разу».
+        Ловит мутацию: из текста «ни разу» выпало пояснение про метку
+        `canary-expect-escalation: yes` или команда `--template`.
+        """
+        assert hasattr(doctor, "check_canary_escalation_template")
+        from datetime import datetime, timezone
+        now = datetime(2026, 12, 4, 10, 0, 0, tzinfo=timezone.utc)
+
+        check = doctor.check_canary_escalation_template(self.conn, now)
+        self.assertEqual(check.status, "warn", check.detail)
+        self.assertIn("ни разу", check.detail)
+        self.assertIn("--template", check.detail)
+        self.assertIn("canary-expect-escalation: yes", check.detail)
+
+        rows = (
+            # (шаблон, метка, факт эскалации, вердикт, набор)
+            ("canary-no", "no", False, "green", "default"),
+            ("canary-none", None, True, "green", "default"),
+            ("canary-red", "yes", True, "red", "default"),
+            ("canary-other", "yes", True, "green", "c-other"),
+        )
+        with mock.patch.object(store, "now",
+                               return_value="2026-12-01 10:00:00Z"):
+            for title, expected, actual, verdict, set_name in rows:
+                store.insert_canary_run(
+                    self.conn, "stamp", title, "task", 1, 0.0, 0, 0, "done",
+                    expected, actual, False, verdict=verdict,
+                    set_name=set_name)
+
+        check = doctor.check_canary_escalation_template(self.conn, now)
+        self.assertEqual(check.status, "warn", check.detail)
+        self.assertIn("ни разу", check.detail)
+        self.assertIn("--template", check.detail)
+        self.assertIn("canary-expect-escalation: yes", check.detail)
+
+    def test_ac2_escalation_template_age_boundary_and_text(self):
+        """Граница срока в 14 суток, вызов без `now` с обеих сторон срока, без алертов.
+
+        Одна засчитанная строка `canary-alpha` от 2026-11-20 10:00:00Z
+        сверяется с моментами: ровно 14 суток — `ok`; на секунду позже —
+        `warn`; 17 суток — `warn` с датой, шаблоном, возрастом 17,
+        пределом 14 и командой; 7 суток — `ok` с датой, шаблоном, 7 и 14;
+        момент раньше записи — `ok`. Затем без `now`: со старой строкой
+        `canary-delta` самая свежая засчитанная всё ещё 2026-11-20 —
+        `warn`; после строки `canary-gamma` с настоящим временем — `ok`.
+        После каждого случая открытых алертов любого вида нет.
+
+        Группа: долгоживущий
+
+        Ловит мутацию: `>=` вместо `>` — ровно 14 суток дали бы `warn`.
+        Ловит мутацию: разность календарных дат вместо моментов — на
+        10:00:01 вышло бы 14 и `ok` вместо `warn`.
+        Ловит мутацию: отрицательный возраст считается превышением — запись
+        из будущего дала бы `warn`.
+        Ловит мутацию: `now` по умолчанию без часового пояса или не заменён
+        — вызов без `now` падает `TypeError`.
+        Ловит мутацию: ветка без `now` возвращает `ok` без сравнения срока
+        — случай `canary-delta` дал бы `ok` вместо `warn`.
+        Ловит мутацию: проверка поднимает алерт — `open_alerts` не пуст.
+        Ловит мутацию: в тексте `warn` нет возраста или предела, в тексте
+        `ok` нет возраста или предела — числа 17/14 или 7/14 не найдены.
+        """
+        assert hasattr(doctor, "check_canary_escalation_template")
+        import re
+        from datetime import datetime, timezone
+
+        def at(*parts):
+            return datetime(*parts, tzinfo=timezone.utc)
+
+        with mock.patch.object(store, "now",
+                               return_value="2026-11-20 10:00:00Z"):
+            store.insert_canary_run(
+                self.conn, "stamp", "canary-alpha", "task", 1, 0.0, 0, 1,
+                "escalated", "yes", True, False, verdict="green",
+                set_name=config.CANARY_DEFAULT_SET)
+
+        check = doctor.check_canary_escalation_template(
+            self.conn, at(2026, 12, 4, 10, 0, 0))
+        self.assertEqual(check.status, "ok", check.detail)
+        self.assertEqual(alerts.open_alerts(self.conn), [])
+
+        check = doctor.check_canary_escalation_template(
+            self.conn, at(2026, 12, 4, 10, 0, 1))
+        self.assertEqual(check.status, "warn", check.detail)
+        self.assertEqual(alerts.open_alerts(self.conn), [])
+
+        check = doctor.check_canary_escalation_template(
+            self.conn, at(2026, 12, 7, 10, 0, 0))
+        self.assertEqual(check.status, "warn", check.detail)
+        self.assertIn("2026-11-20", check.detail)
+        self.assertIn("canary-alpha", check.detail)
+        numbers = re.findall(r"\d+", check.detail)
+        self.assertIn("17", numbers, check.detail)  # возраст
+        self.assertIn("14", numbers, check.detail)  # предел
+        self.assertIn("--template canary-alpha", check.detail)
+        self.assertEqual(alerts.open_alerts(self.conn), [])
+
+        check = doctor.check_canary_escalation_template(
+            self.conn, at(2026, 11, 27, 10, 0, 0))
+        self.assertEqual(check.status, "ok", check.detail)
+        self.assertIn("2026-11-20", check.detail)
+        self.assertIn("canary-alpha", check.detail)
+        numbers = re.findall(r"\d+", check.detail)
+        self.assertIn("7", numbers, check.detail)  # возраст
+        self.assertIn("14", numbers, check.detail)  # предел
+        self.assertEqual(alerts.open_alerts(self.conn), [])
+
+        check = doctor.check_canary_escalation_template(
+            self.conn, at(2026, 11, 19, 10, 0, 0))
+        self.assertEqual(check.status, "ok", check.detail)
+        self.assertEqual(alerts.open_alerts(self.conn), [])
+
+        with mock.patch.object(store, "now",
+                               return_value="2026-01-10 10:00:00Z"):
+            store.insert_canary_run(
+                self.conn, "stamp", "canary-delta", "task", 1, 0.0, 0, 1,
+                "escalated", "yes", True, False, verdict="green",
+                set_name=config.CANARY_DEFAULT_SET)
+        check = doctor.check_canary_escalation_template(self.conn)
+        self.assertEqual(check.status, "warn", check.detail)
+        self.assertEqual(alerts.open_alerts(self.conn), [])
+
+        store.insert_canary_run(
+            self.conn, "stamp", "canary-gamma", "task", 1, 0.0, 0, 1,
+            "escalated", "yes", True, False, verdict="green",
+            set_name=config.CANARY_DEFAULT_SET)
+        check = doctor.check_canary_escalation_template(self.conn)
+        self.assertEqual(check.status, "ok", check.detail)
+        self.assertEqual(alerts.open_alerts(self.conn), [])
+
+    def test_ac3_escalation_template_takes_freshest_counted_row(self):
+        """Из пяти строк засчитывается самая свежая зелёная `default` с меткой `yes`.
+
+        Записаны: старая засчитанная `canary-old` (2026-10-01), свежая
+        засчитанная `canary-new` (2026-11-30), ещё более свежие зелёная без
+        метки `canary-plain` и красная `canary-red`, и засчитанная по полям
+        `canary-bad` с нечитаемой датой. На 2026-12-04 10:00 UTC ответ —
+        `ok` про `canary-new` от 2026-11-30, остальные шаблоны не названы.
+
+        Группа: долгоживущий
+
+        Ловит мутацию: берётся самая старая строка — `canary-old` (64 суток)
+        дала бы `warn` и попала бы в текст.
+        Ловит мутацию: самая свежая зелёная без учёта метки — в тексте
+        `canary-plain`.
+        Ловит мутацию: нечитаемая дата роняет проверку исключением либо
+        строка `canary-bad` засчитывается и попадает в текст.
+        """
+        assert hasattr(doctor, "check_canary_escalation_template")
+        from datetime import datetime, timezone
+
+        rows = (
+            # (created_at, вердикт, метка, шаблон); набор — по умолчанию
+            ("2026-10-01 10:00:00Z", "green", "yes", "canary-old"),
+            ("2026-11-30 10:00:00Z", "green", "yes", "canary-new"),
+            ("2026-12-03 10:00:00Z", "green", "no", "canary-plain"),
+            ("2026-12-03 11:00:00Z", "red", "yes", "canary-red"),
+            ("нечитаемая-дата", "green", "yes", "canary-bad"),
+        )
+        for created_at, verdict, expected, title in rows:
+            with mock.patch.object(store, "now", return_value=created_at):
+                store.insert_canary_run(
+                    self.conn, "stamp", title, "task", 1, 0.0, 0, 1,
+                    "escalated", expected, True, False, verdict=verdict,
+                    set_name=config.CANARY_DEFAULT_SET)
+
+        check = doctor.check_canary_escalation_template(
+            self.conn, datetime(2026, 12, 4, 10, 0, 0, tzinfo=timezone.utc))
+
+        self.assertEqual(check.status, "ok", check.detail)
+        self.assertIn("canary-new", check.detail)
+        self.assertIn("2026-11-30", check.detail)
+        for other in ("canary-old", "canary-plain", "canary-red",
+                      "canary-bad"):
+            self.assertNotIn(other, check.detail)
+
+    def test_ac4_escalation_template_limit_read_at_call(self):
+        """Предел берётся из `config` при каждом вызове; по умолчанию он 14 суток.
+
+        Засчитанная строка `canary-beta` от 2026-11-29 10:00:00Z, сверка на
+        2026-12-04 10:00 UTC (5 суток): под подменой предела на 3 — `warn`
+        с числами 3 и 5; без подмены — `ok` с числами 5 и 14.
+
+        Группа: долгоживущий
+
+        Ловит мутацию: литерал 14 в коде проверки вместо константы либо
+        константа захвачена при импорте подмодуля — под подменой на 3
+        ответ остался бы `ok`.
+        Ловит мутацию: значение константы не 14 — отдельное утверждение
+        о значении краснеет.
+        Ловит мутацию: в тексте `warn` или `ok` нет возраста либо предела —
+        числа 3/5 или 5/14 не найдены.
+        """
+        assert hasattr(doctor, "check_canary_escalation_template")
+        import re
+        from datetime import datetime, timezone
+        now = datetime(2026, 12, 4, 10, 0, 0, tzinfo=timezone.utc)
+
+        with mock.patch.object(store, "now",
+                               return_value="2026-11-29 10:00:00Z"):
+            store.insert_canary_run(
+                self.conn, "stamp", "canary-beta", "task", 1, 0.0, 0, 1,
+                "escalated", "yes", True, False, verdict="green",
+                set_name=config.CANARY_DEFAULT_SET)
+
+        with mock.patch.object(config, "CANARY_ESCALATION_MAX_AGE_DAYS", 3):
+            check = doctor.check_canary_escalation_template(self.conn, now)
+        self.assertEqual(check.status, "warn", check.detail)
+        numbers = re.findall(r"\d+", check.detail)
+        self.assertIn("3", numbers, check.detail)  # предел
+        self.assertIn("5", numbers, check.detail)  # возраст
+
+        check = doctor.check_canary_escalation_template(self.conn, now)
+        self.assertEqual(check.status, "ok", check.detail)
+        numbers = re.findall(r"\d+", check.detail)
+        self.assertIn("5", numbers, check.detail)  # возраст
+        self.assertIn("14", numbers, check.detail)  # предел
+
+        self.assertEqual(config.CANARY_ESCALATION_MAX_AGE_DAYS, 14)
+
 
 class TokenRepoScopeCheckTest(unittest.TestCase):
 
