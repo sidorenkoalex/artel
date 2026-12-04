@@ -1,15 +1,16 @@
 # Записка spec_auditor
 
 ## Выяснено
-- Аудит 3 (SPEC sha 37133f0d, после решения гейта №2). Решения №2.1–2.3 отражены дословно.
-- Опытом на базе d5052404 (inspect, без git): getsource(amend._rule_plank_errors) содержит size_marks и sandbox_sources; sandbox_sources есть у шести функций AC-2, size_marks нет ни у одной; amend._sandbox_sources есть — все утверждения AC-2 на базе ложны.
-- Ссылки матрицы ANSWER-1 (amend.py:292, :360, :1554, :1888; project_profile.py:713–714; guard.py:4486–4490) подтверждены.
+- Аудит 4 (SPEC sha cea98893, после решения гейта №3: строка .artel/targets.yaml в «Не входит»). Вердикт pass.
+- Опыт на базе d5052404 (python3 из рабочего каталога, без git): AC-1 — запись с size_marks: required принимается в профиле и компоненте при local=False/True (красный DID NOT RAISE); AC-3 — [] == []; AC-4/AC-5 — находки есть у pt.main и всех пяти имён subprocess; AC-2 — все утверждения на базе ложны.
+- Удаляемые имена встречаются только в 7 модулях и 5 файлах тестов зоны.
+- Перенесённая test_sandbox_source_path без метки test_ac<n>_ — record_criterion (advance_gates/acceptance.py:597) даёт None, гейт её как критерий не судит.
 
 ## Не сработало
-- `$VAR` в Bash-команде отклоняется — пути писать литералом / через python3 -c.
+- `$VAR` и `ls` в Bash отклоняются; task-rm принимает абсолютный путь файла каталога документов, относительный tasks/<id>/… — «файла нет».
 
 ## Где остановился
-- SPEC-AUDIT.md сдан: ready, concerns. Замечания: (1) строка мандата называет test_ac7/test_ac6_plank целиком — шире снимаемого; (2) матрица ANSWER-1 нумерует AC по ТЗ (AC-5/AC-6 вместо AC-4/AC-5 SPEC).
+- SPEC-AUDIT.md сдан: ready, pass; guard ок.
 
 ## Чего не хватило
 - Ничего существенного.
