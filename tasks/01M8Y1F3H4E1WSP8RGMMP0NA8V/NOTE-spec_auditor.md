@@ -1,14 +1,15 @@
-# Записка spec_auditor (аудит 5, spec_sha 6b61b5ed)
+# Записка spec_auditor (аудит 6, spec_sha e9bc35bd)
 
 ## Выяснено
-- Адреса фактов ТЗ/SPEC на 182b6161 верны (fsm_autogate 137/150/161/176/284/388, fsm 1718/1724/1758/1775/1969-1971, verify 41/67/159/189, lease 145/383, runner 1369, answer 290, artel 875/2638/2686/2795, guard 802, pull 651, merge_closing 169/507/520, fixtures 65).
-- Стенд закрытия зовёт approve в процессе (`MergeSandbox.cli` -> artel.main), подмена атрибута в песочнице действует.
-- НОВОЕ: test_ac11_unreadable_docs_ref_refuses (перечень 2) — в том же классе ArtelMergeTest, что test_ac2; ссылки документов нет/дерево не читается -> способ «планка/SPEC стенда» невозможен, нужна подмена; но требование 5 запрещает менять «прочие функции этого файла» (setUp/make_task MergeSandbox), а подмена в tests/sandbox.py накрыла бы test_ac2 (запрет требования 7). Противоречие треб. 5 и 7.
-- Гейт «красные до кода» — по записи (тестовой функции), tests_writing.py:1365-1380; AC-17 (а) отдельной функцией прошла бы на базе -> отказ.
-- `_check_failure_kind` (tests_writing.py:1087-1104) требует assert-провал; тесты test_fsm.py/test_artel.py без первой строки find_spec упадут ModuleNotFoundError/AttributeError.
+- Адреса на 182b6161 верны (merge_closing 169/507/520/734, fsm 1718/1724/1758/1775/1941/1969-1971); approve стенда — в процессе (`MergeSandbox.cli` -> artel.main, строки 357-383).
+- Решения гейта №4.1–№4.4 внесены в SPEC (треб. 5 исключение для test_ac11, треб. 7 третья форма, AC-17 одной функцией, условие find_spec на AC-11/12/13/20, AC-22(а) по тесту).
+- Опыт: гейт формы (`test_form.form_findings`) на правке test_ac2 (вызовы manual-check) + декоратор `mock.patch.object(manual_check, ...)` на test_ac11 + импорт manual_check — находок нет (`self.rng` не судится правилом случайного входа).
+- Перечни 72 и 12 = 84, совпадают с ANSWER-1.
+- Мелкое: треб. 7 разрешает разработчику применить декоратор к другому тесту перечней с перечислением в PLAN.md; решение №4.1 — «с перечислением таких тестов в SPEC».
 
 ## Где остановился
-- SPEC-AUDIT.md готов: verdict concerns, status ready, guard ок. Отклонения: 1) треб.5 vs треб.7 по test_ac11 в ArtelMergeTest; 2) AC-17 — гейт по записи, (а)+(б) одной функцией; 3) первая строка find_spec не распространена на тесты test_fsm.py/test_artel.py; 4) AC-22(а) файловый уровень vs test_ac2.
+- SPEC-AUDIT.md готов: verdict concerns, status ready, guard ок. Одно отклонение: допуск PLAN.md для третьей формы против №4.1 («перечислением в SPEC»).
+- signals взяты из миссии этого шага (в ней нет two_sided_observation.py, в прежнем аудите было).
 
 ## Чего не хватило
-- Правило per-record гейта красноты — в criterion_findings, не в skills.
+- Нет.
