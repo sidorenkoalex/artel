@@ -4,8 +4,8 @@ type: spec
 author_role: analyst
 status: ready
 schema_version: 5
-zones: orchestrator/manual_check.py, orchestrator/fsm.py, orchestrator/fsm_autogate.py, orchestrator/artel.py, tests/test_manual_check.py, tests/test_fsm.py, tests/test_fsm_autogate.py, tests/test_artel.py, tests/test_01m4m67sgneymn9f1c7xvx24xe_merge_closing.py
-budget_usd: 85
+zones: orchestrator/manual_check.py, orchestrator/fsm.py, orchestrator/fsm_autogate.py, orchestrator/artel.py, tests/test_manual_check.py, tests/test_fsm.py, tests/test_fsm_autogate.py, tests/test_artel.py, tests/test_01m4m67sgneymn9f1c7xvx24xe_merge_closing.py, tests/sandbox.py, tests/merge_outcome_sandbox.py, tests/test_01m5xzskk8gzteca2kwafhe029_ci_full_suite.py, tests/test_01m3sf7dpfgez7vyeggxgtx49e_main_ci.py, tests/test_01m6trm2ekzjv2fxp6c5yne9fc_main_ci_wait.py, tests/test_approve_acceptance_full_suite.py, tests/test_merge_outcome_module.py, tests/test_01m4begqavvwchfcw6bebb0xvt_ci_acceptance.py, tests/test_01m44ep0d47f498tee08mngbyt_merge_gate_merge_after.py, tests/test_01m48wt5x7zc7332drh85vy19d_suite_reuse.py, tests/test_01m8sy8bhp1ze2mdbvdpczab82_merge_gate.py, tests/test_01m409ynswacnfknje2x263zsd_project_docs_ref.py, tests/test_01m8q3y2vwrmr3qrsp3rkvebe4_manifest_boundaries.py, tests/test_01m45fjvgqt1k0p8hdexzx6hs7_profile_refusals.py, tests/test_01m4beg0003ch0qa1gy0pxat03_canary_suite_skip.py, tests/test_01m8mjwnehmjxq8gk74qwf2ndb_unsynced_kill.py, tests/test_branch_freshness_gate.py, tests/test_suite_lock.py, tests/test_01m484rnv3qbdy3b0m16j916zp_external_flow.py, tests/test_01m5c6qa6s3ry9ps4h9zj58wq0_canary_window.py, tests/test_01m6ezxvfg405y1btfdsgbks8e_pair_support.py, tests/test_01m6n7cykdamakenx60cbk7vqx_pair_open.py, tests/test_merge_after_module.py
+budget_usd: 95
 ---
 
 # SPEC: отметка исполнения manual-критерия — условие approve на приёмке и на гейте мержа
@@ -181,8 +181,137 @@ manual-критерии отказывает (`orchestrator/fsm_autogate.py:392`
    «приёмка: что проверит approve», сводка `acceptance.summary`, канарейка
    (`orchestrator/canary.py` `_pass_acceptance_gate`), пометки
    `skip`/`escalate`/`ci`, профиль `verify` и его команды, `reject`, прочие
-   проверки `approve` и их порядок после новой. Прочие существующие тесты
-   не меняются.
+   проверки `approve` и их порядок после новой. Существующие тесты вне
+   требований 5 и 7 не меняются.
+7. Приспособление существующих тестов (решение Оператора на гейте SPEC
+   03.12, второе решение, №2.1; перечень — ANSWER-1 от 04.12: прогон полного
+   набора `tests/` с моделью новой проверки на пине cba6a881). Каждый тест
+   обоих перечней ниже приспосабливается к новой проверке `approve` одним
+   способом без изменения утверждений: подмена
+   `manual_check.approve_refuses` → `False` в общей песочнице
+   (`tests/sandbox.py`, `tests/merge_outcome_sandbox.py`) или в подготовке
+   стенда файла; либо планка и SPEC стенда, при которых проверка законно
+   пропускает (главная причина отказа модели — «SPEC.md не прочитан», 84 из
+   96 вызовов: стенды не кладут `tasks/<id>/SPEC.md` в артефактную ветку;
+   «планка пуста» — 10; «долгоживущие не прочитаны» — 2). Выбор способа для
+   каждого теста — за разработчиком. Условия:
+   - Меняются только подготовка (песочница, `setUp`, фикстуры, помощники
+     стенда); утверждения тестов (операторы `assert` и вызовы `assert*`),
+     вызовы `approve` и их аргументы не меняются, тесты не удаляются, не
+     пропускаются и не переименовываются.
+   - Тесты второго перечня (тест зелёный, но отказ новой проверки
+     наступает раньше пути, ради которого тест написан) приспосабливаются
+     обязательно: без этого их путь молча перестаёт исполняться.
+   - Подмена в общей песочнице не действует на тест, который исполняет
+     настоящую проверку: `test_ac2_closing_retro_carries_outcome_cost_and_counters`
+     (требование 5 — он проходит за счёт вызовов `manual-check`, не подмены)
+     и разовый тест AC-16; тест песочницы вправе исполнить настоящую
+     проверку.
+   - Правку делает разработчик на `in_dev` вместе с кодом проверки: на коде
+     базы атрибута `manual_check.approve_refuses` нет, и подмена до кода
+     невозможна.
+   - `tests/test_invariants.py` в перечне нет — модель его тесты не краснит.
+     Если реализация всё же краснит его тесты — эскалация с перечнем таких
+     тестов (правка `tests/test_invariants.py` — только Оператором).
+   - Три теста `tests/test_01m4nz5w9ztkgtw7dgzqgmp2gp_two_sided_observation.py`,
+     красные в прогоне и без модели (окружение рабочей копии), к задаче не
+     относятся и не приспосабливаются.
+
+   Перечень 1 — краснеющие тесты (72, по файлам):
+   - `tests/test_01m5xzskk8gzteca2kwafhe029_ci_full_suite.py` (17):
+     `test_ac11_both_needs_both_sources_green[green-unknown-unknown]`,
+     `test_ac11_both_needs_both_sources_green[red-unknown-unknown]`,
+     `test_ac7_red_ci_job_is_honest_red_accepted_by_flag` с вариантами
+     `[failed-error]`, `[failed-failed]`, `[success-error]`,
+     `[success-failed]`; `test_ac8_unknown_ci_job_refused_by_flag_and_autogate`
+     с вариантами `[allow_failure]`, `[canceled_clean]`, `[canceled_failed]`,
+     `[failed_clean]`, `[failed_no_report]`, `[manual]`, `[no_job]`,
+     `[report_empty]`, `[report_none]`, `[running]`, `[skipped]`.
+   - `tests/test_01m3sf7dpfgez7vyeggxgtx49e_main_ci.py` (9):
+     `MergeGuardAfterSnapshotTest::test_ac1_clean_snapshot_merges_as_before`,
+     `MergeGuardAfterSnapshotTest::test_ac1_guard_violation_after_snapshot_refuses_before_push`,
+     `MergeGuardAfterSnapshotTest::test_ac1_guard_warnings_do_not_stop_merge`,
+     `MergeWaitsForMainCiTest::test_ac4_green_after_running_is_reported_green`,
+     `MergeWaitsForMainCiTest::test_ac4_red_is_reported_with_failed_checks`,
+     `MergeWaitsForMainCiTest::test_ac4_unfinished_ci_is_reported_after_15_to_20_minutes`,
+     `NextMergeRefusedOnRedMainTest::test_ac5_fixes_main_lifts_the_check_only_for_named_task`,
+     `NextMergeRefusedOnRedMainTest::test_ac5_red_main_refuses_next_merge`,
+     `RedMergeThenDocCommitTest::test_ac6_red_merge_then_doc_commit_keeps_main_red`.
+   - `tests/test_01m6trm2ekzjv2fxp6c5yne9fc_main_ci_wait.py` (9):
+     `test_ac1_after_merge_reads_new_head_once_without_pause`,
+     `test_ac2_next_merge_waits_running_main_until_green`,
+     `test_ac3_running_then_red_main_refuses_merge`,
+     `test_ac4_running_main_past_limit_refuses_counted_from_wait_start`,
+     `test_ac5_fixes_main_skips_waiting_and_records_reason`,
+     `test_ac6_unknown_main_passes_without_wait`,
+     `test_ac7_wait_moves_from_after_merge_to_next_merge`,
+     `test_ac8_gh_failure_during_wait_passes_at_once`,
+     `test_ac9_docs_ref_synced_when_main_wait_polls`.
+   - `tests/test_approve_acceptance_full_suite.py` (6):
+     `ApproveAcceptRedFlagTest::test_flag_is_not_needed_and_not_recorded_on_a_green_suite`,
+     `ApproveAcceptRedFlagTest::test_flag_with_reason_passes_and_journals_the_reason`,
+     `ApproveRedFullSuiteTest::test_green_suite_passes_to_merge_gate`,
+     `ApproveRedFullSuiteTest::test_red_suite_refuses_and_keeps_the_task_in_acceptance`,
+     `ApproveRedFullSuiteTest::test_refusal_names_the_flag_as_the_way_out`,
+     `ApproveWithoutWorktreeTest::test_missing_worktree_skips_the_run_with_a_named_record`.
+   - `tests/test_merge_outcome_module.py` (6):
+     `test_ac14_test_profile_and_multi_component_keep_prior_results`,
+     `test_ac2_finding_without_mandate_escalates_merge`,
+     `test_ac3_prepare_failures_keep_merge_gate_without_push`,
+     `test_ac7_base_is_merge_base_with_fetched_main_not_diff_base`,
+     `test_ac7_canary_from_db_and_in_dev_base_is_diff_base`,
+     `test_ac7_doc_only_lag_runs_gate_with_merge_base`.
+   - `tests/test_01m4begqavvwchfcw6bebb0xvt_ci_acceptance.py` (5):
+     `CiAcceptanceTest::test_ac1_matching_green_ci_skips_local_suite`,
+     `CiAcceptanceTest::test_ac2_accepted_ci_is_recorded_on_transition_and_card`,
+     `CiAcceptanceTest::test_ac3_different_tree_runs_local_suite_with_one_line_reason`,
+     `CiAcceptanceTest::test_ac5_ci_no_answer_runs_local_suite_with_reason`,
+     `CiAcceptanceTest::test_ac6_fresh_suite_always_runs_locally`.
+   - `tests/test_01m44ep0d47f498tee08mngbyt_merge_gate_merge_after.py` (4):
+     `MergeGateDoneDependenciesTest::test_ac8_done_dependencies_merge_through_busy_window`,
+     `MergeGateDoneDependenciesTest::test_ac8_without_field_merges_as_before`,
+     `MergeGateKilledDependencyTest::test_ac7_killed_dependency_names_mandate_channel`,
+     `MergeGateUnfinishedDependencyTest::test_ac6_unfinished_dependency_refuses_before_merge_window`.
+   - `tests/test_01m48wt5x7zc7332drh85vy19d_suite_reuse.py` (4):
+     `ApproveReuseTest::test_ac11_fresh_flag_replaces_saved_result`,
+     `ApproveReuseTest::test_ac1_approve_reuses_autogate_failure`,
+     `ApproveReuseTest::test_ac2_approve_refusal_names_original_result`,
+     `ApproveReuseTest::test_ac3_accept_red_uses_same_failure_and_records_reason`.
+   - `tests/test_01m8sy8bhp1ze2mdbvdpczab82_merge_gate.py` (3):
+     `test_ac4_merge_gate_follows_main_line_status` с вариантами
+     `[finished_failure-red]`, `[finished_success-green]`,
+     `[unfinished-running]`.
+   - `tests/test_01m409ynswacnfknje2x263zsd_project_docs_ref.py` (2):
+     `ArtelOutcomesKeptTest::test_ac9_artel_unsynced_ref_refused_by_merge_gate_kill_and_doctor`,
+     `MergeGateReadsProjectTest::test_ac6_project_ref_unsynced_refuses_merge_gate`.
+   - `tests/test_01m8q3y2vwrmr3qrsp3rkvebe4_manifest_boundaries.py` (2):
+     `test_ac4_changed_function_refused_at_every_boundary` с вариантами
+     `[удалена функция-expected1]` и `[удалён файл-expected2]` (в
+     идентификаторе pytest кириллица экранирована `\uXXXX`).
+   - `tests/test_01m45fjvgqt1k0p8hdexzx6hs7_profile_refusals.py` (1):
+     `UnresolvedContextTest::test_ac9_merge_approve_refused_context_unresolved`.
+   - `tests/test_01m4beg0003ch0qa1gy0pxat03_canary_suite_skip.py` (1):
+     `AutogateSkipTest::test_ac3_disabled_flag_runs_suite_on_ordinary_path`.
+   - `tests/test_01m8mjwnehmjxq8gk74qwf2ndb_unsynced_kill.py` (1):
+     `test_ac5_merge_gate_still_refuses_unsynced_ref`.
+   - `tests/test_branch_freshness_gate.py` (1):
+     `BranchFreshnessGateTest::test_approve_refuses_when_spec_read_fails_after_missing_plank`.
+   - `tests/test_suite_lock.py` (1):
+     `ApproveNotStartedTest::test_accept_red_does_not_pass_a_run_that_never_started`.
+
+   Перечень 2 — зелёные тесты, в которых отказ новой проверки наступил
+   раньше их собственного пути (12):
+   - `tests/test_01m409ynswacnfknje2x263zsd_project_docs_ref.py::MergeGateReadsProjectTest::test_ac6_pult_ref_state_does_not_decide_merge_gate`;
+   - `tests/test_01m409ynswacnfknje2x263zsd_project_docs_ref.py::NoFixationRepoTest::test_ac1_no_path_creates_fixation_repo_of_project`;
+   - `tests/test_01m484rnv3qbdy3b0m16j916zp_external_flow.py::RemoteAndBaseResolutionTest::test_ac7_unreadable_entry_pull_and_merge_do_not_touch_pult_origin`;
+   - `tests/test_01m4begqavvwchfcw6bebb0xvt_ci_acceptance.py::CiAcceptanceTest::test_ac4_bad_ci_or_stale_branch_runs_local_suite`;
+   - `tests/test_01m4m67sgneymn9f1c7xvx24xe_merge_closing.py::ArtelMergeTest::test_ac11_unreadable_docs_ref_refuses`;
+   - `tests/test_01m5c6qa6s3ry9ps4h9zj58wq0_canary_window.py::CanaryWindowTest::test_ac12_external_task_and_other_set_do_not_hold_merge`;
+   - `tests/test_01m5xzskk8gzteca2kwafhe029_ci_full_suite.py::test_ac12_ci_mode_never_runs_local_suite`
+     с вариантами `[green]`, `[red]`, `[unknown]`;
+   - `tests/test_01m6ezxvfg405y1btfdsgbks8e_pair_support.py::test_ac2_github_target_human_actions_refuse[approve]`;
+   - `tests/test_01m6n7cykdamakenx60cbk7vqx_pair_open.py::test_ac1_github_people_actions_not_refused_without_gh_and_network[approve]`;
+   - `tests/test_merge_after_module.py::test_ac3_merge_gate_of_dependent_does_not_refuse_on_parent`.
 
 ## Критерии приёмки
 
@@ -469,20 +598,41 @@ AC-21. (разовый, в документах задачи — планка; �
 `DocsSandbox.setUp`, строка 169 файла на пине 182b6161) подменён литералом
 зерна, при котором число пометок manual планки стенда (`manual`, строка 520)
 не меньше 1; что при этом зерне `manual >= 1`, тест удостоверяет сам (способ
-— на выбор автора тестов). Функция зелёная. До кода тест красный: команды
+— на выбор автора тестов). Функция зелёная, и за время прогона настоящая
+`orchestrator.manual_check.approve_refuses` вызвана хотя бы раз (подмена
+приспособления требования 7 на эту функцию не действует; способ записи
+вызова — на выбор автора тестов). До кода тест красный: команды
 `manual-check` нет, утверждение успеха её вызова падает. Правка самого файла
-стенда этим критерием не заказывается — подмена делается только на время
-разового прогона. Ловит мутацию: правка ослабила утверждения; прогон при
-manual = 0 проходит без отметок. Критерий без строки поверхности: он
-прогоняет существующий тест на заданном входе, а не правило кода.
+стенда этим критерием не заказывается — подмена зерна делается только на
+время разового прогона. Ловит мутацию: правка ослабила утверждения; прогон
+при manual = 0 проходит без отметок; тест проходит за счёт подмены проверки
+в песочнице, а не отметок. Критерий без строки поверхности: он прогоняет
+существующий тест на заданном входе, а не правило кода.
+
+AC-22. (разовый, в документах задачи — планка; требование 7) первой строкой
+утверждает `importlib.util.find_spec("orchestrator.manual_check") is not None`
+(на коде базы модуля нет — тест красный провалом проверки). Затем:
+(а) для каждого файла перечней 1 и 2 требования 7 и для каждой тестовой
+функции и метода из перечней набор утверждений (операторы `assert` и вызовы
+`assert*`, сравнение синтаксических деревьев) на базе и в коде задачи
+совпадает, и ни один тест перечней не удалён, не переименован и не помечен
+пропуском; (б) pytest-прогон с пределом времени в рабочей копии кода всех
+84 тестов перечней 1 и 2 — все зелёные, и ни один вызов
+`orchestrator.manual_check.approve_refuses` за время прогона не вернул
+`True` (способ записи вызовов — на выбор автора тестов). Ловит мутацию:
+краснеющий тест «починен» правкой утверждения; тест перечня 2 остаётся
+зелёным, но его путь отрезан отказом новой проверки; тест удалён или
+пропущен. Критерий без строки поверхности: его предмет — состав и
+исполнение существующих файлов `tests/`, а не правило кода.
 
 ## Зелёный с рождения
 - AC-17 — сравнение синтаксического дерева правленой функции с базой проходит на ветке после шага автора тестов, до кода разработчика (второе решение гейта SPEC 03.12, №2).
 
 ## Оценка объёма и деление
-Сработавшие сигналы: файлов зоны 9 (порог 5); критериев приёмки 20 (порог
-10; AC-18–AC-20 добавлены решением Оператора на гейте SPEC 03.12);
-`budget_usd` 85 (порог 60).
+Сработавшие сигналы: файлов зоны 32 (порог 5; 23 из них — приспособление
+существующих тестов по требованию 7, ANSWER-1); критериев приёмки 22 (порог
+10; AC-18–AC-20 добавлены решением Оператора на гейте SPEC 03.12, AC-22 —
+решением №2.1 и ANSWER-1); `budget_usd` 95 (порог 60).
 
 **Обоснование монолита** (материал для решения Оператора; решение и
 строку «монолит принят Оператором …» вписывает Оператор):
@@ -499,13 +649,20 @@ manual = 0 проходит без отметок. Критерий без ст�
   AC-14, AC-15, AC-18, AC-19) — мержима отдельно как неиспользуемый код, но вторая часть
   без неё не имеет смысла, а деление добавляет полный второй круг шагов
   (analyst, аудит, test_author, developer, ревью) к задаче приоритета 1.
+- Приспособление существующих тестов (требование 7) неотделимо от
+  подключения проверки: до подключения его подмене не на что действовать
+  (атрибута `manual_check.approve_refuses` нет), после подключения без него
+  красны 72 теста перечня 1 — ни одна часть без другой не мержима с
+  зелёным набором.
   Альтернатива нарезкой: часть 1 — `orchestrator/manual_check.py`,
   `orchestrator/fsm_autogate.py`, `tests/test_manual_check.py`,
   `tests/test_fsm_autogate.py`; часть 2 (после части 1) —
   `orchestrator/fsm.py`, `orchestrator/artel.py`, `tests/test_fsm.py`,
   `tests/test_artel.py`, `tests/test_01m4m67sgneymn9f1c7xvx24xe_merge_closing.py`.
-- Рамка Оператора в ТЗ — $100, задача сформулирована одной; бюджет 85 —
-  класс «больше 15 критериев или 8 и более файлов».
+- Рамка Оператора в ТЗ — $100, задача сформулирована одной; бюджет 95 —
+  класс «больше 15 критериев или 8 и более файлов» (~85) плюс механическая
+  правка подготовки 23 файлов тестов по требованию 7, в пределах рамки и
+  потолка ролей.
 
 ## Не входит
 - Снятие отказа автогейта при manual-критерии с отметкой `pass` (автогейт
@@ -529,13 +686,20 @@ manual = 0 проходит без отметок. Критерий без ст�
   `_approve_acceptance`, `_approve_merge_gate`, `_plank_sources`,
   `_plank_rule`, `in_repo`, `task_repo`, `journal`, `task_steps`,
   `run_task_command`, `in_role_environment`, `green_birth_stop_reason` не
-  меняются), `scripts/` (в том числе `scripts/guard.py`), `tests/sandbox.py`,
-  `tests/fixtures.py`, `tests/test_invariants.py`,
+  меняются), `scripts/` (в том числе `scripts/guard.py`),
+  `tests/fixtures.py`, `tests/test_invariants.py` (краснеет от реализации —
+  эскалация, требование 7),
   `tests/test_01m5m0kqpv0fj9nsmdcq3xb76w_help_registry.py` (существующий тест
   справки держит требование 4 о строке в «Команды:» без правки),
-  `docs/stack.md` — только чтение.
+  `docs/stack.md` — только чтение. Существующие тесты вне перечней
+  требования 7 и вне требования 5 не меняются.
+- Повторный прогон полного набора `tests/` для пересборки перечня
+  требования 7 (перечень дан ANSWER-1 по прогону на пине cba6a881).
+- Тесты `tests/test_01m4nz5w9ztkgtw7dgzqgmp2gp_two_sided_observation.py`,
+  красные и без новой проверки.
 - Раздел «Меняемое поведение» не нужен: правка теста AC-17 добавляет вызовы
-  и утверждения их успеха, литералы существующих утверждений не меняются.
+  и утверждения их успеха, приспособление требования 7 меняет только
+  подготовку тестов; литералы существующих утверждений не меняются.
 - Полный зелёный набор `tests/` и CI ветки — их держит пульт.
 
 ## Материалы
@@ -553,5 +717,8 @@ manual = 0 проходит без отметок. Критерий без ст�
   `orchestrator/artel.py:2795` (`verify-ok`/`verify-fail`).
 - Подтяжки main на кодовой ветке: `orchestrator/fsm_autogate.py:108`
   `_acceptance_pull_merge_commits`.
+- Перечень приспосабливаемых тестов и причины отказа модели:
+  `tasks/01M8Y1F3H4E1WSP8RGMMP0NA8V/ANSWER-1.md` (прогон 04.12.2026, пин
+  cba6a881, 81 failed / 11995 passed).
 - Примечание: в преамбуле критериев ТЗ разовый тест с настоящим git назван
   «AC-14» — по содержанию это AC-16 ТЗ; в SPEC ссылка исправлена.
