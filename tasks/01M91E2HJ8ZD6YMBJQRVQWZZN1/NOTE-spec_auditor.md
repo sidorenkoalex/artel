@@ -1,16 +1,17 @@
-# Записка аудитора SPEC
+# Записка аудитора SPEC (круг 2, spec_sha 1bfb98b5)
 
 ## Выяснено
-- Факты SPEC о коде подтверждены: store.py:2150/2168 (порядок created_at DESC, id DESC), store.py:37-38 (формат now), canary.py:341-342/435/2269/2316/2079/269, config.py:525/588/805, cli.py:276-280 (canary-trigger перед canary-live), cli.py:383-387 (выход только по fail), model_tariffs.py:72/90, alerts.open_alerts(conn, kind=None) — alerts.py:111.
-- Опыт sqlite: «нечитаемая-дата» сортируется ПЕРВОЙ в ORDER BY created_at DESC (кириллица > цифр) — AC-3 этим и ловит «первая строка».
-- Опыт datetime: 14 сут ровно → .days=14, > timedelta(14) False; +1 с → True, .days=14; дата из будущего → -1.
-- Тестов, чувствительных к числу/порядку строк all_checks или к отсутствию таблицы canary_runs после doctor, не нашёл.
+- Факты круга 1 подтверждены повторно: store.py:2105-2169 (insert_canary_run берёт now(), green_canary_runs ORDER BY created_at DESC, id DESC), alerts.py:111 open_alerts(conn, kind=None), cli.py:276-280 (canary-trigger :277, canary-live :280).
+- doctor.Check = namedtuple("Check", "name status detail") — orchestrator/doctor/__init__.py:119; SPEC в строках поверхности пишет Check(name, status, text) — поля `text` нет.
+- Решения 1–4 гейта внесены в SPEC; числа AC-2/AC-4 (17/14, 7/14, 5/3, 5/14) различимы на датах 2026-11-20 и 2026-11-29.
+- Пробел: ветка now=None проверена только на свежей строке (ok); мутацию «по умолчанию возраст не превышает предел» (all_checks зовёт только без now) не ловит ни один критерий.
+- Существующие тесты не ломаются: test_doctor.py:238 ждёт только отсутствия [FAIL]/«DOCTOR: ок» (warn не мешает).
 
 ## Не сработало
-- `ls` в zsh не находится; список каталога — `echo *`.
+- Bash с `cd …;` и `W=…;` отклоняется — пользоваться Read и абсолютными путями.
 
 ## Где остановился
-- SPEC-AUDIT.md написан, verdict concerns (ветка now=None с засчитанной строкой не покрыта; проверка алерта только kind trigger; части текстов треб. 5 не проверены).
+- SPEC-AUDIT.md: verdict concerns, 2 отклонения.
 
 ## Чего не хватило
 - Нет.
