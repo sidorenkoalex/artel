@@ -10,8 +10,8 @@ from scripts import guard
 
 from .. import (acceptance, artifact_branch, artifacts, checkpoint, config,
                 cycle_hint, fixation, github_adapter, gitcmd, knowledge_cards,
-                project_profile, repo_context, store, targets, workspace,
-                yamlmini)
+                project_profile, repo_context, store, targets, test_lint,
+                workspace, yamlmini)
 from ..reporters import outcome
 from . import module_code
 from ._base import GateRefusal
@@ -522,12 +522,7 @@ def _tests_writing_test_groups_gate(acc_tdir, task_id: str, profile, *,
               + guard.long_lived_errors_from_files(
                   files, task_id, network_addresses=network_addresses,
                   project_imports=_project_imports(task_id, profile),
-                  rule=rule,
-                  # Файлы планки правилам размера не подлежат (их группа
-                  # не «долгоживущий»); флаг и дерево — для единообразия.
-                  size_marks=project_profile.size_marks_required(profile),
-                  sandbox_sources=guard.sandbox_sources_from_dir(
-                      workspace.path(task_id)))
+                  rule=rule)
               # Запреты в тексте файлов с меткой `AC-<n>: ` (SPEC
               # 01M5AQH8M2DKBV30NBY86J34A7, требование 7).
               + guard.plank_ban_errors(files, rule))
@@ -664,9 +659,25 @@ def _diff_entry_error(task_id: str, status: str, path: str,
     return None
 
 
+def new_file_random_input_errors(path: str, text: str) -> list[str]:
+    """Находки правила «случайный вход без закреплённого зерна»
+    (`test_lint.random_input_findings`) нового файла `path` без базы — те же
+    строки «<путь>::<функция>: <текст>», что даёт узел гейта формы
+    (`test_form.form_findings`). Текст, который не разбирается, — пустой
+    список: ошибку разбора нового файла называет сухой сбор на выходе
+    (SPEC 01M8ZJQTZ2HGTWF4VN80DT279B, требование 1)."""
+    try:
+        found = test_lint.random_input_findings(text, path)
+    except SyntaxError:
+        return []
+    return [f"{key}: {finding}" for key, texts in found.items()
+            for finding in texts]
+
+
 def _tests_writing_long_lived_gate(task_id: str, code_branch: str, entries,
                                    files: dict[str, str], profile, *,
-                                   network_addresses: bool = True
+                                   network_addresses: bool = True,
+                                   random_input: bool = False
                                    ) -> GateRefusal | None:
     """Гейт «только добавление» на выходе из `tests_writing` (SPEC
     01M3N3Z1ZHTGMSQZ4SNRYNJ2SJ, требования 2-3; ADR-0020, п. 7 — второй
@@ -686,7 +697,12 @@ def _tests_writing_long_lived_gate(task_id: str, code_branch: str, entries,
     файл по шаблону; изменённый — правилом `guard.appended_test_functions`
     по байтам блобов базы и головы, а при его ошибках проверки добавленных
     функций не выполняются; без ошибок — каждая добавленная функция своими
-    проверками и формой (`test_form.form_findings`)."""
+    проверками и формой (`test_form.form_findings`).
+
+    `random_input` — правило случайного входа для каждого нового файла
+    (`new_file_random_input_errors`) до закрепления тестов; `fsm_advance`
+    передаёт условие гейта формы (`test_form.applies`: артель и не
+    канарейка; SPEC 01M8ZJQTZ2HGTWF4VN80DT279B, требование 2)."""
     from . import test_form  # цикл: test_form → test_integrity → two_sided → здесь
     modules = guard.module_test_files(_task_zones(task_id))
     errors = []
@@ -744,21 +760,12 @@ def _tests_writing_long_lived_gate(task_id: str, code_branch: str, entries,
                 errors.append(f"{path}: путь уже существует в {main_ref}")
             errors += guard.long_lived_group_errors(
                 [(path, files[path])], profile.long_lived_dir, rule)
-        # Метка размера (ADR-0032 п. 2): перечень песочниц — из дерева той
-        # же головы кодовой ветки, что и проверяемые файлы.
-        size_marks = project_profile.size_marks_required(profile)
-        sandbox_sources = (project_profile.sandbox_sources_at(code_branch, repo)
-                           if size_marks else {})
-        if sandbox_sources is None:
-            return _long_lived_git_refusal(
-                task_id, f"модули песочниц tests/ на голове {code_branch} не "
-                         f"прочитаны — git не ответил, проверка метки "
-                         f"размера невозможна")
+            if random_input:
+                errors += new_file_random_input_errors(path, files[path])
         errors += guard.long_lived_errors_from_files(
             sorted(files.items()), task_id,
             network_addresses=network_addresses,
-            project_imports=_project_imports(task_id, profile), rule=rule,
-            size_marks=size_marks, sandbox_sources=sandbox_sources)
+            project_imports=_project_imports(task_id, profile), rule=rule)
         errors += guard.plank_ban_errors(sorted(files.items()), rule)
         if workspace.on_task_branch(task_id, code_branch) is not True:
             errors.append(f"рабочая копия кодовой ветки {code_branch} не "

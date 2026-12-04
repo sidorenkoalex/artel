@@ -12,11 +12,20 @@ from unittest import mock
 
 from orchestrator import (acceptance, ci, config, fixation, fsm, gates,
                           github_adapter, pull, store, workspace)
+from orchestrator import manual_check
 from tests.sandbox import LightTransitionSandbox, RealGitSandbox
 
 
 class CiAcceptanceTest(RealGitSandbox):
     """Публичный `approve` в отдельном git-репозитории с подменённым `gh`."""
+
+    @classmethod
+    def setUpClass(cls):
+        # Отметки manual-критериев (SPEC 01M8Y1F3H4E1WSP8RGMMP0NA8V) — не
+        # предмет стенда: SPEC.md и планки в ссылке документов нет.
+        super().setUpClass()
+        cls.enterClassContext(mock.patch.object(
+            manual_check, "approve_refuses", return_value=False))
 
     def setUp(self):
         super().setUp()

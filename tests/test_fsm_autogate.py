@@ -500,6 +500,324 @@ class FullSuiteRefusalDetailTest(TmpRootTest):
         self.assertIn("307 passed in 70.11s", suite_lines[0])
         self.assertIn("fullsuite", suite_lines[0])
 
+    def test_ac15_manual_numbers_read_every_py_file_without_skip_and_ci(self):
+        """Номера manual-критериев планки читаются из всех `*.py` каталога
+        приёмочных тестов, без пометок `skip` и `ci`.
+
+        Группа: долгоживущий
+
+        Сценарий: задача проекта по умолчанию без `tests_locked_sha`, SPEC
+        версии 5 без `skip_tests`; в `test_a.py` — `manual` AC-3 и `skip`
+        AC-2, в `helper.py` — `manual` AC-1 и `ci` AC-4.
+
+        Ловит мутацию: в номера попадают `skip`/`ci` (AC-2, AC-4 в
+        списке); читаются только файлы `test_*.py` (AC-1 выпадает);
+        исключение пустой планки шире `requires_ac_markup` (SPEC версии 5
+        даёт `([], None)`).
+        """
+        self.assertTrue(hasattr(fsm_autogate, "acceptance_manual_numbers"),
+                        "функции ещё нет")
+        from tests.sandbox import declared_artel_profile
+        self.enterContext(declared_artel_profile())
+        conn = store.db()
+        store.create_schema(conn)
+        store.insert_task(conn, self.TASK, "Задача", "acceptance", CODE_BRANCH,
+                          config.DEFAULT_TARGET, 25.0)
+        t = store.get_task(conn, self.TASK)
+        plank = "/".join(("tasks", self.TASK, "acceptance_tests"))
+        texts = {
+            f"{plank}/test_a.py": ("# AC-3: manual — проверка руками.\n"
+                                   "# AC-2: skip — обоснование пропуска.\n"),
+            f"{plank}/helper.py": ("# AC-1: manual — вторая проверка руками.\n"
+                                   "# AC-4: ci — CI ветки зелёный.\n"),
+            "/".join(("tasks", self.TASK, "SPEC.md")): (
+                "---\ntask: T001\ntype: spec\nauthor_role: analyst\n"
+                "status: ready\nschema_version: 5\n---\n\n# SPEC\n"),
+        }
+
+        def show(task_id, rev, rel):
+            return (texts[rel], "") if rel in texts else (None, "нет файла")
+
+        with mock.patch.object(fsm_autogate.artifact_source, "resolve",
+                               return_value=(f"artifact/{self.TASK}", True)), \
+             mock.patch.object(fsm_autogate.artifact_branch, "ls_tree",
+                               return_value=[f"{plank}/test_a.py",
+                                             f"{plank}/helper.py"]), \
+             mock.patch.object(fsm_autogate.artifact_branch, "show",
+                               side_effect=show):
+            result = fsm_autogate.acceptance_manual_numbers(conn, self.TASK, t)
+
+        self.assertEqual(result, ([1, 3], None))
+
+    def test_ac18_empty_plank_directory_gives_reason(self):
+        """Пустой каталог приёмочных тестов при SPEC версии 5 — причина
+        вторым элементом, а не пустой перечень без причины.
+
+        Группа: долгоживущий
+
+        Ловит мутацию: пустая планка читается как «manual-критериев нет» —
+        `([], None)`, и `approve` проходит без проверки.
+        """
+        self.assertTrue(hasattr(fsm_autogate, "acceptance_manual_numbers"),
+                        "функции ещё нет")
+        from tests.sandbox import declared_artel_profile
+        self.enterContext(declared_artel_profile())
+        conn = store.db()
+        store.create_schema(conn)
+        store.insert_task(conn, self.TASK, "Задача", "acceptance", CODE_BRANCH,
+                          config.DEFAULT_TARGET, 25.0)
+        t = store.get_task(conn, self.TASK)
+        spec_rel = "/".join(("tasks", self.TASK, "SPEC.md"))
+        spec = ("---\ntask: T001\ntype: spec\nauthor_role: analyst\n"
+                "status: ready\nschema_version: 5\n---\n\n# SPEC\n")
+
+        def show(task_id, rev, rel):
+            return (spec, "") if rel == spec_rel else (None, "нет файла")
+
+        with mock.patch.object(fsm_autogate.artifact_source, "resolve",
+                               return_value=(f"artifact/{self.TASK}", True)), \
+             mock.patch.object(fsm_autogate.artifact_branch, "ls_tree",
+                               return_value=[]), \
+             mock.patch.object(fsm_autogate.artifact_branch, "show",
+                               side_effect=show):
+            numbers, reason = fsm_autogate.acceptance_manual_numbers(
+                conn, self.TASK, t)
+
+        self.assertEqual(numbers, [])
+        self.assertIsInstance(reason, str)
+        self.assertTrue(reason.strip(), reason)
+
+    def test_ac18_unanswered_ls_tree_gives_reason(self):
+        """`ls_tree` не ответил (`None`) — причина вторым элементом.
+
+        Группа: долгоживущий
+
+        Ловит мутацию: `None` от `ls_tree` молча заменён пустым списком и
+        прочитан как «manual-критериев нет» — `approve` проходит без
+        проверки.
+        """
+        self.assertTrue(hasattr(fsm_autogate, "acceptance_manual_numbers"),
+                        "функции ещё нет")
+        from tests.sandbox import declared_artel_profile
+        self.enterContext(declared_artel_profile())
+        conn = store.db()
+        store.create_schema(conn)
+        store.insert_task(conn, self.TASK, "Задача", "acceptance", CODE_BRANCH,
+                          config.DEFAULT_TARGET, 25.0)
+        t = store.get_task(conn, self.TASK)
+        spec_rel = "/".join(("tasks", self.TASK, "SPEC.md"))
+        spec = ("---\ntask: T001\ntype: spec\nauthor_role: analyst\n"
+                "status: ready\nschema_version: 5\n---\n\n# SPEC\n")
+
+        def show(task_id, rev, rel):
+            return (spec, "") if rel == spec_rel else (None, "нет файла")
+
+        with mock.patch.object(fsm_autogate.artifact_source, "resolve",
+                               return_value=(f"artifact/{self.TASK}", True)), \
+             mock.patch.object(fsm_autogate.artifact_branch, "ls_tree",
+                               return_value=None), \
+             mock.patch.object(fsm_autogate.artifact_branch, "show",
+                               side_effect=show):
+            _numbers, reason = fsm_autogate.acceptance_manual_numbers(
+                conn, self.TASK, t)
+
+        self.assertIsInstance(reason, str)
+        self.assertTrue(reason.strip(), reason)
+
+    def test_ac18_unread_plank_file_reason_names_its_path(self):
+        """Текст одного из двух файлов планки не прочитан — причина
+        вторым элементом называет путь этого файла.
+
+        Группа: долгоживущий
+
+        Ловит мутацию: непрочитанный файл планки молча пропущен — его
+        manual-пометка не видна, а `approve` проходит по номерам второго
+        файла.
+        """
+        self.assertTrue(hasattr(fsm_autogate, "acceptance_manual_numbers"),
+                        "функции ещё нет")
+        from tests.sandbox import declared_artel_profile
+        self.enterContext(declared_artel_profile())
+        conn = store.db()
+        store.create_schema(conn)
+        store.insert_task(conn, self.TASK, "Задача", "acceptance", CODE_BRANCH,
+                          config.DEFAULT_TARGET, 25.0)
+        t = store.get_task(conn, self.TASK)
+        plank = "/".join(("tasks", self.TASK, "acceptance_tests"))
+        unread = f"{plank}/test_b.py"
+        texts = {
+            f"{plank}/test_a.py": "# AC-3: manual — проверка руками.\n",
+            "/".join(("tasks", self.TASK, "SPEC.md")): (
+                "---\ntask: T001\ntype: spec\nauthor_role: analyst\n"
+                "status: ready\nschema_version: 5\n---\n\n# SPEC\n"),
+        }
+
+        def show(task_id, rev, rel):
+            return (texts[rel], "") if rel in texts else (None, "нет файла")
+
+        with mock.patch.object(fsm_autogate.artifact_source, "resolve",
+                               return_value=(f"artifact/{self.TASK}", True)), \
+             mock.patch.object(fsm_autogate.artifact_branch, "ls_tree",
+                               return_value=[f"{plank}/test_a.py", unread]), \
+             mock.patch.object(fsm_autogate.artifact_branch, "show",
+                               side_effect=show):
+            _numbers, reason = fsm_autogate.acceptance_manual_numbers(
+                conn, self.TASK, t)
+
+        self.assertIsInstance(reason, str)
+        self.assertIn(unread, reason)
+
+    def test_ac18_skip_tests_spec_with_empty_plank_is_legal(self):
+        """SPEC с `skip_tests` и пустой каталог приёмочных тестов —
+        `([], None)`: законно пустая планка без причины.
+
+        Группа: долгоживущий
+
+        Ловит мутацию: исключение законно пустой планки не исполнено —
+        задача с пропущенной стадией тестов получает вечный отказ
+        `approve`.
+        """
+        self.assertTrue(hasattr(fsm_autogate, "acceptance_manual_numbers"),
+                        "функции ещё нет")
+        from tests.sandbox import declared_artel_profile
+        self.enterContext(declared_artel_profile())
+        conn = store.db()
+        store.create_schema(conn)
+        store.insert_task(conn, self.TASK, "Задача", "acceptance", CODE_BRANCH,
+                          config.DEFAULT_TARGET, 25.0)
+        t = store.get_task(conn, self.TASK)
+        spec_rel = "/".join(("tasks", self.TASK, "SPEC.md"))
+        spec = ("---\ntask: T001\ntype: spec\nauthor_role: analyst\n"
+                "status: ready\nschema_version: 5\n"
+                "skip_tests: задача без проверяемого поведения\n---\n\n# SPEC\n")
+
+        def show(task_id, rev, rel):
+            return (spec, "") if rel == spec_rel else (None, "нет файла")
+
+        with mock.patch.object(fsm_autogate.artifact_source, "resolve",
+                               return_value=(f"artifact/{self.TASK}", True)), \
+             mock.patch.object(fsm_autogate.artifact_branch, "ls_tree",
+                               return_value=[]), \
+             mock.patch.object(fsm_autogate.artifact_branch, "show",
+                               side_effect=show):
+            result = fsm_autogate.acceptance_manual_numbers(conn, self.TASK, t)
+
+        self.assertEqual(result, ([], None))
+
+    def test_ac18_old_schema_spec_with_empty_plank_is_legal(self):
+        """SPEC версии 1 без `skip_tests` и пустой каталог — `([], None)`:
+        предикат законно пустой планки — `guard.requires_ac_markup`.
+
+        Группа: долгоживущий
+
+        Ловит мутацию: исключение пустой планки сведено к `skip_tests` —
+        задача со SPEC версии ниже 2 получает вечный отказ `approve`.
+        """
+        self.assertTrue(hasattr(fsm_autogate, "acceptance_manual_numbers"),
+                        "функции ещё нет")
+        from tests.sandbox import declared_artel_profile
+        self.enterContext(declared_artel_profile())
+        conn = store.db()
+        store.create_schema(conn)
+        store.insert_task(conn, self.TASK, "Задача", "acceptance", CODE_BRANCH,
+                          config.DEFAULT_TARGET, 25.0)
+        t = store.get_task(conn, self.TASK)
+        spec_rel = "/".join(("tasks", self.TASK, "SPEC.md"))
+        spec = ("---\ntask: T001\ntype: spec\nauthor_role: analyst\n"
+                "status: ready\nschema_version: 1\n---\n\n# SPEC\n")
+
+        def show(task_id, rev, rel):
+            return (spec, "") if rel == spec_rel else (None, "нет файла")
+
+        with mock.patch.object(fsm_autogate.artifact_source, "resolve",
+                               return_value=(f"artifact/{self.TASK}", True)), \
+             mock.patch.object(fsm_autogate.artifact_branch, "ls_tree",
+                               return_value=[]), \
+             mock.patch.object(fsm_autogate.artifact_branch, "show",
+                               side_effect=show):
+            result = fsm_autogate.acceptance_manual_numbers(conn, self.TASK, t)
+
+        self.assertEqual(result, ([], None))
+
+    def test_ac18_unread_spec_gives_reason(self):
+        """SPEC.md задачи не прочитан из артефактной ветки — причина
+        называет «SPEC.md не прочитан».
+
+        Группа: долгоживущий
+
+        Ловит мутацию: непрочитанный SPEC.md читается как SPEC без
+        разметки (законно пустая планка) — `([], None)`, и `approve`
+        проходит без проверки.
+        """
+        self.assertTrue(hasattr(fsm_autogate, "acceptance_manual_numbers"),
+                        "функции ещё нет")
+        from tests.sandbox import declared_artel_profile
+        self.enterContext(declared_artel_profile())
+        conn = store.db()
+        store.create_schema(conn)
+        store.insert_task(conn, self.TASK, "Задача", "acceptance", CODE_BRANCH,
+                          config.DEFAULT_TARGET, 25.0)
+        t = store.get_task(conn, self.TASK)
+        plank = "/".join(("tasks", self.TASK, "acceptance_tests"))
+
+        def show(task_id, rev, rel):
+            if rel == f"{plank}/test_a.py":
+                return "# AC-3: manual — проверка руками.\n", ""
+            return None, "нет файла"
+
+        with mock.patch.object(fsm_autogate.artifact_source, "resolve",
+                               return_value=(f"artifact/{self.TASK}", True)), \
+             mock.patch.object(fsm_autogate.artifact_branch, "ls_tree",
+                               return_value=[f"{plank}/test_a.py"]), \
+             mock.patch.object(fsm_autogate.artifact_branch, "show",
+                               side_effect=show):
+            _numbers, reason = fsm_autogate.acceptance_manual_numbers(
+                conn, self.TASK, t)
+
+        self.assertIsInstance(reason, str)
+        self.assertIn("SPEC.md не прочитан", reason)
+
+    def test_ac18_long_lived_only_plank_gives_numbers_without_reason(self):
+        """Задача с `tests_locked_sha`, пустым разовым каталогом и
+        прочитанными долгоживущими текстами — их номера manual без
+        причины.
+
+        Группа: долгоживущий
+
+        Ловит мутацию: «планка пуста» считается только по разовому каталогу
+        — задаче с планкой из одних долгоживущих файлов отказ вместо
+        `([5], None)`.
+        """
+        self.assertTrue(hasattr(fsm_autogate, "acceptance_manual_numbers"),
+                        "функции ещё нет")
+        from tests.sandbox import declared_artel_profile
+        self.enterContext(declared_artel_profile())
+        conn = store.db()
+        store.create_schema(conn)
+        store.insert_task(conn, self.TASK, "Задача", "acceptance", CODE_BRANCH,
+                          config.DEFAULT_TARGET, 25.0)
+        store.update_task(conn, self.TASK, tests_locked_sha=SHA)
+        t = store.get_task(conn, self.TASK)
+        spec_rel = "/".join(("tasks", self.TASK, "SPEC.md"))
+        spec = ("---\ntask: T001\ntype: spec\nauthor_role: analyst\n"
+                "status: ready\nschema_version: 5\n---\n\n# SPEC\n")
+
+        def show(task_id, rev, rel):
+            return (spec, "") if rel == spec_rel else (None, "нет файла")
+
+        with mock.patch.object(fsm_autogate.artifact_source, "resolve",
+                               return_value=(f"artifact/{self.TASK}", True)), \
+             mock.patch.object(fsm_autogate.artifact_branch, "ls_tree",
+                               return_value=[]), \
+             mock.patch.object(fsm_autogate.artifact_branch, "show",
+                               side_effect=show), \
+             mock.patch.object(fsm_autogate.acceptance_gates, "long_lived_texts",
+                               return_value=([("tests/test_x.py",
+                                               "# AC-5: manual — …\n")], "")):
+            result = fsm_autogate.acceptance_manual_numbers(conn, self.TASK, t)
+
+        self.assertEqual(result, ([5], None))
+
 
 class ChecklistNamesRealChecksTest(unittest.TestCase):
     """Текст записи «приёмка: что проверит approve» против факта (SPEC

@@ -28,7 +28,7 @@ from unittest import mock
 import pytest
 
 from orchestrator import (acceptance, ci, config, fixation, forge, fsm, gates,
-                          github_adapter, pull, store, workspace)
+                          github_adapter, manual_check, pull, store, workspace)
 from tests.sandbox import make_project_repo
 
 PROJECT = "uchcisuite"
@@ -152,6 +152,15 @@ def set_ci(s, status: str = "success", *, allow_failure: bool = False,
         outcomes[rng.choice(sorted(outcomes))] = bad
     s.outcomes = ({} if report == "empty" else None if report == "none"
                   else outcomes)
+
+
+@pytest.fixture(autouse=True)
+def no_manual_check():
+    """Отметки manual-критериев (SPEC 01M8Y1F3H4E1WSP8RGMMP0NA8V) — не предмет
+    стенда: SPEC.md и планки в ссылке документов нет."""
+    with mock.patch.object(manual_check, "approve_refuses",
+                           return_value=False):
+        yield
 
 
 @pytest.fixture

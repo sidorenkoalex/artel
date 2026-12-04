@@ -69,8 +69,8 @@ from unittest import mock
 
 import pytest
 
-from orchestrator import (answer, catalog, config, fsm, idgen, merge_after,
-                          schema, store)
+from orchestrator import (answer, catalog, config, fsm, idgen, manual_check,
+                          merge_after, schema, store)
 from orchestrator import github_adapter, workspace
 from orchestrator.advance_gates import mandate
 from scripts import guard
@@ -221,6 +221,15 @@ def declared_path_stand(light_transition):
 def division_sandbox():
     """Экземпляр `DivisionSandbox` после `setUp()`."""
     yield from _sandbox(DivisionSandbox)
+
+
+@pytest.fixture(autouse=True)
+def no_manual_check():
+    """Отметки manual-критериев (SPEC 01M8Y1F3H4E1WSP8RGMMP0NA8V) — не предмет
+    стенда: SPEC.md и планки в ссылке документов нет."""
+    with mock.patch.object(manual_check, "approve_refuses",
+                           return_value=False):
+        yield
 
 
 @pytest.fixture

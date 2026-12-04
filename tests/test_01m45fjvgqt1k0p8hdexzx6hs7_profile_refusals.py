@@ -46,6 +46,7 @@ from pathlib import Path
 from unittest import mock
 
 from orchestrator import config, fsm, gates, review, store, workspace
+from orchestrator import manual_check
 from tests.sandbox import LightTransitionSandbox, patch_pult_sleep
 
 SPEC = """---
@@ -321,6 +322,10 @@ class UnresolvedContextTest(RefusalSandbox):
 
     def setUp(self):
         super().setUp()
+        # Отметки manual-критериев (SPEC 01M8Y1F3H4E1WSP8RGMMP0NA8V) — не
+        # предмет стенда: SPEC.md и планки в ссылке документов нет.
+        self.enterContext(mock.patch.object(manual_check, "approve_refuses",
+                                            return_value=False))
         self.write_targets({config.DEFAULT_TARGET: ARTEL_PROFILE})
         self.ghost = self.rng.choice(["ghost", "nevedomy", "pustota"])
         self.set_row(target=self.ghost)

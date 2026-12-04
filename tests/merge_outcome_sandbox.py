@@ -13,8 +13,8 @@ from types import SimpleNamespace
 from unittest import mock
 
 from orchestrator import (acceptance, checkpoint, ci, config, fsm,
-                          github_adapter, project_profile, review, store,
-                          workspace)
+                          github_adapter, manual_check, project_profile,
+                          review, store, workspace)
 from orchestrator.advance_gates import refusal_classes, two_sided
 from tests.sandbox import make_project_repo
 from tests.outcome_gate_sandbox import (
@@ -78,6 +78,10 @@ class MergeOutcomeSandbox(OutcomeGateSandbox):
                                   lambda sha, repo=None: green_main),
                 mock.patch.object(github_adapter, "ensure_draft_mr",
                                   lambda conn, task_id, t: None),
+                # Отметки manual-критериев (SPEC 01M8Y1F3H4E1WSP8RGMMP0NA8V)
+                # — не предмет песочницы: планки в ссылке документов нет.
+                mock.patch.object(manual_check, "approve_refuses",
+                                  return_value=False),
                 mock.patch.object(github_adapter, "undraft_mr",
                                   lambda conn, task_id, t: None)):
             patcher.start()

@@ -16,6 +16,7 @@ from pathlib import Path
 from unittest import mock
 
 from orchestrator import acceptance, artel, config, fsm, store, workspace
+from orchestrator import manual_check
 from tests.sandbox import (LightTransitionSandbox, RealGitSandbox,
                            network_guarded_real_run)
 
@@ -210,6 +211,10 @@ class ApproveReuseTest(LightTransitionSandbox):
 
     def setUp(self):
         super().setUp()
+        # Отметки manual-критериев (SPEC 01M8Y1F3H4E1WSP8RGMMP0NA8V) — не
+        # предмет стенда: SPEC.md и планки в ссылке документов нет.
+        self.enterContext(mock.patch.object(manual_check, "approve_refuses",
+                                            return_value=False))
         self.set_state("acceptance")
         self.wt_path.mkdir(exist_ok=True)
         for args in (("init", "-q", "-b", config.MAIN_BRANCH),

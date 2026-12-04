@@ -22,6 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from orchestrator import (acceptance, catalog, config, fsm, gitcmd,  # noqa: E402
                           github_adapter, store, workspace)
+from orchestrator import manual_check  # noqa: E402
 from tests.sandbox import seed_artel_clone_stub  # noqa: E402
 from tests.sandbox import (LightTransitionSandbox, SpyRun,  # noqa: E402
                            capture, disk_backed_ls_tree_files,
@@ -66,6 +67,10 @@ class BranchFreshnessGateTest(LightTransitionSandbox):
 
     def setUp(self):
         super().setUp()
+        # Отметки manual-критериев (SPEC 01M8Y1F3H4E1WSP8RGMMP0NA8V) — не
+        # предмет стенда: SPEC.md и планки в ссылке документов нет.
+        self.enterContext(mock.patch.object(manual_check, "approve_refuses",
+                                            return_value=False))
         # Песочница сеет запись артели с профилем тестов (SPEC
         # 01M45FJVGQT1K0P8HDEXZX6HS7, требование 4), а запись несёт
         # `forge: github` — черновик запроса на слияние (он сам зовёт

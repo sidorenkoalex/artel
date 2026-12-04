@@ -69,13 +69,13 @@ class FixtureLongLivedTest(unittest.TestCase):
 
     def test_ac1_fixture_sum(self):
         """Ловит мутацию: фикстура — сумма {tag} перестаёт совпадать."""
-        seed = random.randrange(1 << 30)
+        seed = random.Random(20261203).randrange(1 << 30)
         print(f"зерно: {{seed}}")
         self.assertEqual(seed + 1, 1 + seed, f"зерно: {{seed}}")
 
     def test_ac2_fixture_product(self):
         """Ловит мутацию: фикстура — произведение перестаёт совпадать."""
-        seed = random.randrange(1 << 30)
+        seed = random.Random(20261203).randrange(1 << 30)
         print(f"зерно: {{seed}}")
         self.assertEqual(seed * 2, 2 * seed, f"зерно: {{seed}}")
 '''

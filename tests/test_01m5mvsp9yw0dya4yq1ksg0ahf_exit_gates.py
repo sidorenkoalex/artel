@@ -106,7 +106,7 @@ def fixture_source(group: str, cls: str, test: str, helper: str,
               '        """Фикстурный метод.', "",
               "        Ловит " + "мутацию: фикстура — сумма перестаёт совпадать.",
               '        """',
-              "        seed = random.randrange(1 << 30)",
+              "        seed = random.Random(20261203).randrange(1 << 30)",
               '        self.assertEqual(seed + 1, 1 + seed, f"зерно: {seed}")', "",
               f"    def {helper}(self):"]
     return "\n".join(lines) + "\n" + body
