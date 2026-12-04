@@ -1,16 +1,18 @@
-# Записка аудитора SPEC (круг 3, SPEC 24ef759f)
+# Записка аудитора SPEC (круг 4, SPEC f7f71f20)
 
 ## Выяснено
-- Решения Оператора 1–3 перенесены в SPEC: AC-1 (max_variants 1, "2", 2.0), AC-4 (test_k/test_l), AC-11 (только *.py).
-- Факты кода сверены: test_lint.py:243 _changed_functions (top_level_functions, все функции, не только test_), guard.py:1390/1393/1481/1500 (пустой [] → метка и variants=()), guard.py:597 section_body, :171 AC_ITEM, :1164 qualified_test_methods, tests_writing.py:938, _base.py:10, config.py:687/704, COMMON_ZONES содержит docs/codebase-map.md (config.py:993).
-- Существующие обходы orchestrator/*.py (сторож DEFAULT_TARGET, db_readonly, unsupported_project, observation_freshness, bare_python3, dead_definitions) — чистый модуль их не задевает.
-- Вердикт concerns, 5 мелких пробелов проверяемости: правило «судится по импортам своего модуля» не отличимо (AC-2/AC-3); псевдонимы pytest не проверяются; variant_count смесь литерал+неопределённая марка; формы тире «–»/«-» и строки предела вариантов (без обоснования, дважды); число судимых при изменённой не-тестовой функции.
+- Решения гейта №2 (1–5) перенесены в SPEC полностью; ложных фактов о коде нет.
+- test_lint.py:228 top_level_functions отдаёт и методы («Класс::метод»); :243 _changed_functions — все функции, не только test_; :43 pytest_aliases покрывает pt/fx/mk.
+- guard.py:1481 _parametrize_mark — литерал во 2-м позиционном либо argvalues= → метка; [] → метка и variants=().
+- Файлов tests/test_other.py, test_rig.py и т. п. на диске нет; tests/sandbox.py:2328 OriginRealGitSandbox есть — мутация «чтение с диска при load=None» ловится AC-3.
+- Раздела «Зелёный с рождения» в SPEC нет — шаблон велит удалить, если не нужен (templates/SPEC.md:63–68).
+- Вердикт concerns, 6 отклонений: (1) противоречие треб. 2 («без max_variants правило не действует») и треб. 6 (объявленный предел действует) — AC-7 не испытывает; (2) AC-6 нет нижней границы предела вариантов (1); (3) AC-8 не испытывает передачу load и declaration; (4) не задан исход для текста из load, который не разбирается; (5) AC-1 каждая проверка формы — на одном подполе; (6) AC-6 раздел только из свободного текста → DECLARED_NONE не испытан.
 
 ## Не сработало
-- cd + git в одной команде и `for … $f` в Bash отклоняются — абсолютные пути, без переменных.
+- cd + git в одной команде, shasum, составные команды с grep по каталогу документов — требуют подтверждения; одиночные команды с абсолютными путями проходят. Grep-инструмента нет — grep через Bash.
 
 ## Где остановился
-- SPEC-AUDIT.md написан; guard прогнан.
+- SPEC-AUDIT.md написан (status ready, verdict concerns), guard ок.
 
 ## Чего не хватило
 - Нет.
