@@ -1,19 +1,16 @@
-# Записка spec_auditor — 01M8ZJQTZ2HGTWF4VN80DT279B
+# Записка spec_auditor — 01M8ZJQTZ2HGTWF4VN80DT279B (аудит 2)
 
 ## Выяснено
-- Все адреса ТЗ/SPEC сверены с e9941480 (worktree): tests_writing.py:536/559/662/691/717/721/740/742/746/752, fsm_advance.py:639/885, fsm_merge_gate.py:211, test_lint.py:296/297/375, test_form.py:36/57/64/69, preflight.py:138/159/199/274/315/337/343 — совпадают.
-- Опыт: SOURCE из AC даёт ровно 2 находки (test_bad, test_module_rng), form_findings — те же строки; guard-проверки гейта по SOURCE — ни одной находки (нет ложных «::test_plain»).
-- Опыт: random_input_findings на «def test_x(:» бросает SyntaxError; guard-проверки гейта долгоживущих файлов (long_lived_errors_from_files, long_lived_group_errors, plank_ban_errors) на неразбираемом файле молчат — ошибку разбора называет сухой сбор (_tests_writing_dry_collect_gate), не guard. Утверждение SPEC треб.1 / AC-2 «ошибку разбора называют проверки guard того же гейта» неточно.
-- Опыт: правка 8 литералов — guard.assertion_changes пусто; guard.weakened_helpers называет fixture_source и long_lived_source (смена литерала) — это только запуск поиска вызывающих вне диффа, не находка.
-- Сторож SentryTest (test_01m4p4zp...preflight.py:1079) сверяет только функции guard — новая функция tests_writing его не ломает.
-
-- Пробелы критериев: AC-4 не держит новый файл модуля в предпроверке (вызов до `long_lived += new_modules`, preflight.py:315, проходит); состояние «внешний проект» условия не держит никто (tests/test_01m5633…_long_lived_imports.py:128 — внешний образец без зерна, утверждения только о признаке импорта). ADR-0033 А4 такое допускает.
+- Решения 1–3 Оператора внесены в SPEC; адреса fsm_advance.py:646 (сухой сбор), preflight.py:75 (NOT_CHECKED), preflight.py:315, test_form.py:69 верны.
+- Канарейка на выходе из tests_writing состав гейтов не меняет (is_canary только в _network_address_gate) — контроль is_canary=1 доходит до гейта.
+- Внешний проект без профиля (set_row(target=…)/declare_target) не доходит до пункта «долгоживущие файлы» (fsm_advance.py:620-624 journal_skip; preflight.py:323-326) — контроль пустой. Работающая форма — FunctionsSandbox.as_external() (manifest_boundaries.py:208), профиль артели.
+- Модули в гейте выхода берутся из зон без условия артели (tests_writing.py:686), в предпроверке — только у артели (preflight.py:302) — асимметрия прежняя.
 
 ## Не сработало
-- Write в /tmp и heredoc в Bash отклоняются; опыт шёл временным файлом в каталоге документов, убран через task-rm.
+- grep с `cd … ;` в одной команде отклоняется — нужны абсолютные пути без cd.
 
 ## Где остановился
-- SPEC-AUDIT.md сдан: verdict concerns (Ф1, В2, В3), guard ок.
+- SPEC-AUDIT.md: concerns, одно отклонение В1 (форма контроля внешнего проекта).
 
 ## Чего не хватило
-- Нужно было знать, где на выходе называется ошибка разбора нового файла: это сухой сбор (fsm_advance.py:646), а не guard.
+- Как стенды заводят внешний проект с профилем: FunctionsSandbox.as_external.
