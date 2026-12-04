@@ -10,9 +10,10 @@
 
 ## Не сработало
 - В оболочке шага нет `cat`/`ls` в PATH — дописывать файлы только Edit/Write.
+- Свой тест в общем tests/test_notes_module.py: advance отказал («тестовая функция добавлена веткой вне перечня задачи», гейт module_code).
 
 ## Где остановился
-Шаг завершён: код, свой тест (проверен мутацией with_canary=True), карта регенерирована, PLAN.md status: ready, guard ок. test_notes_module + test_doc_commit_module — 202 passed; tests/test_artel*.py — 16 passed.
+Итерация 2: свой тест перенесён в tests/test_operator_commit_window.py (фикстура tmp_root + create_schema), tests/test_notes_module.py байт в байт как в коммите test_author (88ceb3512). Мутация with_canary=True снова ловится. PLAN.md обновлён.
 
 ## Чего не хватило
-—
+Правила «в общий файл модуля с долгоживущими функциями свои тесты не дописывать» — его нет в скиле явно.

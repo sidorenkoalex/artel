@@ -57,11 +57,15 @@ push до `MAX_PUSH_ATTEMPTS`, идентичность `NOTE_AUTHOR_*` и пр�
 2. `artel.py`: запись `operator-commit` в таблице диспетчера и строка/абзац
    справки; белый список команд роли не трогается.
 3. Свой тест `test_merge_window_ignores_canary_and_in_dev_while_silence_window_keeps_them`
-   в `tests/test_notes_module.py` (свойство, не покрытое AC-1–AC-8);
-   регенерация `docs/codebase-map.md`.
+   в отдельном файле `tests/test_operator_commit_window.py` (свойство, не
+   покрытое AC-1–AC-8). Общий `tests/test_notes_module.py` несёт
+   долгоживущие функции задачи — функция вне их перечня там отказана гейтом
+   кода вне тестовых функций, поэтому файл модуля оставлен байт в байт как
+   у test_author. Регенерация `docs/codebase-map.md`.
 
 Проверка: `plank-run` — 19 passed; `python3 -m pytest
-tests/test_notes_module.py tests/test_doc_commit_module.py` — 202 passed;
+tests/test_operator_commit_window.py tests/test_notes_module.py
+tests/test_doc_commit_module.py` — зелёные;
 тесты `tests/test_artel*.py` — 16 passed; свой тест покраснел на мутации
 `with_canary=True` в `merge_window_reason`.
 
@@ -113,5 +117,9 @@ tests/test_notes_module.py tests/test_doc_commit_module.py` — 202 passed;
 - Оболочка шага роли: в PATH нет `cat`/`ls` — `wc`/`grep` есть, а чтение
   каталога документов через `ls` недоступно; мелкая разведка уходит в
   инструмент чтения. Адрес — манифест стека PATH роли.
+- `skills/coding-standards.md` («Свои тесты в `tests/` дописывай только на
+  свойства, не покрытые…») не говорит, что в общий файл модуля с
+  долгоживущими функциями задачи свои функции дописывать нельзя — узнал
+  отказом гейта `module_code` после сдачи; стоит назвать это прямо.
 - `orchestrator/prune.py::TEMP_PREFIXES` — добавить `artel-operator-commit-`
   отдельной задачей, чтобы осиротевшие каталоги команды убирал `prune`.
