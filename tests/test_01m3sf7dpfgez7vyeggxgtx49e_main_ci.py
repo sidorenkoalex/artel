@@ -66,6 +66,7 @@ from unittest import mock
 from orchestrator import (artel, artifact_branch, catalog, config, doctor,
                           fixation, fsm_merge_gate, store)
 from scripts import guard
+from orchestrator import manual_check
 from tests.sandbox import (ARTEL_TEST_PROFILE, RealGitSandbox, capture,
                            patch_pult_sleep, patch_sleep)
 
@@ -344,6 +345,10 @@ class MergeSandbox(MainCiSandbox):
 
     def setUp(self):
         super().setUp()
+        # Отметки manual-критериев (SPEC 01M8Y1F3H4E1WSP8RGMMP0NA8V) — не
+        # предмет стенда: SPEC.md и планки в ссылке документов нет.
+        self.enterContext(mock.patch.object(manual_check, "approve_refuses",
+                                            return_value=False))
         # Сверка фиксации артефактов при `approve` — не предмет этих
         # сценариев (тот же патч, что в долгоживущем
         # `tests/test_01m3rwa2786hcac8pt3xsbkqt4_autogate.py`): после

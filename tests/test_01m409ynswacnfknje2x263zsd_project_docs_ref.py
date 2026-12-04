@@ -21,10 +21,11 @@ import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from orchestrator import (cleanup, config, doctor, fixation, fsm,
-                          fsm_merge_gate, projects, repo_context, snapshot,
-                          store)
+                          fsm_merge_gate, manual_check, projects, repo_context,
+                          snapshot, store)
 from tests.sandbox import ARTEL_TEST_PROFILE, AutoOriginSandbox, capture
 
 REF_PREFIX = "refs/artifacts/"
@@ -51,6 +52,14 @@ class ProjectDocsRefSandbox(AutoOriginSandbox):
 
     ART = "01UNITPROJDOCSART001"
     EXT = "01UNITPROJDOCSEXT001"
+
+    @classmethod
+    def setUpClass(cls):
+        # Отметки manual-критериев (SPEC 01M8Y1F3H4E1WSP8RGMMP0NA8V) — не
+        # предмет стенда: SPEC.md и планки в ссылке документов нет.
+        super().setUpClass()
+        cls.enterClassContext(mock.patch.object(
+            manual_check, "approve_refuses", return_value=False))
 
     def setUp(self):
         super().setUp()

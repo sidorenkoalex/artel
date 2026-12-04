@@ -19,6 +19,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from orchestrator import acceptance, artel, config, fsm, store, workspace  # noqa: E402
+from orchestrator import manual_check  # noqa: E402
 from tests.sandbox import LightTransitionSandbox, TmpRootTest  # noqa: E402
 
 SUMMARY_LINE = "2 failed, 305 passed in 71.23s"
@@ -49,6 +50,10 @@ class ApproveAcceptanceSandbox(LightTransitionSandbox):
 
     def setUp(self):
         super().setUp()
+        # Отметки manual-критериев (SPEC 01M8Y1F3H4E1WSP8RGMMP0NA8V) — не
+        # предмет стенда: SPEC.md и планки в ссылке документов нет.
+        self.enterContext(mock.patch.object(manual_check, "approve_refuses",
+                                            return_value=False))
         for target, attr, kwargs in (
                 (fsm, "confirm_fixation", {"return_value": True}),
                 (fsm, "_pull_main_or_escalate", {"return_value": "fresh"}),

@@ -36,7 +36,7 @@ from unittest import mock
 import pytest
 
 from orchestrator import (artel, ci, config, doctor, epics, fsm, idgen,
-                          repo_context, runner, store, targets)
+                          manual_check, repo_context, runner, store, targets)
 from tests.sandbox import artel_target_entry, make_project_repo
 
 LETTERS = "abcdefhkmnpqrsvwxyz"
@@ -61,9 +61,12 @@ def seed():
 
 @pytest.fixture
 def halted():
-    """Агент и переход FSM подменены: вызов поднимает `Halt`."""
+    """Агент и переход FSM подменены: вызов поднимает `Halt`. Отметки
+    manual-критериев (SPEC 01M8Y1F3H4E1WSP8RGMMP0NA8V) — не предмет стенда:
+    SPEC.md и планки в ссылке документов нет."""
     with mock.patch.object(runner, "spawn_agent", side_effect=Halt("spawn_agent")) as spawn, \
-            mock.patch.object(fsm, "cmd_advance", side_effect=Halt("cmd_advance")) as advance:
+            mock.patch.object(fsm, "cmd_advance", side_effect=Halt("cmd_advance")) as advance, \
+            mock.patch.object(manual_check, "approve_refuses", return_value=False):
         yield {"spawn": spawn, "advance": advance}
 
 

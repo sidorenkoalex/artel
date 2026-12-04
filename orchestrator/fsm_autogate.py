@@ -13,7 +13,7 @@ from scripts import guard
 
 from . import (acceptance, appendix_tree, artifact_branch, artifact_source,
               budget, ci, config, fixation, gates, gitcmd, models,
-              project_profile, store, workspace)
+              project_profile, store, workspace, yamlmini)
 from .advance_gates import acceptance as acceptance_gates
 
 AUTOGATE_PASS_MESSAGE = "acceptance пройден автогейтом (политика gates.yaml)"
@@ -135,7 +135,8 @@ def _acceptance_pull_merge_commits(branch: str, repo: Path) -> list[str]:
 
 
 def _plank_sources(task_id: str, branch: str, *, conn=None, t=None,
-                   rule=None) -> tuple[list, bool, str | None]:
+                   rule=None, strict: bool = False
+                   ) -> tuple[list, bool, str | None]:
     """Тексты разовой и долгоживущей планки, наличие файлов и ошибка чтения.
 
     Перечень берётся из дерева лока тем же узлом, что прогон планки на
@@ -145,9 +146,19 @@ def _plank_sources(task_id: str, branch: str, *, conn=None, t=None,
     `rule` не по умолчанию (SPEC 01M59KMPG2ZMK10V556VZVQD65, требование 8)
     — файлы планки по правилу: тестовые — парами (путь, текст) для
     `guard.scan_ac_content(…, rule=…)`; долгоживущие — текстом, как прежде.
+
+    `strict` (SPEC 01M8Y1F3H4E1WSP8RGMMP0NA8V, требование 1) — чтение
+    закрыто на отказ: неответ `ls_tree` и непрочитанный файл планки — ошибка
+    чтения, а не пустой перечень и не пропуск файла. Прочие вызывающие
+    `strict` не передают, и для них поведение прежнее.
     """
     tests_rel = f"tasks/{task_id}/acceptance_tests"
-    listed = artifact_branch.ls_tree(task_id, branch, tests_rel) or []
+    listed = artifact_branch.ls_tree(task_id, branch, tests_rel)
+    if listed is None:
+        if strict:
+            return [], False, (f"перечень файлов {tests_rel} ветки {branch} "
+                               f"не прочитан")
+        listed = []
     by_rule = rule is not None and not rule.is_default
     if by_rule:
         py_paths = [p for p in listed if rule.owns(p[len(tests_rel) + 1:])]
@@ -155,12 +166,18 @@ def _plank_sources(task_id: str, branch: str, *, conn=None, t=None,
         py_paths = [p for p in listed
                     if p.endswith(".py")]
     sources = []
+    unread = []
     for path in py_paths:
         if by_rule and not rule.is_test(path[len(tests_rel) + 1:]):
             continue
         text, _ = artifact_branch.show(task_id, branch, path)
         if text is not None:
             sources.append((path, text) if by_rule else text)
+        else:
+            unread.append(path)
+    if strict and unread:
+        return sources, bool(py_paths), (f"файлы планки ветки {branch} не "
+                                         f"прочитаны: {', '.join(unread)}")
 
     if (t is None or "tests_locked_sha" not in t.keys()
             or not t["tests_locked_sha"]):
@@ -198,6 +215,40 @@ def _acceptance_manual_criteria(task_id: str, branch: str, *, conn=None,
     if error is not None:
         items.append(error)
     return items
+
+
+def acceptance_manual_numbers(conn, task_id: str,
+                              t) -> tuple[list[int], str | None]:
+    """(отсортированные номера manual-критериев планки, причина, по которой
+    планку не удалось прочитать полностью) — для проверки отметок
+    `manual-check` (SPEC 01M8Y1F3H4E1WSP8RGMMP0NA8V, требование 1).
+
+    Чтение — тем же путём, что условие «а» автогейта, но закрыто на отказ:
+    непрочитанный SPEC.md, неответ git, непрочитанный файл и пустая планка
+    дают причину, а не «manual-критериев нет». Законно пустая планка — тот
+    же предикат `guard.requires_ac_markup`, что держат подтяжка main и
+    гейт SPEC: `([], None)` без чтения планки."""
+    rule = _plank_rule(task_id)
+    if rule.refusal:
+        return [], rule.refusal
+    branch, _ = artifact_source.resolve(conn, task_id)
+    spec_rel = f"tasks/{task_id}/SPEC.md"
+    spec_text, why = artifact_branch.show(task_id, branch, spec_rel)
+    if spec_text is None:
+        return [], f"{spec_rel} не прочитан из ветки {branch}: {why}"
+    if not guard.requires_ac_markup(yamlmini.frontmatter(spec_text) or {}):
+        return [], None
+    by_rule = None if rule.is_default else rule
+    sources, has_files, error = _plank_sources(
+        task_id, branch, conn=conn, t=t, rule=by_rule, strict=True)
+    _, markers = guard.scan_ac_content(sources, rule=by_rule)
+    numbers = sorted(n for n, (kind, _) in markers.items() if kind == "manual")
+    if error is not None and not error.strip():
+        error = "тексты долгоживущих тестов не прочитаны"
+    elif error is None and not has_files:
+        error = (f"каталог приёмочных тестов пуст или отсутствует (ветка "
+                 f"{branch})")
+    return numbers, error
 
 
 def _acceptance_checklist_detail(conn, task_id: str, t, iteration: int) -> str:

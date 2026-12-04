@@ -26,6 +26,7 @@ from unittest import mock
 
 from orchestrator import (acceptance, catalog, checkpoint, ci, config, fsm,
                           github_adapter, idgen, merge_lock, merge_queue, store)
+from orchestrator import manual_check
 from tests.sandbox import (ARTEL_TEST_PROFILE, RealGitSandbox,
                            _alive_foreign_pid, capture)
 
@@ -104,6 +105,14 @@ MANDATE_MARKER = "Зависимости мержа:"
 
 class MergeGateDependencySandbox(RealGitSandbox):
     """Задача артели с кодом на своей ветке, `origin` синхронный с `main`."""
+
+    @classmethod
+    def setUpClass(cls):
+        # Отметки manual-критериев (SPEC 01M8Y1F3H4E1WSP8RGMMP0NA8V) — не
+        # предмет стенда: SPEC.md и планки в ссылке документов нет.
+        super().setUpClass()
+        cls.enterClassContext(mock.patch.object(
+            manual_check, "approve_refuses", return_value=False))
 
     def setUp(self):
         super().setUp()

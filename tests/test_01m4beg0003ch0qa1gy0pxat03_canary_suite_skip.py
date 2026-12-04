@@ -14,6 +14,7 @@ from unittest import mock
 
 from orchestrator import (acceptance, budget, canary, catalog, config,
                           fixation, fsm, gates, lease, store, workspace)
+from orchestrator import manual_check
 from tests.sandbox import RealGitSandbox, capture
 
 
@@ -137,6 +138,14 @@ class CanaryCloneSkipTest(RealGitSandbox):
 
 class AutogateSkipTest(RealGitSandbox):
     """Автогейт проходит реальный переход с учебными ветками и подменённым набором."""
+
+    @classmethod
+    def setUpClass(cls):
+        # Отметки manual-критериев (SPEC 01M8Y1F3H4E1WSP8RGMMP0NA8V) — не
+        # предмет стенда: SPEC.md и планки в ссылке документов нет.
+        super().setUpClass()
+        cls.enterClassContext(mock.patch.object(
+            manual_check, "approve_refuses", return_value=False))
 
     def setUp(self):
         super().setUp()

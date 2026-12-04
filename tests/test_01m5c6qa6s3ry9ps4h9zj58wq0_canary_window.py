@@ -50,6 +50,7 @@ from unittest import mock
 
 from orchestrator import (artel, canary, catalog, config, doctor, keychain, models,
                           store)
+from orchestrator import manual_check
 from tests.sandbox import (ALL_CONFIG_ATTRS, FIXTURE_OTHER_MODEL, RealGitSandbox,
                            capture, declare_target, patch_pult_sleep)
 
@@ -195,6 +196,14 @@ def merge_refusal(stamp: str, sha: str) -> str:
 
 class CanaryWindowTest(RealGitSandbox):
     """Главная копия пульта с origin, бэклогом и пулом канарейки; БД без задач."""
+
+    @classmethod
+    def setUpClass(cls):
+        # Отметки manual-критериев (SPEC 01M8Y1F3H4E1WSP8RGMMP0NA8V) — не
+        # предмет стенда: SPEC.md и планки в ссылке документов нет.
+        super().setUpClass()
+        cls.enterClassContext(mock.patch.object(
+            manual_check, "approve_refuses", return_value=False))
 
     def setUp(self):
         super().setUp()
