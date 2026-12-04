@@ -586,6 +586,13 @@ CANARY_BUDGET_CEILING_FACTOR = 2.0
 # на эскалацию этой задачи (ANSWER-1 п.3); меняет только Оператор
 # (ADR-0002, класс «лимит»).
 CANARY_MAX_MERGES_SINCE_GREEN = 10
+# Давность зелёного прогона шаблона с ожидаемой эскалацией на наборе по
+# умолчанию (SPEC 01M91E2HJ8ZD6YMBJQRVQWZZN1, требование 4): строка
+# `doctor` `canary-escalation-template` даёт `warn`, когда самый свежий
+# такой прогон старше этого числа суток. Срок — ADR-0019 п.2 (трудный
+# класс не реже раза в две недели), ответ 19 решения Оператора 04.12.2026;
+# меняет только Оператор (ADR-0002, класс «лимит»).
+CANARY_ESCALATION_MAX_AGE_DAYS = 14
 # Retention-политика (tasks/T073/SPEC.md, требование 1, docs/retention.md).
 # `.artel/logs/` — прунятся, только когда лог ОДНОВРЕМЕННО старше
 # LOG_RETENTION_DAYS И его задача вне последних LOG_RETENTION_KEEP_TASKS по
