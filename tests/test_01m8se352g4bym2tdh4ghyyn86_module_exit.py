@@ -128,7 +128,7 @@ def test_ac1_{first}():
 
     Ловит мутацию: фикстура песочницы — сумма перестаёт совпадать.
     """
-    seed = random.randrange(1 << 30)
+    seed = random.Random(20261203).randrange(1 << 30)
     print(f"зерно: {{seed}}")
     assert seed + 1 > seed
 
@@ -138,7 +138,7 @@ def test_ac1_{second}():
 
     Ловит мутацию: фикстура песочницы — сумма перестаёт совпадать.
     """
-    seed = random.randrange(1 << 30)
+    seed = random.Random(20261203).randrange(1 << 30)
     print(f"зерно: {{seed}}")
     assert seed * 2 >= seed
 '''
@@ -159,7 +159,7 @@ def test_ac1_{name}():
 
     Ловит мутацию: фикстура песочницы — сумма перестаёт совпадать.
     """
-    seed = random.randrange(1 << 30)
+    seed = random.Random(20261203).randrange(1 << 30)
     print(f"зерно: {{seed}}")
     assert seed + 1 > seed
 '''
