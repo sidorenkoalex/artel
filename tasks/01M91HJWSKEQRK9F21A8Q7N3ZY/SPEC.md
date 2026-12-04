@@ -19,10 +19,10 @@ budget_usd: 55
 29.11–04.12 все 61 такая запись — «идёт — цвет сверит следующий мерж»:
 окончательного цвета пульт не записал ни разу, а красный main 29.11
 заметило только следующее слияние через 24 мин. Задача заводит таблицу
-наблюдения за sha слияния, доводит его до окончательного цвета вне
-`approve` — в цикле `auto` и в надзоре эпика, с частотой чтений,
-ограниченной на весь пульт через базу, — пишет исход в журнал задачи и
-на не зелёном поднимает алерт `incident` источника `merge.main_ci`.
+наблюдения за sha слияния и доводит его до окончательного цвета вне
+`approve` — в цикле `auto` и в надзоре эпика. Частота чтений ограничена на
+весь пульт через базу. Исход пишется в журнал задачи, на не зелёном
+поднимается алерт `incident` источника `merge.main_ci`.
 
 ## Требования
 
@@ -38,13 +38,15 @@ budget_usd: 55
    строки задачи, `session_id` — `session.resolve_session_id(None)`, `ts` —
    `now()`), без вызова `journal` и без промежуточного `commit`:
    - `merge_ci_watch_add(conn, task_id, sha, actor, action, detail)` — одной
-     транзакцией `BEGIN IMMEDIATE`: строка таблицы (повтор sha — без
-     изменений таблицы) и запись журнала задачи;
+     транзакцией `BEGIN IMMEDIATE`: строка таблицы с `recorded_at = now()`
+     (повтор sha — таблица без изменений) и запись журнала задачи;
    - `merge_ci_due(conn, now_ts, recorded_before, read_before)` — в транзакции
      `BEGIN IMMEDIATE`: выбирает строки с пустым `outcome`,
      `recorded_at <= recorded_before` и (`last_read_at` пусто либо
-     `<= read_before`); каждой выбранной ставит `last_read_at = now_ts`;
-     `commit`; возвращает выбранные строки;
+     `last_read_at <= read_before`); каждой выбранной ставит
+     `last_read_at = now_ts`; `commit`; возвращает выбранные строки (поля
+     таблицы по именам). Нет выбранных строк — ни одна строка базы не
+     изменена;
    - `merge_ci_late(conn, sha)` — в транзакции `BEGIN IMMEDIATE` увеличивает
      `late_reads` строки и возвращает новое значение;
    - `merge_ci_finish(conn, sha, outcome, actor, action, detail)` — в
@@ -73,36 +75,55 @@ budget_usd: 55
      после двух чтений — <note>» при «timeout» (минуты — из
      `FINAL_LIMIT_SEC`); `note` — заметка `main_line_status`.
 5. `merge_ci.read_colour(sha)` — единственная точка чтения цвета модулем:
-   `ci.main_line_status(sha)` (клон артели); исключение превращается в
-   исход `ci.MAIN_UNKNOWN` с текстом исключения в заметке.
+   возвращает `ci.main_line_status(sha)` (клон артели, `ci.MainLineStatus`
+   с полями `kind` и `note`). Исключение класса `Exception` превращается в
+   исход с `kind` = `ci.MAIN_UNKNOWN` и текстом исключения в `note`.
+   Исключения вне `Exception` (`KeyboardInterrupt`, `SystemExit`) не
+   перехватываются: это прерывание процесса, а не сбой чтения.
 6. `merge_ci.record_merge(conn, task_id, sha)` — `store.merge_ci_watch_add`
    с действием `PENDING_ACTION`, актором `ACTOR` и деталью — полным sha.
-   Пустой sha — запись журнала `NOT_GREEN_ACTION` с деталью «голова main
-   после мержа не определена» и алерт требования 7 (`incident`,
-   `ALERT_SOURCE`, `ALERT_MESSAGE`); строки таблицы нет.
-7. `merge_ci.settle(conn)` — доведение; возвращает перечень записанных
-   исходов строками «<task_id> <действие>», ничего не печатает и не
-   бросает. Порядок: `store.merge_ci_due` с `recorded_before` = сейчас минус
-   `MIN_AGE_SEC` и `read_before` = сейчас минус `READ_INTERVAL_SEC` (время —
-   `store.now`); нет строк — возврат без чтения цвета и без записи; для
-   каждой строки — `read_colour(sha)`, возраст = сейчас минус `recorded_at`,
-   `verdict(kind, age, late_reads)`: `None` — ничего; «late» —
-   `store.merge_ci_late`; «green» — `store.merge_ci_finish` с `GREEN_ACTION` и
-   деталью `final_detail`; «red» и «timeout» — `store.merge_ci_finish` с
-   `NOT_GREEN_ACTION` и деталью `final_detail`, и только если она вернула
-   `True` — `alerts.raise_alert(conn, config.DEFAULT_TARGET, "incident", ALERT_SOURCE, ALERT_MESSAGE)`.
-   Любое исключение внутри перехватывается: строка остаётся без исхода; и
-   поднимается `alerts.raise_alert(conn, config.DEFAULT_TARGET, "warning", ALERT_SOURCE, FAILURE_MESSAGE + ": " + <имя класса исключения>)`;
-   исключение самого `raise_alert` глушится. Состояния уровня модуля у
-   функции нет: частоту держит таблица.
+   Пустой sha — запись журнала задачи `NOT_GREEN_ACTION` с деталью «голова
+   main после мержа не определена» и алерт требования 7
+   (`alerts.raise_alert(conn, config.DEFAULT_TARGET, "incident", ALERT_SOURCE, ALERT_MESSAGE)`);
+   строки таблицы нет.
+7. `merge_ci.settle(conn)` — доведение. Возвращает перечень исходов,
+   записанных этим вызовом, строками «<task_id> <действие>» в порядке
+   записи; поздних чтений («late») и строк, исход которых записал не этот
+   вызов, в перечне нет. Ничего не печатает (stdout и stderr пусты) и не
+   бросает исключений класса `Exception`. Порядок: `store.merge_ci_due` с
+   `now_ts` = `store.now()`, `recorded_before` = сейчас минус `MIN_AGE_SEC` и
+   `read_before` = сейчас минус `READ_INTERVAL_SEC` (строки времени в
+   формате `store.now`); нет строк — возврат пустого перечня без чтения
+   цвета и без записи; для каждой строки — `read_colour(sha)`, возраст =
+   сейчас минус `recorded_at` в секундах, `verdict(kind, age, late_reads)`:
+   `None` — ничего; «late» — `store.merge_ci_late`; «green» —
+   `store.merge_ci_finish` с `GREEN_ACTION` и деталью `final_detail`; «red» и
+   «timeout» — `store.merge_ci_finish` с `NOT_GREEN_ACTION` и деталью
+   `final_detail`, и только если она вернула `True` —
+   `alerts.raise_alert(conn, config.DEFAULT_TARGET, "incident", ALERT_SOURCE, ALERT_MESSAGE)`.
+   Исключение класса `Exception` внутри перехватывается: строка остаётся
+   без исхода и будет прочитана в следующий интервал; поднимается
+   `alerts.raise_alert(conn, config.DEFAULT_TARGET, "warning", ALERT_SOURCE, FAILURE_MESSAGE + ": " + <имя класса исключения>)`;
+   исключение самого `raise_alert` (класса `Exception`) глушится.
+   Исключения вне `Exception` (`KeyboardInterrupt`, `SystemExit`) уходят
+   наружу без алерта: Ctrl-C в `auto` останавливает цикл. Граница
+   требования: `warning` поднимается и на переходной занятости базы
+   (`sqlite3.OperationalError: database is locked` от соседнего процесса) —
+   буква ТЗ «любое исключение», отличать переходную занятость от
+   постоянного сбоя задача не берётся; открытый `warning` снимает
+   `alert-ack`. Состояния уровня модуля у функции нет: частоту держит
+   таблица.
 8. `orchestrator/fsm_merge_gate.py`: в `_await_main_ci`, только у проекта
    пульта, после прежней записи «CI main после мержа» —
-   `merge_ci.record_merge(conn, task_id, head)`. Прежнее чтение, прежняя
-   запись и вывод не меняются; нового чтения цвета, паузы и вызова
-   `settle` в `approve` нет ни в одном месте.
+   `merge_ci.record_merge(conn, task_id, head)`, в том числе при пустой
+   голове (`head` = ""). Прежнее чтение, прежняя запись и вывод не
+   меняются; нового чтения цвета, паузы и вызова `settle` в `approve` нет ни
+   в одном месте.
 9. `orchestrator/auto.py`: `merge_ci.settle(conn)` — в начале каждого
-   прохода цикла шагов `_auto_cycle`, перед его финальной остановкой и на
-   каждом опросе надзора эпика в `_supervise` перед `_epic_sleep`.
+   прохода цикла шагов `_auto_cycle`, перед его финальной остановкой (после
+   цикла `while`) и на каждом опросе надзора эпика в `_supervise` перед
+   `_epic_sleep`. Без строк, годных к чтению, вызов — один запрос к базе без
+   изменения строк.
 10. Ничего существующего не ослабляется: `_refuse_if_main_red`,
     `pin-update`, строка `doctor` `main-ci`, стоп-кран волны не меняются;
     алерт `merge.main_ci` слияний не останавливает; `record_merge` зовётся
@@ -117,111 +138,189 @@ budget_usd: 55
 импортируется внутри теста; первое утверждение каждого теста — `hasattr`
 модуля на проверяемое имя (`PENDING_ACTION` либо проверяемую функцию),
 чтобы тест падал на базе провалом проверки. Каждый тест несёт строку
-«Ловит мутацию: …».
+«Ловит мутацию: …». Время в примерах — строки формата `store.now`
+(«2026-12-05 10:00:00Z»), ниже сокращены до «10:00:00».
 
-AC-1. `merge_ci.verdict` (требование 4): (`ci.MAIN_GREEN`, 0, 0) → «green»;
-(`ci.MAIN_RED`, 0, 0) → «red»; (`ci.MAIN_RUNNING`, 1799, 0) → `None`;
-(`ci.MAIN_RUNNING`, 1800, 0) → «late»; (`ci.MAIN_RUNNING`, 1800, 1) →
-«timeout»; (`ci.MAIN_UNKNOWN`, 10, 5) → `None`; (`ci.MAIN_UNKNOWN`, 4000, 0) →
-«late». Тест малый, без базы и песочницы.
+AC-1. Константы и `merge_ci.verdict` (требования 3, 4). Константы равны
+литералам требования 3: `MIN_AGE_SEC == 300`, `READ_INTERVAL_SEC == 90`,
+`FINAL_LIMIT_SEC == 1800`, `LATE_READS == 2`, `PENDING_ACTION`,
+`GREEN_ACTION`, `NOT_GREEN_ACTION`, `ACTOR`, `ALERT_SOURCE`, `ALERT_MESSAGE`,
+`FAILURE_MESSAGE` — дословно их тексты. `verdict`:
+(`ci.MAIN_GREEN`, 0, 0) → «green»; (`ci.MAIN_RED`, 0, 0) → «red»;
+(`ci.MAIN_RUNNING`, 1799, 0) → `None`; (`ci.MAIN_RUNNING`, 1800, 0) → «late»;
+(`ci.MAIN_RUNNING`, 1800, 1) → «timeout»; (`ci.MAIN_UNKNOWN`, 10, 5) → `None`;
+(`ci.MAIN_UNKNOWN`, 4000, 0) → «late». Тест малый, без базы и песочницы.
 Поверхность решения: orchestrator.merge_ci.verdict(kind: str, age_sec: int, late_reads: int) -> str | None
 Ловит мутацию: неизвестный цвет принят зелёным (вход `MAIN_UNKNOWN`, 4000, 0);
 строгое сравнение с пределом (вход 1800 против 1799); «не окончательный»
 после одного чтения (вход 1800, 0 → «late», а не «timeout»); красный ждёт
-предела (вход `MAIN_RED`, 0, 0).
+предела (вход `MAIN_RED`, 0, 0); интервал чтения не 90 с или иной предел
+(равенство констант).
 
-AC-2. `merge_ci.final_detail` (требование 4): «green» с полным 40-знаковым
-sha — строка начинается полным sha и не содержит «красный»; «red» с
-заметкой «Часть полного набора 2/4=failure» — содержит полный sha,
-«красный» и заметку; «timeout» — содержит «30 мин» и «двух чтений». Тест
-малый, без базы и песочницы.
+AC-2. `merge_ci.final_detail` и `merge_ci.read_colour` (требования 4, 5).
+`final_detail`: «green» с полным 40-знаковым sha — строка начинается
+полным sha и не содержит «красный»; «red» с заметкой «Часть полного
+набора 2/4=failure» — содержит полный sha, «красный» и заметку; «timeout» —
+содержит «30 мин» и «двух чтений». `read_colour`: `ci.main_line_status`
+подменён (`monkeypatch`) функцией, бросающей `RuntimeError("сбой gh")`, —
+`read_colour("a" * 40)` возвращает исход с `kind == ci.MAIN_UNKNOWN` и
+«сбой gh» в `note`; подменён функцией, бросающей `KeyboardInterrupt`, —
+`read_colour` пропускает `KeyboardInterrupt` наружу; подменён функцией,
+возвращающей литеральный `ci.MainLineStatus` с `kind == ci.MAIN_GREEN`, —
+`read_colour` возвращает его `kind` и `note`. Тест малый, без базы и
+песочницы.
 Поверхность решения: orchestrator.merge_ci.final_detail(sha: str, verdict: str, note: str) -> str
+Поверхность решения: orchestrator.merge_ci.read_colour(sha: str) -> ci.MainLineStatus
 Ловит мутацию: в детали 8 знаков sha вместо полного (полный 40-знаковый
 sha в утверждении); предел в тексте не из константы («30 мин»); «красный»
-в зелёной детали.
+в зелёной детали; исключение чтения уходит наружу вместо
+`MAIN_UNKNOWN`; `except BaseException` глотает `KeyboardInterrupt`.
 
-AC-3. Сценарий «запись — частота — исход — алерт» (требования 1–2, 5–7) на
-фикстуре `initialized_tmp_root` (`tests/fixtures.py`); задачи пульта «A»,
-«B», «C», «D», «E» заведены `store.insert_task`; `store.now` подменён часами
-теста, `merge_ci.read_colour` — литеральными ответами по sha (через
-`monkeypatch`); состояние между тестами держит только база песочницы.
-Шаги и ожидания:
-- `record_merge` для A (sha `a…`, 40 знаков) в 10:00, B (`b…`) в 10:01, C
-  (`c…`) в 10:02; повторный `record_merge` A — в таблице одна строка `a…`,
-  запись журнала `PENDING_ACTION` у A одна, с полным sha в детали.
-- Цвет: `a…`, `b…` — `ci.MAIN_RUNNING`, `c…` — `ci.MAIN_GREEN`. В 10:04
-  `settle` — `read_colour` не звана (моложе `MIN_AGE_SEC`).
-- В 10:08 `settle` — прочитаны все три sha; у C запись `GREEN_ACTION` с
-  полным sha `c…` в детали; у A и B записей исхода нет.
-- В 10:08:30 `settle` через новое соединение `store.db()` — `read_colour` не
-  звана (интервал держит таблица, а не процесс или соединение).
-- `b…` становится `ci.MAIN_RED`; в 10:10 `settle` — у B запись
-  `NOT_GREEN_ACTION` с «красный» в детали; открыт ровно один алерт
-  `incident` источника «merge.main_ci» с текстом `ALERT_MESSAGE` (текст без
-  sha и чисел); в 10:12 `settle` — новых записей у B нет, `b…` не прочитан.
-- `a…` по-прежнему `ci.MAIN_RUNNING`: в 10:31 `settle` — записей исхода у A
-  нет (первое чтение после предела); в 10:33 — у A запись
-  `NOT_GREEN_ACTION` с «не окончательный» в детали; открытый алерт
-  `incident` источника «merge.main_ci» по-прежнему один.
-- Строка D (`d…`, запись в 10:00): исход записан напрямую
-  `store.merge_ci_finish` с `GREEN_ACTION` (вернула `True`); повторный прямой
-  `store.merge_ci_finish` по `d…` с `NOT_GREEN_ACTION` возвращает `False` и
-  записи журнала не добавляет; затем `settle` в 10:20 с цветом
-  `ci.MAIN_RED` для `d…` — у D одна запись исхода, `d…` не прочитан, алерта
-  по D не прибавилось.
-- Строка E (`e…`): подменённый `ci.main_line_status` бросает исключение,
-  `read_colour` не подменён (требование 5 превращает исключение в
-  `ci.MAIN_UNKNOWN`), возраст E меньше `FINAL_LIMIT_SEC` — `settle`
-  возвращается без исключения, у E нет исхода, алерта `warning` источника
-  «merge.main_ci» нет.
-- `store.merge_ci_due`, подменённая функцией, бросающей
-  `sqlite3.OperationalError`, — два вызова `settle` без исключения; открыт
-  ровно один алерт вида `warning` источника «merge.main_ci» с
-  «OperationalError» в тексте.
-- Соединение с открытой транзакцией (`conn.execute("BEGIN")` перед
-  `record_merge`) — строка таблицы и запись журнала появляются.
-- `record_merge` с пустым sha — запись `NOT_GREEN_ACTION` с деталью «голова
-  main после мержа не определена», строки таблицы нет.
+AC-3. Сценарий «запись — частота — исход — алерт — сбой» (требования 1–2,
+5–7) на фикстуре `initialized_tmp_root` (`tests/fixtures.py`); задачи пульта
+«A», «B», «C», «D», «E», «F», «G» заведены `store.insert_task`; `store.now`
+подменён часами теста; `merge_ci.read_colour` подменён (`monkeypatch`)
+функцией с литеральными ответами по sha (`ci.MainLineStatus`), которая
+записывает каждый прочитанный sha; состояние между тестами держит только
+база песочницы. sha — 40 одинаковых знаков (`a…` = "a" * 40 и т.д.). Перед
+каждым вызовом `settle` вывод сбрасывается (`capsys.readouterr()`), после —
+stdout и stderr пусты. «Алерты источника» ниже — неподтверждённые алерты
+(`alerts.open_alerts`) с источником «merge.main_ci». Шаги и ожидания:
+
+(а) Запись и частота:
+- `record_merge` A (`a…`) в 10:00:00; повторный `record_merge` A в 10:00:30 —
+  в таблице одна строка `a…` с `recorded_at` 10:00:00, запись журнала
+  `PENDING_ACTION` у A одна, с полным sha в детали. `record_merge` B (`b…`)
+  в 10:03:00, C (`c…`) в 10:03:30. Цвет: `a…`, `b…` — `ci.MAIN_RUNNING`,
+  `c…` — `ci.MAIN_GREEN`.
+- 10:04:59 `settle` — ничего не прочитано, возврат `[]`; `conn.total_changes`
+  и число записей журнала всех задач не изменились (пустой вызов строк не
+  меняет).
+- 10:05:00 `settle` — прочитан ровно `a…` (возраст ровно `MIN_AGE_SEC`:
+  граница `<=`); возврат `[]`; у строки `a…` `last_read_at` = 10:05:00.
+- 10:06:29 `settle` через новое соединение `store.db()` — ничего не
+  прочитано (89 с после чтения).
+- «Другой процесс»: прямой `store.merge_ci_due(store.db(), "…10:06:30Z",
+  "…10:01:30Z", "…10:05:00Z")` возвращает ровно строку `a…` (граница `<=` у
+  `read_before`); затем 10:06:30 `settle` на прежнем соединении — ничего не
+  прочитано (частоту держит таблица, а не процесс, соединение или модуль).
+- 10:08:00 `settle` — прочитаны ровно `a…` и `b…` (`b…` — ровно
+  `MIN_AGE_SEC`, `a…` — ровно `READ_INTERVAL_SEC` после 10:06:30; `c…` ещё
+  моложе); возврат `[]`.
+- 10:08:30 `settle` — прочитан ровно `c…`; возврат
+  `["C " + GREEN_ACTION]`; у C одна запись `GREEN_ACTION`, деталь начинается
+  полным sha `c…`; алертов источника нет (зелёный исход алерта не
+  поднимает).
+
+(б) Исходы и алерты:
+- `b…` становится `ci.MAIN_RED`; 10:09:30 `settle` — прочитаны `a…` и `b…`;
+  возврат `["B " + NOT_GREEN_ACTION]`; у B запись `NOT_GREEN_ACTION` с
+  «красный» и полным sha в детали; алерт источника ровно один, вид
+  `incident`, текст `ALERT_MESSAGE`. 10:11:00 `settle` — `b…` не прочитан,
+  новых записей у B нет. Алерт подтверждается `alerts.ack`.
+- `a…` по-прежнему `ci.MAIN_RUNNING`: 10:30:00 `settle` — возврат `[]`, у A
+  нет записи исхода, алертов источника нет (первое чтение после предела);
+  10:31:29 — `a…` не прочитан; 10:31:30 `settle` — возврат
+  `["A " + NOT_GREEN_ACTION]`, у A запись `NOT_GREEN_ACTION` с «не
+  окончательный» в детали; алерт источника ровно один, `incident`,
+  `ALERT_MESSAGE`. Алерт подтверждается `alerts.ack`.
+- Гонка D: `record_merge` D (`d…`) в 10:40:00; ответ `read_colour` для `d…`
+  сначала пишет исход «другим процессом» — прямой
+  `store.merge_ci_finish(store.db(), d…, "green", ACTOR, GREEN_ACTION, "d…: другой процесс")`
+  (возвращает `True`), затем возвращает `ci.MAIN_RED`. 10:45:00 `settle` —
+  `d…` прочитан, возврат `[]`; у D ровно одна запись исхода, и это
+  `GREEN_ACTION`; алертов источника нет. Повторный прямой
+  `store.merge_ci_finish(conn, d…, "red", ACTOR, NOT_GREEN_ACTION, "x")`
+  возвращает `False` и записи журнала не добавляет. 10:47:00 `settle` — `d…`
+  не прочитан.
+- `record_merge(conn, "F", "")` — у F запись `NOT_GREEN_ACTION` с деталью
+  «голова main после мержа не определена», строки таблицы с пустым sha
+  нет; алерт источника ровно один, `incident`, `ALERT_MESSAGE`. Алерт
+  подтверждается `alerts.ack`.
+
+(в) Сбои:
+- E (`e…`) записана в 10:50:00; ответ для `e…` — вызов исходной
+  `merge_ci.read_colour` (сохранённой до подмены) при `ci.main_line_status`,
+  бросающем `RuntimeError("сбой gh")`. 10:55:00 `settle` — без исключения,
+  возврат `[]`, у E нет записи исхода, алертов источника нет (сбой чтения —
+  исход «неизвестен», требование 5).
+- Временная подмена `store.merge_ci_due` функцией, бросающей
+  `sqlite3.OperationalError("database is locked")`: два вызова `settle` — без
+  исключения, возврат `[]`; алерт источника ровно один, вид `warning`, текст
+  `FAILURE_MESSAGE + ": OperationalError"`.
+- Временная подмена и `store.merge_ci_due`, и `alerts.raise_alert`
+  функциями, бросающими `sqlite3.OperationalError`: `settle` — без
+  исключения.
+- Временная подмена `store.merge_ci_due` функцией, бросающей
+  `KeyboardInterrupt`: `settle` пропускает `KeyboardInterrupt` наружу;
+  алертов источника вида `warning` не прибавилось.
+
+(г) Открытая транзакция:
+- `conn.execute("BEGIN")`, затем `record_merge` G (`f…` = "f" * 40) — без
+  исключения; через новое соединение `store.db()` видны строка `f…` и запись
+  `PENDING_ACTION` у G (запись закоммичена).
+
 Поверхности решения у критерия нет: это последовательность действий с
 базой (выбор строк, отметка чтения, запись исхода и алерта), решение
 «исход по цвету» держит AC-1.
-Ловит мутацию: чтение раньше `MIN_AGE_SEC` (шаг 10:04); частота держится
-переменной процесса, а не таблицей (новое соединение в 10:08:30); исход
-относится к голове, а не к sha строки (разные цвета `a…`/`b…`/`c…`);
-второй алерт на второе слияние (текст с sha; шаг 10:33); «не окончательный»
-после одного чтения (шаг 10:31); исход пишется повторно поверх уже
-записанного (прямой повторный `merge_ci_finish` по D); исключение чтения
+Ловит мутацию: чтение раньше `MIN_AGE_SEC` (10:04:59); `<` вместо `<=` у
+`recorded_before` (10:05:00, 10:08:00) и у `read_before` (прямой
+`merge_ci_due` в 10:06:30, 10:08:00); интервал не 90 с (10:06:29 против
+10:08:00); частота держится переменной процесса, модуля или соединения
+(новое соединение, «другой процесс»); исход относится к голове, а не к sha
+строки (разные цвета `a…`/`b…`/`c…`); алерт на зелёном исходе (10:08:30);
+timeout без алерта (10:31:30 после `ack`); пустой sha без алерта (F после
+`ack`); алерт без проверки «`merge_ci_finish` вернула `True`» и чужой исход в
+перечне (гонка D); исход пишется повторно поверх записанного (прямой
+повторный `merge_ci_finish`); «не окончательный» после одного чтения
+(10:30:00); `settle` печатает или отдаёт неверный перечень (вывод и возврат
+на каждом шаге); пустой вызов пишет в базу (10:04:59); исключение чтения
 роняет `settle` или поднимает `warning` (E); постоянный сбой базы проходит
-без следа или плодит алерты (два вызова с `OperationalError`);
-`BEGIN IMMEDIATE` на соединении с открытой транзакцией роняет запись.
+без следа или плодит алерты (два вызова с `OperationalError`); исключение
+`raise_alert` не глушится; `KeyboardInterrupt` проглочен; `BEGIN IMMEDIATE`
+на соединении с открытой транзакцией роняет запись или она не
+закоммичена (G).
 
 AC-4. Подключение в гейте мержа (требование 8) — разовый тест в
 документах задачи (проверяет закрытую `_await_main_ci`, которую
 долгоживущему файлу звать нельзя). В песочнице `initialized_tmp_root` задача
-пульта; `_await_main_ci(conn, task_id, sha, ctx)` с контекстом проекта
-пульта и цветом `ci.MAIN_RUNNING` — прежняя запись «CI main после мержа» с
-«идёт — цвет сверит следующий мерж», следом запись `PENDING_ACTION` с полным
-sha, строка таблицы `merge_ci_watch`, `ci.main_line_status` прочитан ровно
-один раз; с контекстом внешнего проекта — ни записи `PENDING_ACTION`, ни
-строки таблицы. Критерий подключения: решения в нём нет, поверхности нет.
-Ловит мутацию: `record_merge` у внешнего проекта; лишнее чтение цвета в
-`approve`; запись перед прежней, а не после неё; 8 знаков sha вместо
-полного.
+пульта; `ci.main_line_status` подменён счётчиком вызовов. Три состояния:
+- контекст проекта пульта, непустая голова, цвет `ci.MAIN_RUNNING` —
+  прежняя запись «CI main после мержа» с «идёт — цвет сверит следующий
+  мерж», следом запись `PENDING_ACTION` с полным sha, строка таблицы
+  `merge_ci_watch` с этим sha; `ci.main_line_status` прочитан ровно один
+  раз;
+- контекст проекта пульта, пустая голова (`head` = "") — прежняя запись
+  «CI main после мержа» с «голова main после мержа не определена», следом
+  запись `NOT_GREEN_ACTION` с той же деталью, открыт алерт `incident`
+  источника «merge.main_ci»; строки таблицы нет; `ci.main_line_status` не
+  прочитан;
+- контекст внешнего проекта — ни записи `PENDING_ACTION`/`NOT_GREEN_ACTION`,
+  ни строки таблицы, ни алерта источника «merge.main_ci».
+Критерий подключения: решения в нём нет, поверхности нет.
+Ловит мутацию: `record_merge` у внешнего проекта; `record_merge` только при
+непустой голове (`if head:`); лишнее чтение цвета в `approve`; запись перед
+прежней, а не после неё; 8 знаков sha вместо полного.
 
 AC-5. Подключение в `auto` (требование 9) — разовый тест в документах
-задачи. С `merge_ci.settle`, подменённым записывающей заглушкой, цикл
-`auto` задачи, проходящей два шага роли и встающей на гейт SPEC, зовёт её
-не меньше трёх раз; надзор эпика с одним опросом зовёт её один раз; вывод и
-журнал задачи совпадают с прогоном без подмены. Критерий подключения:
-решения в нём нет, поверхности нет.
-Ловит мутацию: `settle` только в одном из трёх мест (перед финальной
-остановкой или в надзоре эпика пропущен); `settle` печатает или пишет
-журнал задачи.
+задачи. `merge_ci.settle` подменён заглушкой, которая записывает при
+каждом вызове состояние задачи (`store.get_task(conn, task_id)["state"]`).
+Цикл `auto` задачи, проходящей два шага роли (`spec_writing`, `spec_audit`)
+и встающей на гейт SPEC: заглушка вызвана не меньше трёх раз; среди
+записанных состояний есть `spec_writing` и `spec_audit` (вызовы в начале
+проходов); последний вызов — в состоянии `spec_gate` (вызов перед финальной
+остановкой: после последнего шага роли цикл выходит по условию `while`,
+вызова в начале прохода там нет). Надзор эпика с одним опросом вызывает
+заглушку ровно один раз. Вывод и журнал задачи совпадают с прогоном без
+подмены. Критерий подключения: решения в нём нет, поверхности нет.
+Ловит мутацию: `settle` пропущен в начале проходов (нет вызовов в
+состояниях ролей), перед финальной остановкой (последний вызов не в
+`spec_gate`) или в надзоре эпика (ноль вызовов).
 
 AC-6. Manual-критерий (требования 8–9): исполняет один раз независимый
 проверяющий приёмки, вне планки и вне шага роли; итог — файл в документах
 задачи и отметка Оператора `manual-check`. Разовым тестом не делается:
-дочерний `pytest` по 36 тяжёлым файлам слияния и цикла не укладывается в
+дочерний `pytest` по 38 тяжёлым файлам слияния и цикла не укладывается в
 предел планки 300 с (`orchestrator/config.py:258`,
 `ACCEPTANCE_TIMEOUT_SEC`). Порядок: подключаемый модуль
 `merge_ci_read_counter.py` пишет автор тестов в документах задачи
@@ -231,12 +330,9 @@ AC-6. Manual-критерий (требования 8–9): исполняет �
 функцией, которая дописывает строку в файл из переменной окружения
 `MERGE_CI_READ_COUNT_FILE` и затем зовёт прежнюю. Проверяющий копирует его
 во временный каталог и запускает
-`PYTHONPATH=<каталог> MERGE_CI_READ_COUNT_FILE=<файл> timeout 3600 python -m pytest -p merge_ci_read_counter -p no:xdist -p no:cacheprovider <12 файлов> <24 файла>`
+`PYTHONPATH=<каталог> MERGE_CI_READ_COUNT_FILE=<файл> timeout 3600 python -m pytest -p merge_ci_read_counter -p no:xdist -p no:cacheprovider <38 файлов перечня>`
 в своей группе процессов на копии ветки, без признака роли (`ARTEL_ROLE` не
-задан). 36 файлов — 24 файла `tests/`, подменяющих `main_line_status` и
-зовущих `approve`, и 12 файлов `tests/`, где в одной песочнице и слияние
-через `approve`, и цикл `auto` (перечень — `NOTES-main-ci-after-merge.md`
-Оператора). Критерий выполнен, если все 36 файлов зелёные и файл счётчика
+задан). Критерий выполнен, если все 38 файлов зелёные и файл счётчика
 пуст. Отдельно — в той же копии подмена `subprocess.Popen` счётчиком
 вокруг `settle` в песочнице со строкой, годной к чтению, при подменённом
 `read_colour`: ноль дочерних процессов. Из-за этого критерия автогейт
@@ -246,13 +342,64 @@ AC-6. Manual-критерий (требования 8–9): исполняет �
 `auto` (съедает ответ конечного перечня подмены или идёт в настоящий
 `gh`); `settle` порождает дочерний процесс.
 
+Перечень AC-6. Заметки Оператора `NOTES-main-ci-after-merge.md` с
+перечнем 36 файлов в документах задачи нет. Перечень ниже собран на ветке
+задачи (`bb55033f2`) воспроизводимым правилом по тексту файлов
+`tests/test_*.py`: файл содержит слово `approve` и (`main_line_status` —
+23 файла) либо (`cmd_auto`, `_auto_cycle` или `_supervise` — 16 файлов);
+объединение — 38 файлов, в том числе оба файла с подменёнными часами из
+факта 10 ТЗ (`verify_flow`, `mr_sync`). Оператор вправе дополнить перечень
+файлами своих заметок на гейте SPEC.
+- tests/test_01m3sx69e8p64d77j1xthmhe40_observation.py
+- tests/test_01m3xtf1cebxt4j7p0ekg5j342_plan_escalation_marker.py
+- tests/test_01m3xtf5506gf43hd51ece230t_role_refusal.py
+- tests/test_01m443hv9sjyvyqthjsq87qv68_merge_gate_applied.py
+- tests/test_01m44enw1b73z80pr73hp1c9cg_answer_args_no_answer.py
+- tests/test_01m44ep0d47f498tee08mngbyt_merge_gate_merge_after.py
+- tests/test_01m45fk56dwmnbrka1vwm12h19_merge_gate.py
+- tests/test_01m46c776szemypbqgpnjn1txy_appendix_gates.py
+- tests/test_01m46d5t8sz9d6s34tzfx8s46v_full_suite_lock.py
+- tests/test_01m484rnv3qbdy3b0m16j916zp_external_flow.py
+- tests/test_01m48wre8bhfdy011q0hqgq91b_full_suite_limit_runs.py
+- tests/test_01m4jd3srn66sd6bm63xaghb11_merge_gate_in_base.py
+- tests/test_01m4jmmh70nwjg72g422bfy1kc_postmerge_map_interpreter.py
+- tests/test_01m4kaymw2yrfb7g0442wfvsha_answer_in_dev_gate.py
+- tests/test_01m4mqagrwmwr0gfdm9086p3td_spec_audit_flow.py
+- tests/test_01m52eehsrd93wmphwb5vjyrkd_profile_callers.py
+- tests/test_01m5t19041xe2kb6a52f0at0nf_wrapper_gates.py
+- tests/test_01m5wcxbm7wcmrwcbwnchmar3t_gitlab_forge.py
+- tests/test_01m5wdb7jy0vjghvkcaba2qc5t_rewrite_flow.py
+- tests/test_01m5xz9z68xe2ekpdhycak25kf_mr_delivery.py
+- tests/test_01m6ab4ve2r0q2v5d4mmjgngh7_mr_sync.py
+- tests/test_01m6f3dkm3kb2jymd0j50yrbpe_verify_flow.py
+- tests/test_01m6hvpmyy2q56jz64kd28ftwk_epic_restart.py
+- tests/test_01m6m1799ycy5hxmhhd71shjet_github_mr_gate.py
+- tests/test_01m6n7cykdamakenx60cbk7vqx_people_flow.py
+- tests/test_01m6trm2ekzjv2fxp6c5yne9fc_main_ci_wait.py
+- tests/test_01m8rja4kvbfvn2kktyk71zbm3_merge_route.py
+- tests/test_01m8sy8bhp1ze2mdbvdpczab82_merge_gate.py
+- tests/test_analyst_role.py
+- tests/test_auto_cycle.py
+- tests/test_auto_escalated_return_rework_gate.py
+- tests/test_canary.py
+- tests/test_fsm_merge_gate_remote_branch_cleanup.py
+- tests/test_git_fixation.py
+- tests/test_main_ci_line.py
+- tests/test_merge_outcome_module.py
+- tests/test_pull_conflict_marker_states.py
+- tests/test_stall_alerts.py
+
 AC-7. Разовый тест в документах задачи (факт задачи, поверхности нет):
 дифф ветки против базы не трогает ни одного существующего файла `tests/`
 и ни одного файла `orchestrator/` и `scripts/`, кроме файлов зоны задачи;
-литерал `MERGE_CI_WATCH_DDL` стоит и в `SCHEMA`, и в `migrate`; `sqlite_master`
-свежей базы и базы, догнанной `migrate`, совпадают.
-Ловит мутацию: таблица только в `SCHEMA` (старая база без таблицы) или
-только в `migrate`; правка существующего теста под новое поведение.
+литерал `MERGE_CI_WATCH_DDL` стоит и в `SCHEMA`, и в `migrate`. Свежая база —
+`schema.create_schema` на пустом файле во временном каталоге, без `migrate`;
+догнанная — такая же база, из которой удалена таблица `merge_ci_watch`
+(`DROP TABLE`), затем `schema.migrate`; их `sqlite_master` совпадают и
+содержат `merge_ci_watch`.
+Ловит мутацию: таблица только в `SCHEMA` (догнанная база без таблицы) или
+только в `migrate` (свежая без таблицы); правка существующего теста под
+новое поведение.
 
 ## Оценка объёма и деление
 
@@ -292,6 +439,8 @@ AC-7. Разовый тест в документах задачи (факт з�
 - текст прежней записи «идёт — цвет сверит следующий мерж»;
 - `gates.yaml`, автогейт гейта мержа, `pin-update`;
 - авто-подтверждение алерта `merge.main_ci` при позеленевшем main;
+- различение переходной занятости базы (`database is locked`) и
+  постоянного сбоя в `settle` — оба поднимают один `warning` (требование 7);
 - правка существующих тестов `tests/` — мандат не нужен, ожидания не
   меняются;
 - зелёный полный набор `tests/` и зелёный CI ветки — их держит пульт.
@@ -299,24 +448,47 @@ AC-7. Разовый тест в документах задачи (факт з�
 Только чтение: `orchestrator/` (вне файлов зоны; в том числе
 `orchestrator/ci.py`, `orchestrator/alerts.py`, `orchestrator/config.py`,
 `orchestrator/session.py`), `scripts/`, `docs/adr/0031-test-runs-strategy.md`,
-`tests/fixtures.py`.
+`tests/` (существующие файлы, в том числе `tests/fixtures.py` и перечень
+AC-6).
 
 ## Материалы
 
 - ТЗ: `tasks/01M91HJWSKEQRK9F21A8Q7N3ZY/TZ.md` (третья редакция, 05.12.2026);
   заметки Оператора `NOTES-main-ci-after-merge.md`, проверки
-  `CHECK-main-ci-after-merge.md`, `CHECK2-main-ci-after-merge.md`.
-- Чтение AC-3 ТЗ для строки E: ТЗ говорит «`read_colour`, бросающая
-  исключение, — алерта `warning` нет (сбой чтения — исход «неизвестен»)».
-  Подмена самой `read_colour` бросающей функцией по требованию 7 обязана
-  поднять `warning` — это противоречит ожиданию. Совместное с требованиями
-  5 и 7 чтение — исключение бросает `ci.main_line_status`, а `read_colour`
-  превращает его в `ci.MAIN_UNKNOWN`; так записано в AC-3, и только так
-  требование 5 получает проверку.
-- Строка D в AC-3 дополнена прямым повторным `merge_ci_finish` → `False`:
-  `merge_ci_due` отсеивает строки с исходом, и один `settle` в 10:20
-  мутацию «исход пишется повторно» не отличает (следствие требования 2).
+  `CHECK-main-ci-after-merge.md`, `CHECK2-main-ci-after-merge.md` — в
+  документах задачи их нет.
+- Решения на согласие Оператора на гейте SPEC (возврат аудита 1):
+  1. Строка E AC-3 ТЗ: «`read_colour`, бросающая исключение, — алерта
+     `warning` нет (сбой чтения — исход «неизвестен», факт 6)». Подмена самой
+     `read_colour` бросающей функцией по требованию 7 обязана поднять
+     `warning`, то есть буква противоречит требованию 7. В SPEC исключение
+     бросает подменённый `ci.main_line_status` внутри настоящей
+     `read_colour`, которая по требованию 5 превращает его в
+     `ci.MAIN_UNKNOWN` — это совпадает с пояснением ТЗ в скобках.
+  2. «Любое исключение» требования 7 ТЗ прочитано как класс `Exception`:
+     `KeyboardInterrupt`/`SystemExit` уходят наружу, иначе Ctrl-C в `auto`
+     во время чтения `gh` превратился бы в `warning` вместо остановки
+     (AC-2, AC-3 (в)).
+  3. Переходная занятость базы (`database is locked`, подтверждена опытом
+     аудитора) тоже поднимает `warning` до `alert-ack` — буква ТЗ; граница
+     названа в требовании 7 и в «Не входит».
+  4. Перечень AC-6 — 38 файлов по воспроизводимому правилу вместо 36 из
+     недоступных заметок (см. «Перечень AC-6»).
+- Проверка «только если `merge_ci_finish` вернула `True`» наблюдаема только
+  гонкой: `merge_ci_due` отсеивает строки с исходом, поэтому в AC-3 исход D
+  пишет «другой процесс» изнутри ответа `read_colour`.
+- Алерты в AC-3 проверяются после `alerts.ack` прежнего: `raise_alert`
+  дедупит по точному тексту среди неподтверждённых
+  (`orchestrator/alerts.py:105`), и без подтверждения второй алерт того же
+  текста не виден.
+- Риски ТЗ (кратко): без живого `auto` или надзора эпика исход не
+  пишется; `cancelled`/`timed_out` — красные; цвет от sha слияния включает
+  коммиты под ним; предел 30 мин опирается на 21 прогон; алерт один на все
+  слияния до `alert-ack`; будущий тест «слияние на подменённых часах +
+  `auto`» начнёт читать цвет — ловит только AC-6 на момент приёмки; без
+  автогейта приёмки задача ждёт Оператора.
 - Адреса кода сверены с веткой задачи: `orchestrator/fsm_merge_gate.py:64`,
-  `:761`, `:1661`; `orchestrator/auto.py:1096`, `:1753`, `:1786`;
+  `:761`, `:773`, `:1661`; `orchestrator/auto.py:1096`, `:1198`, `:1753`, `:1786`;
   `orchestrator/schema.py:201`, `:209`, `:364`; `orchestrator/store.py:37`,
-  `:180`, `:577`, `:1662`; `orchestrator/ci.py:30`, `:1677`–`:1680`, `:1850`.
+  `:180`, `:577`, `:1662`; `orchestrator/ci.py:30`, `:1677`–`:1680`, `:1850`;
+  `orchestrator/alerts.py:93`, `:290`.
