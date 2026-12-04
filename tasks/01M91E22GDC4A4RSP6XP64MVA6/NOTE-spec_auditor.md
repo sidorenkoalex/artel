@@ -1,17 +1,17 @@
 # Записка аудитора SPEC
 
 ## Выяснено
-- Факты SPEC/ТЗ о коде сверены: pin.py:64/71/149/154/160/206/226/232/237/245-256, store.py:2150/2167-2169/2180, canary.py:1862-1866, gitcmd.py:1568, stale_cycles.py:171-191, cli.py:265, sandbox.py:2306 — совпадают.
-- Опыт во временном git: `merge-base --is-ancestor` A→B 0, B→B 0, B[:7]→B 0, D→B 1, "0"*40→B 128.
-- Ни один тест в tests/ не закрепляет заголовок «[pin-update]» (grep пуст); пустой журнал прогонов и текст «в журнале нет зелёного прогона» тестами не покрыты.
-- Гейт tests_writing проверяет красноту по каждой записи теста (advance_gates/tests_writing.py:1383-1387): случай 3 AC-4 на базе проходит.
-- Вердикт: concerns (6 отклонений, см. SPEC-AUDIT.md).
+- Круг 2 (spec_sha 79332a38…): все 6 отклонений круга 1 закрыты по решениям гейта №1; утверждения решений о коде подтверждены.
+- AC-5 (cmd_pin_update на подменах) на базе проходит: подмены покрывают fetch/merge/prune/ci/canary/journal/stale_cycles; CANARY_MAX_MERGES_SINCE_GREEN=10.
+- green_canary_runs: created_at до секунды, тай-брейк id DESC — «свежесть» в AC-2/AC-3 однозначна.
+- «pin откатан» в tests/ пишет только tests/test_report.py:1031 (не doctor) — запрос check_stale_cycles ничего не ломает.
+- Вердикт: pass.
 
 ## Не сработало
-- Bash с `cd …&&` и `$(...)` отклоняется песочницей; опыты — через `python3 -c`.
+- `ls` в оболочке недоступен (command not found); читать через Read/grep.
 
 ## Где остановился
 - SPEC-AUDIT.md записан, guard прогнан.
 
 ## Чего не хватило
-- Правило per-record красноты пришлось искать в tests_writing.criterion_findings.
+- Ничего существенного.
