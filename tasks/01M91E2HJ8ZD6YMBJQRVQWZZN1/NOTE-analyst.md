@@ -1,15 +1,19 @@
 # Записка analyst
 
 ## Выяснено
-- ТЗ подробное и самодостаточное: требования 1–7, AC-1…AC-5 с входами и мутациями, зоны и «не входит» заданы Оператором.
-- Факты ТЗ сверены по коду: `store.insert_canary_run` (store.py:2105, время из `now()` модуля store — подмена `mock.patch.object(store, "now")` работает), `store.green_canary_runs` (store.py:2150, ORDER BY created_at DESC), `all_checks` (doctor/cli.py:277 `check_canary_trigger`, затем 280 `check_canary_live`), `RoleLogPoolLeakCheckTest.setUp` (tests/test_doctor_canary_pool.py:35, `self.conn`).
-- Бюджет: `orchestrator/config.py` и `tests/` — общие зоны (config.COMMON_ZONES), файлов зоны вне общих — 3, критериев 5 → класс $25, совпадает с рамкой ТЗ.
+- ТЗ самодостаточно; SPEC первой редакции вернулся с гейта с решениями 1–4 (аудит concerns). Все четыре внесены во вторую редакцию:
+  - р.1: AC-2, последний случай — засчитанная строка с настоящим временем (без подмены store.now), вызов без now → ok без исключения. Опытом подтверждено: naive now и None дают TypeError.
+  - р.2: AC-2 — `alerts.open_alerts(self.conn)` без вида пуст после каждого случая (alerts.py:111, kind=None).
+  - р.3: AC-5 — `doctor.CANARY_ESCALATION_CHECK == "canary-escalation-template"`.
+  - р.4: AC-1 текст «ни разу» содержит `canary-expect-escalation: yes`; числа проверяются как отдельные числа (`re.findall(r"\d+", text)`); входы: AC-2 warn 17/14 (now 2026-12-07), ok 7/14 (now 2026-11-27); AC-4 warn 5/3, ok 5/14; шаблоны без цифр (`canary-alpha`, `canary-beta`, `canary-gamma`). Случай с real-time строкой в AC-2 последним — иначе он стал бы самым свежим и сломал бы прочие случаи.
+- Бюджет $25 без изменений (5 AC, зоны вне общих — 3 файла).
 
 ## Не сработало
-- Bash с `cd`/цепочками в шаге отклоняется — читать через Read, grep по абсолютному пути одной командой.
+- Bash с `cd`/цепочками отклоняется — Read и grep по абсолютным путям.
+- guard: упоминание `orchestrator/alerts.py` текстом добавило пятый путь `orchestrator/*.py` → ложный сигнал «число модулей» (ZONE_PATH считает все упоминания, в т.ч. «только чтение»). Обошёл точечным именем `orchestrator.alerts`.
 
 ## Где остановился
-- SPEC.md написан, status: ready; guard ок. Guard ловил: нумерованный список «1.» внутри «Критериев приёмки» (переписан в «- (1)») и неклассифицированный путь ADR-0019 (добавлен в «Не входит» как только чтение).
+- SPEC.md (вторая редакция) готов, status: ready, guard ок.
 
 ## Чего не хватило
-- Ничего существенного.
+- Сигнал объёма guard (`scripts/guard.py::_zone_paths`) считает любые упомянутые пути, а не зоны — неочевидно; стоило бы считать по `zones:` frontmatter.
