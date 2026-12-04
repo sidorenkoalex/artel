@@ -2,7 +2,7 @@
 task: 01M91E2C2JAW3XZK81F2XK1NAY
 type: plan
 author_role: developer
-status: draft
+status: ready
 schema_version: 5
 ---
 
@@ -73,4 +73,14 @@ merge-коммита.
 - Сверка читает ветку git'ом при каждом `answer` с матрицей: при сбое git
   — предупреждение, а не отказ (fail-open, как `mandate.refusals`).
 
+## Проверка
+`python3 -m pytest` по tests/test_mandate.py,
+tests/test_01m91e2c2jaw3xzk81f2xk1nay_answer_coverage.py, tests/test_answer.py
+и шести файлам требования 8 (+ tests/test_outcome_prior_module.py):
+170 passed, 83 subtests passed (15 мин, последовательно).
+
 ## Предложения системе
+- Шаг роли: pytest-xdist падает «node down» (предел процессов роли) — прогон
+  затронутых модулей последовательно занимает >10 мин и не влезает в
+  передний план инструмента; нужен штатный способ гонять затронутые файлы
+  параллельно в шаге роли.
