@@ -57,12 +57,16 @@ schema_version: 5
    `job_limit`/`max_job_limit`/`can_start`/`split_job`/`job_status`/`estimate`,
    учёт, `Window`/`lock_windows`, `guarded`, `make_copies`/`reset_copy`,
    `run_job`, `run_queue` — сделано.
-2. Свой тест `tests/test_measure.py::test_executor_keys_continuation_key_distinct_from_submitted`
+2. Свой тест `tests/test_measure_executor.py::test_executor_keys_continuation_key_distinct_from_submitted`
    (ключи: пустой/с «/» — отказ; повтор поданного ключа — отказ до окна; ключ
    повтора не совпадает с поданным «c~retry») — сделано, мутация
-   «`_derived_key` без сверки с занятыми» проверена: тест красный.
+   «`_derived_key` без сверки с занятыми» проверена: тест красный. Тест вынесен
+   отдельным файлом: в `tests/test_measure.py` (файл с долгоживущими функциями
+   задачи) функция вне перечня задачи отклоняется гейтом кода вне тестовых
+   функций (отказ advance первой сдачи); `tests/test_measure.py` теперь
+   побайтно равен коммиту test_author `e83adfa35`.
 3. Карта `docs/codebase-map.md` регенерирована.
-4. Прогоны: `tests/test_measure.py` — 19 passed (AC-1…AC-7 + свой);
+4. Прогоны: `tests/test_measure.py` + `tests/test_measure_executor.py` — 19 passed (AC-1…AC-7 + свой);
    `plank-run` — 14 passed за 94 с; `tests/test_01m5n8asj63zkf3m9etc7a3p5v_plank_layout_names.py`,
    `tests/test_measure_plug.py`, `tests/test_sandbox.py` — зелёные.
 
@@ -79,9 +83,9 @@ schema_version: 5
 | 8 (границы) | 1 (AC-11; диспетчер, `mutation_run`, `suite_hold`, `suite_lock`, `acceptance` не тронуты) |
 
 ## Влияние на систему
-- Меняются только `orchestrator/measure.py` (дописаны узлы), `tests/test_measure.py`
-  (одна новая функция в конце, долгоживущие функции и код модуля теста не
-  тронуты) и карта. Команд пульта, гейтов, замка, белого списка ролей нет в диффе.
+- Меняются только `orchestrator/measure.py` (дописаны узлы), новый файл
+  `tests/test_measure_executor.py` (одна своя функция; `tests/test_measure.py`
+  с долгоживущими функциями задачи не тронут) и карта. Команд пульта, гейтов, замка, белого списка ролей нет в диффе.
 - `orchestrator/measure.py` теперь импортирует `acceptance`, `gitcmd`, `liveness`,
   `measure_plug`, `stack`, `suite_hold`, `suite_lock`, `suite_run`; сам модуль
   никем, кроме тестов, не импортируется — циклов нет (проверено импортом).
@@ -105,3 +109,8 @@ schema_version: 5
 - Песочница роли отклоняет heredoc с `{"…"}` в Bash («brace with quote
   character») — дописывание теста в файл пришлось делать через Edit; это
   уже отмечал test_author в своей записке (повтор класса).
+- skills/coding-standards.md («Свои тесты в `tests/` дописывай только на
+  свойства, не покрытые долгоживущими») не говорит, что своя функция в общем
+  файле модуля с долгоживущими функциями задачи отклоняется гейтом
+  `module_code` как «вне перечня» — стоит прямо назвать: свои тесты — в
+  отдельный файл. Стоило одной лишней сдачи.
