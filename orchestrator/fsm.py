@@ -952,9 +952,9 @@ def cmd_approve(task_id: str, sha: str | None = None,
                session_id: str | None = None,
                accept_red: str | None = None,
                fixes_main: str | None = None,
-               no_answer: bool = False,
+               no_answer: str | None = None,
                fresh_suite: bool = False,
-               accept_audit_fail: bool = False,
+               accept_audit_fail: str | None = None,
                during_canary: str | None = None,
                as_epic: bool = False,
                note: str | None = None) -> None:
@@ -975,14 +975,19 @@ def cmd_approve(task_id: str, sha: str | None = None,
     красного CI main на гейте мержа для этой задачи и этого вызова;
     доезжает только до обработчика `merge_gate`.
 
-    `no_answer` (SPEC 01M44ENW1B73Z80PR73HP1C9CG, требования 3, 5) — флаг
-    `approve <id> --no-answer`: снимает эскалацию «нужен шаг роли» без
-    ANSWER после неё; допустим только в `escalated`.
+    `no_answer` (SPEC 01M44ENW1B73Z80PR73HP1C9CG, требования 3, 5) —
+    основание флага `approve <id> --no-answer "<основание>"`: снимает
+    эскалацию «нужен шаг роли» без ANSWER после неё; допустим только в
+    `escalated`.
 
     `accept_audit_fail` (SPEC 01M4MQAGRWMWR0GFDM9086P3TD, требование 16) —
-    флаг `approve <id> [sha] --accept-audit-fail`: принятие последнего
-    вердикта `fail` аудита SPEC Оператором; допустим только на
-    `spec_gate`.
+    основание флага `approve <id> [sha] --accept-audit-fail "<основание>"`:
+    принятие последнего вердикта `fail` аудита SPEC Оператором; допустим
+    только на `spec_gate`.
+
+    Форму обоих оснований проверяет диспетчер (SPEC
+    01M92NG6FTM7C8RTYMY12TZZMH, требование 4): здесь — только истинность
+    значения, основание доезжает до записи журнала как есть.
 
     `during_canary` (SPEC 01M5C6QA6S3RY9PS4H9ZJ58WQ0, требование 6) —
     основание флага `approve <id> [sha] --during-canary "<основание>"`:
@@ -1443,7 +1448,7 @@ def _spec_protected_zones_refusal(conn, task_id: str, meta: dict) -> str:
 
 
 def _approve_spec_gate(conn, task_id: str, t, state: str, sid: str,
-                       accept_audit_fail: bool = False,
+                       accept_audit_fail: str | None = None,
                        as_epic_goal: str | None = None,
                        note_text: str | None = None) -> None:
     # Последний вердикт аудита SPEC `fail` (SPEC 01M4MQAGRWMWR0GFDM9086P3TD,
@@ -1455,7 +1460,7 @@ def _approve_spec_gate(conn, task_id: str, t, state: str, sid: str,
     if audit_fail and not accept_audit_fail:
         reason = (f"последний вердикт аудита SPEC — fail; принять его "
                   f"решением Оператора: artel.py approve {task_id} "
-                  f"{spec_audit.ACCEPT_FAIL_FLAG}")
+                  f'{spec_audit.ACCEPT_FAIL_FLAG} "<основание>"')
         store.journal(conn, task_id, "operator", "approve отклонён", reason)
         print(f"[{task_id}] approve отклонён: {reason}")
         return
@@ -1564,7 +1569,8 @@ def _approve_spec_gate(conn, task_id: str, t, state: str, sid: str,
         # После всех отказов гейта: запись о принятии остаётся только у
         # approve, который задачу с гейта действительно уводит.
         store.journal(conn, task_id, "operator", spec_audit.ACCEPTED_FAIL_ACTION,
-                      f"approve {spec_audit.ACCEPT_FAIL_FLAG}")
+                      f"approve {spec_audit.ACCEPT_FAIL_FLAG}\n"
+                      f"основание: {accept_audit_fail}")
     # Значение zones (01M1NKVPD2A79PQ6K0JVV1B2Q1, AC-3) сохраняется тем
     # же моментом входа approve на spec_gate, что и budget/split_
     # assessment рядом — meta уже прочитана выше, поле отсутствует у
@@ -1835,7 +1841,7 @@ def _is_answer_created(row) -> bool:
 
 
 def _approve_escalated(conn, task_id: str, t, state: str, sid: str,
-                       no_answer: bool = False) -> None:
+                       no_answer: str | None = None) -> None:
     # Ответ Оператора (SPEC T075, AC-3): эскалация со структурированным
     # вопросом роли (QUESTIONS.md/spec_writing, `AC-n: escalate`/
     # tests_writing, REVIEW.md `status: escalate`/review) зафиксировала
@@ -1870,13 +1876,15 @@ def _approve_escalated(conn, task_id: str, t, state: str, sid: str,
             detail = (f"approve отклонён: ANSWER после эскалации нет — "
                       f"ответь роли: artel.py answer {task_id} "
                       f"<файл-с-ответом>; снять эскалацию без ответа: "
-                      f"artel.py approve {task_id} {NO_ANSWER_FLAG}")
+                      f'artel.py approve {task_id} {NO_ANSWER_FLAG} '
+                      f'"<основание>"')
             store.journal(conn, task_id, "fsm",
                           APPROVE_NO_ANSWER_REFUSED_ACTION, detail)
             print(f"[{task_id}] {detail}")
             return
         store.journal(conn, task_id, "operator",
-                      ESCALATION_CLEARED_WITHOUT_ANSWER_ACTION, escalation)
+                      ESCALATION_CLEARED_WITHOUT_ANSWER_ACTION,
+                      f"{escalation}\nоснование: {no_answer}")
     # Батч QUESTIONS.md отвечен и возвращается аналитику — признак до смены
     # состояния (SPEC 01M4R4JKC28J80Z82TZA62RF2J, требование 1): иначе
     # `spec_writing` эскалирует тот же файл снова, а удалить его роль не
@@ -1910,9 +1918,9 @@ def _approve_escalated(conn, task_id: str, t, state: str, sid: str,
 def _cmd_approve(conn, task_id: str, sha: str | None, sid: str,
                 accept_red: str | None = None,
                 fixes_main: str | None = None,
-                no_answer: bool = False,
+                no_answer: str | None = None,
                  fresh_suite: bool = False,
-                 accept_audit_fail: bool = False,
+                 accept_audit_fail: str | None = None,
                  during_canary: str | None = None,
                  as_epic_goal: str | None = None,
                  note_text: str | None = None) -> None:

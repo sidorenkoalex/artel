@@ -1595,18 +1595,23 @@ class AcceptAuditFailTest(SpecAuditSandbox):
             if form == "sha":
                 sha = self.live_sha(task)
                 wrong = "".join("0" if c != "0" else "1" for c in sha)
-                out = self.cli("approve", task, wrong, FLAG)
+                out = self.cli("approve", task, wrong, FLAG, "замечания аудита приняты")
                 context = self.msg(f"чужой sha:\n{out}\n{self.journal(task)}")
                 self.assertEqual(self.state(task), "spec_gate", context)
                 self.assertIn("не совпадает", out, context)
-                out = self.cli("approve", task, sha, FLAG)
+                out = self.cli("approve", task, sha, FLAG, "замечания аудита приняты")
             else:
-                out = self.cli("approve", task, FLAG)
+                out = self.cli("approve", task, FLAG, "замечания аудита приняты")
             after = self.text_since(task, start)
             context = self.msg(f"с флагом ({form}):\n{out}\n{after}")
             self.assertNotEqual(self.state(task), "spec_gate", context)
             self.assertTrue(any(re.search(r"\bfail\b", line) and "operator" in line
                                 for line in after.splitlines()), context)
+            self.assertTrue(any(
+                r["id"] > start and r["actor"] == "operator"
+                and re.search(r"\bfail\b", r["action"])
+                and "основание: замечания аудита приняты" in (r["detail"] or "")
+                for r in self.steps(task)), context)
 
     def test_ac20_fail_verdict_short_form_needs_flag(self):
         """approve при последнем fail без флага — отказ с именем флага; `approve <id> --accept-audit-fail` — проход и запись о принятии fail.
@@ -1633,18 +1638,23 @@ class AcceptAuditFailTest(SpecAuditSandbox):
             if form == "sha":
                 sha = self.live_sha(task)
                 wrong = "".join("0" if c != "0" else "1" for c in sha)
-                out = self.cli("approve", task, wrong, FLAG)
+                out = self.cli("approve", task, wrong, FLAG, "замечания аудита приняты")
                 context = self.msg(f"чужой sha:\n{out}\n{self.journal(task)}")
                 self.assertEqual(self.state(task), "spec_gate", context)
                 self.assertIn("не совпадает", out, context)
-                out = self.cli("approve", task, sha, FLAG)
+                out = self.cli("approve", task, sha, FLAG, "замечания аудита приняты")
             else:
-                out = self.cli("approve", task, FLAG)
+                out = self.cli("approve", task, FLAG, "замечания аудита приняты")
             after = self.text_since(task, start)
             context = self.msg(f"с флагом ({form}):\n{out}\n{after}")
             self.assertNotEqual(self.state(task), "spec_gate", context)
             self.assertTrue(any(re.search(r"\bfail\b", line) and "operator" in line
                                 for line in after.splitlines()), context)
+            self.assertTrue(any(
+                r["id"] > start and r["actor"] == "operator"
+                and re.search(r"\bfail\b", r["action"])
+                and "основание: замечания аудита приняты" in (r["detail"] or "")
+                for r in self.steps(task)), context)
 
     def test_ac20_flag_outside_spec_gate_refused_and_no_verdict_passes(self):
         """Флаг вне spec_gate — отказ без смены состояния; задача без вердикта в журнале проходит approve на spec_gate без флага.
@@ -1663,7 +1673,7 @@ class AcceptAuditFailTest(SpecAuditSandbox):
         task = self.new_task()
         store.update_task(store.db(), task, state="escalated", escalated_from=AUDIT)
         store.record_fixation(store.db(), task)
-        out = self.cli("approve", task, FLAG)
+        out = self.cli("approve", task, FLAG, "замечания аудита приняты")
         context = self.msg(f"escalated:\n{out}\n{self.journal(task)}")
         self.assertEqual(self.state(task), "escalated", context)
         self.assertIn(FLAG, out, context)

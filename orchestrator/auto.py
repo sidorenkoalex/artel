@@ -213,7 +213,8 @@ def _wait_for_zone(conn, task_id: str, session_id: str, state: str) -> "Stop | N
             return interrupted(_stop_command_stop(conn, task_id, state))
         if elapsed_sec >= config.ZONE_WAIT_MAX_SEC:
             hint = (f"artel.py status  (кто держит зону) — дождись мержа/kill "
-                    f"занявшей задачи либо artel.py zone-release {task_id}, "
+                    f"занявшей задачи либо artel.py zone-release {task_id} "
+                    f'--reason "<основание>", '
                     f"затем " + cycle_hint.launch_text(conn, task_id, "auto"))
             return interrupted(Stop(state, _ZONE_WAIT_CEILING_REASON, hint, False))
         if _sleep_until_next_poll():
@@ -605,7 +606,7 @@ def auto_stop_advice(conn, task_id: str, state: str) -> tuple[str, str]:
         if verdict == "fail":
             audit_hint = (f"; вердикт fail принимается только флагом: "
                           f"artel.py approve {task_id} "
-                          f"{spec_audit.ACCEPT_FAIL_FLAG}")
+                          f'{spec_audit.ACCEPT_FAIL_FLAG} "<основание>"')
         # Перечень прежних решений (SPEC 01M6KB0SJHDA4D4GNEM7PGZ40P,
         # требование 5): на них обязано сослаться поле «Прежние решения»
         # файла решения `reject --decision`.

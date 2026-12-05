@@ -79,3 +79,121 @@ def test_ac20_dispatcher_refuses_wrong_argument_count(tmp_root, monkeypatch):
             dispatch(monkeypatch, *argv)
         assert USAGE in str(excinfo.value), argv
     assert calls == []
+
+
+def test_ac1_accept_audit_fail_reason_reaches_cmd_approve_and_keeps_sha(
+        tmp_root, monkeypatch):
+    """Основание `--accept-audit-fail` доходит до `fsm.cmd_approve`, sha
+    разбирается по обе стороны пары «ключ и основание», а текст нового
+    ключа, ставший значением `--accept-red`, не забирает следующий аргумент.
+
+    Группа: долгоживущий
+
+    Запись вызова связывается с подписью настоящей `fsm.cmd_approve`,
+    взятой до подмены: тесту всё равно, передаёт диспетчер значение
+    позиционно или по имени.
+
+    Ловит мутацию: основание не прочитано и передаётся `True` — случаи 1 и
+    2 по значению `accept_audit_fail`; основание принято за sha — случай 2
+    (sha становится «основание два»); sha после пары «ключ и основание»
+    потерян — случай 2; позиция нового ключа берётся первым вхождением его
+    текста (`rest.index`), и ключ, стоящий значением `--accept-red`,
+    забирает следующий аргумент как основание — случаи 3 и 4 (sha
+    пропадает, значение ключа не `None`).
+    """
+    import inspect
+    signature = inspect.signature(artel.fsm.cmd_approve)
+    calls = []
+    monkeypatch.setattr(artel.fsm, "cmd_approve",
+                        lambda *args, **kwargs: calls.append((args, kwargs)))
+    cases = [
+        (("approve", TASK, H, "--accept-audit-fail", "основание два"),
+         {"sha": H, "accept_audit_fail": "основание два"}),
+        (("approve", TASK, "--accept-audit-fail", "основание два", H),
+         {"sha": H, "accept_audit_fail": "основание два"}),
+        (("approve", TASK, "--accept-red", "--accept-audit-fail", H),
+         {"sha": H, "accept_red": "--accept-audit-fail",
+          "accept_audit_fail": None}),
+        (("approve", TASK, "--accept-red", "--no-answer", H),
+         {"sha": H, "accept_red": "--no-answer", "no_answer": None}),
+    ]
+
+    for argv, expected in cases:
+        calls.clear()
+        dispatch(monkeypatch, *argv)
+        assert len(calls) == 1, argv
+        args, kwargs = calls[0]
+        bound = signature.bind(*args, **kwargs)
+        bound.apply_defaults()
+        for name, value in expected.items():
+            assert bound.arguments[name] == value, (argv, name,
+                                                    bound.arguments[name])
+
+
+def test_ac2_approve_reason_flags_refuse_bad_reason_before_cmd_approve(
+        tmp_root, monkeypatch):
+    """Ключ `--no-answer` или `--accept-audit-fail` последним, с пустым,
+    пробельным основанием или с основанием на `--` — отказ диспетчера с
+    синтаксисом ключа, `fsm.cmd_approve` не вызван.
+
+    Группа: долгоживущий
+
+    Ловит мутацию: проверка `is None` вместо `strip()` — случаи `""` и
+    `"   "`; пробельное основание принято — `"   "`; значение на `--` взято
+    за основание — `"--fresh-suite"`; отказ стоит после вызова
+    `fsm.cmd_approve` — запись вызова не пуста; проверка только у одного
+    ключа — случаи второго ключа; отказ без синтаксиса команды либо с
+    синтаксисом другого ключа — сверка текста.
+    """
+    calls = []
+    monkeypatch.setattr(artel.fsm, "cmd_approve",
+                        lambda *args, **kwargs: calls.append((args, kwargs)))
+    cases = [
+        ("--no-answer", ("approve", TASK, "--no-answer")),
+        ("--no-answer", ("approve", TASK, "--no-answer", "")),
+        ("--no-answer", ("approve", TASK, "--no-answer", "   ")),
+        ("--no-answer", ("approve", TASK, "--no-answer", "--fresh-suite")),
+        ("--accept-audit-fail", ("approve", TASK, "--accept-audit-fail")),
+        ("--accept-audit-fail", ("approve", TASK, "--accept-audit-fail", "")),
+        ("--accept-audit-fail",
+         ("approve", TASK, "--accept-audit-fail", "   ")),
+        ("--accept-audit-fail",
+         ("approve", TASK, "--accept-audit-fail", "--fresh-suite")),
+    ]
+
+    for flag, argv in cases:
+        with pytest.raises(SystemExit) as excinfo:
+            dispatch(monkeypatch, *argv)
+        assert f'artel.py approve <id> {flag} "<основание>"' in \
+            str(excinfo.value), argv
+        assert calls == [], argv
+
+
+def test_ac3_zone_release_passes_reason_by_flag(tmp_root, monkeypatch):
+    """`zone-release T001 --reason "основание три"` доходит до команды
+    основанием, `zone-release T001` — `None`.
+
+    Группа: долгоживущий
+
+    Подмена записывает значения параметров `(task_id, reason)`, а не форму
+    вызова: верна и позиционная передача, и `reason=` по имени.
+
+    Ловит мутацию: диспетчер не передаёт основание — случай 1 (запись
+    `("T001", None)`); основание берётся позиционно, а не по ключу
+    `--reason` — случай 1 (вторым аргументом приходит `--reason`); без
+    ключа подставляется пустая строка вместо `None` — случай 2.
+    """
+    calls = []
+    monkeypatch.setattr(artel.zone_lock, "cmd_zone_release",
+                        lambda task_id, reason=None:
+                        calls.append((task_id, reason)))
+    cases = [
+        (("zone-release", TASK, "--reason", "основание три"),
+         (TASK, "основание три")),
+        (("zone-release", TASK), (TASK, None)),
+    ]
+
+    for argv, expected in cases:
+        calls.clear()
+        dispatch(monkeypatch, *argv)
+        assert calls == [expected], argv

@@ -1101,7 +1101,7 @@ AUTO_STOP_BUDGET = ("эскалация по бюджету — нужен Оп�
 ESCALATED_ROLE_STEP_HINT = (
     "ответь роли: artel.py answer {id} <файл-с-ответом>, затем approve "
     "той же задачи; снять эскалацию без ответа: "
-    "artel.py approve {id} --no-answer")
+    'artel.py approve {id} --no-answer "<основание>"')
 AUTO_STOP_ESCALATED_ROLE_STEP = (
     "эскалация «нужен шаг роли» без ответа — нужен Оператор",
     "разберись: artel.py log {id}; " + ESCALATED_ROLE_STEP_HINT + "; "
@@ -1130,7 +1130,8 @@ AUTO_STOP_PAUSE = ("задача на паузе",
 # подсказка на явное снятие Оператором.
 AUTO_STOP_ZONE_WAIT = ("ждёт зоны",
                       "artel.py status  (кто держит зону) — дождись мержа/"
-                      "kill занявшей задачи либо artel.py zone-release {id}; "
+                      "kill занявшей задачи либо artel.py zone-release {id} "
+                      '--reason "<основание>"; '
                       + _BOTH_COMMANDS)
 
 # Штатное ожидание зоны внутри `auto` (SPEC 01M1VBEAWZW4EBZHKMGNBBK648,
