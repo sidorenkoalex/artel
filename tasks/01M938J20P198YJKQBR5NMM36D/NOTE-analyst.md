@@ -1,16 +1,22 @@
-# Записка analyst — 01M938J20P198YJKQBR5NMM36D
+# Записка аналитика
 
 ## Выяснено
-- Факты ТЗ сверены с кодом worktree: `zone_lock.py:729` `cmd_zone_release(task_id, reason=None)`, отказ на строке 746 (`sys.exit`); `config.py:489` `LEASE_HEARTBEAT_PERIOD_SEC = 300`; `mandate.py:892–914` `_weakened_reason` — места мутаций М-1 (911), М-2 (906), М-3 (900) совпадают.
-- `tests/test_mandate.py`: `TEST_A` :30, `WEB` :61, `API` :67, `answer` :74, `refused` :99. `tests/test_config.py` — pytest, `from orchestrator import config`. `tests/test_zone_lock.py:20` `ZoneLockTest`, `import inspect` внутри метода на :772.
-- Раздел SPEC «Долгоживущие сценарии» действует: `orchestrator/advance_gates/scenario_limit.py:25,566` (`spec_declaration`), форма пункта «AC-<n> — <связка>», предел по умолчанию 2.
-- Сигнал бюджета деления — `SPLIT_SIGNAL_BUDGET_USD = 60` (не 30); ориентир калибровки для 6 AC / 4 файлов — $40, рамка Оператора $30 — не ниже 2/3 ориентира, предупреждения нет. В SPEC взят $30 по рамке ТЗ.
+- ТЗ достаточно, вопросов нет; SPEC пишется (status: ready).
+- Входы AC-1…AC-4 поданы в `mandate.coverage_refusals` на коде базы (eaecdcb7) через помощники `tests/test_mandate.py` (`answer`, `TEST_A`, `WEB`, `BY_ID`) — ответы совпадают с ТЗ дословно:
+  1: «строка данных 1: «tests/test_a.py:3» — входит в ослабляемые этим мандатом (элемент «tests/test_a.py::K»)»;
+  2: «… в файле есть ослабляемый тест «web:src/a.test.ts::блок > тест» — назовите покрывающий тест по имени»;
+  3: «… входит в ослабляемые этим мандатом (элемент «src/a.test.ts»)»;
+  4: «в файле нет теста «test_missing»» и «в файле 11 строк, строки 999 нет» (две строки данных в одном ответе).
+- `tests/test_config.py` есть (одна функция `test_ac8_…`, импорт `from orchestrator import config`).
+- `cmd_zone_release` — `orchestrator/zone_lock.py:729`, `ZoneLockTest` — `tests/test_zone_lock.py:20` (наследник `TaskSeededTmpRootTest`).
+- Раздел SPEC «Долгоживущие сценарии» действует (`orchestrator/advance_gates/scenario_limit.py`, SECTION), форма пункта «AC-<n> — <связка>», имя сценария `test_ac<n>_…`.
 
 ## Не сработало
-- Bash с `cd …;` и цепочками команд требует подтверждения — только одиночные команды с абсолютными путями.
+- Ничего.
 
 ## Где остановился
-- SPEC.md написан (status: ready), guard — см. ниже.
+- SPEC написан, status: ready, `scripts/guard.py` — «ок». Разбор разделов функциями гейта: `tests_writing.green_list` → {1,2,3,4,5}; `scenario_limit.spec_declaration` → «AC-6 — …», ошибок нет.
+- budget_usd 40 по калибровке (6 AC, 4 файла) при рамке ТЗ $30 — сигнал ≥$30, в SPEC обоснование монолита; Оператор может снизить на гейте.
 
 ## Чего не хватило
-- Модуль поверхности AC-1…AC-4 (`mandate.py`) в ТЗ «только чтение», не в зонах; правило скила «модуль поверхности в зонах» тут читал как относящееся к меняемой функции — поведение существующее, зелёное с рождения.
+- Правило скила «модуль поверхности в зонах ТЗ» против ТЗ, где `mandate.py` и `config.py` — только чтение: решено строкой поверхности на неизменяемую функцию с пояснением в критерии, без вопроса.
