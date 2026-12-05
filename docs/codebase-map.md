@@ -1,5 +1,5 @@
 ---
-built_at_sha: 3f784d8c5037bd2daddcb86f4316d2ba91d65d86
+built_at_sha: 3e3b58c0aef71bec315bd2b3b70cd63b290a0f79
 ---
 
 # Codebase-map пульта
@@ -1765,6 +1765,45 @@ built_at_sha: 3f784d8c5037bd2daddcb86f4316d2ba91d65d86
 **Импортирует:** `orchestrator/fsm_autogate.py`, `orchestrator/gitcmd.py`, `orchestrator/lease.py`, `orchestrator/runner.py`, `orchestrator/store.py`, `orchestrator/workspace.py`
 
 **Импортируется:** `orchestrator/artel.py`, `orchestrator/fsm.py`, `tests/merge_outcome_sandbox.py`, `tests/test_01m3sf7dpfgez7vyeggxgtx49e_main_ci.py`, `tests/test_01m409ynswacnfknje2x263zsd_project_docs_ref.py`, `tests/test_01m44ep0d47f498tee08mngbyt_merge_gate_merge_after.py`, `tests/test_01m45fjvgqt1k0p8hdexzx6hs7_profile_refusals.py`, `tests/test_01m484rnv3qbdy3b0m16j916zp_external_flow.py`, `tests/test_01m48wt5x7zc7332drh85vy19d_suite_reuse.py`, `tests/test_01m4beg0003ch0qa1gy0pxat03_canary_suite_skip.py`, `tests/test_01m4begqavvwchfcw6bebb0xvt_ci_acceptance.py`, `tests/test_01m4m67sgneymn9f1c7xvx24xe_merge_closing.py`, `tests/test_01m5c6qa6s3ry9ps4h9zj58wq0_canary_window.py`, `tests/test_01m5xzskk8gzteca2kwafhe029_ci_full_suite.py`, `tests/test_01m6ezxvfg405y1btfdsgbks8e_pair_support.py`, `tests/test_01m6n7cykdamakenx60cbk7vqx_pair_open.py`, `tests/test_01m6trm2ekzjv2fxp6c5yne9fc_main_ci_wait.py`, `tests/test_01m8mjwnehmjxq8gk74qwf2ndb_unsynced_kill.py`, `tests/test_01m8q3y2vwrmr3qrsp3rkvebe4_manifest_boundaries.py`, `tests/test_01m8sy8bhp1ze2mdbvdpczab82_merge_gate.py`, `tests/test_approve_acceptance_full_suite.py`, `tests/test_branch_freshness_gate.py`, `tests/test_fsm.py`, `tests/test_manual_check.py`, `tests/test_merge_after_module.py`
+
+## orchestrator/measure.py
+
+**Назначение:** Замер файла тестов мутациями — чистые функции (SPEC
+
+**Публичные функции:**
+- `apply_mutation`
+- `functions_at`
+- `mutation_patch`
+- `mutation_sites`
+- `passport`
+- `patch_targets`
+- `pick_mutations`
+- `select_functions`
+- `test_outcome`
+
+**Импортирует:** —
+
+**Импортируется:** —
+
+## orchestrator/measure_plug.py
+
+**Назначение:** Плагин замера для pytest (SPEC 01M90M6KC2NZYE60J7VGYSK2H7, требование 8):
+
+**Публичные функции:**
+- `on_audit`
+- `on_start`
+- `pytest_collection_modifyitems`
+- `pytest_collectreport`
+- `pytest_configure`
+- `pytest_runtest_logfinish`
+- `pytest_runtest_logreport`
+- `pytest_runtest_logstart`
+- `pytest_runtest_setup`
+- `pytest_unconfigure`
+
+**Импортирует:** —
+
+**Импортируется:** —
 
 ## orchestrator/merge_after.py
 
@@ -15798,6 +15837,63 @@ built_at_sha: 3f784d8c5037bd2daddcb86f4316d2ba91d65d86
 - `visit`
 
 **Импортирует:** `orchestrator/config.py`, `orchestrator/manual_check.py`, `orchestrator/store.py`
+
+**Импортируется:** —
+
+## tests/test_measure.py
+
+**Назначение:** Чистые функции замера `orchestrator/measure.py`: места мутаций и патчи, заявленные патчи, выборка функций и мутаций, исход теста и паспорт файла тестов.
+
+**Публичные функции:**
+- `caught_on`
+- `control`
+- `drop`
+- `entry`
+- `load`
+- `mutation`
+- `rec`
+- `redundancy_case`
+- `stage`
+- `test_ac10_passport_python_child_process_mark`
+- `test_ac11_passport_mutation_lists_and_other_files`
+- `test_ac1_mutation_sites_kinds_and_exclusions`
+- `test_ac2_apply_mutation_and_patch`
+- `test_ac3_patch_targets_and_functions_at`
+- `test_ac4_select_functions_conditions`
+- `test_ac5_pick_mutations_round_robin`
+- `test_ac6_test_outcome_from_stage_records`
+- `test_ac7_passport_control_execution_and_catch`
+- `test_ac8_passport_redundant_holder_and_reasons`
+- `test_ac9_passport_verdict_by_seeds`
+
+**Импортирует:** —
+
+**Импортируется:** —
+
+## tests/test_measure_plug.py
+
+**Назначение:** Плагин замера `orchestrator/measure_plug.py` на простых объектах договора с pytest: отбор и зерно, файл записей и признак предела времени, карта функций и счёт процессов, включение карты.
+
+**Публичные функции:**
+- `codes_of`
+- `crash`
+- `deselected_ids`
+- `function_code`
+- `install_spies`
+- `items_of`
+- `kw_spy`
+- `load`
+- `make_config`
+- `map_round`
+- `one_test_run`
+- `read_lines`
+- `report`
+- `test_ac12_collection_filter_and_seed`
+- `test_ac13_records_file_and_timeout_flag`
+- `test_ac14_function_map_and_process_count`
+- `test_ac15_map_switch_and_extensibility`
+
+**Импортирует:** —
 
 **Импортируется:** —
 
