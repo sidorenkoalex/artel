@@ -1,5 +1,5 @@
 ---
-built_at_sha: 5fe0f4edcc55e5cdb445ecfb967f41c37e80020d
+built_at_sha: ba581353fcac80a82e10e19e6b9ed2891343e3af
 ---
 
 # Codebase-map пульта
@@ -14231,6 +14231,7 @@ built_at_sha: 5fe0f4edcc55e5cdb445ecfb967f41c37e80020d
 **Назначение:** Тесты постоянных значений `orchestrator/config.py`: подсказки
 
 **Публичные функции:**
+- `test_ac5_lease_heartbeat_period_is_300`
 - `test_ac8_zone_wait_stop_hint_offers_zone_release_with_reason`
 
 **Импортирует:** `orchestrator/config.py`
@@ -15747,10 +15748,14 @@ built_at_sha: 5fe0f4edcc55e5cdb445ecfb967f41c37e80020d
 - `test_ac10_warning_when_existence_check_skipped`
 - `test_ac1_every_reference_in_cell_checked`
 - `test_ac1_file_without_tests_refused`
+- `test_ac1_line_in_weakened_class_refused`
 - `test_ac1_missing_file_refused_with_row_number_artel`
 - `test_ac2_existing_name_accepted`
 - `test_ac2_missing_name_refused`
+- `test_ac2_ts_file_reference_with_weakened_id_refused`
+- `test_ac3_id_reference_in_weakened_whole_file_refused`
 - `test_ac3_line_reference_bounds`
+- `test_ac4_profile_py_reference_tail_checked`
 - `test_ac4_reference_in_weakened_refused`
 - `test_ac5_cells_without_claimed_coverage_not_checked`
 - `test_ac5_emphasis_stripped_reference_found`

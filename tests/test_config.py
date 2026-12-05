@@ -21,3 +21,14 @@ def test_ac8_zone_wait_stop_hint_offers_zone_release_with_reason():
         hint = config.AUTO_STOP_ZONE_WAIT[1].format(id=task_id)
         assert (f'artel.py zone-release {task_id} --reason "<основание>"'
                 in hint), hint
+
+
+def test_ac5_lease_heartbeat_period_is_300():
+    """Период метки живости блокировки задачи — 300 секунд.
+
+    Группа: долгоживущий
+
+    Ловит мутацию: значение `LEASE_HEARTBEAT_PERIOD_SEC` не 300 (мутация
+    приёмки — 301) — равенство не выполняется.
+    """
+    assert config.LEASE_HEARTBEAT_PERIOD_SEC == 300

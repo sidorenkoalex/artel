@@ -504,3 +504,94 @@ def test_ac10_warning_when_existence_check_skipped(text, branch, files, texts,
     else:
         assert warning is not None and UNCHECKED in warning, warning
         assert all(part in warning for part in expected), warning
+
+
+def test_ac1_line_in_weakened_class_refused():
+    """Мандат на класс `K`, покрытие строкой `tests/test_a.py:3` внутри `K::test_m` — причина «входит в ослабляемые» с элементом «tests/test_a.py::K».
+
+    Группа: долгоживущий
+
+    Строка 3 относится к функции `K::test_m`; элемент мандата — класс `K`,
+    так что ослабляемость признаётся только сверкой «функция внутри
+    элемента», а не равенством имён.
+
+    Ловит мутацию: в `_weakened_reason` проверка `_within(found, name)`
+    заменена на `found == name` — функция по строке `K::test_m` не равна
+    элементу `K`, причины о строке данных 1 нет, утверждение падает.
+    """
+    files = {"tests/test_a.py": TEST_A}
+    reasons = mandate.coverage_refusals(
+        answer("`tests/test_a.py:3`", mandates=[f"{WEAK} tests/test_a.py::K"]),
+        ["tests/test_a.py"], files.get)
+    assert refused(reasons, 1, "входит в ослабляемые этим мандатом",
+                   "«tests/test_a.py::K»"), reasons
+
+
+def test_ac2_ts_file_reference_with_weakened_id_refused():
+    """Профиль `web`, мандат по идентификатору `web:src/a.test.ts::блок > тест`, покрытие файлом `src/a.test.ts` без строки и имени — причина «назовите покрывающий тест по имени».
+
+    Группа: долгоживущий
+
+    Путь не `.py` и без строки отличает ветку `ref.line is None` от ветки
+    «строку нельзя отнести к тесту».
+
+    Ловит мутацию: в `_weakened_reason` ветка `ref.line is None` для пути
+    не `.py` возвращает `None` — причины о строке данных 1 с «в файле есть
+    ослабляемый тест» нет, утверждение падает.
+    """
+    reasons = mandate.coverage_refusals(
+        answer("`src/a.test.ts`", mandates=[f"{BY_ID} {WEB_ID}"]),
+        ["src/a.test.ts"], WEB_TEXTS.get, profile=WEB, outcome_bounds=True)
+    assert refused(reasons, 1,
+                   "в файле есть ослабляемый тест "
+                   "«web:src/a.test.ts::блок > тест»",
+                   "назовите покрывающий тест по имени"), reasons
+
+
+def test_ac3_id_reference_in_weakened_whole_file_refused():
+    """Профиль `web`, мандат на весь файл `src/a.test.ts`, покрытие идентификатором `web:src/a.test.ts::тест` — причина «входит в ослабляемые» с элементом «src/a.test.ts».
+
+    Группа: долгоживущий
+
+    У ссылки есть имя «тест», у элемента мандата имени нет: мандат на
+    файл целиком покрывает любой его тест.
+
+    Ловит мутацию: в `_weakened_reason` условие `if name is None:`
+    заменено на `if name is None and ref.name is None:` — сверка доходит
+    до `_within(ref.name, None)` и падает `TypeError` (`None + "::"`):
+    тест красный исключением вместо списка причин.
+    """
+    reasons = mandate.coverage_refusals(
+        answer("`web:src/a.test.ts::тест`",
+               mandates=[f"{WEAK} src/a.test.ts"]),
+        ["src/a.test.ts"], WEB_TEXTS.get, profile=WEB, outcome_bounds=True)
+    assert refused(reasons, 1, "входит в ослабляемые этим мандатом",
+                   "«src/a.test.ts»"), reasons
+
+
+@pytest.mark.parametrize("cell, expected", [
+    # Имени нет среди тестов файла.
+    ("`src/t_c.py::test_missing`", "в файле нет теста «test_missing»"),
+    # Строки нет: в `TEST_A` 11 строк.
+    ("`src/t_c.py:999`", "в файле 11 строк, строки 999 нет"),
+], ids=["missing-name", "missing-line"])
+def test_ac4_profile_py_reference_tail_checked(cell, expected):
+    """Профиль `web` вне границы гейта исходов: ссылка на путь `.py` области с хвостом `::имя` или `:N`, файл есть, а имени или строки в нём нет — причина называет хвост.
+
+    Группа: долгоживущий
+
+    `read` даёт для `src/t_c.py` текст `TEST_A` (11 строк).
+    `outcome_bounds=False`: при `True` ссылку со строкой ещё раз выделяет
+    правило путей файлов компонента, и половина `:999` мутацию не ловит.
+
+    Ловит мутацию: в `_profile_refs` вызов `_with_tail(raw, m)` заменён на
+    ссылку без хвоста — проверяется только наличие файла, причин нет, обе
+    половины падают; проверка имени в `_existence_reason` снята — падает
+    половина `missing-name`; проверка строки `ref.line > total` снята —
+    падает половина `missing-line`.
+    """
+    assert len(TEST_A.splitlines()) == 11
+    reasons = mandate.coverage_refusals(
+        answer(cell), ["src/t_c.py"], WEB_TEXTS.get, profile=WEB,
+        outcome_bounds=False)
+    assert refused(reasons, 1, expected), reasons
