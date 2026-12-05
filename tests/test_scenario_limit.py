@@ -1258,3 +1258,583 @@ def test_ac9_counted_detail_text():
     text = scenario_limit.counted_detail([], 3, 2)
     assert "сценариев 0 из 3" in text
     assert ":" not in text
+
+
+def test_ac1_branch_verdict_reads_pairs_of_diff_and_tree_modules(monkeypatch):
+    """Чтение ветки: пары путей записей диффа, модули из перечня дерева головы, отказ git.
+
+    Группа: долгоживущий
+
+    Функции `gitcmd` подменены по строковому пути атрибута функциями над
+    литералами. Записи диффа под `tests`: добавление `tests/test_new.py`,
+    правка `tests/test_mod.py`, удаление `tests/test_gone.py`,
+    переименование `tests/test_was.py` → `tests/test_now.py`, добавление
+    `tests/data.txt`. Голова `tests/test_new.py`: класс на стенде из
+    `tests.test_stand` (пути нет в перечне дерева), класс на стенде из
+    `tests.stand_two` (путь в перечне) и `test_f(stand)` с фикстурой из
+    `tests.fx_mod` (в перечне, тело зовёт `subprocess.run`). `show` отдаёт
+    текст базы только на ревизию базы `"BASE"`, текст головы — только на
+    имя ветки; `ls_tree_files` отвечает только на голову и `tests`.
+    Исход целиком равен `(None, *scenario_findings(тройки, …))` при
+    ожидаемых тройках и `load` над перечнем; набор чтений — ровно
+    ожидаемый; каждая подмена получила `repo=`. Затем по одному отказу
+    каждой подмены — непустое название непрочитанного и пустые находки.
+
+    Ловит мутацию: отказ git даёт пустой исход (проход); запись удаления
+    читается (лишнее чтение `tests/test_gone.py`); у переименования база —
+    новый путь (чтение `tests/test_now.py` с базы — «git не ответил»);
+    модуль, которого нет в дереве, читается (лишнее чтение
+    `tests/test_stand.py`, «git не ответил»); модуль фикстуры не читается
+    (`test_f` выпадает из сценариев); вызов `gitcmd` без `repo=`; в тройку
+    вместо текста базы передан `None` либо текст головы (`judged` и
+    находки расходятся с ожидаемым исходом); перечень дерева взят с базы
+    либо текст головы читается с ревизии базы («git не ответил» вместо
+    прохода).
+    """
+    import textwrap
+    from pathlib import Path
+
+    from orchestrator.advance_gates import scenario_limit
+    assert hasattr(scenario_limit, "branch_verdict"), "функции ещё нет"
+
+    branch = "task/demo-branch"  # имя ветки, отличное от ревизии базы
+    base_rev = "BASE"  # ответ diff_base: тексты базы — только с него
+    repo = Path("/nonexistent/demo-repo")  # подмены сверяют его в repo=
+    rules = {"fixtures": (), "sandboxes": ("RealGitSandbox",),
+             "launchers": ("subprocess.run",), "max_variants": None}
+    declaration = "- AC-1 — связка песочницы"
+
+    head_texts = {
+        "tests/test_new.py": textwrap.dedent('''
+            from tests.fx_mod import stand
+            from tests.stand_two import StandTwo
+            from tests.test_stand import StandOne
+
+
+            class TestOne(StandOne):
+                def test_one(self):
+                    assert self
+
+
+            class TestTwo(StandTwo):
+                def test_two(self):
+                    assert self
+
+
+            def test_f(stand):
+                assert stand
+        ''').lstrip("\n"),
+        "tests/test_mod.py": textwrap.dedent('''
+            import subprocess
+
+
+            def test_same():
+                subprocess.run(["true"], check=False)
+
+
+            def test_edit():
+                subprocess.run(["true", "head"], check=False)
+        ''').lstrip("\n"),
+        "tests/test_now.py": textwrap.dedent('''
+            import subprocess
+
+
+            def test_kept():
+                subprocess.run(["true"], check=False)
+
+
+            def test_moved_edit():
+                assert 3 + 0 == 3
+        ''').lstrip("\n"),
+        "tests/stand_two.py": textwrap.dedent('''
+            from tests.sandbox import RealGitSandbox
+
+
+            class StandTwo(RealGitSandbox):
+                pass
+        ''').lstrip("\n"),
+        "tests/fx_mod.py": textwrap.dedent('''
+            import subprocess
+
+            import pytest
+
+
+            @pytest.fixture
+            def stand():
+                subprocess.run(["true"], check=False)
+                return 1
+        ''').lstrip("\n"),
+        "tests/data.txt": "данные\n",
+        "tests/test_stand.py": "class StandOne:\n    pass\n",
+    }
+    base_texts = {
+        "tests/test_mod.py": textwrap.dedent('''
+            import subprocess
+
+
+            def test_same():
+                subprocess.run(["true"], check=False)
+
+
+            def test_edit():
+                subprocess.run(["true", "base"], check=False)
+        ''').lstrip("\n"),
+        "tests/test_was.py": textwrap.dedent('''
+            import subprocess
+
+
+            def test_kept():
+                subprocess.run(["true"], check=False)
+
+
+            def test_moved_edit():
+                assert 3 == 3
+        ''').lstrip("\n"),
+        "tests/test_gone.py": "def test_gone():\n    assert True\n",
+    }
+    listing = ["tests/data.txt", "tests/fx_mod.py", "tests/stand_two.py",
+               "tests/test_mod.py", "tests/test_new.py", "tests/test_now.py"]
+    entries = [("A", "tests/test_new.py", None),
+               ("M", "tests/test_mod.py", None),
+               ("D", "tests/test_gone.py", None),
+               ("R087", "tests/test_was.py", "tests/test_now.py"),
+               ("A", "tests/data.txt", None)]
+
+    def install(fail):
+        """Подмены `gitcmd` над литералами; `fail` — какой ответ сломан."""
+        calls = {"repo": [], "reads": []}
+
+        def diff_base(*args, **kwargs):
+            calls["repo"].append(("diff_base", kwargs.get("repo")))
+            return None if fail == "база" else base_rev
+
+        def diff_name_status(*args, **kwargs):
+            calls["repo"].append(("diff_name_status", kwargs.get("repo")))
+            return None if fail == "дифф" else list(entries)
+
+        def show(rev, rel, **kwargs):
+            calls["repo"].append(("show", kwargs.get("repo")))
+            calls["reads"].append((rev, rel))
+            broken = {"голова": (branch, "tests/test_mod.py"),
+                      "база текста": (base_rev, "tests/test_was.py"),
+                      "модуль": (branch, "tests/fx_mod.py")}
+            if broken.get(fail) == (rev, rel):
+                return None, "git не ответил"
+            source = {base_rev: base_texts, branch: head_texts}.get(rev, {})
+            if rel in source:
+                return source[rel], ""
+            return None, f"нет {rel} в {rev}"
+
+        def ls_tree_files(rev, rel_dir, **kwargs):
+            calls["repo"].append(("ls_tree_files", kwargs.get("repo")))
+            if fail == "дерево" or rev != branch or \
+                    rel_dir.rstrip("/") != "tests":
+                return None
+            return list(listing)
+
+        monkeypatch.setattr("orchestrator.gitcmd.diff_base", diff_base)
+        monkeypatch.setattr("orchestrator.gitcmd.diff_name_status",
+                            diff_name_status)
+        monkeypatch.setattr("orchestrator.gitcmd.show", show)
+        monkeypatch.setattr("orchestrator.gitcmd.ls_tree_files", ls_tree_files)
+        return calls
+
+    calls = install(None)
+    verdict = scenario_limit.branch_verdict(branch, repo, rules, declaration)
+
+    triples = [
+        ("tests/test_new.py", None, head_texts["tests/test_new.py"]),
+        ("tests/test_mod.py", base_texts["tests/test_mod.py"],
+         head_texts["tests/test_mod.py"]),
+        ("tests/test_now.py", base_texts["tests/test_was.py"],
+         head_texts["tests/test_now.py"])]
+
+    def load(path):
+        return head_texts.get(path) if path in listing else None
+
+    expected = (None, *scenario_limit.scenario_findings(
+        triples, rules, declaration, load))
+    assert verdict == expected
+    assert any(line.startswith("tests/test_new.py::test_f ")
+               for line in verdict[2]), verdict[2]
+    head_reads = {"tests/test_new.py", "tests/test_mod.py",
+                  "tests/test_now.py", "tests/stand_two.py", "tests/fx_mod.py"}
+    base_reads = {"tests/test_mod.py", "tests/test_was.py"}
+    assert set(calls["reads"]) == {(branch, rel) for rel in head_reads} | {
+        (base_rev, rel) for rel in base_reads}, calls["reads"]
+    names = {name for name, _repo in calls["repo"]}
+    assert names == {"diff_base", "diff_name_status", "show",
+                     "ls_tree_files"}, names
+    assert all(got == repo for _name, got in calls["repo"]), calls["repo"]
+
+    for fail in ("база", "дифф", "голова", "база текста", "дерево", "модуль"):
+        install(fail)
+        failure, findings, scenarios, _judged = scenario_limit.branch_verdict(
+            branch, repo, rules, declaration)
+        assert isinstance(failure, str) and failure.strip(), fail
+        assert findings == [] and scenarios == [], fail
+
+
+def test_ac2_gate_setup_decides_whether_limit_applies():
+    """Условия проверки по признакам задачи, записям журнала и записи проекта.
+
+    Группа: долгоживущий
+
+    Канарейка, проект не пульт, нет записей журнала, нет поля в записи —
+    «не проверяется» `(None, None, None)`; две записи — объявление из
+    второй и правила `record_rules`; негодное поле — причина с
+    «scenarios».
+
+    Ловит мутацию: канарейка проверяется; внешний проект с полем
+    проверяется; берётся первая запись журнала; отсутствие поля даёт
+    причину; негодное поле читается как отсутствующее — исход на этих
+    входах меняется.
+    """
+    from orchestrator.advance_gates import scenario_limit
+    assert hasattr(scenario_limit, "gate_setup"), "функции ещё нет"
+    setup = scenario_limit.gate_setup
+
+    entry = {"forge": "github", "scenarios": {"fixtures": ["real_git"]}}
+    first = "- AC-1 — первая связка"
+    second = "- AC-2 — вторая связка"  # другая запись: ловит выбор первой
+    none = (None, None, None)
+
+    assert setup(True, True, [first], entry) == none
+    assert setup(False, False, [first], entry) == none
+    assert setup(False, True, [], entry) == none
+    assert setup(False, True, [first], {"forge": "github"}) == none
+    rules, _reason = scenario_limit.record_rules(entry)
+    assert setup(False, True, [first, second], entry) == (None, second, rules)
+
+    reason, declaration, got_rules = setup(
+        False, True, [first], {"scenarios": ["real_git"]})
+    assert reason and "scenarios" in reason
+    assert declaration is None and got_rules is None
+
+
+def test_ac3_approve_declaration_record_or_refusal():
+    """Запись объявления на гейте SPEC: запись, отказ либо ничего.
+
+    Группа: долгоживущий
+
+    Канарейка, проект не пульт, `entry` — `None`, запись без поля —
+    `(None, None)`; негодное поле — причина с «scenarios»; строка «AC-1»
+    без связки — причина с «Долгоживущие сценарии»; годный раздел из двух
+    пунктов — текст записи из этих пунктов; поле есть, раздела нет —
+    `DECLARED_NONE`.
+
+    Ловит мутацию: SPEC без раздела не даёт записи (предел для него не
+    действует); ошибка формы раздела не даёт отказа; отсутствие поля даёт
+    отказ; запись пишется у внешнего проекта или у канарейки.
+    """
+    from orchestrator.advance_gates import scenario_limit
+    assert hasattr(scenario_limit, "approve_declaration"), "функции ещё нет"
+    approve = scenario_limit.approve_declaration
+
+    def spec(section):
+        text = ("# SPEC\n\n## Требования\n\n1. Требование.\n\n"
+                "## Критерии приёмки\n\nAC-1. Первый критерий.\n\n"
+                "AC-2. Второй критерий.\n\n")
+        if section is not None:
+            text += f"## Долгоживущие сценарии\n\n{section}\n\n"
+        return text + "## Не входит\n\n- ничего.\n"
+
+    items = ["- AC-1 — связка один", "- AC-2 — связка два"]
+    good = spec("\n".join(items))
+    entry = {"forge": "github", "scenarios": {"fixtures": ["real_git"]}}
+
+    assert approve(True, True, entry, good) == (None, None)
+    assert approve(False, False, entry, good) == (None, None)
+    assert approve(False, True, None, good) == (None, None)
+    assert approve(False, True, {"forge": "github"}, good) == (None, None)
+
+    record, reason = approve(False, True, {"scenarios": ["real_git"]}, good)
+    assert record is None and reason and "scenarios" in reason
+
+    record, reason = approve(False, True, entry, spec("- AC-1"))
+    assert record is None and reason and "Долгоживущие сценарии" in reason
+
+    assert approve(False, True, entry, good) == ("\n".join(items), None)
+    assert approve(False, True, entry, spec(None)) == (
+        scenario_limit.DECLARED_NONE, None)
+
+
+def test_ac4_refusal_classes_preflight_and_gate_wiring():
+    """Классы отказов гейта, пункт предпроверки и место вызова гейта на двух переходах.
+
+    Группа: долгоживущий
+
+    `refusal_class`: находки — «чинит роль», сбой git и негодная запись —
+    «чинит Оператор», все три действия — ключи `REFUSAL_CLASSES`;
+    `preflight.NOT_CHECKED` называет «предел сценариев»; в тексте
+    `fsm_advance.in_dev` вызов `scenario_gate(conn` стоит между
+    `form_gate(conn` и `_outcome_integrity_gate_refuses(conn`, в тексте
+    `fsm_advance.tests_writing` — между `_tests_writing_long_lived_gate(` и
+    `_tests_writing_dry_collect_gate(`.
+
+    Ловит мутацию: действия нет в перечне классов (цикл `auto` встаёт на
+    отказе, который чинит роль); сбой git отнесён к роли (шаги роли
+    сгорают); вызов гейта снят с `in_dev → verifying` либо поставлен после
+    полных прогонов гейта по исходам; гейт на выходе поставлен после
+    сухого сбора.
+    """
+    import inspect
+
+    from orchestrator import fsm_advance, preflight
+    from orchestrator.advance_gates import refusal_classes, scenario_limit
+    assert hasattr(scenario_limit, "scenario_gate"), "функции ещё нет"
+
+    classes = refusal_classes
+    assert classes.refusal_class(scenario_limit.REFUSAL_ACTION) == \
+        classes.ROLE_FIXES
+    for action in (scenario_limit.GIT_REFUSAL_ACTION,
+                   scenario_limit.RECORD_REFUSAL_ACTION):
+        assert classes.refusal_class(action) == classes.OPERATOR_FIXES, action
+    for action in (scenario_limit.REFUSAL_ACTION,
+                   scenario_limit.GIT_REFUSAL_ACTION,
+                   scenario_limit.RECORD_REFUSAL_ACTION):
+        assert action in classes.REFUSAL_CLASSES, action
+    assert any("предел сценариев" in item[0]
+               for item in preflight.NOT_CHECKED), preflight.NOT_CHECKED
+
+    for function, before, after in (
+            (fsm_advance.in_dev, "form_gate(conn",
+             "_outcome_integrity_gate_refuses(conn"),
+            (fsm_advance.tests_writing, "_tests_writing_long_lived_gate(",
+             "_tests_writing_dry_collect_gate(")):
+        source = inspect.getsource(function)
+        positions = [source.find(text)
+                     for text in (before, "scenario_gate(conn", after)]
+        assert -1 not in positions, (function.__name__, positions)
+        assert positions == sorted(positions), (function.__name__, positions)
+
+
+def test_ac5_spec_gate_approve_journals_declaration(light_transition):
+    """Один `approve` задачи пульта с годным разделом — запись объявления от «operator» до записи перехода.
+
+    Группа: долгоживущий
+
+    Держит связку «`approve` гейта SPEC — текст SPEC задачи — запись
+    пульта — журнал — FSM» на стенде `LightTransitionSandbox` с настоящим
+    `fsm.cmd_approve`: запись артели песочницы дополнена полем
+    `scenarios`, SPEC несёт раздел «Долгоживущие сценарии» с одним пунктом
+    критерия со связкой. После `approve` задача в `tests_writing`, в
+    журнале ровно одна запись `DECLARED_ACTION` от «operator» с текстом
+    пункта — он же вывод `approve_declaration` на том же входе, — и она
+    раньше записи перехода состояния.
+
+    Ловит мутацию: запись не пишется вовсе (проверка молча не действует
+    ни для одной задачи); раздел SPEC не разбирается (записано «нет»);
+    запись пишется от имени роли; поле записи пульта не читается (записи
+    нет); запись пишется после смены состояния.
+    """
+    from orchestrator import config, fsm, store, targets
+    from orchestrator.advance_gates import scenario_limit
+    from tests.sandbox import capture
+    assert hasattr(scenario_limit, "DECLARED_ACTION"), "константы ещё нет"
+
+    box = light_transition
+    text = config.TARGETS.read_text(encoding="utf-8").rstrip("\n")
+    config.TARGETS.write_text(
+        text + "\n    scenarios:\n      fixtures: [real_git]\n",
+        encoding="utf-8")
+    item = "- AC-1 — связка гейта SPEC и журнала"
+    spec_text = (
+        f"---\ntask: {box.TASK}\ntype: spec\nauthor_role: analyst\n"
+        f"status: ready\nschema_version: 5\nzones: orchestrator/catalog.py\n"
+        f"budget_usd: 35\n---\n\n# SPEC: фикстура гейта\n\n## Контекст\n\n"
+        f"Фикстура.\n\n## Требования\n\n1. Фикстура.\n\n"
+        f"## Критерии приёмки\n\nAC-1. Фикстура.\n\n"
+        f"## Долгоживущие сценарии\n\n{item}\n\n"
+        f"## Не входит\n\nНичего.\n\n## Материалы\n\nНет.\n")
+    box.tdir.mkdir(parents=True, exist_ok=True)
+    (box.tdir / "SPEC.md").write_text(spec_text, encoding="utf-8")
+    box.set_state("spec_gate")
+
+    out = capture(fsm.cmd_approve, box.TASK)
+
+    assert box.state() == "tests_writing", out
+    rows = store.task_steps(store.db(), box.TASK)
+    declared = [row for row in rows
+                if row["action"] == scenario_limit.DECLARED_ACTION]
+    assert len(declared) == 1, out
+    assert declared[0]["actor"] == "operator"
+    assert declared[0]["detail"] == item
+    record, _reason = scenario_limit.approve_declaration(
+        False, True, targets.target(config.DEFAULT_TARGET), spec_text)
+    assert declared[0]["detail"] == record
+    moved = [row["id"] for row in rows
+             if row["action"] == "state -> tests_writing"]
+    assert moved and declared[0]["id"] < moved[0], [
+        (row["id"], row["action"]) for row in rows]
+
+
+def test_ac6_tests_writing_exit_refuses_three_scenarios_over_limit():
+    """Выход из `tests_writing` с тремя сценариями при пределе 2 — отказ гейта, задача остаётся.
+
+    Группа: долгоживущий
+
+    Держит связку «запись гейта SPEC в журнале — дифф кодовой ветки в git
+    — выход из `tests_writing` — FSM» на стенде `ModuleSandbox` (настоящий
+    git, файл модуля в зонах): запись артели дополнена полем `scenarios`
+    с `fixtures: [real_git]`, в журнале — объявление пункта AC-1;
+    кодовая ветка добавляет новый файл модуля с `test_ac1_one(real_git)`,
+    `test_flow(real_git)`, `test_ac2_three(real_git)` и `test_ac2_small()`.
+    Один `advance`: задача в `tests_writing`, одна запись отказа
+    `REFUSAL_ACTION` с деталью, равной детали `gate_refusal` по выводу
+    `branch_verdict` на той же ветке; деталь называет «сценариев 3 при
+    пределе 2», три узла с `real_git`, «без метки критерия» у `test_flow`,
+    AC-2 у `test_ac2_three` и не называет `::test_ac2_small`; вывод несёт
+    «разовые тесты»; записи `COUNTED_ACTION` нет; `tests_locked_sha` не
+    записан.
+
+    Ловит мутацию: гейт не подключён к выходу из `tests_writing` (задача
+    в `in_dev`); гейт стоит после закрепления тестов (`tests_locked_sha`
+    записан); сценарий без метки критерия в счёт не идёт либо находкой не
+    назван; запись счёта пишется при отказе; малая функция идёт в счёт;
+    исход `gate_refusal` не возвращён переходу.
+    """
+    import textwrap
+
+    from orchestrator import config, store, targets, workspace
+    from orchestrator.advance_gates import scenario_limit
+    assert hasattr(scenario_limit, "scenario_gate"), "функции ещё нет"
+    from tests.test_01m8se352g4bym2tdh4ghyyn86_module_exit import (
+        CLASSY, SHARED, ModuleSandbox)
+
+    rel = "tests/test_scen_flow.py"
+    module_text = textwrap.dedent('''
+        """Новый файл модуля сценариев стенда.
+
+        Группа: долгоживущий
+        """
+
+
+        def test_ac1_one(real_git):
+            """Сценарий критерия AC-1.
+
+            Ловит мутацию: фикстура стенда.
+            """
+            assert real_git is not None
+
+
+        def test_flow(real_git):
+            """Сценарий без метки критерия.
+
+            Ловит мутацию: фикстура стенда.
+            """
+            assert real_git is not None
+
+
+        def test_ac2_three(real_git):
+            """Сценарий критерия AC-2.
+
+            Ловит мутацию: фикстура стенда.
+            """
+            assert real_git is not None
+
+
+        def test_ac2_small():
+            """Малая функция.
+
+            Ловит мутацию: фикстура стенда.
+            """
+            assert 1 + 1 == 2
+    ''').lstrip("\n")
+    declaration = "- AC-1 — связка стенда журнала и диффа"
+    box = ModuleSandbox()
+    try:
+        box.setUp()
+        text = config.TARGETS.read_text(encoding="utf-8").rstrip("\n")
+        config.TARGETS.write_text(
+            text + "\n    scenarios:\n      fixtures: [real_git]\n",
+            encoding="utf-8")
+        store.journal(store.db(), box.TASK, "operator",
+                      scenario_limit.DECLARED_ACTION, declaration)
+        box.set_row(zones=f"{SHARED}, {CLASSY}, {rel}")
+        box.wt_commit({rel: module_text})
+        before = box.last_step_id()
+
+        out = box.exit_tests_writing()
+
+        assert box.state() == "tests_writing", out
+        rows = [row for row in store.task_steps(store.db(), box.TASK)
+                if row["id"] > before]
+        refusals = [row["detail"] or "" for row in rows
+                    if row["action"] == scenario_limit.REFUSAL_ACTION]
+        assert len(refusals) == 1, out
+        detail = refusals[0]
+        rules, _reason = scenario_limit.record_rules(
+            targets.target(config.DEFAULT_TARGET))
+        verdict = scenario_limit.branch_verdict(
+            box.branch, workspace.task_repo(box.TASK), rules, declaration)
+        expected = scenario_limit.gate_refusal(
+            box.TASK, None, *verdict, scenario_limit.declared(declaration)[1])
+        assert expected is not None and detail == expected.detail, detail
+        assert "сценариев 3 при пределе 2" in detail
+        parts = detail.split("; ")
+        for name in ("test_ac1_one", "test_flow", "test_ac2_three"):
+            assert any(f"{rel}::{name}" in part and "real_git" in part
+                       for part in parts), name
+        assert any(f"{rel}::test_flow" in part and "без метки критерия" in part
+                   for part in parts), detail
+        assert any(f"{rel}::test_ac2_three" in part and "AC-2" in part
+                   for part in parts), detail
+        assert "::test_ac2_small" not in detail
+        assert "разовые тесты" in out
+        assert not any(row["action"] == scenario_limit.COUNTED_ACTION
+                       for row in store.task_steps(store.db(), box.TASK))
+        assert not box.row()["tests_locked_sha"], out
+    finally:
+        box.doCleanups()
+
+
+def test_ac11_limit_number_only_from_ascii_digits():
+    """Число строки предела — только из ASCII-цифр: надстрочная и чужая цифры — ошибка формы, не исключение.
+
+    Группа: долгоживущий
+
+    `spec_declaration` на SPEC с критерием AC-1 и разделом из одной строки
+    предела: «²» в «Предел вариантов» и «٣» в «Предел сценариев» — без
+    исключения, ошибки с «не целое»; ASCII «2» — без ошибок, запись равна
+    строке. `declared`: «²» — без исключения, предел вариантов `None`;
+    «٣» — предел сценариев `DEFAULT_LIMIT`; «2» — предел вариантов 2.
+    Исключение разбора перехватывается и утверждается его отсутствие.
+
+    Ловит мутацию: надстрочная цифра роняет `ValueError` (оставлена
+    проверка `str.isdigit`); проверка заменена на `str.isdecimal` (`٣`
+    читается как 3 — ошибок нет, предел 3); строгость перегнута и ASCII
+    `2` тоже отвергается.
+    """
+    from orchestrator.advance_gates import scenario_limit
+
+    def outcome(function, text):
+        try:
+            return function(text), None
+        except Exception as exc:  # исключение разбора — предмет проверки
+            return None, exc
+
+    def spec(line):
+        return ("# SPEC\n\n## Критерии приёмки\n\nAC-1. Критерий.\n\n"
+                f"## Долгоживущие сценарии\n\n{line}\n\n"
+                "## Не входит\n\n- ничего.\n")
+
+    for line in ("- Предел вариантов: ² — x", "- Предел сценариев: ٣ — x"):
+        result, error = outcome(scenario_limit.spec_declaration, spec(line))
+        assert error is None, f"{line}: исключение разбора {error!r}"
+        _text, errors = result
+        assert errors and any("не целое" in e for e in errors), (line, errors)
+    ascii_line = "- Предел вариантов: 2 — x"
+    result, error = outcome(scenario_limit.spec_declaration, spec(ascii_line))
+    assert error is None, f"исключение разбора {error!r}"
+    assert result == (ascii_line, [])
+
+    result, error = outcome(scenario_limit.declared, "Предел вариантов: ² — x")
+    assert error is None, f"исключение разбора {error!r}"
+    assert result[2] is None
+    result, error = outcome(scenario_limit.declared, "Предел сценариев: ٣ — x")
+    assert error is None, f"исключение разбора {error!r}"
+    assert result[1] == scenario_limit.DEFAULT_LIMIT
+    result, error = outcome(scenario_limit.declared, "Предел вариантов: 2 — x")
+    assert error is None, f"исключение разбора {error!r}"
+    assert result[2] == 2
