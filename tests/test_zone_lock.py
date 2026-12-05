@@ -743,6 +743,52 @@ class ZoneLockTest(TaskSeededTmpRootTest):
         self.assertEqual(tail["actor"], "fsm")
         self.assertEqual(tail["action"], "zone claim released")
 
+    def test_ac4_cmd_zone_release_refuses_without_usable_reason(self):
+        """Команда без годного основания (`None`, `""`, `"  "`, `"--x"`)
+        отказывает с синтаксисом `--reason`, журнал не пишет и ожидание
+        зоны не снимает.
+
+        Группа: долгоживущий
+
+        Подготовка — как в `test_operator_release_after_boundary_lifts_
+        conflict`: своя зона `a/b`, другая задача в `in_dev` на `a/b`,
+        запись `state -> in_dev`; занявшая задача уже сделала свой первый
+        шаг (`_mark_already_started`, как в `test_release_before_boundary_
+        does_not_lift_a_later_visit`) — без этого конфликта нет с самого
+        начала, и «ожидание не снято» нечем было бы наблюдать; наличие
+        конфликта до вызовов проверяется явно. Первая проверка — параметр `reason` в
+        подписи команды (на базе его нет, и вызов с двумя аргументами дал
+        бы ошибку вызова, а не провал проверки).
+
+        Ловит мутацию: отказ только при `None` — случаи `""` и `"  "`
+        проходят и пишут `RELEASE_ACTION`; `"--x"` принят за основание —
+        случай `"--x"`; запись `RELEASE_ACTION` пишется до проверки
+        основания — растёт число записей журнала и конфликт снят; проверка
+        только в диспетчере, а не в команде — прямой вызов с `None`
+        проходит без `SystemExit`; отказ без синтаксиса команды — сверка
+        текста.
+        """
+        import inspect
+        self.assertIn("reason",
+                      inspect.signature(zone_lock.cmd_zone_release).parameters)
+        self.set_own_zones("a/b")
+        occupier = self.seed_other("in_dev", "a/b")
+        self._mark_already_started(occupier)
+        store.journal(store.db(), self.TASK, "system", "state -> in_dev", "")
+        self.assertIsNotNone(zone_lock.blocking_conflict(
+            store.db(), self.TASK, self.get_task()))
+        before = len(store.task_steps(store.db(), self.TASK))
+
+        for reason in (None, "", "  ", "--x"):
+            with self.assertRaises(SystemExit, msg=repr(reason)) as ctx:
+                zone_lock.cmd_zone_release(self.TASK, reason)
+            self.assertIn('artel.py zone-release <id> --reason "<основание>"',
+                          str(ctx.exception), repr(reason))
+            self.assertEqual(len(store.task_steps(store.db(), self.TASK)),
+                             before, repr(reason))
+            self.assertIsNotNone(zone_lock.blocking_conflict(
+                store.db(), self.TASK, self.get_task()), repr(reason))
+
 
 if __name__ == "__main__":
     unittest.main()
