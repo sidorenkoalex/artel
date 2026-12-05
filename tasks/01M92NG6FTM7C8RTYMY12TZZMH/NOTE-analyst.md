@@ -1,14 +1,17 @@
 ## Выяснено
-- ТЗ подробное, хватило для SPEC (status: ready, guard ок). 9 AC, 16 файлов зоны, budget_usd 45 из рамки ТЗ (калибровка формально даёт ~85, гейт предупредит «рамка ниже калибровки»); раздел «Оценка объёма» — обоснование монолита (части approve/zone-release делят artel.py, config.py, auto.py, docs/operator-session.md).
-- Строка «Меняемое поведение» для tests/test_spec_audit_gate.py::AutoStopVerdictTest::test_gate_stop_names_fail_verdict_and_the_flag невозможна: «было» — имя spec_audit.ACCEPT_FAIL_FLAG, не литерал (guard.method_literal_keys даёт только 'вердикт fail'/'вердикт pass'); guard.assertion_changes классифицирует правку как «иная смена формы». Раздел не внесён, функция добавлена в перечень мандата (SPEC «Материалы» п.1–2).
-- AC-5..7 держат правленые разработчиком функции (по ТЗ автор тестов их не трогает) — без строки поверхности, с пояснением.
-- Номера строк config.py на текущем main сдвинуты относительно d9933fe6 (AUTO_STOP_ZONE_WAIT — 1131).
+- Круг 2 (возврат аудита 1 из 2). SPEC переписан, guard ок, status: ready, budget 45, 9 AC.
+- В1: AC-4 — первая проверка по `inspect.signature(cmd_zone_release).parameters` («reason»): на базе прямой вызов с 2 аргументами даёт TypeError, а гейт tests_writing засчитывает только провал проверки (targets.yaml failure_errors).
+- В2: AC-5–7 перефразированы с «существующий тест tests/…» → `guard.ci_marker_wording_ok` True (проверено), автору тестов — пометка `ci` (автогейт её не выключает, в отличие от manual/skip).
+- В3: AC-3 — подмена функцией `(task_id, reason=None)`, сравнение значений; AC-1/2 — сравнение по `inspect.signature(fsm.cmd_approve).bind`.
+- В5: AC-1 случаи 3–4: `--accept-red --accept-audit-fail <H>` и `--accept-red --no-answer <H>` → sha H, значение ключа None.
+- В4/В6 исправлены; Р1 и О1 вынесены в раздел «Решения Оператору на гейте SPEC»; мандат поимённо (helper-правки названы через вызывающие функции; test_ac8 — в классе AdviceAfterMarkedEscalationTest; interrupted_wait зовут test_ac1/ac2/ac7).
 
 ## Не сработало
-- —
+- python heredoc с большим текстом в Bash — «Parser aborted»; переписал файл через Write.
+- `$?`/`$D` в команде Bash отклоняются («simple_expansion»).
 
 ## Где остановился
-- SPEC.md готов, guard ок. Шаг завершён.
+- Шаг завершён.
 
 ## Чего не хватило
-- Правило «Меняемое поведение только для литералов» против ТЗ, где «было» — константа модуля; проверял через scripts/guard.py (method_literal_keys, assertion_changes).
+- Как рубеж неослабления называет правку помощника (test_integrity `_helper_callers` → вызывающие функции) — искал дольше всего.
