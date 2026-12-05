@@ -266,7 +266,8 @@ class ZoneWaitSandbox(LightTransitionSandbox):
             if reason == CEILING_REASON:
                 hint = (f"artel.py status  (кто держит зону) — дождись "
                         f"мержа/kill занявшей задачи либо artel.py "
-                        f"zone-release {task_id}, затем "
+                        f'zone-release {task_id} --reason "<основание>", '
+                        f"затем "
                         + cycle_hint.launch_text(self.conn, task_id, "auto"))
             elif variant == "потеря lease":
                 hint = cycle_hint.launch_text(self.conn, task_id, "auto",
@@ -591,7 +592,8 @@ class StartRefusalAfterExitTest(ZoneWaitSandbox):
 
                 self.conn.execute("DELETE FROM leases WHERE task_id=?", (task_id,))
                 self.conn.commit()
-                self.capture(zone_lock.cmd_zone_release, task_id)
+                self.capture(zone_lock.cmd_zone_release, task_id,
+                             "держатель завис")
                 self.assertIsNone(zone_lock.refusal(
                     self.conn, task_id, store.get_task(self.conn, task_id)), note)
                 self.reset_hooks()

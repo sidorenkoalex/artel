@@ -17,9 +17,12 @@ lease не второй конечный автомат, а только пра�
 не отпускают, а стоящий на пути одноразовый самостоятельный вызов
 (не из-под `auto`) корректно снимает за собой то, что сам же и создал.
 """
+import contextlib
 import os
 import socket
 import sys
+import threading
+import traceback
 from datetime import datetime, timezone
 
 from . import artifact_branch, config, liveness, store
@@ -235,6 +238,54 @@ def _own_session_live_holder_refusal(conn, task_id: str, holder_pid: int) -> str
 def release(conn, task_id: str, session_id: str) -> None:
     """Освобождает lease, взятый С НУЛЯ этой сессией (см. модульный докстринг)."""
     store.release_lease(conn, task_id, session_id)
+
+
+def touch_heartbeat(conn, task_id: str) -> bool:
+    """Продлевает heartbeat lease задачи, если его держит этот процесс на
+    этой машине (SPEC 01M91H9WMPXB3WZBS5F82010E1, требования 2-3). `False` —
+    строки нет или она чужая (перехвачена): ничего не меняется."""
+    return store.touch_lease_heartbeat(conn, task_id, os.getpid(),
+                                       socket.gethostname(), store.now())
+
+
+@contextlib.contextmanager
+def step_heartbeat(task_id: str):
+    """Фоновое продление heartbeat lease задачи, пока открыт контекст (SPEC
+    01M91H9WMPXB3WZBS5F82010E1, требование 3): runner оборачивает им
+    ожидание процесса агента, иначе долгий живой шаг выглядел бы протухшим
+    для защит по возрасту отметки.
+
+    Вход возвращает поток-демон `lease-heartbeat-<id>`; первое обновление —
+    через период после входа, не на входе. Соединение с БД поток открывает
+    сам при первом обновлении и сам закрывает: sqlite-соединение между
+    потоками не передаётся. Сбой одного обновления не роняет шаг —
+    следующее через период. Выход (в том числе по исключению) не ждёт
+    конца периода: ожидание прерывается событием остановки."""
+    period = config.LEASE_HEARTBEAT_PERIOD_SEC
+    stop = threading.Event()
+
+    def loop() -> None:
+        conn = None
+        try:
+            while not stop.wait(period):
+                try:
+                    if conn is None:
+                        conn = store.db()
+                    touch_heartbeat(conn, task_id)
+                except Exception:  # обновление отметки не роняет шаг роли
+                    traceback.print_exc()
+        finally:
+            if conn is not None:
+                conn.close()
+
+    thread = threading.Thread(target=loop, name=f"lease-heartbeat-{task_id}",
+                              daemon=True)
+    thread.start()
+    try:
+        yield thread
+    finally:
+        stop.set()
+        thread.join()
 
 
 def release_any(conn, task_id: str, actor: str, action: str) -> str | None:

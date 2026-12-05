@@ -1736,6 +1736,23 @@ def update_lease_pgid(conn, task_id: str, pgid: int) -> None:
     conn.commit()
 
 
+def touch_lease_heartbeat(conn, task_id: str, pid: int, hostname: str,
+                          heartbeat_ts: str) -> bool:
+    """Продлевает heartbeat lease задачи, только если её держатель — `pid`
+    на машине `hostname` (SPEC 01M91H9WMPXB3WZBS5F82010E1, требование 2).
+
+    Сверка держателя и запись — одна команда: чтение строки перед записью
+    оставило бы окно, в котором перехват чужой сессией «воскрешался» бы
+    отметкой вытесненного держателя (та же гонка — `merge_lock.acquire`).
+    Прочие поля не трогаются; строки нет — ничего не заводится. `True` —
+    строка изменена."""
+    cur = conn.execute(
+        "UPDATE leases SET heartbeat_ts=? WHERE task_id=? AND pid=? "
+        "AND hostname=?", (heartbeat_ts, task_id, pid, hostname))
+    conn.commit()
+    return cur.rowcount > 0
+
+
 def release_lease(conn, task_id: str, session_id: str) -> bool:
     """Снимает lease задачи, если он всё ещё принадлежит этой сессии.
 

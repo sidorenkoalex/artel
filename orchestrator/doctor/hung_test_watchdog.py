@@ -330,7 +330,8 @@ def check_zone_waits(conn) -> list[doctor.Check]:
                                         "merge_gate"):
                     answer = f"после перехода держателя в merge_gate: {answer}"
                 parts.append(f"взаимная блокировка с {holder} по merge_after; "
-                             f"выходы: {answer}; zone-release {row['id']}")
+                             f"выходы: {answer}; zone-release {row['id']} "
+                             f'--reason "<основание>"')
         blocked.append(doctor.Check(
             "zone-waits", "warn",
             f"{row['id']} ждёт зоны {wait.path} — {', '.join(parts)}"))

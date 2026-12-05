@@ -315,7 +315,7 @@ def test_ac22_merge_gate_outcome_by_frontend(box):
 
 def mandate_answer(box, t, marker: str, element: str, matrix_element: str, covered: str) -> None:
     row = (f"`{matrix_element}`", "находка «сломан правкой» компонента frontend",
-           "остаётся", covered, "ок")
+           "остаётся", covered, "ок при условии: замена фикстуры сценария")
     text = (f"{marker} {element}\n\n"
             "Независимая проверка: матрица подтверждена\n\n"
             f"Основание: решение Оператора ({box.seed}).\n\n"
@@ -345,7 +345,7 @@ def broken_consumer(box):
 
 
 def test_ac13_path_mandate_on_consumer_lifts_finding(box):
-    """Задача на `backend`, тест `frontend` сломан правкой: мандат «Ослабление тестов разрешено:» на файл теста `frontend` с матрицей «остаётся / покрыто путём области frontend» принят `answer` и снимает находку на рубеже.
+    """Задача на `backend`, тест `frontend` сломан правкой: мандат «Ослабление тестов разрешено:» на файл теста `frontend` с матрицей «остаётся / не покрыто, ок при условии» принят `answer` и снимает находку на рубеже.
 
     Ловит мутацию: мандат проверяется по области компонента задачи —
     `answer` отказывает «путь вне области backend/tests/**»; находка
@@ -354,8 +354,7 @@ def test_ac13_path_mandate_on_consumer_lifts_finding(box):
     """
     project, t, _broken = broken_consumer(box)
     mandate_answer(box, t, mandate.TEST_WEAKENING_MANDATE_MARKER,
-                   project.front_rel, project.front_rel,
-                   f"frontend/src/{box.word()}.test.jsx:1")
+                   project.front_rel, project.front_rel, "не покрыто")
     rows, output = box.developer_advance(
         t, {"backend/seed/data.py": "SEED = 9\n"}, finished=True)
     assert box.state(t) == "verifying", box.explain(rows, output)
@@ -371,8 +370,9 @@ def test_ac14_id_mandate_on_consumer_lifts_finding(box):
     """
     project, t, broken = broken_consumer(box)
     cid = project_profile.test_id("frontend", project.front_rel, broken)
-    other = project_profile.test_id("frontend", project.front_rel,
-                                    box.rng.choice(project.front_names))
+    other = project_profile.test_id(
+        "frontend", project.front_rel,
+        box.rng.choice([n for n in project.front_names if n != broken]))
     mandate_answer(box, t, mandate.TEST_ID_MANDATE_MARKER, cid, cid,
                    f"покрыто `{other}`")
     rows, output = box.developer_advance(
