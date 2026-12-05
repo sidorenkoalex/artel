@@ -1,29 +1,25 @@
-# Записка spec_auditor (аудит SPEC sha ff91b72f, второй круг)
+# Записка spec_auditor (аудит SPEC sha ac2b4658, третий круг)
 
 ## Выяснено
-- Решения 1–7 гейта №1 отражены в SPEC. Адреса фактов снова совпали с кодом.
-- Опыт: `²` → ValueError в `spec_declaration`/`declared`, `٣` → 3; входы AC-11 верны.
-- Опыт: испорченный targets.yaml → `project_profile.decide("artel")` даёт отказ
-  (repo_context.py:169-172, project_profile.py:218-221). Выход из tests_writing
-  падает на гейте профиля (fsm_advance.py:555-558) раньше scenario_gate, поэтому
-  AC-8 (3) на переходе недостижим.
-- `workspace.ensure` в гейте рабочей копии (fsm_advance.py:616-620) заводит
-  отсутствующую ветку (`worktree add -b`, workspace.py:313-325) до списка гейтов
-  (:664). Механизм мутации AC-12 («diff_base → None») ложен; ловит утверждение
-  «нет COUNTED_ACTION».
-- У ModuleSandbox SPEC только AC-1/AC-2 (module_exit.py:195). `test_ac3_…` даёт
-  отказ трассируемости (guard.py:3585-3591), поэтому AC-8 (7) на этом стенде
-  невыполним.
-- Вердикт: concerns, три отклонения записаны в SPEC-AUDIT.md.
+- Решения №2.1–№2.3 отражены: AC-8 (2)/(3а)/(3б) прямым вызовом, AC-8 (7) на
+  AC-1/AC-2, строка мутации AC-12 исправлена. Адреса фактов снова верны.
+- Опыт: `scenarios: {fixtures: 5}` yamlmini читает строкой '{fixtures: 5}';
+  targets.target проходит, decide("artel") без отказа, record_rules — причина
+  «ожидается отображение». AC-8 (2) достижим. Блочная запись
+  `scenarios:\n  fixtures: [real_git]` разбирается в годные правила.
+- Опыт AC-11: `²` → ValueError, `٣` → 3 на базе; входы верны.
+- Опыт (exp_audit3_ac12.py): ModuleSandbox без кодовой ветки (worktree remove +
+  branch -D) → отказ трассируемости AC-1 (планка стенда покрывает только AC-2,
+  module_exit.py:207-209); с добавленной в планку `test_ac1_…` → in_dev.
+  AC-12 подслучай «без ветки → in_dev» на стенде как есть недостижим —
+  отклонение (то же, что было у AC-8 (7) во втором круге).
 
 ## Не сработало
-- `$(...)` и `;` в Bash требуют подтверждения. Опыты — файлом в каталоге
-  документов, уборка — `task-rm` с абсолютным путём из любого cwd (artel.py
-  только по пути главной копии).
+- `|`, `;`, `cd &&` в Bash требуют подтверждения — по одной команде.
 
 ## Где остановился
-- SPEC-AUDIT.md готов (status ready, verdict concerns), guard ок.
+- SPEC-AUDIT.md готов: status ready, verdict concerns, одно отклонение
+  (AC-12, планка стенда); guard ок; файлы опытов убраны task-rm.
 
 ## Чего не хватило
-- Какие гейты выхода из tests_writing читают targets.yaml раньше нового гейта
-  (нашёл project_profile.for_task_target первым в tests_writing).
+- Что планка ModuleSandbox покрывает только AC-2 — видно лишь в setUp стенда.
