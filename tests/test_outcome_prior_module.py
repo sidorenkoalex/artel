@@ -92,7 +92,7 @@ def passed(box, rows: list, output: str, case: str = "") -> str:
     return found[-1]
 
 
-def grant(box, t, paths=(), ids=(), covered="tests/sandbox.py:1", case: str = "") -> None:
+def grant(box, t, paths=(), ids=(), covered="не покрыто", case: str = "") -> None:
     """Мандат Оператора `answer` на `paths`/`ids`; отказ команды — провал
     подготовки."""
     ok, output = box.operator_answer(t, paths, ids, covered)

@@ -765,7 +765,7 @@ class OutcomeGateSandbox(GitignoreCommittedRealGitSandbox):
         `elements` и матрицей неослабления."""
         row = (", ".join(f"`{e}`" for e in elements),
                "фикстура теста — tests/sandbox.py:1", "да",
-               "tests/sandbox.py:1", "ок")
+               "не покрыто", "ок при условии: замена фикстуры сценария")
         text = (f"{MANDATE_MARKER} {', '.join(elements)}\n\n"
                 "Независимая проверка: матрица подтверждена\n\n"
                 f"Основание: решение Оператора ({self.seed}).\n\n"

@@ -275,6 +275,9 @@ def all_checks(conn) -> list[doctor.Check]:
     # за неё заплачено попыткой.
     checks.append(doctor.check_canary_sets())
     checks.append(doctor.check_canary_trigger(conn))
+    # Давность трудного класса канарейки (SPEC 01M91E2HJ8ZD6YMBJQRVQWZZN1) —
+    # сразу за триггером: обе строки отвечают на «когда прогонять».
+    checks.append(doctor.check_canary_escalation_template(conn))
     # Реестр живого прогона (SPEC 01M5FA4NR91PCF47SZT6V0Q9HS, требование
     # 4) — рядом со строками канарейки: только чтение, уборка — под --fix.
     checks.append(doctor.check_canary_live())

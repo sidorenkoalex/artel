@@ -133,7 +133,38 @@ def _read_checked_answer_file(conn, task_id: str, file_path: str,
                  f"проверку:\n" + "\n".join(f"  {p}" for p in problems))
     _refuse_without_matrix(task_id, "answer",
                            _matrix_problems(raw, conn, task_id))
+    if _matrix_mandate_elements(raw) is not None:
+        _refuse_uncovered(conn, task_id, raw, code_branch)
     return raw
+
+
+def _refuse_uncovered(conn, task_id: str, raw: str,
+                      code_branch: str | None) -> None:
+    """Сверка ссылок «Чем покрыто после» с головой кодовой ветки задачи и с
+    мандатом ослабления этого же файла (SPEC 01M91E2C2JAW3XZK81F2XK1NAY,
+    требования 1, 3, 5) — после формы, до коммита ANSWER и журнала. Правило
+    ячейки — `mandate.coverage_context`, то же, что у формы."""
+    context = mandate.coverage_context(conn, task_id)
+    repo = workspace.task_repo(task_id)
+    files = gitcmd.ls_tree_files(code_branch, ".", repo=repo) \
+        if code_branch else None
+    texts: dict[str, str | None] = {}
+
+    def read(path: str) -> str | None:
+        if path not in texts:
+            texts[path] = gitcmd.show(code_branch, path, repo=repo)[0] \
+                if code_branch else None
+        return texts[path]
+
+    warning = mandate.coverage_warning(raw, code_branch, files, read,
+                                       **context)
+    if warning is not None:
+        print(warning)
+    problems = mandate.coverage_refusals(raw, files, read, **context)
+    if problems:
+        sys.exit(f"[{task_id}] answer отказана — "
+                 f"{mandate.COVERAGE_REFUSAL_HEADER}:\n"
+                 + "\n".join(f"  {p}" for p in problems))
 
 
 INDEPENDENT_CHECK_MARKER = "Независимая проверка:"
