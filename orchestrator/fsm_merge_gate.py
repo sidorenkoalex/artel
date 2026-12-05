@@ -29,7 +29,8 @@ from scripts import guard
 from . import (acceptance, alerts, appendix_tree, artifact_branch,
               artifact_source, ci, cleanup, config, forge, fsm, fsm_postmerge,
               gitcmd,
-              github_adapter, lease, merge_lock, merge_queue, project_profile,
+              github_adapter, lease, merge_ci, merge_lock, merge_queue,
+              project_profile,
               reference_cache, repo_context, session, store, targets,
               workspace)
 from .advance_gates.acceptance import (_acceptance_lock_refuses,
@@ -786,6 +787,10 @@ def _await_main_ci(conn, task_id: str, head: str,
     store.journal(conn, task_id, "orchestrator",
                   MAIN_CI_AFTER_MERGE_ACTION, outcome)
     print(f"[{task_id}] {outcome}")
+    # Первое чтение окончательным не считается при любом исходе: цвет sha
+    # слияния доводят `merge_ci.settle` в `auto` и надзоре эпика (SPEC
+    # 01M91HJWSKEQRK9F21A8Q7N3ZY, требование 8) — `approve` исхода не ждёт.
+    merge_ci.record_merge(conn, task_id, head)
 
 
 def _ensure_branch_head_published(conn, task_id: str, branch: str) -> str:
