@@ -76,6 +76,7 @@ NOT_CHECKED = (
      "(_tests_writing_dry_collect_gate, _tests_writing_artifact_source_gate)",
      ()),
     ("перечень долгоживущих файлов (_tests_writing_manifest_gate)", ()),
+    ("предел сценариев (scenario_limit.scenario_gate)", ()),
 )
 
 

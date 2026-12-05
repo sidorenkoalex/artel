@@ -91,6 +91,13 @@ FORM_GIT_REFUSAL_ACTION = "переход отклонён: форма тест�
 MODULE_CODE_REFUSAL_ACTION = "переход отклонён: код вне тестовых функций"
 MODULE_CODE_GIT_REFUSAL_ACTION = ("переход отклонён: код вне тестовых функций — "
                                   "git не ответил")
+# Гейт предела сценариев (SPEC 01M937CTE780M4NFB842NJQCYV, требование 7):
+# находки чинит роль; сбой git и негодную запись пульта — Оператор.
+SCENARIO_REFUSAL_ACTION = "переход отклонён: предел сценариев"
+SCENARIO_GIT_REFUSAL_ACTION = ("переход отклонён: предел сценариев — git не "
+                               "ответил")
+SCENARIO_RECORD_REFUSAL_ACTION = ("переход отклонён: предел сценариев — "
+                                  "перечень записи проекта")
 
 # Гейт неослабления по исходам (SPEC 01M5CJVB5B5V55PQQVR2QRHWZN, требование
 # 6): только «сломан правкой» чинит developer; нестабильность, исчезновение,
@@ -134,6 +141,7 @@ REFUSAL_CLASSES = {
     REPLACEMENT_REFUSAL_ACTION: ROLE_FIXES,
     FORM_REFUSAL_ACTION: ROLE_FIXES,
     MODULE_CODE_REFUSAL_ACTION: ROLE_FIXES,
+    SCENARIO_REFUSAL_ACTION: ROLE_FIXES,
 
     BRANCH_UNREAD_REFUSAL_ACTION: OPERATOR_FIXES,
     NO_FAILURE_ERRORS_REFUSAL_ACTION: OPERATOR_FIXES,
@@ -142,6 +150,8 @@ REFUSAL_CLASSES = {
     MUTATION_CLAIM_GIT_REFUSAL_ACTION: OPERATOR_FIXES,
     FORM_GIT_REFUSAL_ACTION: OPERATOR_FIXES,
     MODULE_CODE_GIT_REFUSAL_ACTION: OPERATOR_FIXES,
+    SCENARIO_GIT_REFUSAL_ACTION: OPERATOR_FIXES,
+    SCENARIO_RECORD_REFUSAL_ACTION: OPERATOR_FIXES,
     ACCEPTANCE_CODE_COPY_REFUSAL_ACTION: OPERATOR_FIXES,
     LONG_LIVED_GIT_REFUSAL_ACTION: OPERATOR_FIXES,
     OUTCOME_INTEGRITY_REFUSAL_ACTION: OPERATOR_FIXES,
