@@ -790,6 +790,30 @@ class ZoneLockTest(TaskSeededTmpRootTest):
             self.assertIsNotNone(zone_lock.blocking_conflict(
                 store.db(), self.TASK, self.get_task()), repr(reason))
 
+    def test_ac6_cmd_zone_release_requires_reason_argument(self):
+        """Основание `cmd_zone_release` обязательно в подписи: вызов без второго аргумента — ошибка вызова, журнал задачи не растёт.
+
+        Группа: долгоживущий
+
+        Сценарий на песочнице задачи: число записей журнала до вызова
+        сравнивается с числом после вызова `cmd_zone_release(self.TASK)`.
+
+        Ловит мутацию: значение по умолчанию у основания оставлено —
+        `default` параметра `reason` равен `None`, а не `Parameter.empty`
+        (первое утверждение), и вызов без основания даёт `SystemExit`, а не
+        `TypeError`.
+        """
+        import inspect
+        self.assertIs(
+            inspect.signature(zone_lock.cmd_zone_release)
+            .parameters["reason"].default,
+            inspect.Parameter.empty)
+        before = len(store.task_steps(store.db(), self.TASK))
+
+        with self.assertRaises(TypeError):
+            zone_lock.cmd_zone_release(self.TASK)
+        self.assertEqual(len(store.task_steps(store.db(), self.TASK)), before)
+
 
 if __name__ == "__main__":
     unittest.main()
