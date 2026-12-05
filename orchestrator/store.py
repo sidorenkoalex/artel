@@ -763,6 +763,100 @@ def suite_cost_targets(conn: sqlite3.Connection) -> list:
         "SELECT DISTINCT target FROM suite_costs ORDER BY target")]
 
 
+# ===== Наблюдение за sha слияния (SPEC 01M91HJWSKEQRK9F21A8Q7N3ZY) =====
+#
+# Каждая функция — одна транзакция `BEGIN IMMEDIATE` (требование 2): запись
+# журнала задачи — своей вставкой без `journal`, чей промежуточный `commit`
+# разорвал бы транзакцию; исключение внутри откатывает её целиком, иначе
+# соединение осталось бы в транзакции, и чужой `commit` зафиксировал бы
+# половину записей.
+
+
+def _merge_ci_journal(conn: sqlite3.Connection, task_id: str, actor: str,
+                      action: str, detail: str) -> None:
+    conn.execute(
+        "INSERT INTO steps (task_id, target, ts, actor, action, detail,"
+        " session_id) VALUES (?,?,?,?,?,?,?)",
+        (task_id, task_target(conn, task_id), now(), actor, action, detail,
+         session.resolve_session_id(None)))
+
+
+def _merge_ci_transaction(conn: sqlite3.Connection, body):
+    if conn.in_transaction:
+        conn.commit()
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        result = body()
+    except BaseException:
+        conn.rollback()
+        raise
+    if result is False:
+        conn.rollback()
+    else:
+        conn.commit()
+    return result
+
+
+def merge_ci_watch_add(conn: sqlite3.Connection, task_id: str, sha: str,
+                       actor: str, action: str, detail: str) -> bool:
+    """Строка наблюдения за `sha` и запись журнала задачи; `False` — строка
+    этого sha уже есть, ни таблица, ни журнал не меняются."""
+    def body():
+        cur = conn.execute(
+            "INSERT OR IGNORE INTO merge_ci_watch (sha, task_id, recorded_at)"
+            " VALUES (?,?,?)", (sha, task_id, now()))
+        if cur.rowcount != 1:
+            return False
+        _merge_ci_journal(conn, task_id, actor, action, detail)
+        return True
+    return _merge_ci_transaction(conn, body)
+
+
+def merge_ci_due(conn: sqlite3.Connection, now_ts: str, recorded_before: str,
+                 read_before: str) -> list:
+    """Строки без исхода, записанные не позже `recorded_before` и не
+    читанные позже `read_before`; выбор и отметка `last_read_at = now_ts` —
+    одной транзакцией, так что два процесса не прочитают строку дважды."""
+    def body():
+        rows = conn.execute(
+            "SELECT * FROM merge_ci_watch WHERE outcome='' AND recorded_at<=?"
+            " AND (last_read_at='' OR last_read_at<=?)"
+            " ORDER BY recorded_at, sha",
+            (recorded_before, read_before)).fetchall()
+        for row in rows:
+            conn.execute("UPDATE merge_ci_watch SET last_read_at=? WHERE sha=?",
+                         (now_ts, row["sha"]))
+        return rows
+    return _merge_ci_transaction(conn, body)
+
+
+def merge_ci_late(conn: sqlite3.Connection, sha: str) -> int:
+    """Ещё одно позднее чтение строки `sha`; новое значение `late_reads`."""
+    def body():
+        conn.execute("UPDATE merge_ci_watch SET late_reads=late_reads+1"
+                     " WHERE sha=?", (sha,))
+        row = conn.execute("SELECT late_reads FROM merge_ci_watch WHERE sha=?",
+                           (sha,)).fetchone()
+        return row["late_reads"] if row is not None else 0
+    return _merge_ci_transaction(conn, body)
+
+
+def merge_ci_finish(conn: sqlite3.Connection, sha: str, outcome: str,
+                    actor: str, action: str, detail: str) -> bool:
+    """Исход строки `sha` и запись журнала её задачи; `False` — исход уже
+    записан (или строки нет), ничего не меняется."""
+    def body():
+        row = conn.execute("SELECT task_id, outcome FROM merge_ci_watch"
+                           " WHERE sha=?", (sha,)).fetchone()
+        if row is None or row["outcome"]:
+            return False
+        conn.execute("UPDATE merge_ci_watch SET outcome=? WHERE sha=?",
+                     (outcome, sha))
+        _merge_ci_journal(conn, row["task_id"], actor, action, detail)
+        return True
+    return _merge_ci_transaction(conn, body)
+
+
 def delete_external_ref(conn: sqlite3.Connection, kind: str, object_id: str,
                         system: str, key: str) -> bool:
     """Снимает ссылку; `False` — её не было."""

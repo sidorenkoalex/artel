@@ -15,7 +15,7 @@ import time
 from dataclasses import dataclass, field
 
 from . import (agent_log, alerts, artifact_branch, budget, ci, config,
-              cycle_hint, fixation, fsm, lease, merge_after, models,
+              cycle_hint, fixation, fsm, lease, merge_after, merge_ci, models,
               parallel_limit, pause, pull, rounds, runner, session, store,
               verify, zone_lock)
 from .advance_gates import refusal_classes, spec_audit
@@ -1137,6 +1137,10 @@ def _auto_cycle(conn, task_id: str, session_id: str, wait_zone: bool = False) ->
     # входом в `verifying` (диагностировано ANSWER-2/ANSWER-3, инцидент
     # 04-05.09 — часовые «зависания» шагов developer этой же задачи).
     while role is not None or (state == "verifying" and not t["is_canary"]):
+        # Цвет CI main после слияний доводится между шагами любой задачи
+        # (SPEC 01M91HJWSKEQRK9F21A8Q7N3ZY, требование 9): частоту держит
+        # таблица `merge_ci_watch`, исход пишется в журнал задачи слияния.
+        merge_ci.settle(conn)
         if _stop_requested:
             # SPEC 01M1NWCHVTYQ0M8PCJ1YJ2N78P требование 5, AC-9:
             # проверяется ИМЕННО на границе между шагами (верх цикла,
@@ -1196,6 +1200,7 @@ def _auto_cycle(conn, task_id: str, session_id: str, wait_zone: bool = False) ->
         state = t["state"]
         role = runner.step_role(t)
 
+    merge_ci.settle(conn)
     reason, hint = auto_stop_advice(conn, task_id, state)
     auto_stop(conn, task_id, state, reason, hint,
               alert=_final_stop_raises_alert(state, steps))
@@ -1761,6 +1766,7 @@ def _supervise(conn, epic_id: str, observation_id: str, launch_child) -> None:
     memory = _SupervisorMemory()
     while True:
         memory.poll += 1
+        merge_ci.settle(conn)
         epic = store.get_epic(conn, epic_id)
         if _epic_stop_requested:
             _epic_journal(conn, epic, EPIC_SUPERVISOR_STOP_ACTION,

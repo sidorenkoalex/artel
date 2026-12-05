@@ -206,6 +206,18 @@ CREATE TABLE IF NOT EXISTS suite_costs (
 );
 """
 
+# Наблюдение за sha слияния до окончательного цвета CI main (SPEC
+# 01M91HJWSKEQRK9F21A8Q7N3ZY, требование 1): строка на sha; `last_read_at`
+# держит частоту чтений на весь пульт, `outcome` непуст — исход записан.
+# Тем же литералом в `SCHEMA` и `migrate()` (см. `SUITE_COSTS_DDL`).
+MERGE_CI_WATCH_DDL = """
+CREATE TABLE IF NOT EXISTS merge_ci_watch (
+  sha TEXT PRIMARY KEY, task_id TEXT NOT NULL, recorded_at TEXT NOT NULL,
+  last_read_at TEXT NOT NULL DEFAULT '', late_reads INTEGER NOT NULL DEFAULT 0,
+  outcome TEXT NOT NULL DEFAULT ''
+);
+"""
+
 SCHEMA = f"""
 CREATE TABLE IF NOT EXISTS tasks (
   id TEXT PRIMARY KEY, title TEXT, state TEXT, branch TEXT,
@@ -267,6 +279,7 @@ CREATE TABLE IF NOT EXISTS merge_queue (
 {OBSERVATIONS_DDL}
 {PAIR_SUSPENSION_DDL}
 {SUITE_COSTS_DDL}
+{MERGE_CI_WATCH_DDL}
 """
 
 
@@ -595,6 +608,7 @@ def migrate(conn: sqlite3.Connection) -> None:
     conn.executescript(EXTERNAL_REFS_DDL)
     conn.executescript(VERIFY_MARKS_DDL)
     conn.executescript(SUITE_COSTS_DDL)
+    conn.executescript(MERGE_CI_WATCH_DDL)
     # Индекс `steps(task_id)` (SPEC 01M3GKJFN90ATK2KECNDZXPPP6, требование
     # 1): БД прошлых версий его не имеют — догоняется тем же приёмом и ТЕМ
     # ЖЕ литералом, что `model_tariffs` выше. `IF NOT EXISTS` обязателен:
