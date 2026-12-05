@@ -33,9 +33,13 @@ AC-6), не общий `canary --k 1` без привязки к нужному 
 
 `cmd_pin_to` (AC-5/AC-6/AC-7, ANSWER-1 п.5): откатывает HEAD `config.
 ROOT` на явный `<sha>` (обязан быть предком текущего HEAD) либо, без
-аргумента, на `main_sha` самого свежего зелёного прогона канарейки —
-`git reset --hard`, БЕЗ fetch/push (main пульта на origin не трогается,
-ADR-0013 ч.3). Каждый вызов — ровно одна запись журнала
+аргумента, на `main_sha` самого свежего зелёного прогона канарейки СРЕДИ
+ПРЕДКОВ пина (`latest_green_ancestor_run`, SPEC
+01M91E22GDC4A4RSP6XP64MVA6, требование 1): прогон впереди пина откат не
+берёт, иначе пин уезжал бы вперёд в обход `pin-update`; предка нет —
+отказ с подсказкой отката на явный sha. `git reset --hard`, БЕЗ
+fetch/push (main пульта на origin не трогается, ADR-0013 ч.3). Каждый
+вызов — одна запись журнала об исходе отката
 (`config.PIN_UPDATE_JOURNAL_TASK_ID`), успешная или отказ. Сверка «пин
 уже на sha последнего зелёного прогона» — по префиксу
 (`_already_at_run_sha`, SPEC 01M3GKJFN90ATK2KECNDZXPPP6, требование 9):
@@ -43,10 +47,12 @@ ADR-0013 ч.3). Каждый вызов — ровно одна запись ж�
 явного `--sha`.
 
 Циклы на коде старше пина (SPEC 01M3Y75GCRESC2KDS9VPRJK4PS, требование
-1): после успешного `merge --ff-only` `cmd_pin_update` называет живые
-циклы `auto`/`run` этой машины, стартовавшие до сдвига, с готовыми
+1): после успешного `merge --ff-only` `cmd_pin_update`, а после успешного
+`reset` и записи «pin откатан» — `cmd_pin_to` (SPEC
+01M91E22GDC4A4RSP6XP64MVA6, требование 5, заголовок «[pin]») называют
+живые циклы `auto`/`run` этой машины, стартовавшие до сдвига, с готовыми
 командами перезапуска — отбор общий с проверкой `doctor`
-(`doctor/stale_cycles.py`), сигналов процессам команда не шлёт.
+(`doctor/stale_cycles.py`), сигналов процессам команды не шлют.
 
 Последнее действие успешного `cmd_pin_update` — `git remote prune
 origin` главной копии (SPEC 01M5M675F6K2TE7TTJN3AET4PP, требование 1):
@@ -61,14 +67,16 @@ from . import canary, ci, config, doctor, gitcmd, store
 STALE_CYCLES_ACTION = "pin: циклы на коде старше пина"
 
 
-def _report_stale_cycles(conn, pin_moment: datetime) -> None:
+def _report_stale_cycles(conn, pin_moment: datetime,
+                         header: str = "[pin-update]",
+                         move: str = "сдвига") -> None:
     cycles = doctor.stale_cycles(conn, pin_moment)
     if not cycles:
         return
     lines = doctor.stale_cycle_lines(cycles)
     store.journal(conn, config.PIN_UPDATE_JOURNAL_TASK_ID, "operator",
                   STALE_CYCLES_ACTION, "\n".join(lines))
-    print(f"[pin-update] живые циклы стартовали до сдвига пина и исполняют "
+    print(f"{header} живые циклы стартовали до {move} пина и исполняют "
           f"прежний код ({len(cycles)}) — перезапуск за Оператором:")
     for line in lines:
         print(f"  {line}")
@@ -221,6 +229,27 @@ def _already_at_run_sha(head_sha: str, main_sha: str | None) -> bool:
     return bool(main_sha) and head_sha.startswith(main_sha)
 
 
+def latest_green_ancestor_run(conn, pin_sha: str):
+    """Самая свежая зелёная строка `canary_runs`, чей `main_sha` — предок
+    пина `pin_sha` (сам пин — свой предок); `None` — такой строки нет.
+
+    Без этого отбора `pin --to` без аргумента брал самую свежую зелёную
+    строку, а она между прогоном канарейки на новом sha и `pin-update`
+    стоит впереди пина — «откат» сдвигал пин вперёд в обход сверки CI и
+    `merge --ff-only`. Совпадение с пином сверяется по префиксу
+    (`_already_at_run_sha`) без git: короткий `main_sha` git как предка
+    может не разрешить. Пустой `main_sha` в git не уходит — пустая
+    ревизия не коммит."""
+    for run in store.green_canary_runs(conn):
+        main_sha = run["main_sha"]
+        if not main_sha:
+            continue
+        if _already_at_run_sha(pin_sha, main_sha) or gitcmd.is_ancestor(
+                main_sha, pin_sha):
+            return run
+    return None
+
+
 def _refuse_rollback(conn, detail: str) -> None:
     """Отказ `pin --to` — журналируется НА КАЖДЫЙ вызов, не только успех
     (AC-7): Оператор не должен терять след неудачной попытки отката."""
@@ -242,10 +271,12 @@ def cmd_pin_to(sha: str | None) -> None:
         target = sha
         reason = f"явный sha Оператора {sha}"
     else:
-        latest_green = store.latest_green_canary_run(conn)
+        latest_green = latest_green_ancestor_run(conn, old_sha)
         if latest_green is None:
             _refuse_rollback(
-                conn, "pin --to: в журнале нет зелёного прогона канарейки")
+                conn, "pin --to: нет зелёного прогона канарейки среди "
+                f"предков пина {old_sha[:8]} — откат на явный sha: "
+                "pin --to <sha>")
         target = latest_green["main_sha"]
         if _already_at_run_sha(old_sha, target):
             _refuse_rollback(
@@ -259,8 +290,10 @@ def cmd_pin_to(sha: str | None) -> None:
             conn, f"pin --to {target}: git reset --hard не удался: "
             f"{reset.stderr.strip()[:300] if reset is not None else 'git не ответил'}")
 
+    pin_moment = datetime.now(timezone.utc)
     new_sha = gitcmd.head_sha()
     detail = f"pin откатан: {old_sha} -> {new_sha}; причина: {reason}"
     store.journal(conn, config.PIN_UPDATE_JOURNAL_TASK_ID, "operator",
                  "pin откатан", detail)
     print(f"[pin] {detail}")
+    _report_stale_cycles(conn, pin_moment, header="[pin]", move="отката")

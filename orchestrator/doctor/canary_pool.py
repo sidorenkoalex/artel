@@ -5,6 +5,7 @@ orchestrator/doctor/__init__.py) -- не импортируются напрям
 """
 import os
 import re
+from datetime import datetime, timedelta, timezone
 
 from orchestrator import doctor
 
@@ -318,6 +319,63 @@ def check_canary_trigger(conn) -> doctor.Check:
                      f"{doctor.config.CANARY_MAX_MERGES_SINCE_GREEN})")
     doctor.alerts.raise_alert(conn, None, "trigger", "canary", alert_message)
     return doctor.Check("canary-trigger", "warn", detail)
+
+
+# --- давность зелёного прогона шаблона с ожидаемой эскалацией (SPEC
+#     01M91E2HJ8ZD6YMBJQRVQWZZN1) ------------------------------------------
+
+CANARY_ESCALATION_CHECK = "canary-escalation-template"
+
+_CANARY_RUN_TIME_FORMAT = "%Y-%m-%d %H:%M:%SZ"
+
+
+def check_canary_escalation_template(conn, now: datetime | None = None
+                                     ) -> doctor.Check:
+    """Самый свежий зелёный прогон набора по умолчанию с ожидаемой
+    эскалацией (`expected_escalation = 'yes'`) не старше `config.
+    CANARY_ESCALATION_MAX_AGE_DAYS` суток (ADR-0019 п.2, ответ 19
+    решения Оператора 04.12.2026).
+
+    Напоминание строкой, не триггер: алерта не поднимает и в базу не
+    пишет, статус не хуже `warn` — `doctor` из-за просроченного трудного
+    класса красным не становится. Срок сверяется полными моментами
+    времени, строго `>`: ровно предел — ещё `ok`. Строка с нечитаемым
+    `created_at` пропускается — иначе одна битая запись роняла бы весь
+    `doctor` или подменяла бы собой свежую."""
+    if now is None:
+        now = datetime.now(timezone.utc)
+    limit = doctor.config.CANARY_ESCALATION_MAX_AGE_DAYS
+    latest = None
+    for row in doctor.store.green_canary_runs(
+            conn, doctor.config.CANARY_DEFAULT_SET):
+        if row["expected_escalation"] != "yes":
+            continue
+        try:
+            created = datetime.strptime(row["created_at"] or "",
+                                        _CANARY_RUN_TIME_FORMAT)
+        except ValueError:
+            continue
+        latest = (row, created.replace(tzinfo=timezone.utc))
+        break
+    if latest is None:
+        return doctor.Check(
+            CANARY_ESCALATION_CHECK, "warn",
+            "зелёного прогона шаблона с ожидаемой эскалацией на наборе по "
+            "умолчанию не было ни разу — прогнать: artel.py canary --k 1 "
+            "--template <имя> (шаблон с меткой "
+            "canary-expect-escalation: yes)")
+    row, created = latest
+    age = now - created
+    days = max(age.days, 0)
+    what = (f"последний зелёный прогон шаблона с ожидаемой эскалацией — "
+            f"{row['created_at']}, шаблон {row['title']}, {days} сут. назад "
+            f"(предел {limit} сут.)")
+    if age > timedelta(days=limit):
+        return doctor.Check(
+            CANARY_ESCALATION_CHECK, "warn",
+            f"{what} — пора прогнать: artel.py canary --k 1 "
+            f"--template {row['title']}")
+    return doctor.Check(CANARY_ESCALATION_CHECK, "ok", what)
 
 
 # --- реестр живого прогона канарейки (SPEC 01M5FA4NR91PCF47SZT6V0Q9HS,

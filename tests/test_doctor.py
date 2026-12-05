@@ -30,8 +30,8 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from orchestrator import (alerts, artifact_branch, budget, canary,  # noqa: E402
-                          catalog, config, doctor, gitcmd, liveness, projects, runner, spend,
+from orchestrator import (alerts, artifact_branch, canary,  # noqa: E402
+                          catalog, config, doctor, gitcmd, liveness, projects, runner,
                           store)
 from tests import sandbox as sandbox_module  # noqa: E402
 from tests.sandbox import (FakeStream, InitializedTmpRootTest, init_bare_origin,  # noqa: E402
@@ -284,6 +284,38 @@ class DoctorCommandTest(TmpRootTest):
         self.assertIn("0.0.1", by_name["cli-version"].detail)
         self.assertEqual(by_name["orphans-dirs"].status, "fail")
         self.assertIn("T999-orphan", by_name["orphans-dirs"].detail)
+
+    def test_ac5_canary_escalation_template_line_follows_canary_trigger(self):
+        """Строка `canary-escalation-template` одна и стоит сразу за `canary-trigger`.
+
+        Под здоровыми подменами на пустой таблице прогонов `all_checks`
+        несёт ровно одну строку с именем `doctor.CANARY_ESCALATION_CHECK`
+        (значение — `canary-escalation-template`) со статусом `warn`, и
+        стоит она сразу за строкой `canary-trigger`.
+
+        Группа: долгоживущий
+
+        Ловит мутацию: проверка не добавлена в `all_checks` или добавлена
+        дважды — строк с этим именем не одна.
+        Ловит мутацию: строка стоит не сразу за `canary-trigger` — индексы
+        не соседние.
+        Ловит мутацию: имя строки не `canary-escalation-template`.
+        """
+        assert hasattr(doctor, "CANARY_ESCALATION_CHECK")
+        self.assertEqual(doctor.CANARY_ESCALATION_CHECK,
+                         "canary-escalation-template")
+
+        p1, p2, p3 = self.healthy_mocks()
+        with p1, p2, p3:
+            checks = doctor.all_checks(store.db())
+
+        names = [c.name for c in checks]
+        found = [c for c in checks if c.name == doctor.CANARY_ESCALATION_CHECK]
+        self.assertEqual(len(found), 1, names)
+        self.assertEqual(found[0].status, "warn", found[0].detail)
+        self.assertIn("canary-trigger", names)
+        self.assertEqual(names.index(doctor.CANARY_ESCALATION_CHECK),
+                         names.index("canary-trigger") + 1, names)
 
 
 class PreflightBlocksMissingTokenTest(TmpRootTest):
@@ -868,27 +900,12 @@ class PinUnpushedCheckTest(RealGitSandbox):
 
 
 class ProgramThresholdAlertTest(TmpRootTest):
-    """Критерий 5: пороги 70/90% программы — alerts kind=threshold, без дублей."""
+    """Критерий 5: alerts kind=threshold не дублируют повтор, а после
+    подтверждения то же условие оповещает снова."""
 
     def setUp(self):
         super().setUp()
         self.TASK = self.new_task_in_fake_git("Порог программы")
-
-    def test_crossing_seventy_percent_creates_a_threshold_alert(self):
-        store.update_task(store.db(), self.TASK,
-                          spent_usd=config.PROGRAM_STOP_LOSS_USD * 0.7 - 1)
-        cost = {"usd": 2.0, "tokens": None}
-        conn = store.db()
-        # Тот же порядок, что и в `runner.run_agent_once`: стоимость
-        # учитывается в spent_usd ДО проверки порога, порог считает уже
-        # пересечённую сумму (tests/test_multitarget.py::ProgramSpendTest).
-        spend.charge_step(conn, self.TASK, "developer", cost, "1/1")
-
-        budget.check_program_spend(conn, self.TASK, cost)
-
-        thresholds = alerts.open_alerts(store.db(), "threshold")
-        self.assertEqual(len(thresholds), 1)
-        self.assertIn("70%", thresholds[0]["message"])
 
     def test_repeated_alert_is_not_duplicated(self):
         ok1 = alerts.raise_alert(store.db(), None, "threshold",

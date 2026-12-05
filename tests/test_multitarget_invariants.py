@@ -33,7 +33,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from orchestrator import (artifact_branch, budget, catalog, cleanup,  # noqa: E402
+from orchestrator import (artifact_branch, catalog, cleanup,  # noqa: E402
                           config, fsm, gitcmd, runner, snapshot, spend, store,
                           workspace)
 from tests.sandbox import (_REAL_RUN, FakeProc, TmpRootTest,  # noqa: E402
@@ -496,44 +496,34 @@ class CrossTargetDbIsolationTest(TmpRootTest):
 
 
 class ProgramSpendAcrossTargetsTest(TmpRootTest):
-    """Инвариант 23 (T020, требование 4): пороги 70/90% — по сумме всех target.
+    """Инвариант 23: суммарный расход считается по задачам всех проектов.
 
     Источник: roadmap §5, ADR-0003 3ж («кошелёк Оператора один на все
-    target'ы»). `budget.check_program_spend`/`store.total_spent` уже без
-    фильтра по target (T019) — здесь впервые проверено на паре РАЗНЫХ target,
-    не двух задачах одного.
+    target'ы»). `store.total_spent` без фильтра по target (T019) — здесь
+    проверено на паре РАЗНЫХ target, не двух задачах одного.
     """
 
-    def spend_step(self, task_id: str, usd: float) -> str:
-        conn = store.db()
-        cost = {"usd": usd, "tokens": None}
-        out = capture(spend.charge_step, conn, task_id, "developer", cost, "1/1")
-        return out + capture(budget.check_program_spend, conn, task_id, cost)
+    def test_total_spent_sums_two_different_targets(self):
+        """Шаг, списанный на задачу второго проекта, сдвигает сумму по
+        задачам обоих проектов: 30.0 + 50.0 + 2.0 = 82.0.
 
-    def events(self, task_id: str) -> list:
-        return [r["detail"] for r in store.task_steps(store.db(), task_id)
-                if r["action"] == "программа: порог расхода"]
-
-    def test_threshold_sums_two_different_targets(self):
+        Ловит мутацию: `store.total_spent` считает траты только проекта
+        задачи либо только проекта по умолчанию (сумма 52.0 или 30.0);
+        `spend.charge_step` не прибавляет стоимость шага к `spent_usd`
+        (сумма 80.0).
+        """
         capture(catalog.cmd_init)
         artel_id = self.new_pult_task("Задача пульта")  # target=artel
         sled_id = self.second_target("sled", 1)
         store.insert_task(store.db(), sled_id, "Задача sled", "in_dev",
                           f"task/{sled_id.lower()}", "sled", 25.0)
+        store.update_task(store.db(), artel_id, spent_usd=30.0)
+        store.update_task(store.db(), sled_id, spent_usd=50.0)
 
-        # Расход раскидан по двум target так, что порог не пересечён до
-        # последнего шага (та же арифметика, что у test_multitarget
-        # .ProgramSpendTest: сумма чуть ниже 70%, шаг переводит её за порог).
-        total_before = config.PROGRAM_STOP_LOSS_USD * 0.7 - 1
-        store.update_task(store.db(), artel_id, spent_usd=total_before * 0.4)
-        store.update_task(store.db(), sled_id, spent_usd=total_before * 0.6)
+        capture(spend.charge_step, store.db(), sled_id, "developer",
+                {"usd": 2.0, "tokens": None}, "1/1")
 
-        out = self.spend_step(sled_id, 2.0)
-
-        self.assertIn("ВНИМАНИЕ", out)
-        self.assertEqual(len(self.events(sled_id)), 1)
-        self.assertIn("70%", self.events(sled_id)[0])
-        self.assertIn("по всем задачам", self.events(sled_id)[0])
+        self.assertEqual(store.total_spent(store.db()), 82.0)
 
 
 class CounterSurvivesArchivalOnReconnectTest(TmpRootTest):
