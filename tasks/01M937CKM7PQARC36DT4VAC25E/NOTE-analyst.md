@@ -1,20 +1,20 @@
-# Записка аналитика 01M937CKM7PQARC36DT4VAC25E
+# Записка аналитика 01M937CKM7PQARC36DT4VAC25E (шаг 2, после аудита fail 1/2)
 
 ## Выяснено
-- ТБ1а-1 слита: `orchestrator/measure.py` (547 строк, `test_outcome`, PASSED/FAILED/TIMEOUT/SKIPPED) и `orchestrator/measure_plug.py` (env ARTEL_MEASURE_IDS/PATHS/RECORDS/SEED/MAP; записи kind start/stage/collect-error/map) на месте.
-- Все адреса «Фактов» ТЗ сверены с кодом ветки: совпадают (suite_lock.acquire:99, holder:149, release:191, describe:359, POLL_SEC=1.0; suite_hold.limit_bound:47 = FULL_SUITE_LOCK_WAIT_SEC − FULL_SUITE_TIMEOUT_SEC; liveness.GROUP_TERMINATE_GRACE_SEC=3.0; acceptance._pytest_command:40, _place_env:155; suite_run._base_copy:565; gitcmd.read:1750 с timeout; stack.PER_TEST_TIMEOUT_SEC=120).
-- Замок лежит в `config.LOGS/suite-run/lock.json` (`suite_lock.path()` — функция), подмена `config.LOGS` в разовых тестах работает.
-- ТЗ достаточно; SPEC пишется, имена полей `measure.Job`, вид окна и форма возвратов выбраны в SPEC (ТЗ это поручает составителю).
-- Бюджет $70 — рамка Оператора из ТЗ; ≥ $60 — сигнал деления, в SPEC обоснование монолита (зона — один модуль).
-
-- Контракты, выбранные в SPEC (требование 1): поля `measure.Job` (key, paths, ids, select_paths, group, seed, record_map, env, cost, test_costs, limit, overlay с None = удаление); `measure.Window` (taken_at, deadline, clock, close()); возвраты run_job/job_status/run_queue/estimate — словари с названными ключами; файлы состояния `<key>.records.jsonl` / `<key>.status.json`; `measure.NOT_RUN`, `measure.CopyFailed`, `measure.DirtyCopy` введены SPEC.
-- Порядок статусов job_status в SPEC: DONE > CUT > COLLECT_ERROR > NO_RECORDS (ТЗ не говорило, что брать, если задание снято после последнего teardown, — выбрано DONE).
-
-## Не сработало
-- guard отклонил первую редакцию: упомянут путь стенда `orchestrator/__init__.py` без классификации — добавлен в «Не входит».
+- Аудит: 9 отклонений О-1…О-9. Решения во второй редакции SPEC:
+  - О-1: `job_status(ids=None, …)` — задание с путями отбора: снятое → JOB_CUT, ошибка сбора → JOB_COLLECT_ERROR, начатый без teardown → JOB_NO_RECORDS; `unstarted` = None. `run_queue` отказывает (ValueError до окна) заданию без `ids`: продолжение требует известного перечня.
+  - О-2/О-4: тесты `test_h*` стенда по `PROBE_PID` пишут свой pid, по `PROBE_STUBBORN` игнорируют SIGTERM (тогда `terminate_process_group` ждёт полную отсрочку 3 с — liveness.py:141-147). Потомок AC-8 получает настройки стенда аргументом и подменяет сам; тест проверяет, что файл замка стенда держит pid потомка.
+  - О-3: AC-7(г) — run_job получает подставное окно с дальним сроком, сторож — настоящее окно 6 с; упрямые процессы: параллельно ~3 с, по очереди ≥6 с > 5.
+  - О-5: продолжения — сразу за исходным, повтор шедшего раньше задания неначатых; перечень группы — конкатенация ids заданий группы по порядку `jobs`; файл статуса хранит собственный итог задания, продолжения выводятся заново из записей. Правила остановки — долгоживущим тестом с шпионом `measure.run_job`.
+  - О-6: `test_e2` пишет и `sys.argv` — ловит id в командной строке.
+  - О-7: новые AC: константы литералами, отпечаток по каждому полю, make_copies ValueError, wait_minutes ValueError, DirtyCopy/GitTimeout (шпион `gitcmd.read` — только в разовом: в долгоживущем `gitcmd` запрещён), SIGINT/SIGHUP/повтор/восстановление (разовый, в потомке: в процессе pytest SIGINT/SIGHUP опасны), чужой замок.
+  - О-8: канал наблюдения замка назван в требовании 2: `suite_lock.holder`/`acquire`/`release`.
+  - О-9: AC-9 — разовый тест разбором ast `CODE_ROOT/orchestrator/measure.py` и `_pult.changed_paths()`; не manual.
+- `gitcmd.read` при сроке бросает `gitcmd.Timeout` (gitcmd.py:1733, 1777).
 
 ## Где остановился
-- SPEC.md написан, status: ready, guard ок. Merge_after нет (в ТЗ нет строки «Порядок: после …»; «Условие старта» про ТБ1а-1 уже выполнено).
+- SPEC.md редакции 2 написан, status: ready, guard ок. Критерии перенумерованы подряд: долгоживущие AC-1…AC-7 (новые AC-6 константы/make_copies, AC-7 очередь со шпионом run_job), разовые AC-8…AC-14 (ТЗ AC-6…AC-9 → AC-8…AC-11; новые AC-12 SIGINT/SIGHUP, AC-13 CopyFailed/DirtyCopy/GitTimeout, AC-14 чужой замок).
+- Бюджет оставлен $70 (рамка ТЗ); сигналы деления: бюджет и 14 критериев — обоснование монолита в SPEC.
 
 ## Чего не хватило
-- Ничего существенного; дольше всего выбирал форму окна для подставных окон AC-5 (нужны clock и close()).
+- Правила, можно ли в долгоживущем тесте слать сигнал себе (SIGINT убил бы сессию pytest при мутации) — решил вынести в разовый потомок.
