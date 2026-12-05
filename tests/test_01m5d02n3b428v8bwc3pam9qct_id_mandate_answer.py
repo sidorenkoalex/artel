@@ -30,6 +30,7 @@ import contextlib
 import io
 import os
 import random
+import re
 import unittest
 from unittest import mock
 
@@ -382,13 +383,36 @@ class IdMandateSandbox(RealGitSandbox):
     def cell_outcome(self, task_id: str, cell: str) -> tuple:
         """`answer` с мандатом зон на файл кода задачи и матрицей, где
         свойство остаётся, «Решение» — «ок», а «Чем покрыто после» —
-        `cell`."""
+        `cell`; файл, названный ячейкой, — в кодовой ветке задачи."""
+        self.commit_cell_file(task_id, cell)
         row = (f"`{self.code_of[task_id]}`", "фикстура сценария", "да", cell,
                "ок")
         text = (f"{ZONES} {self.code_of[task_id]}\n\n"
                 f"Основание: решение Оператора ({self.seed}).\n\n"
                 + matrix([row]))
         return self.submit(task_id, text)
+
+    def commit_cell_file(self, task_id: str, cell: str) -> None:
+        """Файл, который называет ячейка покрытия `cell` (путь либо
+        идентификатор теста компонента, в кавычках или без), с тестом — в
+        кодовой ветке задачи: `answer` сверяет ссылку с веткой (SPEC
+        01M91E2C2JAW3XZK81F2XK1NAY). Ячейка без разборчивого пути и файл,
+        уже лежащий в ветке, — без коммита."""
+        text = cell.strip("`")
+        try:
+            _comp, rel, _name, _n = project_profile.parse_test_id(text)
+        except ValueError:
+            rel = text
+        wt = workspace.path(task_id)
+        if not re.fullmatch(r"[\w][\w./-]*\.\w+", rel) or (wt / rel).exists():
+            return
+        source = ("def test_covering():\n    assert True\n"
+                  if rel.endswith(".py") else "it('тест', () => {})\n")
+        (wt / rel).parent.mkdir(parents=True, exist_ok=True)
+        (wt / rel).write_text(source, encoding="utf-8")
+        self.git("-C", str(wt), "add", "-A")
+        self.git("-C", str(wt), "commit", "-q", "-m",
+                 f"{task_id}: тест покрытия")
 
     def cell_task(self, target: str) -> str:
         task_id = self.task(target)
