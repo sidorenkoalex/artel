@@ -7,8 +7,11 @@
 `declared`), решение о пределе (`limit_findings`), узел проверки по тройкам
 диффа (`scenario_findings`) и решение гейта (`gate_refusal`,
 `counted_detail`). Входы — аргументы, выходы — значения: ни git, ни
-журнала, ни файлов, ни процессов. Чтение ветки и подключение к гейтам —
-задача ТА1б.
+журнала, ни файлов, ни процессов.
+
+Чтение ветки (`branch_verdict`), условия проверки (`gate_setup`), запись
+объявления на гейте SPEC (`approve_declaration`) и гейт переходов
+(`scenario_gate`) — SPEC 01M937CTE780M4NFB842NJQCYV (ТА1б).
 """
 import ast
 import functools
@@ -17,10 +20,13 @@ import re
 
 from scripts import guard
 
-from .. import test_lint
+from .. import gitcmd, repo_context, store, targets, test_lint, workspace
 from ._base import GateRefusal
+from .test_integrity import _pair
 
 RECORD_FIELD = "scenarios"
+DECLARED_ACTION = "объявлены долгоживущие сценарии"
+COUNTED_ACTION = "сценарии тестов задачи посчитаны"
 DEFAULT_LIMIT = 2
 SECTION = "Долгоживущие сценарии"
 LIMIT_MARKER = "Предел сценариев:"
@@ -546,7 +552,9 @@ def _parse_items(lines) -> tuple[list, list, dict, list]:
             continue
         value = _LIMIT_VALUE.match(rest)
         token = value.group(1) if value else rest.split(" ", 1)[0]
-        number = int(token) if token.isdigit() else None
+        # Только ASCII: `str.isdigit` верна и для «²» (`int` его не берёт)
+        # и для цифр других письменностей («٣» `int` читает как 3).
+        number = int(token) if token.isascii() and token.isdigit() else None
         least = DEFAULT_LIMIT + 1 if words == _LIMIT_WORDS[0] else 1
         if number is None or number < least:
             errors.append(f"число пункта «{line}» — не целое не меньше "
@@ -722,3 +730,141 @@ def gate_refusal(task_id: str, record_reason: str | None,
             f"до гейта SPEC — после него остаётся эскалация Оператору; затем "
             f"повтори artel.py advance {task_id}")
     return None
+
+
+# --- чтение ветки (ТА1б, требование 2) ----------------------------------------
+
+class _GitSilence(Exception):
+    """Модуль из перечня дерева головы не прочитан посреди разбора узла."""
+
+
+def _in_scope(path) -> bool:
+    return bool(path) and path.startswith(f"{_TESTS_PACKAGE}/") and \
+        path.endswith(".py")
+
+
+def branch_verdict(branch: str, repo, rules: dict, declaration: str
+                   ) -> tuple[str | None, list[str], list[str], int]:
+    """(git_failure, находки, строки сценариев, число судимых функций) ветки
+    `branch` против её базы сравнения. Отказ git — непустое название
+    непрочитанного без находок: не пропуск (ADR-0002)."""
+    def silent(what: str):
+        return what, [], [], 0
+
+    base = gitcmd.diff_base(branch, repo=repo)
+    if base is None:
+        return silent(f"база сравнения ветки {branch} не определена")
+    entries = gitcmd.diff_name_status(base, branch, _TESTS_PACKAGE, repo=repo)
+    if entries is None:
+        return silent(f"дифф ветки {branch} против базы {base} не прочитан")
+    triples: list = []
+    for status, first, second in entries:
+        base_path, head_path, _renamed = _pair(status, first, second)
+        if not _in_scope(head_path):
+            continue
+        head, reason = gitcmd.show(branch, head_path, repo=repo)
+        if head is None:
+            return silent(f"{head_path} не прочитан на голове {branch}: "
+                          f"{reason}")
+        base_text = None
+        if base_path is not None:
+            base_text, reason = gitcmd.show(base, base_path, repo=repo)
+            if base_text is None:
+                return silent(f"{base_path} не прочитан в базе {base}: "
+                              f"{reason}")
+        triples.append((head_path, base_text, head))
+    listing = gitcmd.ls_tree_files(branch, _TESTS_PACKAGE, repo=repo)
+    if listing is None:
+        return silent(f"перечень дерева {_TESTS_PACKAGE} головы {branch} не "
+                      f"прочитан")
+    known = set(listing)
+    loaded: dict = {}
+
+    def load(path: str) -> str | None:
+        # Пути нет в дереве головы — модуля нет, а не сбой git.
+        if path not in known:
+            return None
+        if path not in loaded:
+            text, reason = gitcmd.show(branch, path, repo=repo)
+            if text is None:
+                raise _GitSilence(f"модуль {path} не прочитан на голове "
+                                  f"{branch}: {reason}")
+            loaded[path] = text
+        return loaded[path]
+
+    try:
+        findings, scenarios, judged = scenario_findings(
+            triples, rules, declaration, load)
+    except _GitSilence as exc:
+        return silent(str(exc))
+    return None, findings, scenarios, judged
+
+
+# --- условия проверки и запись объявления (ТА1б, требования 3, 5) -------------
+
+def gate_setup(is_canary: bool, is_pult: bool, details: list[str],
+               entry: dict) -> tuple[str | None, str | None, dict | None]:
+    """(причина, объявление, правила): «не проверяется» — `(None, None,
+    None)`; негодное поле — `(причина, None, None)`; проверяется —
+    `(None, текст последней записи, правила)`."""
+    if is_canary or not is_pult or not details:
+        return None, None, None
+    rules, reason = record_rules(entry)
+    if reason:
+        return reason, None, None
+    if rules is None:
+        return None, None, None
+    return None, details[-1], rules
+
+
+def approve_declaration(is_canary: bool, is_pult: bool, entry: dict | None,
+                        spec_text: str) -> tuple[str | None, str | None]:
+    """(текст записи, причина отказа) гейта SPEC: записи и отказа нет —
+    `(None, None)`."""
+    if is_canary or not is_pult or entry is None:
+        return None, None
+    rules, reason = record_rules(entry)
+    if reason:
+        return None, reason
+    if rules is None:
+        return None, None
+    text, errors = spec_declaration(spec_text)
+    if errors:
+        return None, "; ".join(errors)
+    return text, None
+
+
+# --- гейт переходов (ТА1б, требование 4) --------------------------------------
+
+def scenario_gate(conn, task_id: str, t) -> GateRefusal | None:
+    """Предел сценариев ветки задачи на выходе из `tests_writing` и на
+    `in_dev -> verifying`. Без записи объявления, у канарейки и внешнего
+    проекта — `None` без чтения записи проекта и git; проход пишет запись
+    счёта."""
+    if t["is_canary"]:
+        return None
+    target = store.task_target(conn, task_id)
+    if not repo_context.is_artel(target):
+        return None
+    details = [row["detail"] or "" for row in store.task_steps(conn, task_id)
+               if row["action"] == DECLARED_ACTION]
+    if not details:
+        return None
+    limit = declared(details[-1])[1]
+    try:
+        entry = targets.target(target)
+    except targets.TargetsError as exc:
+        return gate_refusal(task_id, str(exc), None, [], [], 0, limit)
+    reason, declaration, rules = gate_setup(False, True, details, entry)
+    if reason:
+        return gate_refusal(task_id, reason, None, [], [], 0, limit)
+    if rules is None:
+        return None
+    git_failure, findings, scenarios, judged = branch_verdict(
+        t["branch"], workspace.task_repo(task_id), rules, declaration)
+    refusal = gate_refusal(task_id, None, git_failure, findings, scenarios,
+                           judged, limit)
+    if refusal is None:
+        store.journal(conn, task_id, "fsm", COUNTED_ACTION,
+                      counted_detail(scenarios, judged, limit))
+    return refusal
