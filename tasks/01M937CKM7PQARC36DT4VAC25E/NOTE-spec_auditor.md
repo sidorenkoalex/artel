@@ -1,19 +1,29 @@
 # Записка spec_auditor (01M937CKM7PQARC36DT4VAC25E)
 
 ## Выяснено
-- Круг 2 (SPEC sha 40fb2525…): О-1…О-9 первого круга закрыты по существу.
-- Главная новая находка: `tests/test_01m5n8asj63zkf3m9etc7a3p5v_plank_layout_names.py::PrivateAccessScanTest::test_ac6_no_pult_module_reaches_private_acceptance_names` запрещает обращения к `acceptance._*` из любого модуля orchestrator/ (EXCEPTIONS только `_last_full_suite_metrics`). SPEC требует `acceptance._pytest_command` и `_place_env` (SPEC.md:169), зона — только measure.py. Опыт: `private_accesses` на таком исходнике даёт `[(3,'_pytest_command'),(4,'_place_env')]`. Публичные двойники есть: `acceptance.place_env`, `acceptance.place_command(None, *args)` (= `_pytest_command`), acceptance.py:5733-5747, :144.
-- Опыт: `git reset --hard` один возвращает и правку, и удаление отслеживаемого файла → AC-8 не ловит «сброс без clean».
-- Опыт: два упрямых pytest-подобных процесса, ждущих поток: снятие по очереди 6,05 с, параллельно 3,06 с → AC-9(г) различает.
-- Опыт: непойманный SIGINT → код −2 (SPEC пишет «код 1», мутация всё равно ловится).
-- `Job.cost` (поле, по умолчанию 0) и «цена задания = сумма цен тестов + 8» — два определения; AC-1 не задаёт cost.
-- Вердикт concerns, отклонения в SPEC-AUDIT.md.
+- Круг 3 (SPEC sha 18de28de…, редакция 3 после решения гейта 1–7).
+- Решения 1–7 перенесены: place_command/place_env (тот же объект — исполнено,
+  True/True), AC-8 junk-файлы, Job.cost вычисляемое, AC-3(ж)/AC-5 bound 150,
+  AC-7(д)(е), AC-9(е)(ж)(з), AC-11 первое утверждение — наличие функций.
+- Опыт: стенд без ini — rootdir = cwd копии, id вида tests/test_fast.py::…;
+  с --continue-on-collection-errors test_e1 исполняется (JOB_DONE), без ключа —
+  только collect-error (rc 2). AC-9(з) различает.
+- Опыт: pytest с холодным PYTHONPYCACHEPREFIX и timeout=3 на зависшем тесте —
+  3,6–3,7 с. Повтор шедшего теста в AC-9(в) при PER_TEST=3, PAD=2 — предел 5 с:
+  запас ~1,3 с (ветка «при снятии шёл h2»).
+- gitcmd.read(repo, *args, timeout=, text=) -> CompletedProcess; Timeout(текст).
+- _base_copy: метка владельца в holder, копия holder/base — clean не трогает метку.
 
 ## Не сработало
-- `cd` в составной команде и `$VAR`/цикл for в Bash отклоняются; опыты — `python3 -c` с os.chdir внутри.
+- cd в /tmp запрещён; опыты — python3 -c с tempfile без cd.
+
+- Вердикт круга 3: concerns. К-1: AC-9(в) «итог не зависит» неверно при старте
+  pytest > 2 с (повтор 5 с снимается до pytest-timeout). К-2: ориентир 120→180 с
+  без ответа. К-3: решение 5 против ТЗ требования 5 (SPEC.md:932-936). К-4: отказ
+  до замка при limit=None не проверяется.
 
 ## Где остановился
-- SPEC-AUDIT.md записан, guard прогнан.
+- SPEC-AUDIT.md записан (status ready, verdict concerns), guard — ок.
 
 ## Чего не хватило
-- Перечня тестов-сканеров исходников orchestrator/ (кто что запрещает) — нашёл через поиск `rglob("*.py")` в tests/.
+- Перечня тестов-сканеров исходников orchestrator/ — искал rglob("*.py") в tests/.
