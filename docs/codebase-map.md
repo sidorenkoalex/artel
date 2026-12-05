@@ -1,5 +1,5 @@
 ---
-built_at_sha: bbea544556464823d160fa850dd416efce81945f
+built_at_sha: e107b536593b18e2c66f37aa4dfaf5b03231a86d
 ---
 
 # Codebase-map пульта
@@ -569,7 +569,6 @@ built_at_sha: bbea544556464823d160fa850dd416efce81945f
 - `budget_warning`
 - `calibration_warning`
 - `check_epic_alert`
-- `check_program_spend`
 - `cmd_budget`
 - `count_zone_paths`
 - `enforce_budget`
@@ -585,7 +584,7 @@ built_at_sha: bbea544556464823d160fa850dd416efce81945f
 
 **Импортирует:** `orchestrator/alerts.py`, `orchestrator/config.py`, `orchestrator/cycle_hint.py`, `orchestrator/gitcmd.py`, `orchestrator/lease.py`, `orchestrator/retro.py`, `orchestrator/runner.py`, `orchestrator/spend.py`, `orchestrator/store.py`, `orchestrator/workspace.py`, `scripts/guard.py`
 
-**Импортируется:** `orchestrator/advance_gates/review.py`, `orchestrator/advance_gates/spec_audit.py`, `orchestrator/artel.py`, `orchestrator/auto.py`, `orchestrator/board.py`, `orchestrator/canary.py`, `orchestrator/catalog.py`, `orchestrator/epics.py`, `orchestrator/fsm.py`, `orchestrator/fsm_advance.py`, `orchestrator/fsm_autogate.py`, `orchestrator/pause.py`, `orchestrator/role_prompt.py`, `orchestrator/runner.py`, `orchestrator/watch.py`, `tests/test_01m3rwa2786hcac8pt3xsbkqt4_autogate.py`, `tests/test_01m3sx69e8p64d77j1xthmhe40_observation.py`, `tests/test_01m3xtf1cebxt4j7p0ekg5j342_plan_escalation_marker.py`, `tests/test_01m3xtf5506gf43hd51ece230t_role_refusal.py`, `tests/test_01m4beg0003ch0qa1gy0pxat03_canary_suite_skip.py`, `tests/test_01m4xv9xpjzd29py0ntnz98m02_lease.py`, `tests/test_01m5tb6vdvv6am8dwpgvqe8cdw_division_finish.py`, `tests/test_01m5tbcy7wtn121s136xp2c6sr_envelope_run.py`, `tests/test_01m5tbfcvfnn95bhh0e9c6kbkb_drafts.py`, `tests/test_01m6f3dkm3kb2jymd0j50yrbpe_verify_flow.py`, `tests/test_01m8sy8hrhb8jxgp3a4n9mwswt_epic_spent_cents.py`, `tests/test_01m8sy8hrhb8jxgp3a4n9mwswt_warning_cents.py`, `tests/test_artifact_escalation_marker.py`, `tests/test_auto_cycle.py`, `tests/test_budget.py`, `tests/test_budget_calibration_table.py`, `tests/test_budget_live_lease_and_escalation.py`, `tests/test_canary_budget_ceiling.py`, `tests/test_doctor.py`, `tests/test_fsm_autogate.py`, `tests/test_fsm_review_rework_sha_gate.py`, `tests/test_invariants.py`, `tests/test_journal_warning_once.py`, `tests/test_knowledge_command.py`, `tests/test_multitarget.py`, `tests/test_multitarget_invariants.py`, `tests/test_program_spend_reseed.py`, `tests/test_spec_budget.py`, `tests/test_step_cost.py`, `tests/test_zone_line_parse.py`
+**Импортируется:** `orchestrator/advance_gates/review.py`, `orchestrator/advance_gates/spec_audit.py`, `orchestrator/artel.py`, `orchestrator/auto.py`, `orchestrator/board.py`, `orchestrator/canary.py`, `orchestrator/catalog.py`, `orchestrator/epics.py`, `orchestrator/fsm.py`, `orchestrator/fsm_advance.py`, `orchestrator/fsm_autogate.py`, `orchestrator/pause.py`, `orchestrator/role_prompt.py`, `orchestrator/runner.py`, `orchestrator/watch.py`, `tests/test_01m3rwa2786hcac8pt3xsbkqt4_autogate.py`, `tests/test_01m3sx69e8p64d77j1xthmhe40_observation.py`, `tests/test_01m3xtf1cebxt4j7p0ekg5j342_plan_escalation_marker.py`, `tests/test_01m3xtf5506gf43hd51ece230t_role_refusal.py`, `tests/test_01m4beg0003ch0qa1gy0pxat03_canary_suite_skip.py`, `tests/test_01m4xv9xpjzd29py0ntnz98m02_lease.py`, `tests/test_01m5tb6vdvv6am8dwpgvqe8cdw_division_finish.py`, `tests/test_01m5tbcy7wtn121s136xp2c6sr_envelope_run.py`, `tests/test_01m5tbfcvfnn95bhh0e9c6kbkb_drafts.py`, `tests/test_01m6f3dkm3kb2jymd0j50yrbpe_verify_flow.py`, `tests/test_01m8sy8hrhb8jxgp3a4n9mwswt_epic_spent_cents.py`, `tests/test_01m8sy8hrhb8jxgp3a4n9mwswt_warning_cents.py`, `tests/test_artifact_escalation_marker.py`, `tests/test_auto_cycle.py`, `tests/test_budget.py`, `tests/test_budget_calibration_table.py`, `tests/test_budget_live_lease_and_escalation.py`, `tests/test_canary_budget_ceiling.py`, `tests/test_fsm_autogate.py`, `tests/test_fsm_review_rework_sha_gate.py`, `tests/test_invariants.py`, `tests/test_journal_warning_once.py`, `tests/test_knowledge_command.py`, `tests/test_program_spend_reseed.py`, `tests/test_spec_budget.py`, `tests/test_step_cost.py`, `tests/test_zone_line_parse.py`
 
 ## orchestrator/canary.py
 
@@ -2505,7 +2504,7 @@ built_at_sha: bbea544556464823d160fa850dd416efce81945f
 
 **Импортирует:** `orchestrator/alerts.py`, `orchestrator/config.py`, `orchestrator/models.py`, `orchestrator/store.py`
 
-**Импортируется:** `orchestrator/agent_log.py`, `orchestrator/budget.py`, `orchestrator/doctor/__init__.py`, `orchestrator/epics.py`, `orchestrator/pause.py`, `orchestrator/providers/claude.py`, `orchestrator/report.py`, `orchestrator/retro.py`, `orchestrator/rounds.py`, `orchestrator/runner.py`, `orchestrator/watch.py`, `scripts/guard.py`, `tests/test_01m3ychs4f08vtv6xx10vf92h3_task_model_set.py`, `tests/test_01m446x1b7fb8jdmyfp5apwtve_watch_progress.py`, `tests/test_01m4nz5w9ztkgtw7dgzqgmp2gp_test_author_report.py`, `tests/test_01m4rzb9287pxz4y7zjg7hdr6y_short_log_path.py`, `tests/test_agent_log.py`, `tests/test_doctor.py`, `tests/test_model_tariffs.py`, `tests/test_multitarget.py`, `tests/test_multitarget_invariants.py`, `tests/test_providers_codex.py`, `tests/test_pytest_summary_pump.py`, `tests/test_runner_role_model.py`, `tests/test_step_cost.py`, `tests/test_task_model_set_units.py`, `tests/test_token_rate_divergence.py`
+**Импортируется:** `orchestrator/agent_log.py`, `orchestrator/budget.py`, `orchestrator/doctor/__init__.py`, `orchestrator/epics.py`, `orchestrator/pause.py`, `orchestrator/providers/claude.py`, `orchestrator/report.py`, `orchestrator/retro.py`, `orchestrator/rounds.py`, `orchestrator/runner.py`, `orchestrator/watch.py`, `scripts/guard.py`, `tests/test_01m3ychs4f08vtv6xx10vf92h3_task_model_set.py`, `tests/test_01m446x1b7fb8jdmyfp5apwtve_watch_progress.py`, `tests/test_01m4nz5w9ztkgtw7dgzqgmp2gp_test_author_report.py`, `tests/test_01m4rzb9287pxz4y7zjg7hdr6y_short_log_path.py`, `tests/test_agent_log.py`, `tests/test_model_tariffs.py`, `tests/test_multitarget_invariants.py`, `tests/test_providers_codex.py`, `tests/test_pytest_summary_pump.py`, `tests/test_runner_role_model.py`, `tests/test_step_cost.py`, `tests/test_task_model_set_units.py`, `tests/test_token_rate_divergence.py`
 
 ## orchestrator/stack.py
 
@@ -14430,7 +14429,7 @@ built_at_sha: bbea544556464823d160fa850dd416efce81945f
 **Публичные функции:**
 - `result_event`
 
-**Импортирует:** `orchestrator/alerts.py`, `orchestrator/artifact_branch.py`, `orchestrator/budget.py`, `orchestrator/canary.py`, `orchestrator/catalog.py`, `orchestrator/config.py`, `orchestrator/gitcmd.py`, `orchestrator/liveness.py`, `orchestrator/projects.py`, `orchestrator/runner.py`, `orchestrator/spend.py`, `orchestrator/store.py`, `tests/sandbox.py`
+**Импортирует:** `orchestrator/alerts.py`, `orchestrator/artifact_branch.py`, `orchestrator/canary.py`, `orchestrator/catalog.py`, `orchestrator/config.py`, `orchestrator/gitcmd.py`, `orchestrator/liveness.py`, `orchestrator/projects.py`, `orchestrator/runner.py`, `orchestrator/store.py`, `tests/sandbox.py`
 
 **Импортируется:** `tests/test_providers.py`
 
@@ -16168,10 +16167,9 @@ built_at_sha: bbea544556464823d160fa850dd416efce81945f
 
 **Публичные функции:**
 - `fake_git_config`
-- `result_event`
 - `silent_git`
 
-**Импортирует:** `orchestrator/artifact_branch.py`, `orchestrator/budget.py`, `orchestrator/catalog.py`, `orchestrator/config.py`, `orchestrator/gitcmd.py`, `orchestrator/projects.py`, `orchestrator/runner.py`, `orchestrator/spend.py`, `orchestrator/store.py`, `orchestrator/targets.py`, `tests/sandbox.py`
+**Импортирует:** `orchestrator/artifact_branch.py`, `orchestrator/catalog.py`, `orchestrator/config.py`, `orchestrator/gitcmd.py`, `orchestrator/projects.py`, `orchestrator/runner.py`, `orchestrator/store.py`, `orchestrator/targets.py`, `tests/sandbox.py`
 
 **Импортируется:** —
 
@@ -16183,7 +16181,7 @@ built_at_sha: bbea544556464823d160fa850dd416efce81945f
 - `fake_git_config`
 - `git_config_else_real`
 
-**Импортирует:** `orchestrator/artifact_branch.py`, `orchestrator/budget.py`, `orchestrator/catalog.py`, `orchestrator/cleanup.py`, `orchestrator/config.py`, `orchestrator/fsm.py`, `orchestrator/gitcmd.py`, `orchestrator/runner.py`, `orchestrator/snapshot.py`, `orchestrator/spend.py`, `orchestrator/store.py`, `orchestrator/workspace.py`, `tests/sandbox.py`
+**Импортирует:** `orchestrator/artifact_branch.py`, `orchestrator/catalog.py`, `orchestrator/cleanup.py`, `orchestrator/config.py`, `orchestrator/fsm.py`, `orchestrator/gitcmd.py`, `orchestrator/runner.py`, `orchestrator/snapshot.py`, `orchestrator/spend.py`, `orchestrator/store.py`, `orchestrator/workspace.py`, `tests/sandbox.py`
 
 **Импортируется:** —
 
