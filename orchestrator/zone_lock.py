@@ -726,7 +726,7 @@ def release_claim(conn, task_id: str) -> None:
                  "шаг не стартовал после захвата зоны — снято автоматически")
 
 
-def cmd_zone_release(task_id: str, reason: str | None = None) -> None:
+def cmd_zone_release(task_id: str, reason: str | None) -> None:
     """Снимает ожидание зоны для `task_id` явной командой Оператора
     (требование 6, AC-7): следующий `run`/`auto` этой задачи проходит,
     даже если занявшая зону задача осталась в прежней фазе. Пишется в
