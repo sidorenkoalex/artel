@@ -4,271 +4,235 @@ type: spec_audit
 author_role: spec_auditor
 status: ready
 verdict: concerns
-signals: "в) пути-признаки (тесты): tests/, tests/fixtures.py, tests/test_01m3sx69e8p64d77j1xthmhe40_observation.py, tests/test_01m3xtf1cebxt4j7p0ekg5j342_plan_escalation_marker.py, tests/test_01m3xtf5506gf43hd51ece230t_role_refusal.py, tests/test_01m443hv9sjyvyqthjsq87qv68_merge_gate_applied.py, tests/test_01m44enw1b73z80pr73hp1c9cg_answer_args_no_answer.py, tests/test_01m44ep0d47f498tee08mngbyt_merge_gate_merge_after.py, tests/test_01m45fk56dwmnbrka1vwm12h19_merge_gate.py, tests/test_01m46c776szemypbqgpnjn1txy_appendix_gates.py, tests/test_01m46d5t8sz9d6s34tzfx8s46v_full_suite_lock.py, tests/test_01m484rnv3qbdy3b0m16j916zp_external_flow.py, tests/test_01m48wre8bhfdy011q0hqgq91b_full_suite_limit_runs.py, tests/test_01m4jd3srn66sd6bm63xaghb11_merge_gate_in_base.py, tests/test_01m4jmmh70nwjg72g422bfy1kc_postmerge_map_interpreter.py, tests/test_01m4kaymw2yrfb7g0442wfvsha_answer_in_dev_gate.py, tests/test_01m4mqagrwmwr0gfdm9086p3td_spec_audit_flow.py, tests/test_01m52eehsrd93wmphwb5vjyrkd_profile_callers.py, tests/test_01m5t19041xe2kb6a52f0at0nf_wrapper_gates.py, tests/test_01m5wcxbm7wcmrwcbwnchmar3t_gitlab_forge.py, tests/test_01m5wdb7jy0vjghvkcaba2qc5t_rewrite_flow.py, tests/test_01m5xz9z68xe2ekpdhycak25kf_mr_delivery.py, tests/test_01m6ab4ve2r0q2v5d4mmjgngh7_mr_sync.py, tests/test_01m6f3dkm3kb2jymd0j50yrbpe_verify_flow.py, tests/test_01m6hvpmyy2q56jz64kd28ftwk_epic_restart.py, tests/test_01m6m1799ycy5hxmhhd71shjet_github_mr_gate.py, tests/test_01m6n7cykdamakenx60cbk7vqx_people_flow.py, tests/test_01m6trm2ekzjv2fxp6c5yne9fc_main_ci_wait.py, tests/test_01m8rja4kvbfvn2kktyk71zbm3_merge_route.py, tests/test_01m8sy8bhp1ze2mdbvdpczab82_merge_gate.py, tests/test_analyst_role.py, tests/test_auto_cycle.py, tests/test_auto_escalated_return_rework_gate.py, tests/test_canary.py, tests/test_fsm_merge_gate_remote_branch_cleanup.py, tests/test_git_fixation.py, tests/test_main_ci_line.py, tests/test_merge_ci.py, tests/test_merge_outcome_module.py, tests/test_pull_conflict_marker_states.py, tests/test_stall_alerts.py; в) пути-признаки (гейты): orchestrator/fsm_merge_gate.py; г) budget_usd 55 ≥ 45; д) ТЗ ссылается на ADR: ADR-0003, ADR-0007, ADR-0031, ADR-0033."
-spec_sha: f6663c6b49dbe3fba271b07988f79694a44a2ebb
+signals: в) пути-признаки (тесты): tests/, tests/fixtures.py, tests/test_01m3sx69e8p64d77j1xthmhe40_observation.py, tests/test_01m3xtf1cebxt4j7p0ekg5j342_plan_escalation_marker.py, tests/test_01m3xtf5506gf43hd51ece230t_role_refusal.py, tests/test_01m443hv9sjyvyqthjsq87qv68_merge_gate_applied.py, tests/test_01m44enw1b73z80pr73hp1c9cg_answer_args_no_answer.py, tests/test_01m44ep0d47f498tee08mngbyt_merge_gate_merge_after.py, tests/test_01m45fk56dwmnbrka1vwm12h19_merge_gate.py, tests/test_01m46c776szemypbqgpnjn1txy_appendix_gates.py, tests/test_01m46d5t8sz9d6s34tzfx8s46v_full_suite_lock.py, tests/test_01m484rnv3qbdy3b0m16j916zp_external_flow.py, tests/test_01m48wre8bhfdy011q0hqgq91b_full_suite_limit_runs.py, tests/test_01m4jd3srn66sd6bm63xaghb11_merge_gate_in_base.py, tests/test_01m4jmmh70nwjg72g422bfy1kc_postmerge_map_interpreter.py, tests/test_01m4kaymw2yrfb7g0442wfvsha_answer_in_dev_gate.py, tests/test_01m4mqagrwmwr0gfdm9086p3td_spec_audit_flow.py, tests/test_01m52eehsrd93wmphwb5vjyrkd_profile_callers.py, tests/test_01m5t19041xe2kb6a52f0at0nf_wrapper_gates.py, tests/test_01m5wcxbm7wcmrwcbwnchmar3t_gitlab_forge.py, tests/test_01m5wdb7jy0vjghvkcaba2qc5t_rewrite_flow.py, tests/test_01m5xz9z68xe2ekpdhycak25kf_mr_delivery.py, tests/test_01m6ab4ve2r0q2v5d4mmjgngh7_mr_sync.py, tests/test_01m6f3dkm3kb2jymd0j50yrbpe_verify_flow.py, tests/test_01m6hvpmyy2q56jz64kd28ftwk_epic_restart.py, tests/test_01m6m1799ycy5hxmhhd71shjet_github_mr_gate.py, tests/test_01m6n7cykdamakenx60cbk7vqx_people_flow.py, tests/test_01m6trm2ekzjv2fxp6c5yne9fc_main_ci_wait.py, tests/test_01m8rja4kvbfvn2kktyk71zbm3_merge_route.py, tests/test_01m8sy8bhp1ze2mdbvdpczab82_merge_gate.py, tests/test_analyst_role.py, tests/test_auto_cycle.py, tests/test_auto_escalated_return_rework_gate.py, tests/test_canary.py, tests/test_fsm_merge_gate_remote_branch_cleanup.py, tests/test_git_fixation.py, tests/test_main_ci_line.py, tests/test_merge_ci.py, tests/test_merge_outcome_module.py, tests/test_pull_conflict_marker_states.py, tests/test_stall_alerts.py; в) пути-признаки (гейты): orchestrator/fsm_merge_gate.py; г) budget_usd 55 ≥ 45; д) ТЗ ссылается на ADR: ADR-0003, ADR-0007, ADR-0031, ADR-0033.
+spec_sha: fe069b9b25eb7e0e43329b62f01090d1768da40a
 schema_version: 5
 ---
 
-# SPEC-AUDIT: окончательный цвет CI main после слияния — таблица наблюдения, доведение циклом `auto` и надзором эпика, алерт `merge.main_ci`
+# SPEC-AUDIT: окончательный цвет CI main после слияния — таблица наблюдения, доведение в `auto` и надзоре эпика, алерт `merge.main_ci`
 
-Проверен SPEC.md с sha `f6663c6b49dbe3fba271b07988f79694a44a2ebb`: `git hash-object` совпал,
-`scripts/guard.py SPEC.md` — «GUARD: ок». Это второй круг аудита (прежний — sha 72f1d6f9,
-вердикт fail). ANSWER-n нет. Раздела «Решения Оператора на гейте SPEC» в брифе нет. Строки
-`SPEC:N` ниже — по `tasks/01M91HJWSKEQRK9F21A8Q7N3ZY/SPEC.md`.
-
-Отклонения прошлого круга сверены с новой редакцией. Все закрыты:
-- В1 (алерт на зелёном): шаг 10:08:30 проверяет «алертов источника нет».
-- В2 и В3 (алерт на timeout, на пустом sha, условие «только если `True`»): после
-  `alerts.ack` есть отдельные шаги 10:31:30 и F, а также гонка D.
-- В4 (вывод и перечень `settle`): `capsys` и возврат проверяются на каждом шаге.
-- В5 (глушение исключения `raise_alert`): одновременная подмена `merge_ci_due` и
-  `raise_alert`.
-- В6 (пустая голова): второе состояние AC-4.
-- В8 (`Exception` против `BaseException`): требования 5 и 7, AC-2, AC-3 (в).
-- В9 (границы `<=` и значение 90 с): шаги 10:05:00, 10:06:29, «другой процесс», 10:08:00.
-- А2 (пустой вызов пишет в базу): `total_changes` в 10:04:59.
-- Ф1 (перечня AC-6 нет в артефактах): перечень из 38 файлов вписан в SPEC.
+Проверена редакция SPEC с sha `fe069b9b` (`git hash-object` совпал с
+миссией). Решения Оператора на гейте SPEC №1 (п. 1–5) учтены: отклонения,
+которые они снимают (В1–В5, А1, А2 прошлого круга), заново не поднимаются.
 
 ## ТЗ и SPEC
-
-Требования ТЗ 1–10 перенесены в SPEC 1–10. Где SPEC уточняет ТЗ, он ему не противоречит:
-`recorded_at = now()`, деталь `final_detail` у «green», `ACTOR` в `record_merge`, вызов
-`record_merge` и при пустой голове. Расхождения:
-
-- **А1. Четыре решения аналитика ждут согласия Оператора** (SPEC:460–476). Это не решения
-  Оператора: ANSWER нет, на гейте SPEC Оператор их ещё не видел.
-  1. Строка E AC-3 ТЗ прочитана вопреки букве: подменён `ci.main_line_status`, а не
-     `read_colour`.
-  2. «Любое исключение» прочитано как класс `Exception`.
-  3. На переходную занятость базы тоже поднимается `warning`.
-  4. Перечень AC-6 — 38 файлов вместо 36.
-
-  Обоснования разумны и сверены с кодом. Опыт по пункту 4 — в «Проверяемости», AC-6.
-  Утверждать их — Оператору на гейте.
-- **А2 (мелкое). Требование 2 расходится с AC-3 о повторном sha.** Требование 2 у
-  `merge_ci_watch_add` (SPEC:40–42) говорит: «строка таблицы … (повтор sha — таблица без
-  изменений) и запись журнала задачи». Запись журнала при повторе тем самым не исключена.
-  AC-3 (SPEC:191–193) и AC-3 ТЗ ждут одну запись `PENDING_ACTION` у A. Решает здесь
-  критерий, но требование читается двояко. Нужно свойство: при повторе sha нет ни новой
-  строки, ни новой записи журнала.
-- **А3 (мелкое, без последствий).** Из требования 10 ТЗ не перенесена фраза о пределе
-  чтений `gh` (≤ раз в 90 с, порядка 25 чтений на слияние). Она выводится из констант
-  требования 3, их держит AC-1.
+- Требования 1–10 ТЗ перенесены в SPEC полностью. Изменения против буквы ТЗ
+  опираются на решения Оператора:
+  - строка E AC-3 — решение 5 (А1, п. 1);
+  - «любое исключение» = `Exception` — решение 5 (А1, п. 2);
+  - `warning` при переходной занятости базы — решение 5 (А1, п. 3);
+  - 38 файлов AC-6 вместо 36 — решение 5 (А1, п. 4);
+  - сверка в начале опроса надзора, а не «перед `_epic_sleep`» (ТЗ, требование 9) — решение 2;
+  - AC-5 с двумя вызовами в надзоре вместо одного (ТЗ, AC-5) — решение 2;
+  - повтор sha без новой записи журнала (требование 2) — решение 5 (А2).
+- В ТЗ (требование 10) есть оценка «не больше порядка 25 чтений линии на
+  слияние». В SPEC (требование 10) этой фразы нет, но граница следует из
+  констант требования 3. Это не потеря.
+- В SPEC нет раздела «## Зелёный с рождения». В ТЗ там «Нет», и пустой
+  перечень совпадает с отсутствием раздела
+  (`orchestrator/advance_gates/tests_writing.py:1039-1052`). Последствие для
+  разовых критериев — отклонение О5 ниже.
+- Новых требований, которых нет ни в ТЗ, ни в решениях Оператора, в SPEC
+  нет. Добавленные уточнения не выходят за ТЗ:
+  - `KeyboardInterrupt` уходит наружу;
+  - поля `MainLineStatus`;
+  - вызов `record_merge` при пустой голове (ТЗ, требование 6).
 
 ## Факты против кода
+Проверено в рабочем каталоге (ветка задачи, `bb55033f2`).
 
-Подтверждено по рабочему каталогу (`bb55033f2`):
-- `orchestrator/fsm_merge_gate.py`:
-  - `:64` — `MAIN_CI_AFTER_MERGE_ACTION = "CI main после мержа"`;
-  - `:761` — `_await_main_ci`;
-  - `:773` — `status = ci.main_line_status(head, repo=ctx.path) if head else None`. Ветвь
-    пустой головы пишет «CI main не дождался: голова main после мержа не определена»;
-    подстрока, которую ждёт AC-4, в этой записи есть;
-  - `:1661` — `final_sha`; `:1669` — вызов `_await_main_ci`.
-- `orchestrator/auto.py`:
-  - `:1096` — `_auto_cycle`;
-  - `:1138` — `while`;
-  - `:1156` — ветвь `verifying`. Она зовёт `_advance_verifying_poll`, тот спит
-    `VERIFYING_POLL_INTERVAL_SEC` и возвращает `False` (`auto.py:550–551`);
-  - `:1198` — финальная остановка после `while`;
-  - `:1753` — `_supervise`. Выходы до сна: `:1768` (SIGTERM), `:1774–1775`
-    (`_end_supervision`), `:1782` (сбой запуска дочернего);
-  - `:1786` — `_epic_sleep`.
-- `orchestrator/schema.py`: `:201` — `SUITE_COSTS_DDL`, `:269` — он же в `SCHEMA`, `:597` —
-  он же в `migrate`.
-- `orchestrator/store.py`:
-  - `:37` — `now()` формата `%Y-%m-%d %H:%M:%SZ`;
-  - `:180` — `claim_observation` с `BEGIN IMMEDIATE`;
-  - `:404` — `db()`: `migrate` на каждом открытии, `timeout` sqlite по умолчанию;
-  - `:577` — `insert_task`;
-  - `:616` — `begin_immediate` (commit + `BEGIN IMMEDIATE`, тот же приём, что в
-    требовании 2);
-  - `:1662` — `journal`: зовёт модульный `now()`, поэтому подмена `store.now` действует и
-    на журнал.
-- `orchestrator/alerts.py`: `:93` — `raise_alert`; `:105` — дедуп среди неподтверждённых;
-  `:290` — `ack`.
-- `orchestrator/ci.py`: `:30` — `GREEN`; `:1677–1680` — `MAIN_*`; `:1694` —
-  `MainLineStatus(NamedTuple)` (поля `kind`, `sha`, …, `note`); `:1850` —
-  `main_line_status(sha, repo=None)`.
-- `orchestrator/config.py`: `:68` — `DEFAULT_TARGET = "artel"`; `:258` —
-  `ACCEPTANCE_TIMEOUT_SEC = 300`.
+**Адреса.** Все подтвердились:
+- `orchestrator/fsm_merge_gate.py`: `:64` `MAIN_CI_AFTER_MERGE_ACTION`; `:761` `_await_main_ci`; `:773` одно чтение `main_line_status(head, repo=ctx.path) if head else None`; `:775` текст «голова main после мержа не определена»; `:1661` `final_sha`; `:1669` вызов.
+- `orchestrator/auto.py`: `:1096` `_auto_cycle`; `:1138` `while`; `:1156` ветвь `verifying`; `:1198` финальная остановка; `:1753` `_supervise`; `:1764` проверка `_epic_stop_requested`; `:1786` `_epic_sleep`.
+- Глобальные переменные модуля `auto`: `_stop_requested` (`:28`) и `_epic_stop_requested` (`:1271`). Значит, подмена `monkeypatch` в AC-5 исполнима.
+- `orchestrator/schema.py`:
+  - литерал `VERIFY_MARKS_DDL` (`:187`) стоит в середине `SCHEMA` (`:235`) и в `migrate` (`:596`);
+  - литерал `SUITE_COSTS_DDL` (`:201`) стоит в `SCHEMA` (`:269`) и в `migrate` (`:597`).
+- `orchestrator/store.py`: `:37` `now`; `:180` `claim_observation`; `:577` `insert_task`; `:616` `begin_immediate`; `:1662` `journal` (сам делает `commit`).
+- `orchestrator/ci.py`: `:30` `GREEN`; `:1677-1680` `MAIN_*`; `:1694` `MainLineStatus` (шесть полей); `:1850` `main_line_status` (`repo=None` — клон артели).
+- `orchestrator/alerts.py`: `:93` `raise_alert`; `:105` дедупликация по точному тексту среди неподтверждённых; `:290` `ack`.
+- `orchestrator/config.py`: `:68` `DEFAULT_TARGET`; `:258` `ACCEPTANCE_TIMEOUT_SEC = 300`.
 
-Проверено опытом (Python 3, sqlite в памяти, `timeout 30/60`, вне репозиториев пульта):
-- **Ход AC-3.** Модель таблицы и логики требований 2, 4, 7 на константах 300/90/1800/2
-  дала чтения по шагам:
-  - 10:04:59 — ничего;
-  - 10:05:00 — `a`;
-  - 10:06:29 — ничего;
-  - «другой процесс» — `a`;
-  - 10:06:30 — ничего;
-  - 10:08:00 — `a`, `b`;
-  - 10:08:30 — `c` → «C green»;
-  - 10:09:30 — `a`, `b` → «B red»;
-  - 10:11:00 — `a` (SPEC утверждает только «`b…` не прочитан» — верно);
-  - 10:30:00 — `a` → late;
-  - 10:31:29 — ничего;
-  - 10:31:30 — `a` → timeout;
-  - 10:45:00 — `d`;
-  - 10:55:00 — `e` → `None`.
+**Перечень AC-6.** Правило SPEC (слово `approve` и при этом
+`main_line_status` либо `cmd_auto|_auto_cycle|_supervise`) воспроизведено
+скриптом. Дало 23 + 16 файлов, в объединении 38. Список совпал с SPEC
+построчно. Ещё три файла содержат подстроку `approve`, но не слово целиком:
+`test_workspace.py`, `test_artifact_escalation_marker.py`,
+`test_fsm_review_rework_sha_gate.py`. Ни один из них не сливает задачу.
 
-  Все утверждения SPEC о чтениях и возвратах сходятся.
-- **AC-7.** На коде базы сравнил свежую базу (`create_schema`) с догнанной (`create_schema`,
-  затем `DROP TABLE` таблицы из середины `SCHEMA` — `model_tariffs`, `verify_marks`,
-  `observations` — и `migrate`). Строки `(type, name, tbl_name, rootpage, sql)`,
-  отсортированные по `type, name`, равны. Порядок строк `sqlite_master` по rowid
-  (`SELECT name FROM sqlite_master` без `ORDER BY`) — не равен. Для `suite_costs`,
-  последней в `SCHEMA`, равен и порядок. Следствие — пункт В4 вердикта.
+**Подменённые часы.** Среди 16 файлов «approve + auto» часы подменяют только
+`verify_flow` и `mr_sync` (класс `Clock`). У `test_git_fixation.py` нашлось
+только слово `freeze`, часов там нет. Это совпадает с фактом 10 ТЗ.
+
+**Опыт AC-7.** Python 3.13.12, временный каталог:
+- после DROP `verify_marks` и `migrate` перечень `sqlite_master`, упорядоченный по `type, name`, у свежей и догнанной базы одинаков (36 строк);
+- в порядке `rowid` перечни различаются;
+- `schema.migrate` на соединении без `row_factory = sqlite3.Row` падает с `TypeError` в `table_columns` (`schema.py:294`). Тесту нужно соединение вида `store.db()`. Это ловушка для автора теста, а не ошибка SPEC.
+
+**Опыт (г) AC-3.** После `conn.execute("BEGIN")` значение
+`conn.in_transaction` истинно. `BEGIN IMMEDIATE` без `commit` даёт
+`OperationalError: cannot start a transaction within a transaction`, а после
+`commit` проходит. Мутацию «нет commit» критерий различает.
+
+**Ход AC-3 пересчитан по условиям `merge_ci_due`.** Каждый шаг (а)–(г)
+выбирает ровно те строки, которые называет SPEC:
+- в 10:06:30 «другой процесс» берёт `a…`;
+- в 10:08:00 читаются `a…` и `b…`;
+- в 10:11:00 читается `a…`; `b…` уже с исходом;
+- в 10:30:00 `late` (счётчик 1), в 10:31:30 `timeout`;
+- в (г) `merge_ci_due` берёт ровно `f…`, потому что `e…` прочитана в 10:55:00 > 10:54:00.
+
+**Существующие вызовы `_await_main_ci` напрямую.** Это
+`tests/test_main_ci_line.py:320` и
+`tests/test_01m5rwnjezt6ya2vp7jk6f3rxs_one_push_per_command.py:733`. Оба
+отбирают записи по точному `action` либо вовсе не читают журнал, поэтому
+новая запись `PENDING_ACTION` их не задевает. Отбор
+`tests/test_01m3sf7dpfgez7vyeggxgtx49e_main_ci.py:803` идёт по началу
+`"CI main после мержа |"`, и новые действия «CI main после мержа: …» в него
+не попадают.
 
 ## Проверяемость критериев
 
 | Критерий | Проверяем | Ловимая мутация |
 |---|---|---|
-| AC-1 | да | `<=` у предела (1799/1800); timeout после одного чтения (1800, 0); неизвестный как зелёный (UNKNOWN, 4000, 0); timeout раньше проверки возраста (UNKNOWN, 10, 5); красный ждёт предела; любая константа, кроме названных. Поверхность названа |
-| AC-2 | да | 8 знаков sha; «красный» в зелёной детали; «30 мин» не из константы; исключение чтения уходит наружу; `except BaseException`. Поверхности названы |
-| AC-3 | да, с пробелами В3, В5 | `MIN_AGE_SEC` ±; `<` вместо `<=` у обеих границ; интервал ≠ 90 (60 → читает в 10:06:29, 120 → не читает в 10:08:00 — по модели); частота в памяти; исход по голове; алерт на зелёном; timeout или пустой sha без алерта; алерт без `True`; повтор исхода; печать; запись при пустом вызове; `warning` на сбое чтения; плодящиеся `warning`; неглушимый `raise_alert`; проглоченный `KeyboardInterrupt`; открытая транзакция у `watch_add` |
-| AC-4 | да | `record_merge` у внешнего проекта; `if head:`; лишнее чтение; порядок записей; 8 знаков. Все три состояния названы |
-| AC-5 | частично — В1, В2 | `settle` пропущен в начале проходов роли, перед финальной остановкой, в надзоре эпика. **Не ловит** пропуск в проходах `verifying` (В1); итог по надзору зависит от неназванного входа (В2) |
-| AC-6 | да (manual) | `settle` читает цвет в существующих тестах слияния и `auto`; `settle` порождает процесс. Перечень задан |
-| AC-7 | да, форма сравнения не задана — В4 | таблица только в `SCHEMA` или только в `migrate`; правка существующего `tests/` |
+| AC-1 | да | Строгое сравнение с пределом (1799/1800). `late_reads >= LATE_READS` без `+1` (вход 1800, 1). Неизвестный цвет принят зелёным или красным (`UNKNOWN`, 10, 5 и 4000, 0). Красный ждёт предела. Смена констант. До кода: `hasattr` — провал проверки. |
+| AC-2 | частично | 8 знаков sha вместо полного, «красный» в зелёной детали, исключение чтения уходит наружу, `except BaseException`. **Не ловит:** «предел в тексте не из константы» — заявлено ложно (О3); передачу неверного sha в `main_line_status` внутри `read_colour` (О4). |
+| AC-3 | да | Все мутации из перечня SPEC: `<` вместо `<=` у обеих границ, частота в переменной процесса, гонка D, повтор исхода, повтор `record_merge`, сбой базы, `KeyboardInterrupt`, commit перед `BEGIN IMMEDIATE` во всех четырёх функциях. Отсутствие фильтра по `outcome` ловится в 10:11:00 (`b…` попал бы в выборку). Непостоянная `late_reads` ловится в 10:31:30. **Не ловит:** состав колонок своей вставки в `steps` (О6); откат при сбое внутри транзакции (О7); порядок перечня из двух и более исходов. |
+| AC-4 | частично | `record_merge` у внешнего проекта, только при `if head:`, перед прежней записью, 8 знаков sha. **Не ловит:** `record_merge` только в ветке «идёт» (О2); `settle` и иное чтение в `approve` вне `_await_main_ci` (О1). До кода — см. О5. |
+| AC-5 | да | Пропуск `settle` в начале проходов, перед финальной остановкой, в надзоре. Вызов после ветви `verifying`. Вызов перед паузой опроса вместо начала. Проверено по коду: `auto.py:1156-1163` (выход без финальной остановки при `True`) и `:1761-1786` (простаивающий открытый эпик доходит до `_epic_sleep`). Фраза «журнал задачи совпадает с прогоном без подмены» не уточняет, что сравнивать: `ts` двух прогонов различаются. До кода — см. О5. |
+| AC-6 | manual | `settle` читает цвет в существующих тестах слияния и `auto`; `settle` порождает процесс. Тест в CI ограничен 120 с, а строка моложе `MIN_AGE_SEC`, поэтому `settle` в `approve` этот критерий тоже не видит (О1). |
+| AC-7 | да | Таблица только в `SCHEMA` или только в `migrate`; правка существующего теста; сравнение в порядке `rowid` (опыт выше). До кода — см. О5. |
 
-Систематический перебор (отрицание, ослабление, перестановка) по каждому условию
-требований 2, 5–9:
-- Требование 2:
-  - «`conn.commit()` перед `BEGIN IMMEDIATE`» — общее для всех четырёх функций. Открытую
-    транзакцию проверяет только шаг (г) AC-3, через `record_merge` → `merge_ci_watch_add`
-    (SPEC:258–261). Мутацию «`merge_ci_due`/`merge_ci_late`/`merge_ci_finish` без `commit`
-    перед `BEGIN IMMEDIATE`» не ловит ни один шаг: перед `settle` в AC-3 у соединения нет
-    открытой транзакции. В реальном `auto` такая мутация обернётся `warning` на каждом
-    проходе, если вызывающий оставил транзакцию открытой. → **В3**.
-  - «Выбор и отметка `last_read_at` в одной транзакции `BEGIN IMMEDIATE`» (SPEC:43–47).
-    Шаг «другой процесс» последовательный, поэтому мутацию «SELECT, затем UPDATE без
-    транзакции» не отличает. Два процесса между SELECT и UPDATE прочтут одну строку
-    дважды: предел «раз в 90 с на весь пульт» ослаблен, хотя исход защищён
-    `merge_ci_finish`. → **В5**.
-  - `merge_ci_finish` «откат и `False`» — ловит гонка D и прямой повтор.
-  - `merge_ci_late` — ловит шаг 10:31:30: без инкремента был бы ещё один late.
-- Требование 7, перехват `Exception`: ловят E, `OperationalError` и двойная подмена.
-  `KeyboardInterrupt` ловит AC-3 (в).
-- Требование 8: все три состояния AC-4 есть.
-- Требование 9:
-  - Три места названы. AC-5 проходит ветви «роль» и «финальная остановка»
-    (`spec_writing` → `spec_audit` → `spec_gate`). Ветвь `verifying` (`auto.py:1156–1163`,
-    после `continue` уходит на следующий проход) — тоже «начало прохода» по требованию 9 и
-    самое долгое ожидание цикла. Мутацию «`settle` поставлен после ветви `verifying`»
-    (например, рядом с `_step_limit_stop`, `auto.py:1165`) AC-5 не ловит. → **В1**.
-  - «Надзор эпика с одним опросом вызывает заглушку ровно один раз» (SPEC:313–314). Чем
-    кончается опрос, не сказано. Кончится он `_end_supervision` (`auto.py:1774–1775`) —
-    `return` до `_epic_sleep`, и верный код даст 0 вызовов. Кончится остановкой на
-    следующем верху цикла — `settle` в начале опроса, а не перед `_epic_sleep`, даст 2.
-    Критерию нужно свойство: опрос доходит до `_epic_sleep`, и надзор кончается внутри
-    `_epic_sleep` или сразу после него. → **В2**.
+Отклонения этого раздела.
 
-Красная фаза (тесты до кода):
-- AC-1–AC-3 падают на отсутствующем модуле или имени (`hasattr`/`find_spec`, ADR-0033 А3).
-- AC-4 — нет записи `PENDING_ACTION`.
-- AC-5 — подмена `merge_ci.settle` невозможна.
-- AC-7 — нет литерала.
+**О1. `settle` в `approve` не ловит ни один критерий.** Требование 8: «нового
+чтения цвета, паузы и вызова `settle` в `approve` нет ни в одном месте». Его
+проверяет только AC-4, и только в пределах `_await_main_ci`. Мутация:
+`merge_ci.settle(conn)` в теле или внешнем цикле гейта
+(`orchestrator/fsm_merge_gate.py`, файл зоны, поэтому AC-7 её пропускает).
+Такая мутация проходит все критерии:
+- `tests/test_01m6trm2ekzjv2fxp6c5yne9fc_main_ci_wait.py:475` и все 38 файлов AC-6 сливают задачи на реальных часах;
+- строка таблицы там моложе `MIN_AGE_SEC` (300 с) при пределе теста 120 с, так что `settle` в `approve` ничего не читает.
 
-Рекурсии, порождения процессов и меняющих команд против настоящего репозитория формы не
-задают. AC-6 исполняется вне роли под `timeout 3600` в своей группе процессов.
-Наблюдение: подмены в AC-2 и AC-3 (`ci.main_line_status`, `store.merge_ci_due`,
-`alerts.raise_alert`) действуют, только если модуль зовёт их через атрибут модуля, — так и
-написано в требованиях 5 и 7. Если `merge_ci` импортирует `main_line_status` через
-`from … import`, тест AC-2 пойдёт в настоящий `ci.main_line_status`: это только чтение
-git/gh, не меняющая команда. Не отклонение.
+При этом в бою `approve` прочтёт цвет прежних слияний — ровно то, что
+запрещает ADR-0031 п. 6 (`docs/adr/0031-test-runs-strategy.md:39`).
+Свойство, которое нужно: критерий различает гейт мержа без вызова `settle`
+и с ним при строке таблицы, годной к чтению.
 
-Поверхности решения: у AC-1 и AC-2 строки есть, простые значения. У AC-3–AC-7 сказано,
-почему поверхности нет.
+**О2. `record_merge` только при цвете «идёт» не ловится.** У непустой головы
+AC-4 проверяет только первый ответ `ci.MAIN_RUNNING`. Требование 8 требует
+вызывать `record_merge` после прежней записи при любом цвете первого чтения.
+Правдоподобная мутация — `record_merge` только в ветке `else`
+(`fsm_merge_gate.py:783-785`, «идёт — цвет сверит следующий мерж»), а при
+зелёном или красном первом чтении наблюдения нет. Она проходит AC-4.
+Свойство: AC-4 различает вызов при любом цвете первого чтения и вызов только
+при «идёт».
 
-Долгоживущих тестов, которые обходят `tests/` или запускают pytest, нет. AC-6 — manual,
-AC-7 — разовый.
+**О3. Заявленная в AC-2 мутация «предел в тексте не из константы» не
+ловится.** Литерал «30 мин» в `final_detail` даёт ту же строку, что и
+вычисление из `FINAL_LIMIT_SEC == 1800`. Утверждение «содержит «30 мин»» не
+различает эти реализации. То же у «двух чтений» и `LATE_READS`. Строка
+«Ловит мутацию» ложна (та же фраза есть в AC-2 ТЗ). Есть два пути: критерий
+различает текст из константы и литерал, или заявление снимается. Выбор за
+аналитиком. Там же: деталь «timeout» не проверяется на sha и заметку, а
+деталь «green» — на заметку.
 
-«Зелёный с рождения»: раздела в SPEC нет, то есть перечень пуст (так же и в ТЗ). Ни один AC
-на базе не проходит: AC-7 падает на литерале, AC-4 — на отсутствии записи. Расхождения нет.
+**О4. Заглушка `main_line_status` в AC-2 не смотрит на аргумент.** Она
+отвечает одинаково на любой вход, а AC-3 подменяет `read_colour` целиком.
+Мутация `read_colour`, которая передаёт в `main_line_status` не свой `sha`
+(короткий sha или голову `origin/main`), проходит все критерии. Ровно эту
+подмену ТЗ (факт 6) называет сутью задачи: «цвет от sha слияния, а не от
+головы `origin/main`». Свойство: AC-2 различает `read_colour`, читающий
+переданный sha, и `read_colour`, читающий другой.
 
-Перечень AC-6: правило SPEC (SPEC:345–352) воспроизведено опытом — 23 + 16 файлов,
-объединение 38, совпадает с перечнем дословно. Нюанс: «слово `approve`» — именно слово.
-Поиск подстроки даёт 41 файл. Лишние 3 (`test_artifact_escalation_marker.py`,
-`test_fsm_review_rework_sha_gate.py`, `test_workspace.py`) содержат `approve` только внутри
-других слов. Проверены и файлы вне перечня:
-- зовут `auto` через CLI (`test_01m5tbf7jrz6fgrr4k53kpajds_epic_supervisor.py`,
-  `test_01m6ezxvfg405y1btfdsgbks8e_pair_support.py`, `test_01m6n7cykdamakenx60cbk7vqx_pair_open.py`,
-  `test_01m5w27cy7k7nr9347nkd8f0nx_unsupported_project.py`) — задачу пульта не сливают:
-  `approve` подменён либо проект внешний;
-- сливают через `tests/merge_outcome_sandbox.py` (7 файлов) — `auto` не зовут, `settle` там
-  не исполняется.
+**О5. Для разовых AC-4, AC-5 и AC-7 не задана форма красной фазы.** Правило
+«первое утверждение — `hasattr`» SPEC задаёт только для AC-1–AC-3. На коде
+базы получится так:
+- AC-4 и AC-5 обращаются к `orchestrator.merge_ci` (`PENDING_ACTION`, подмена `settle`), которого нет;
+- AC-7 обращается к `schema.MERGE_CI_WATCH_DDL`, которого нет.
 
-Перечень достаточен.
+Импорт или обращение внутри теста даёт `ModuleNotFoundError` или
+`AttributeError`, а не провал проверки. Гейт выхода из `tests_writing`
+принимает только `AssertionError` и `Failed: DID NOT RAISE`
+(`targets.yaml:70`; `orchestrator/advance_gates/tests_writing.py:1383-1387`).
+Кроме того, если состояния разнести по отдельным функциям, две из них на
+базе зелёные:
+- состояние «внешний проект» AC-4;
+- половина AC-7 «дифф не трогает `tests/`».
+
+Раздела «Зелёный с рождения» нет, поэтому гейт откажет. Свойство: каждый
+разовый тест падает на базе провалом проверки.
+
+**О6. Состав колонок своей вставки в `steps` не проверяется.** Требование 2
+велит писать её колонками `journal`: `session_id` — из
+`session.resolve_session_id(None)`, `target` — из строки задачи, `ts` — из
+`now()`. Ни один критерий эти значения не проверяет. Вставка с `session_id`
+NULL или без `target` проходит AC-3. Свойство: AC-3 различает запись,
+совпадающую по этим колонкам с записью `store.journal`, и неполную.
+
+**О7. Откат при исключении внутри транзакции не задан.** Требование 2 не
+велит делать откат при исключении внутри любой из четырёх транзакций.
+Образец `claim_observation` делает `except BaseException: rollback; raise`
+(`store.py:214-216`); SPEC ссылается на него только адресом. Без отката
+сбой, например, между UPDATE `outcome` и вставкой в `steps` в
+`merge_ci_finish` оставляет соединение в транзакции. Тогда `raise_alert` из
+ветки `warning` требования 7 своим `store.insert_alert` (`commit`,
+`store.py:1956-1962`) закоммитит исход без записи журнала. После этого
+строка больше не выбирается, и исход в журнале так и не появляется. Решение
+5 переносит на ревью только атомарность `merge_ci_due`. Свойство:
+требование 2 называет откат на исключении во всех четырёх функциях, а
+критерий или ревью различает реализацию без отката.
 
 ## Зоны
-
-Требования 1–9 меняют ровно `orchestrator/schema.py`, `orchestrator/store.py`,
-`orchestrator/merge_ci.py` (новый), `orchestrator/fsm_merge_gate.py`, `orchestrator/auto.py`
-и `tests/test_merge_ci.py` — все они в `zones:`. Карта кодовой базы — общая зона пульта.
-Защищённых путей задача не трогает. Модуль-счётчик AC-6 лежит в документах задачи. Песочница
-ролей не расширяется. Отклонений нет.
+- Зоны SPEC: `merge_ci.py`, `store.py`, `schema.py`, `fsm_merge_gate.py`, `auto.py`, `tests/test_merge_ci.py`. Они покрывают всё, что меняют требования 1–9.
+- Карта `docs/codebase-map.md` входит в `config.COMMON_ZONES` (`orchestrator/config.py:1000`).
+- Защищённых путей задача не трогает.
+- Модуль счётчика AC-6 (`tasks/<id>/merge_ci_read_counter.py`) — файл `.py` первого уровня. Guard его допускает (`scripts/guard.py:3478-3481`: посторонними считаются только `.md` вне перечня).
+- Песочница ролей не расширяется.
 
 ## Матрица неослабления
 
 | Что меняется | Какое свойство сейчас держит (тест, гейт, лимит, проверка — файл:строка) | Остаётся ли свойство после изменения | Чем покрыто после (тест файл:строка) или «не покрыто» | Решение |
 |---|---|---|---|---|
-| `_await_main_ci` (`fsm_merge_gate.py:761`): + `record_merge`, в том числе при пустой голове | одно чтение без паузы после мержа (ADR-0031 п.6) — `tests/test_01m6trm2ekzjv2fxp6c5yne9fc_main_ci_wait.py:282`, `:475` | да | те же тесты + AC-4 (ровно одно чтение, ноль на пустой голове) | ок |
-| то же | запись «CI main после мержа» — `tests/test_main_ci_line.py:300–327` (прямой вызов, `ctx = Mock`, выборка по точному действию), `tests/test_01m5rwnjezt6ya2vp7jk6f3rxs_one_push_per_command.py:727–733` (счёт пушей) | да: новые действия отличаются, пушей и печати `record_merge` не делает; пустую голову в существующих тестах никто не зовёт (поиск «после мержа не определена» в `tests/` — ни одного вызова) | прежние тесты без правки | ок |
-| `SCHEMA`/`migrate` | свежая и догнанная база равны | да при одном литерале | AC-7 (с формой сравнения — В4) | ок |
-| `_auto_cycle`, `_supervise`: + `settle` | вывод, журнал и алерты цикла в существующих тестах | да: на пустой таблице `settle` ничего не пишет и не печатает. Подмены `store.now` в тестах с `auto` (`verify_flow` `Clock`, `mr_sync` `Clock.now`) дают формат `store.now`, сбоя разбора нет. Тестов, держащих запись в базу при `auto` (поиск `BEGIN IMMEDIATE`/`database is locked` в `tests/`), нет | AC-5, AC-6 | ок |
-| частота чтений `gh` | `_refuse_if_main_red` пропускает неизвестный цвет при исчерпанном лимите | да | AC-1 (константы), AC-3 (границы 89/90 с) | ок; атомарность выбора — В5 |
-| `_refuse_if_main_red`, `pin.py:77`, `doctor/main_ci.py:13`, стоп-кран волны `runner.py:61` | отказ на красном main; останов шагов по своему источнику | да, не меняются | существующие тесты | ок |
+| `_await_main_ci` (+ `record_merge`) | ADR-0031 п. 6: одно чтение цвета, без пауз — `tests/test_01m6trm2ekzjv2fxp6c5yne9fc_main_ci_wait.py:282`, `:475` | да | те же тесты; AC-4 (одно чтение в `_await_main_ci`); `settle` в остальном `approve` — не покрыто (О1) | вердикт concerns, О1 |
+| `_await_main_ci` | прежняя запись «CI main после мержа» и её текст — `tests/test_main_ci_line.py:320`, `tests/test_01m3sf7dpfgez7vyeggxgtx49e_main_ci.py:803`, `tests/test_01m4s24ebvb72b8wyj3jy96y0e_merge_reference.py:492` | да (новое действие отличается текстом) | те же тесты; AC-4 | принять |
+| `_await_main_ci`, пустая голова | `approve` пульта не поднимает алертов при штатном слиянии — `tests/test_01m4s24ebvb72b8wyj3jy96y0e_merge_reference.py:576-578` | да: в песочнице настоящий git, голова непустая, алерта нет | тот же тест (полный набор CI ветки; файл не входит в 38 AC-6) | принять |
+| `auto._auto_cycle`, `_supervise` (+ `settle`) | счёт чтений `main_line_status` и пауз в тестах цикла и слияния (конечный перечень ответов) — 38 файлов AC-6 | да при `MIN_AGE_SEC` 300 больше предела теста 120 с | AC-6 (manual) и полный набор CI ветки | принять |
+| `schema.SCHEMA`/`migrate` | повторный `migrate` не меняет схему — `tests/test_01m5tbbdfs6dwqy6ms263t1kpy_migration.py:127-129`, `tests/test_01m5tbfcvfnn95bhh0e9c6kbkb_migration.py:165-168` (`CREATE TABLE IF NOT EXISTS` идемпотентен) | да | те же тесты; равенство свежей и догнанной схемы — AC-7 | принять |
+| алерты | стоп-кран волны читает только свой источник — `orchestrator/runner.py:61-72`; авто-подтверждение `doctor` — свой источник, `orchestrator/doctor/auto_ack.py:39-45` | да (источник `merge.main_ci` новый) | требование 10; код вне зон | принять |
+| `_refuse_if_main_red`, `pin-update`, `doctor main-ci` | красный main останавливает слияние и пин — `fsm_merge_gate.py:667`, `pin.py:77`, `doctor/main_ci.py:13` | да (вне изменений, AC-7 держит дифф) | AC-7 и существующие тесты этих мест | принять |
 
-Существующих тестов, которые сломаются без мандата, по коду не найдено. Раздела «Меняемое
-поведение» нет, и он не нужен.
+Существующих тестов, которые ломаются, по коду не найдено. Мандат на правку
+тестов не нужен. Неуверенность остаётся по файлам с `approve` вне перечня
+AC-6: их держит только полный набор CI ветки, а SPEC отдаёт его пульту
+(раздел «Не входит»).
 
 ## Пути обхода гейтов
+- **О1.** `settle` в теле `approve` проходит все критерии, AC-6 и полный набор. См. «Проверяемость».
+- **О2.** `record_merge` только в ветке «идёт». Оператор увидит наблюдение не у каждого слияния, а критерии останутся зелёными.
+- **О4.** `read_colour` может читать голову `origin/main` вместо sha строки. Исход тогда относится не к своему слиянию, а AC-3 при подменённой `read_colour` остаётся зелёным.
+- **О5.** Если разовые тесты написаны «как есть», гейт выхода из `tests_writing` откажет ошибкой вместо провала проверки. Автор тестов будет вынужден подогнать форму без указания SPEC.
 
-- **П1 (В1).** `settle` стоит только перед шагом роли, после ветви `verifying`. AC-5 зелёный,
-  а цикл, который часами ждёт CI ветки, исход не доводит.
-- **П2 (В5).** `merge_ci_due` как SELECT + UPDATE без транзакции. Все критерии зелёные, а
-  интервал «на весь пульт» держится только при последовательных вызовах.
-- **П3 (В2).** Автор разового теста выбирает исход единственного опроса так, что
-  проходит именно его реализация. Без названного входа «ровно один» подгоняется.
+Иных путей буквального исполнения в обход смысла не найдено. AC-3 требует
+читать через `read_colour`: прямой вызов `ci.main_line_status` из `settle` не
+пройдёт ход (а) без сети. AC-6 опирается на тот же `read_colour`.
 
 ## Вердикт
+**concerns.** SPEC в целом верна и согласована с ТЗ и решениями Оператора.
+Факты о коде подтвердились, ход AC-3 и опыт AC-7 сходятся. Остались пробелы
+проверяемости, которые решаются на гейте.
 
-**concerns.** Отклонения прошлого круга закрыты. Оставшиеся — пробелы критериев
-подключения и одной формы сравнения, плюс решения, ждущие согласия Оператора. Возврат
-аналитику не нужен, решить их можно на гейте.
+1. **О1:** вызов `settle` или чтение цвета в `approve` вне `_await_main_ci` не ловит ни один критерий (требование 8 SPEC; `orchestrator/fsm_merge_gate.py`, тесты `tests/test_01m6trm2ekzjv2fxp6c5yne9fc_main_ci_wait.py:475` и AC-6 на реальных часах этого не видят).
+2. **О2:** AC-4 не различает `record_merge` при любом цвете первого чтения и только в ветке «идёт» (`orchestrator/fsm_merge_gate.py:776-785`).
+3. **О3:** заявление AC-2 «Ловит мутацию: предел в тексте не из константы» ложно — литерал «30 мин» проходит. Детали «timeout» и «green» проверены не полностью.
+4. **О4:** заглушка `ci.main_line_status` в AC-2 не различает аргумент. Чтение не того sha в `read_colour` не ловится (ТЗ, факт 6; `orchestrator/ci.py:1850`).
+5. **О5:** форма красной фазы разовых AC-4, AC-5 и AC-7 не задана. На базе — `ModuleNotFoundError` или `AttributeError` вместо провала проверки (`targets.yaml:70`, `orchestrator/advance_gates/tests_writing.py:1383-1387`).
+6. **О6:** колонки `session_id`, `target` и `ts` своей вставки в `steps` (требование 2) не проверяет ни один критерий.
+7. **О7:** откат при исключении внутри четырёх транзакций не требуется. Возможен коммит частичной транзакции через `store.insert_alert` (`orchestrator/store.py:1956-1962`) в ветке `warning` требования 7.
 
-Отклонения:
-1. **В1** — SPEC:305–317 (AC-5), `orchestrator/auto.py:1156–1163`. Проход `verifying` — тоже
-   «начало прохода» требования 9 (SPEC:122–126), но AC-5 его не проходит. Мутация
-   «`settle` после ветви `verifying`» не ловится. Нужно свойство: критерий различает вызов
-   на проходе `verifying` и его отсутствие.
-2. **В2** — SPEC:313–314 (AC-5, надзор эпика). Вход «один опрос» не задан. Опрос, который
-   кончается `_end_supervision` (`orchestrator/auto.py:1774–1775`), даёт 0 вызовов на
-   верном коде; остановка на верху следующего опроса отличает «в начале опроса» от «перед
-   `_epic_sleep`». Нужно назвать, что единственный опрос доходит до `_epic_sleep`.
-3. **В3** — SPEC:34–36, SPEC:258–261. Правило «`commit` перед `BEGIN IMMEDIATE`»
-   проверено только у `merge_ci_watch_add`. У `merge_ci_due`, `merge_ci_late`,
-   `merge_ci_finish` мутация «без `commit`» не ловится.
-4. **В4** — SPEC:392–400 (AC-7). Форма сравнения `sqlite_master` не задана. Опыт на коде базы
-   (выше): после `DROP` таблицы из середины `SCHEMA` и `migrate` порядок строк по rowid
-   отличается от свежей базы, а отсортированные по `type, name` строки равны. Если
-   `merge_ci_watch` встанет в `SCHEMA` не последней, сравнение без сортировки покраснеет на
-   верном коде. Нужно сравнивать отсортированный перечень (`ORDER BY type, name`).
-5. **В5 (мелкое)** — SPEC:43–49. Атомарность «выбор + отметка `last_read_at` в одной
-   транзакции» критерием не проверяется. Шаг «другой процесс» последовательный и не
-   отличает транзакцию от SELECT + UPDATE без неё. Оператор вправе принять это как
-   непроверяемое критерием и оставить ревью по коду.
-6. **А2 (мелкое)** — SPEC:40–42 против SPEC:191–193. Требование 2 не исключает записи
-   журнала при повторном sha, а AC-3 ждёт одну. Формулировку требования стоит привести к
-   критерию.
-7. **А1 (согласие Оператора на гейте)** — SPEC:460–476, четыре решения аналитика:
-   - строка E — подмена `ci.main_line_status` вместо `read_colour`;
-   - «любое исключение» = `Exception`;
-   - `warning` и на переходной занятости базы (`database is locked`; `store.db()` берёт
-     `timeout` sqlite по умолчанию, `settle` открывает `BEGIN IMMEDIATE` на каждом проходе
-     `auto` и раз в 15 с в надзоре эпика);
-   - перечень AC-6 — 38 файлов. Правило перечня проверено опытом и достаточно.
+Мелкое, без отдельного пункта:
+- в AC-5 фраза «журнал совпадает с прогоном без подмены» не называет сравниваемые поля, а `ts` двух прогонов различаются;
+- порядок перечня `settle` из двух и более исходов не проверяется.
 
-Конкретные значения я предлагаю только в В4: форма сравнения исполнена опытом и записана
-в «Фактах против кода». Для В1–В3 и В5 названы свойства. Входы опытом не исполнялись,
-выбор — за аналитиком или Оператором.
+Конкретных входов и значений аудит не предлагает. Опытом проверены только
+утверждения раздела «Факты против кода».
