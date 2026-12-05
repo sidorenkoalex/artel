@@ -1,5 +1,5 @@
 ---
-built_at_sha: 6727b0b4237a6f9cb96c51bbf08fda1534363d02
+built_at_sha: 7557ea1cd693175443e026e71c6e8a57b5f163a2
 ---
 
 # Codebase-map пульта
@@ -15893,6 +15893,16 @@ built_at_sha: 6727b0b4237a6f9cb96c51bbf08fda1534363d02
 - `test_ac7_passport_control_execution_and_catch`
 - `test_ac8_passport_redundant_holder_and_reasons`
 - `test_ac9_passport_verdict_by_seeds`
+
+**Импортирует:** —
+
+**Импортируется:** —
+
+## tests/test_measure_executor.py
+
+**Назначение:** Ключи заданий очереди исполнителя замера `orchestrator/measure.py` (свойство вне долгоживущих тестов задачи 01M937CKM7PQARC36DT4VAC25E).
+
+**Публичные функции:**
 - `test_executor_keys_continuation_key_distinct_from_submitted`
 
 **Импортирует:** —
