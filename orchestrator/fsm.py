@@ -1447,6 +1447,28 @@ def _spec_protected_zones_refusal(conn, task_id: str, meta: dict) -> str:
     return f"в zones SPEC {', '.join(protected)} — {guard.PROTECTED_ZONE_REFUSAL}"
 
 
+def _scenarios_declaration(conn, task_id: str, t, spec_text: str
+                           ) -> tuple[str | None, str | None]:
+    """(текст записи объявления сценариев, причина отказа approve) — решение
+    `scenario_limit.approve_declaration`; здесь только чтение входов.
+    Запись проекта читается только у задачи пульта, не канарейки."""
+    from . import targets
+    from .advance_gates import scenario_limit
+    target = store.task_target(conn, task_id)
+    is_canary = bool(t["is_canary"])
+    is_pult = repo_context.is_artel(target)
+    entry = None
+    if is_pult and not is_canary:
+        try:
+            entry = targets.target(target)
+        except targets.TargetsError as exc:
+            print(f"[{task_id}] объявление сценариев не записано: запись "
+                  f"проекта не прочитана — {exc}; предел сценариев для "
+                  f"задачи не действует")
+    return scenario_limit.approve_declaration(is_canary, is_pult, entry,
+                                              spec_text)
+
+
 def _approve_spec_gate(conn, task_id: str, t, state: str, sid: str,
                        accept_audit_fail: str | None = None,
                        as_epic_goal: str | None = None,
@@ -1539,6 +1561,13 @@ def _approve_spec_gate(conn, task_id: str, t, state: str, sid: str,
     if not reason:
         replaced, reason = _replaced_tests_declaration(conn, task_id, t,
                                                        declaration_text)
+    # Раздел «Долгоживущие сценарии» (SPEC 01M937CTE780M4NFB842NJQCYV,
+    # требование 5) — после «Заменяемых тестов» и до заявки на деление;
+    # запись пишется ниже, вместе с остальными объявлениями.
+    scenarios_declared = None
+    if not reason:
+        scenarios_declared, reason = _scenarios_declaration(
+            conn, task_id, t, declaration_text)
     # Заявка на деление (SPEC 01M5TB6VDVV6AM8DWPGVQE8CDW, требования 5, 6,
     # 9): порядок и рамка частей проверяются здесь, последним из отказов и
     # до первой записи ниже — отказанное деление не оставляет ни zones, ни
@@ -1565,6 +1594,12 @@ def _approve_spec_gate(conn, task_id: str, t, state: str, sid: str,
         store.journal(conn, task_id, "operator",
                       mandate.REPLACED_TESTS_ACTION, replaced)
         print(f"[{task_id}] {mandate.REPLACED_TESTS_ACTION}:\n{replaced}")
+    if scenarios_declared is not None:
+        from .advance_gates import scenario_limit
+        store.journal(conn, task_id, "operator",
+                      scenario_limit.DECLARED_ACTION, scenarios_declared)
+        print(f"[{task_id}] {scenario_limit.DECLARED_ACTION}:\n"
+              f"{scenarios_declared}")
     if audit_fail:
         # После всех отказов гейта: запись о принятии остаётся только у
         # approve, который задачу с гейта действительно уводит.

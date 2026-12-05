@@ -43,7 +43,7 @@ from .advance_gates.review import (_answer_gate,
                                    _review_rework_gate,
                                    _review_rework_gate_refuses,
                                    _reviewer_verdict_baseline)
-from .advance_gates import test_form
+from .advance_gates import scenario_limit, test_form
 from .advance_gates.module_code import module_code_gate
 from .advance_gates.test_form import form_gate
 from .advance_gates.test_integrity import (TEST_INTEGRITY_REFUSAL_ACTION,
@@ -641,6 +641,10 @@ def tests_writing(conn, task_id: str, t, tdir, target: str, state: str) -> bool:
             task_id, t["branch"], code_diff, long_lived, profile,
             network_addresses=network_addresses,
             random_input=test_form.applies(conn, task_id, t)))
+        # Предел сценариев (SPEC 01M937CTE780M4NFB842NJQCYV, требование 6) —
+        # только при прочитанной кодовой ветке: вне этой ветви гейт видел бы
+        # ветку, которую гейт рабочей копии завёл от базы без отличий.
+        gates.append(lambda: scenario_limit.scenario_gate(conn, task_id, t))
     # `pytest-own` и профиль с отчётом — профилем целиком (SPEC
     # 01M52EEHSRD93WMPHWB5VJYRKD, 01M590GJAF0EDV4NBC4C99MFVH).
     command = (acceptance.place_channel(profile)
@@ -885,6 +889,11 @@ def in_dev(conn, task_id: str, t, tdir, target: str, state: str) -> bool:
     # гейтом неослабления по тексту, перед гейтом по исходам: дешёвый отказ
     # по тексту идёт раньше двух полных прогонов набора.
     if _run_gates(conn, task_id, [lambda: form_gate(conn, task_id, t)]):
+        return False
+    # Предел сценариев (SPEC 01M937CTE780M4NFB842NJQCYV, требование 6) — за
+    # гейтом формы, до полных прогонов гейта по исходам: отказ по тексту.
+    if _run_gates(conn, task_id,
+                  [lambda: scenario_limit.scenario_gate(conn, task_id, t)]):
         return False
     # Гейт неослабления по исходам (SPEC 01M5CJVB5B5V55PQQVR2QRHWZN,
     # требование 1) — за гейтом по тексту: дешёвый отказ по тексту идёт
