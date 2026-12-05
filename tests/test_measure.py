@@ -750,3 +750,852 @@ def test_ac11_passport_mutation_lists_and_other_files():
 
     out = case({}, [])
     assert 12 in out["not_caught_by_anyone"]
+
+
+def test_ac1_executor_job_cost_limit_and_split_job():
+    """Цена задания, предел задания и деление по тестам на фиксированных заданиях.
+
+    Группа: долгоживущий
+
+    Задание «k» из четырёх тестов ценой 100, 95, 100 и 400 при окне 340
+    делится на четыре части по одному тесту: первые два вместе не
+    помещаются (195 + 8 + 100 = 303 > 300), последняя часть урезана до
+    наибольшего предела 300; части наследуют поля задания, ключи частей
+    различны. Задание из двух тестов по 10 и задание с путями отбора
+    возвращаются целиком.
+
+    Ловит мутацию: «помещается целиком» по нулевому полю цены, а не по
+    сумме цен тестов (задание «k» возвращается одной частью); конструктор
+    принимает `cost`; тест без цены считается нулевым (`job.cost` 38 вместо
+    41); деление без `JOB_START_COST_SEC` (частей три — 100 и 95 сходятся
+    в 295); тест, не помещающийся один, отбрасывается (частей три);
+    наибольший предел без вычета двух запасов окна (`max_job_limit(340)` =
+    340 или 320); части теряют группу или наложение; все части под одним
+    ключом.
+    """
+    measure = importlib.import_module("orchestrator.measure")
+    assert hasattr(measure, "split_job"), "узла split_job ещё нет"
+    assert hasattr(measure, "Job"), "описания задания Job ещё нет"
+
+    assert measure.job_limit(10) == measure.JOB_LIMIT_MIN_SEC
+    assert measure.job_limit(200) == 300
+    assert measure.max_job_limit(340) == 300
+
+    ids = ("tests/test_a.py::t1", "tests/test_a.py::t2",
+           "tests/test_a.py::t3", "tests/test_a.py::t4")
+    costs = {ids[0]: 100, ids[1]: 95, ids[2]: 100, ids[3]: 400}
+    job = measure.Job(key="k", paths=("tests/test_a.py",), ids=ids,
+                      group="g", seed="7", env={"E": "1"}, test_costs=costs,
+                      overlay={"x.py": b"1"})
+    assert job.cost == 703
+
+    # Цена третьего теста не известна — DEFAULT_TEST_COST_SEC = 3.
+    three = measure.Job(key="k3", paths=("tests/test_a.py",),
+                        ids=("tests/test_a.py::a", "tests/test_a.py::b",
+                             "tests/test_a.py::c"),
+                        test_costs={"tests/test_a.py::a": 10,
+                                    "tests/test_a.py::b": 20})
+    assert three.cost == 10 + 20 + 3 + 8
+
+    with pytest.raises(TypeError):
+        measure.Job(key="k", paths=("p",), ids=("p::t",), cost=5)
+
+    parts = measure.split_job(job, 340)
+    assert [tuple(part.ids) for part in parts] == [(tid,) for tid in ids]
+    assert parts[3].limit == 300
+    for part in parts[:3]:
+        assert part.limit is not None and part.limit <= 300
+    for part in parts:
+        assert part.paths == job.paths
+        assert part.group == "g"
+        assert part.seed == "7"
+        assert part.env == {"E": "1"}
+        assert part.record_map is False
+        assert part.test_costs == costs
+        assert part.overlay == {"x.py": b"1"}
+    assert len({part.key for part in parts}) == 4
+
+    small = measure.Job(key="s", paths=("tests/test_a.py",),
+                        ids=("tests/test_a.py::t1", "tests/test_a.py::t2"),
+                        test_costs={"tests/test_a.py::t1": 10,
+                                    "tests/test_a.py::t2": 10})
+    assert measure.split_job(small, 340) == [small]
+    selected = measure.Job(key="sel", paths=("tests/test_a.py",),
+                           select_paths=("tests/test_a.py",))
+    assert measure.split_job(selected, 340) == [selected]
+
+
+def test_ac2_executor_job_status_from_plugin_records():
+    """Статус и судьба тестов задания по записям плагина — литералам.
+
+    Группа: долгоживущий
+
+    Перечень из трёх id: все завершены; снятие посреди второго теста
+    (`call passed` без `teardown`); снятие между тестами; ошибка сбора;
+    записей нет. Задание с путями отбора (`ids` = `None`): снятие, ошибка
+    сбора, исполнение одного теста, второй тест только с записью начала.
+
+    Ловит мутацию: тест без записей считается зелёным; тест с `call passed`
+    без `teardown` считается завершённым (второй id в случае снятия);
+    шедшим назван первый тест без записей (третий вместо второго); снятие
+    между тестами названо исполнением; ошибка сбора не отличается от
+    отсутствия записей; у задания с путями отбора снятое задание и задание
+    с ошибкой сбора получают `JOB_DONE`.
+    """
+    measure = importlib.import_module("orchestrator.measure")
+    assert hasattr(measure, "job_status"), "узла job_status ещё нет"
+
+    a, b, c = "tests/test_s.py::a", "tests/test_s.py::b", "tests/test_s.py::c"
+
+    def st(tid, name, outcome):
+        return {"kind": "stage", "id": tid, "stage": name,
+                "outcome": outcome, "timeout": False, "duration": 0.01}
+
+    def full(tid):
+        return [{"kind": "start", "id": tid}, st(tid, "setup", "passed"),
+                st(tid, "call", "passed"), st(tid, "teardown", "passed")]
+
+    done = measure.job_status([a, b, c], full(a) + full(b) + full(c), False)
+    assert done["status"] == measure.JOB_DONE
+    assert done["tests"] == {a: "passed", b: "passed", c: "passed"}
+
+    mid = full(a) + [{"kind": "start", "id": b}, st(b, "setup", "passed"),
+                     st(b, "call", "passed")]
+    cut = measure.job_status([a, b, c], mid, True)
+    assert cut["status"] == measure.JOB_CUT
+    assert cut["running"] == b
+    assert cut["tests"][a] == "passed"
+    assert cut["tests"][b] == measure.NOT_RUN
+    assert cut["tests"][c] == measure.NOT_RUN
+    assert cut["unstarted"] == [c]
+
+    between = measure.job_status([a, b, c], full(a), True)
+    assert between["status"] == measure.JOB_CUT
+    assert between["running"] is None
+    assert between["unstarted"] == [b, c]
+
+    broken = full(a) + [{"kind": "collect-error", "path": "tests/test_t.py"}]
+    collect = measure.job_status([a, b, c], broken, False)
+    assert collect["status"] == measure.JOB_COLLECT_ERROR
+    assert collect["tests"][b] == measure.NOT_RUN
+    assert collect["tests"][c] == measure.NOT_RUN
+
+    empty = measure.job_status([a, b, c], [], False)
+    assert empty["status"] == measure.JOB_NO_RECORDS
+    assert empty["tests"] == {a: measure.NOT_RUN, b: measure.NOT_RUN,
+                              c: measure.NOT_RUN}
+
+    one = [{"kind": "start", "id": "t1"}, st("t1", "setup", "passed"),
+           st("t1", "call", "passed"), st("t1", "teardown", "passed")]
+    assert measure.job_status(None, one, True)["status"] == measure.JOB_CUT
+    with_error = one + [{"kind": "collect-error", "path": "tests/test_t.py"}]
+    assert (measure.job_status(None, with_error, False)["status"]
+            == measure.JOB_COLLECT_ERROR)
+    selected = measure.job_status(None, one, False)
+    assert selected["status"] == measure.JOB_DONE
+    assert selected["tests"] == {"t1": "passed"}
+    assert selected["unstarted"] is None
+    unfinished = measure.job_status(
+        None, one + [{"kind": "start", "id": "t2"}], False)
+    assert unfinished["status"] == measure.JOB_NO_RECORDS
+    assert unfinished["tests"]["t2"] == measure.NOT_RUN
+
+
+def test_ac3_executor_lock_windows_take_wait_and_pause(monkeypatch):
+    """Окна замка на подставных часах и шпионах канала замка `suite_lock`.
+
+    Группа: долгоживущий
+
+    Время идёт только вызовом подставной паузы (начало 1000); окно
+    `suite_hold.limit_bound()` = 100 − 30 = 70. Сценарии: замок свободен;
+    занят живым процессом при `wait_minutes` = 0; занят 25 с; замок взял
+    другой между наблюдением и взятием; занят всё время; пауза после
+    своего окна; `wait_minutes` вне 0…60; срок ожидания на каждое взятие.
+
+    Ловит мутацию: взятие сразу при свободном замке (`acquire` в момент
+    первого `holder`); пауза после своего окна короче 16 с; срок окна не от
+    момента взятия либо равен `FULL_SUITE_TIMEOUT_SEC` (`deadline` =
+    `taken_at` + 30); один срок ожидания на весь итератор (`LockBusy` около
+    1060 вместо второго окна); отказ снимает чужой замок (`release`
+    вызван); отказ «замок взял другой» принят за взятие (одно `acquire`);
+    опрос чаще шага; отказ позже срока плюс шаг; `wait_minutes` вне 0…60
+    принимается.
+    """
+    measure = importlib.import_module("orchestrator.measure")
+    assert hasattr(measure, "lock_windows"), "узла lock_windows ещё нет"
+    suite_lock = importlib.import_module("orchestrator.suite_lock")
+    config = importlib.import_module("orchestrator.config")
+    monkeypatch.setattr(config, "FULL_SUITE_LOCK_WAIT_SEC", 100)
+    monkeypatch.setattr(config, "FULL_SUITE_TIMEOUT_SEC", 30)
+
+    import os
+    live = {"pid": os.getpid(), "kind": suite_lock.KIND_EXTERNAL,
+            "reason": "x", "task_id": None}
+
+    class Lock:
+        """Подставные часы, пауза и шпионы канала замка одного сценария."""
+
+        def __init__(self, busy, acquire_answers):
+            self.now = [1000.0]
+            self.busy = busy
+            self.answers = list(acquire_answers)
+            self.holder_calls = []
+            self.acquire_calls = []
+            self.release_calls = []
+            monkeypatch.setattr(suite_lock, "holder", self.holder)
+            monkeypatch.setattr(suite_lock, "acquire", self.acquire)
+            monkeypatch.setattr(suite_lock, "release", self.release)
+
+        def clock(self):
+            return self.now[0]
+
+        def pause(self, seconds):
+            self.now[0] += seconds
+            if self.now[0] > 1000 + 10000:
+                raise RuntimeError("подставное время ушло за 11000")
+
+        def holder(self):
+            answer = live if self.busy(self) else None
+            self.holder_calls.append((self.now[0], answer))
+            return answer
+
+        def acquire(self, *args, **kwargs):
+            kind = kwargs.get("kind", args[2] if len(args) > 2 else None)
+            reason = kwargs.get("reason", args[3] if len(args) > 3 else None)
+            self.acquire_calls.append((self.now[0], kind, reason))
+            return self.answers.pop(0) if self.answers else None
+
+        def release(self, *args, **kwargs):
+            self.release_calls.append(self.now[0])
+
+        def windows(self, wait_minutes):
+            return iter(measure.lock_windows("проба", wait_minutes,
+                                             clock=self.clock,
+                                             pause=self.pause))
+
+    def finish(it):
+        close = getattr(it, "close", None)
+        if close is not None:
+            close()
+
+    # (а) Замок свободен с начала.
+    lock = Lock(lambda s: False, [])
+    it = lock.windows(1)
+    w = next(it)
+    first_holder = lock.holder_calls[0][0]
+    assert len(lock.acquire_calls) == 1
+    taken, kind, reason = lock.acquire_calls[0]
+    assert kind == suite_lock.KIND_EXTERNAL
+    assert reason == "проба"
+    assert taken >= first_holder + measure.LOCK_YIELD_SEC
+    assert w.taken_at == taken
+    assert w.deadline == taken + 70
+    finish(it)
+
+    # (б) Замок держит живой процесс, ожидания нет.
+    lock = Lock(lambda s: True, [])
+    with pytest.raises(measure.LockBusy) as busy:
+        next(lock.windows(0))
+    assert "x" in str(busy.value)
+    assert lock.acquire_calls == []
+    assert lock.release_calls == []
+
+    # (в) Замок занят 25 с, затем свободен.
+    lock = Lock(lambda s: s.now[0] < 1025, [])
+    it = lock.windows(1)
+    next(it)
+    busy_times = [t for t, answer in lock.holder_calls if answer is not None]
+    assert len(busy_times) >= 2
+    for earlier, later in zip(busy_times, busy_times[1:]):
+        assert later - earlier == pytest.approx(measure.LOCK_POLL_SEC)
+    first_free = next(t for t, answer in lock.holder_calls if answer is None)
+    assert lock.acquire_calls[0][0] >= first_free + measure.LOCK_YIELD_SEC
+    finish(it)
+
+    # (г) Замок взял другой между наблюдением и взятием.
+    def taken_by_other(s):
+        if not s.acquire_calls:
+            return False
+        return s.now[0] < s.acquire_calls[0][0] + 20
+
+    lock = Lock(taken_by_other, [live, None])
+    it = lock.windows(1)
+    w = next(it)
+    assert len(lock.acquire_calls) == 2
+    assert w.taken_at == lock.acquire_calls[1][0]
+    finish(it)
+
+    # (г) Замок занят всё время — отказ в срок ожидания.
+    lock = Lock(lambda s: True, [])
+    with pytest.raises(measure.LockBusy):
+        next(lock.windows(1))
+    assert 60 <= lock.now[0] - 1000 <= 60 + measure.LOCK_POLL_SEC
+    assert lock.release_calls == []
+
+    # (д) Пауза после своего окна.
+    lock = Lock(lambda s: False, [])
+    it = lock.windows(1)
+    w1 = next(it)
+    w1.close()
+    assert len(lock.release_calls) == 1
+    next(it)
+    assert len(lock.acquire_calls) == 2
+    assert (lock.acquire_calls[1][0]
+            >= lock.release_calls[0] + measure.LOCK_OWN_PAUSE_SEC)
+    finish(it)
+
+    # (е) wait_minutes вне 0…60.
+    for wrong in (-1, 61):
+        lock = Lock(lambda s: False, [])
+        with pytest.raises(ValueError):
+            next(lock.windows(wrong))
+        assert lock.acquire_calls == []
+    lock = Lock(lambda s: False, [])
+    it = lock.windows(60)
+    assert next(it) is not None
+    finish(it)
+
+    # (ж) Срок ожидания — на каждое взятие.
+    def two_waits(s):
+        if not s.release_calls:
+            return s.now[0] < 1040
+        if not s.second:
+            s.second.append(s.now[0])
+        return s.now[0] < s.second[0] + 30
+
+    lock = Lock(two_waits, [])
+    lock.second = []
+    it = lock.windows(1)
+    next(it)
+    w2 = next(it)
+    assert len(lock.acquire_calls) == 2
+    assert w2.taken_at > 1060
+    finish(it)
+
+
+def test_ac4_executor_can_start_and_estimate():
+    """Правило начала задания и оценка секунд под замком и числа окон.
+
+    Группа: долгоживущий
+
+    Две копии, окно 100, четыре задания ценой 30 (тест ценой 22 плюс 8):
+    при пределе 50 все четыре помещаются в одно окно (60 с), при пределе 60
+    третье и четвёртое переходят во второе окно (30 + 60 + 20 > 100);
+    предел 70 и вычисленный предел 180 — отказ.
+
+    Ловит мутацию: правило начала без запаса окна (`can_start(1, 100, 80)`
+    истинно); строгое «раньше срока» (`can_start(0, 100, 80)` ложно); окно
+    занято до срока, а не до завершения заданий (130 вместо 60); пауза
+    между окнами входит в секунды под замком; длительность задания без цены
+    старта либо по нулевому полю (44 или 0 вместо 60); вычисленный предел
+    не сверяется с наибольшим (задание с `limit` = `None` принято).
+    """
+    measure = importlib.import_module("orchestrator.measure")
+    assert hasattr(measure, "estimate"), "узла estimate ещё нет"
+
+    assert measure.can_start(0, 100, 80) is True
+    assert measure.can_start(1, 100, 80) is False
+
+    def jobs(limit):
+        return [measure.Job(key=f"j{n}", paths=("tests/test_a.py",),
+                            ids=(f"tests/test_a.py::t{n}",),
+                            test_costs={f"tests/test_a.py::t{n}": 22},
+                            limit=limit)
+                for n in range(1, 5)]
+
+    assert all(job.cost == 30 for job in jobs(50))
+    one = measure.estimate(jobs(50), 2, 100)
+    assert one["windows"] == 1
+    assert one["lock_seconds"] == 60
+    two = measure.estimate(jobs(60), 2, 100)
+    assert two["windows"] == 2
+    assert two["lock_seconds"] == 60
+    with pytest.raises(ValueError):
+        measure.estimate(jobs(70), 2, 100)
+    computed = measure.Job(key="c", paths=("tests/test_a.py",),
+                           ids=("p::t",), test_costs={"p::t": 22})
+    assert computed.cost == 30
+    with pytest.raises(ValueError):
+        measure.estimate([computed], 2, 100)
+
+
+def test_ac5_executor_run_queue_refusals_and_empty_window(monkeypatch, tmp_path):
+    """Отказ очереди до замка и пустое окно.
+
+    Группа: долгоживущий
+
+    Окно `suite_hold.limit_bound()` = 250 − 100 = 150, наибольший предел
+    задания 110 (при окне, равном `FULL_SUITE_TIMEOUT_SEC`, был бы 60).
+    Предел 120, задание с путями отбора и задание с вычисленным пределом
+    180 — `ValueError` без продвижения итератора окон и без вызова
+    `suite_lock.acquire`; задание предела 100 с окном, срок которого уже
+    прошёл, — `QueueStalled`, окно закрыто, второе не запрошено.
+
+    Ловит мутацию: задание, не помещающееся ни в одно окно, принимается;
+    наибольший предел от `FULL_SUITE_TIMEOUT_SEC` (задание предела 100 —
+    `ValueError` вместо `QueueStalled`); проверка предела после запроса
+    окна; с наибольшим сверяется только явное поле `limit` (итератор окон
+    продвинут); задание с путями отбора принимается очередью; после пустого
+    окна берётся следующее; пустое окно не закрывается.
+    """
+    measure = importlib.import_module("orchestrator.measure")
+    assert hasattr(measure, "run_queue"), "узла run_queue ещё нет"
+    suite_lock = importlib.import_module("orchestrator.suite_lock")
+    config = importlib.import_module("orchestrator.config")
+    monkeypatch.setattr(config, "FULL_SUITE_LOCK_WAIT_SEC", 250)
+    monkeypatch.setattr(config, "FULL_SUITE_TIMEOUT_SEC", 100)
+    acquired = []
+    monkeypatch.setattr(suite_lock, "acquire",
+                        lambda *a, **k: acquired.append((a, k)))
+    started = []
+    monkeypatch.setattr(measure, "run_job",
+                        lambda *a: started.append(a) or {})
+    closes = []
+
+    class Window:
+        """Окно, срок которого по своим часам уже прошёл."""
+
+        deadline = 0
+
+        def clock(self):
+            return 10
+
+        def close(self):
+            closes.append(self)
+
+    class Windows:
+        """Подставной итератор окон со счётом запросов."""
+
+        def __init__(self):
+            self.requests = 0
+
+        def __iter__(self):
+            return self
+
+        def __next__(self):
+            self.requests += 1
+            return Window()
+
+    copies = [tmp_path / "copy"]
+    state = tmp_path / "state"
+    tid = "tests/test_a.py::t1"
+
+    windows = Windows()
+    too_long = measure.Job(key="a", paths=("tests/test_a.py",), ids=(tid,),
+                           limit=120)
+    with pytest.raises(ValueError):
+        measure.run_queue([too_long], copies, "r1", state, windows)
+    assert windows.requests == 0
+    assert acquired == []
+
+    windows = Windows()
+    selected = measure.Job(key="a", paths=("tests/test_a.py",),
+                           select_paths=("tests/test_a.py",), limit=5)
+    with pytest.raises(ValueError):
+        measure.run_queue([selected], copies, "r1", state, windows)
+    assert windows.requests == 0
+
+    windows = Windows()
+    computed = measure.Job(key="a", paths=("tests/test_a.py",), ids=(tid,),
+                           test_costs={tid: 5})
+    assert computed.cost == 13
+    with pytest.raises(ValueError):
+        measure.run_queue([computed], copies, "r1", state, windows)
+    assert windows.requests == 0
+    assert acquired == []
+
+    windows = Windows()
+    fits = measure.Job(key="a", paths=("tests/test_a.py",), ids=(tid,),
+                       limit=100)
+    with pytest.raises(measure.QueueStalled):
+        measure.run_queue([fits], copies, "r1", state, windows)
+    assert len(closes) == 1
+    assert windows.requests == 1
+    assert started == []
+    assert not (state / "a.status.json").exists()
+
+
+def test_ac6_executor_constants_and_copy_count(tmp_path):
+    """Значения констант исполнителя и отказ `make_copies` на входе.
+
+    Группа: долгоживущий
+
+    Константы сверяются литералами требований и связями между собой;
+    `make_copies` с 0 и 5 копиями и вне `measure.guarded()` — `ValueError`
+    до вызова git (`tmp_path` — не репозиторий).
+
+    Ловит мутацию: `LOCK_YIELD_SEC` = 0 при литеральной паузе 16; шаг опроса
+    не 10; паузы 45 или 3 вместо 16; запас окна, отсрочка снятия, срок git,
+    пределы задания и цены не те, что в требованиях; `make_copies`
+    принимает 0 или 5 копий; `make_copies` вне `measure.guarded()` заводит
+    копию без владельца (`CopyFailed` от git вместо `ValueError`).
+    """
+    measure = importlib.import_module("orchestrator.measure")
+    assert hasattr(measure, "make_copies"), "узла make_copies ещё нет"
+    suite_lock = importlib.import_module("orchestrator.suite_lock")
+    liveness = importlib.import_module("orchestrator.liveness")
+
+    assert measure.LOCK_YIELD_SEC == 3
+    assert measure.LOCK_YIELD_SEC == 3 * suite_lock.POLL_SEC
+    assert measure.LOCK_POLL_SEC == 10
+    assert measure.LOCK_OWN_PAUSE_SEC == 16
+    assert measure.LOCK_OWN_PAUSE_SEC == (measure.LOCK_POLL_SEC
+                                          + 2 * measure.LOCK_YIELD_SEC)
+    assert measure.WAIT_LOCK_MAX_MIN == 60
+    assert measure.WINDOW_MARGIN_SEC == 20
+    assert measure.WINDOW_RELEASE_SLACK_SEC == 5
+    assert measure.WINDOW_RELEASE_SLACK_SEC == (
+        liveness.GROUP_TERMINATE_GRACE_SEC + 2)
+    assert measure.GIT_TIMEOUT_SEC == 60
+    assert measure.MAX_PROCS == 4
+    assert measure.JOB_LIMIT_MIN_SEC == 180
+    assert measure.JOB_LIMIT_FACTOR == 1
+    assert measure.JOB_LIMIT_PAD_SEC == 100
+    assert measure.JOB_START_COST_SEC == 8
+    assert measure.DEFAULT_TEST_COST_SEC == 3
+    assert measure.GROUP_TIMEOUT_STOP == 2
+    assert measure.JOB_DONE == "исполнено"
+    assert measure.JOB_CUT == "снято по пределу"
+    assert measure.JOB_COLLECT_ERROR == "ошибка сбора"
+    assert measure.JOB_NO_RECORDS == "нет записей"
+    assert measure.JOB_STOPPED == "остановлено по пределу времени"
+    assert measure.NOT_RUN == "не исполнен"
+
+    for count in (0, 5):
+        with pytest.raises(ValueError):
+            measure.make_copies(tmp_path, "0" * 40, count)
+    with pytest.raises(ValueError):
+        measure.make_copies(tmp_path, "0" * 40, 1)
+
+
+def test_ac7_executor_run_queue_state_continuations_and_group_stop(
+        monkeypatch, tmp_path):
+    """Очередь со шпионом задания: каталог состояния, продолжения, остановка группы, порядок.
+
+    Группа: долгоживущий
+
+    `measure.run_job` подменён шпионом: он записывает `(revision, job)`,
+    к каждой записи добавляет ключ `"call"` с номером своего вызова и
+    отдаёт статус и судьбу `measure.job_status` на записях сценария. Окна —
+    бесконечный итератор со сроком 1000 и часами 0 (подпункт (ж) — общий
+    счётчик времени). Окно 1900 − 900 = 1000, наибольший предел задания
+    960. Подпункты (а)…(ж) критерия — отдельные блоки ниже.
+
+    Ловит мутацию: отпечаток без одного из полей — ревизии, путей, id,
+    зерна, признака карты, окружения, наложения (изменённое задание взято
+    из каталога, шпион не вызван); прежние записи дописываются (в файле
+    номер старого вызова); сохранённый `JOB_CUT` принят за окончательный
+    итог; задание неначатых раньше повтора шедшего; продолжения без группы
+    или наложения, итог под ключами продолжений; продолжение задания,
+    снятого до первой записи начала, и повтор окончательных статусов
+    (лишний вызов шпиона); остановка группы только внутри задания («g3»
+    исполнено); отдельный повтор повторяется снова (четвёртый вызов);
+    снятый повтор даёт `NOT_RUN`, а не `TIMEOUT`; «два любых `TIMEOUT`»
+    вместо соседних («n4» остановлено); `TIMEOUT` снятого повтора идёт в
+    счёт (задание `t3` группы «q» остановлено); правило остановки не
+    применяется к повтору (группа «s»: третий вызов); строгая очередь
+    «первое по порядку или закрыть окно» (порядок j1, j2, j3); число окон
+    или секунды под замком не те (`windows` = 2, `lock_seconds` = 600).
+    """
+    measure = importlib.import_module("orchestrator.measure")
+    assert hasattr(measure, "run_queue"), "узла run_queue ещё нет"
+    stack = importlib.import_module("orchestrator.stack")
+    config = importlib.import_module("orchestrator.config")
+    monkeypatch.setattr(config, "FULL_SUITE_LOCK_WAIT_SEC", 1900)
+    monkeypatch.setattr(config, "FULL_SUITE_TIMEOUT_SEC", 900)
+
+    import dataclasses
+    import json
+
+    copy = tmp_path / "copy"
+    copy.mkdir()
+    copies = [copy]
+
+    def st(tid, name, outcome, timeout):
+        return {"kind": "stage", "id": tid, "stage": name,
+                "outcome": outcome, "timeout": timeout, "duration": 0.01}
+
+    def full(tid):
+        return [{"kind": "start", "id": tid}, st(tid, "setup", "passed", False),
+                st(tid, "call", "passed", False),
+                st(tid, "teardown", "passed", False)]
+
+    def hung(tid):
+        return [{"kind": "start", "id": tid}, st(tid, "setup", "passed", False),
+                st(tid, "call", "failed", True),
+                st(tid, "teardown", "passed", False)]
+
+    def start(tid):
+        return [{"kind": "start", "id": tid}]
+
+    class Spy:
+        """Шпион `run_job`: ответ `respond(job, номер)` — (записи, снятие)
+        либо исключение."""
+
+        def __init__(self, respond):
+            self.respond = respond
+            self.calls = []
+            self.tick = None
+            monkeypatch.setattr(measure, "run_job", self)
+
+        def __call__(self, copy, revision, job, window):
+            self.calls.append((revision, job))
+            n = len(self.calls)
+            answer = self.respond(job, n)
+            if isinstance(answer, BaseException):
+                raise answer
+            records, cut = answer
+            if self.tick is not None:
+                self.tick[0] += 200
+            status = measure.job_status(job.ids, records, cut)
+            return {"status": status["status"],
+                    "records": [dict(r, call=n) for r in records],
+                    "tests": status["tests"],
+                    "seconds": 200 if self.tick is not None else 1}
+
+    closes = []
+
+    class Window:
+        """Окно со сроком 1000 и часами 0."""
+
+        deadline = 1000
+
+        def clock(self):
+            return 0
+
+        def close(self):
+            closes.append(self)
+
+    def windows():
+        while True:
+            yield Window()
+
+    def by_key(table):
+        def respond(job, n):
+            answer = table.get(job.key)
+            if answer is None:
+                return AssertionError(f"лишний вызов шпиона: {job.key}")
+            return answer
+        return respond
+
+    def lines(path):
+        return [json.loads(line)
+                for line in path.read_text(encoding="utf-8").splitlines()
+                if line.strip()]
+
+    # (а) Отпечаток.
+    a1 = "tests/test_a.py::t1"
+    base = measure.Job(key="a", paths=("tests/test_a.py",), ids=(a1,),
+                       seed="1", record_map=False, env={"E": "1"},
+                       overlay={"x.py": b"1"})
+    spy = Spy(lambda job, n: (full(job.ids[0]), False))
+    state = tmp_path / "fp"
+    first = measure.run_queue([base], copies, "r1", state, windows())
+    assert len(spy.calls) == 1
+    again = measure.run_queue([base], copies, "r1", state, windows())
+    assert len(spy.calls) == 1
+    assert again["results"]["a"] == first["results"]["a"]
+
+    changes = [
+        ("r2", base),
+        ("r1", dataclasses.replace(base, paths=("tests/test_b.py",))),
+        ("r1", dataclasses.replace(base, ids=("tests/test_a.py::t2",))),
+        ("r1", dataclasses.replace(base, seed="2")),
+        ("r1", dataclasses.replace(base, record_map=True)),
+        ("r1", dataclasses.replace(base, env={"E": "2"})),
+        ("r1", dataclasses.replace(base, overlay={"x.py": b"2"})),
+        ("r1", dataclasses.replace(base, overlay={"x.py": None})),
+    ]
+    for number, (revision, changed) in enumerate(changes):
+        state = tmp_path / f"fp{number}"
+        measure.run_queue([base], copies, "r1", state, windows())
+        before = len(spy.calls)
+        out = measure.run_queue([changed], copies, revision, state, windows())
+        assert len(spy.calls) == before + 1, f"изменение {number} не замечено"
+        assert spy.calls[-1] == (revision, changed)
+        assert {r["call"] for r in out["results"]["a"]["records"]} == {
+            before + 1}
+        assert {r["call"] for r in lines(state / "a.records.jsonl")} == {
+            before + 1}
+
+    # (б) Продолжение после обрыва.
+    t1, t2, t3 = "tests/test_c.py::t1", "tests/test_c.py::t2", "tests/test_c.py::t3"
+    job_c = measure.Job(key="c", paths=("tests/test_c.py",), ids=(t1, t2, t3),
+                        group="g", overlay={"y.py": b"1"})
+    first_records = full(t1) + [{"kind": "start", "id": t2},
+                                st(t2, "setup", "passed", False)]
+
+    def respond_c(job, n):
+        if n == 1:
+            return first_records, True
+        if n == 2:
+            return RuntimeError("обрыв")
+        return full(job.ids[0]), False
+
+    spy = Spy(respond_c)
+    state = tmp_path / "cont"
+    with pytest.raises(RuntimeError):
+        measure.run_queue([job_c], copies, "r1", state, windows())
+    out = measure.run_queue([job_c], copies, "r1", state, windows())
+    later = [job for _rev, job in spy.calls[2:]]
+    assert len(later) == 2
+    assert all(job.key != "c" for job in later)
+    assert tuple(later[0].ids) == (t2,)
+    assert later[0].limit == min(
+        stack.PER_TEST_TIMEOUT_SEC + measure.JOB_LIMIT_PAD_SEC, 960)
+    assert tuple(later[1].ids) == (t3,)
+    assert later[1].limit == measure.job_limit(
+        measure.DEFAULT_TEST_COST_SEC + measure.JOB_START_COST_SEC)
+    for job in later:
+        assert job.group == "g"
+        assert job.overlay == {"y.py": b"1"}
+    assert later[0].key != later[1].key
+    assert set(out["results"]) == {"c"}
+    result = out["results"]["c"]
+    assert result["status"] == measure.JOB_DONE
+    assert result["tests"] == {t1: "passed", t2: "passed", t3: "passed"}
+    assert result["records"] == (
+        [dict(r, call=1) for r in first_records]
+        + [dict(r, call=3) for r in full(t2)]
+        + [dict(r, call=4) for r in full(t3)])
+
+    # (в) Окончательные статусы.
+    d = ("tests/test_d.py::t1", "tests/test_d.py::t2")
+    spy = Spy(by_key({
+        "d": ([], True),
+        "e": ([{"kind": "collect-error", "path": "tests/test_e.py"}], False),
+        "f": ([], False),
+    }))
+    jobs = [measure.Job(key=key, paths=(f"tests/test_{key}.py",),
+                        ids=tuple(tid.replace("_d.", f"_{key}.") for tid in d))
+            for key in ("d", "e", "f")]
+    out = measure.run_queue(jobs, copies, "r1", tmp_path / "final", windows())
+    assert sorted(job.key for _rev, job in spy.calls) == ["d", "e", "f"]
+    assert out["results"]["d"]["status"] == measure.JOB_CUT
+    assert out["results"]["e"]["status"] == measure.JOB_COLLECT_ERROR
+    assert out["results"]["f"]["status"] == measure.JOB_NO_RECORDS
+    for key in ("d", "e", "f"):
+        assert set(out["results"][key]["tests"].values()) == {measure.NOT_RUN}
+
+    # (г) Остановка группы по заданиям.
+    spy = Spy(lambda job, n: (hung(job.ids[0]), False))
+    jobs = [measure.Job(key=f"g{n}", paths=("tests/test_h.py",),
+                        ids=(f"tests/test_h.py::t{n}",), group="h")
+            for n in (1, 2, 3)]
+    out = measure.run_queue(jobs, copies, "r1", tmp_path / "stop", windows())
+    assert [job.key for _rev, job in spy.calls] == ["g1", "g2"]
+    assert out["results"]["g3"]["status"] == measure.JOB_STOPPED
+    assert out["results"]["g3"]["tests"] == {
+        "tests/test_h.py::t3": measure.NOT_RUN}
+
+    # (д) Отдельный повтор окончателен — снят после записи начала и до неё.
+    r1, r2, r3 = "tests/test_r.py::t1", "tests/test_r.py::t2", "tests/test_r.py::t3"
+    def retry_cut(retry_records):
+        def respond_r(job, n):
+            if n == 1:
+                return full(r1) + start(r2), True
+            if n == 2:
+                return list(retry_records), True
+            if n == 3:
+                return full(r3), False
+            return AssertionError("четвёртый вызов шпиона")
+        return respond_r
+
+    for retry_records in (start(r2), []):
+        spy = Spy(retry_cut(retry_records))
+        job_r = measure.Job(key="r", paths=("tests/test_r.py",),
+                            ids=(r1, r2, r3))
+        out = measure.run_queue([job_r], copies, "r1",
+                                tmp_path / f"retry{len(retry_records)}",
+                                windows())
+        assert len(spy.calls) == 3
+        assert out["results"]["r"]["tests"] == {
+            r1: "passed", r2: measure.TIMEOUT, r3: "passed"}
+        assert out["results"]["r"]["status"] == measure.JOB_DONE
+
+    # (е) «Соседние» и повтор вне счёта: группа «n».
+    n_ids = [f"tests/test_n.py::t{n}" for n in (1, 2, 3, 4)]
+    spy = Spy(lambda job, n: ((hung if job.ids[0] in (n_ids[0], n_ids[2])
+                               else full)(job.ids[0]), False))
+    jobs = [measure.Job(key=f"n{n}", paths=("tests/test_n.py",),
+                        ids=(n_ids[n - 1],), group="n") for n in (1, 2, 3, 4)]
+    out = measure.run_queue(jobs, copies, "r1", tmp_path / "n", windows())
+    assert [job.key for _rev, job in spy.calls] == ["n1", "n2", "n3", "n4"]
+    assert out["results"]["n4"]["status"] == measure.JOB_DONE
+
+    # Группа «q»: TIMEOUT снятого повтора не считается соседним.
+    q1, q2, q3 = "tests/test_q.py::t1", "tests/test_q.py::t2", "tests/test_q.py::t3"
+
+    def respond_q(job, n):
+        ids = tuple(job.ids)
+        if ids == (q1,):
+            return hung(q1), False
+        if ids == (q2, q3):
+            return start(q2), True
+        if ids == (q2,):
+            return [], True
+        if ids == (q3,):
+            return full(q3), False
+        return AssertionError(f"лишний вызов шпиона: {ids}")
+
+    spy = Spy(respond_q)
+    jobs = [measure.Job(key="q1", paths=("tests/test_q.py",), ids=(q1,),
+                        group="q"),
+            measure.Job(key="q2", paths=("tests/test_q.py",), ids=(q2, q3),
+                        group="q")]
+    out = measure.run_queue(jobs, copies, "r1", tmp_path / "q", windows())
+    assert any(tuple(job.ids) == (q3,) for _rev, job in spy.calls)
+    assert out["results"]["q2"]["tests"][q2] == measure.TIMEOUT
+    assert out["results"]["q2"]["tests"][q3] == "passed"
+
+    # Группа «s»: повтор останавливается с группой.
+    s1, s2, s3 = "tests/test_s.py::t1", "tests/test_s.py::t2", "tests/test_s.py::t3"
+
+    def respond_s(job, n):
+        if n == 1:
+            return hung(s1), False
+        if n == 2:
+            return hung(s2) + start(s3), True
+        return AssertionError("третий вызов шпиона")
+
+    spy = Spy(respond_s)
+    jobs = [measure.Job(key="s1", paths=("tests/test_s.py",), ids=(s1,),
+                        group="s"),
+            measure.Job(key="s2", paths=("tests/test_s.py",), ids=(s2, s3),
+                        group="s")]
+    out = measure.run_queue(jobs, copies, "r1", tmp_path / "s", windows())
+    assert [job.key for _rev, job in spy.calls] == ["s1", "s2"]
+    assert out["results"]["s2"]["tests"] == {s2: measure.TIMEOUT,
+                                             s3: measure.NOT_RUN}
+    assert out["results"]["s2"]["status"] == measure.JOB_STOPPED
+
+    # (ж) Порядок очереди и значения возврата.
+    now = [0]
+    window_closes = []
+
+    class TimedWindow:
+        """Окно, созданное при запросе: срок — время запроса плюс 1000."""
+
+        def __init__(self):
+            self.deadline = now[0] + 1000
+
+        def clock(self):
+            return now[0]
+
+        def close(self):
+            window_closes.append(now[0])
+
+    def timed_windows():
+        while True:
+            yield TimedWindow()
+
+    spy = Spy(lambda job, n: (full(job.ids[0]), False))
+    spy.tick = now
+    jobs = [measure.Job(key=key, paths=("tests/test_j.py",),
+                        ids=(f"tests/test_j.py::{key}",), limit=limit)
+            for key, limit in (("j1", 100), ("j2", 900), ("j3", 100))]
+    out = measure.run_queue(jobs, copies, "r1", tmp_path / "order",
+                            timed_windows())
+    assert [job.key for _rev, job in spy.calls] == ["j1", "j3", "j2"]
+    assert out["windows"] == 2
+    assert out["lock_seconds"] == 600
