@@ -47,6 +47,13 @@ schema_version: 5
    `plank-run` (AC-4, AC-5, AC-7) — 3 passed; соседние файлы
    (`main_ci_wait`, `main_ci_line`, `auto_cycle`, `verify_flow`, `mr_sync`,
    `epic_restart`) — 233 passed.
+6. Возврат с приёмки (дефект пульта, копилка 03.12): код задачи не менялся.
+   Подтяжка main с пином `fdb6a3ff` уже в голове ветки (`4ced1c29`, пин —
+   предок головы); в origin ветка была на `3e3b58c0`. Карта
+   перегенерирована после подтяжки (расходилась только `built_at_sha`) —
+   коммит `4c529bf6`. Перепроверка: `tests/test_merge_ci.py` — 3 passed,
+   `plank-run` — 3 passed. Переход `in_dev -> verifying` отправит голову
+   под CI.
 
 ## Покрытие требований
 
