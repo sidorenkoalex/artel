@@ -1796,3 +1796,518 @@ def test_project_ac5_unresolved_project_outside_window_does_not_hold(window_box)
         marker, out = window_note(window_box)
         assert_pushed(window_box, marker, out,
                       f"неразрешённая задача {tid} в {state}")
+
+
+def test_ac1_operator_commit_path_accepts_protected_paths_and_limit_file():
+    """Защищённые пути и файл пределов допускаются: функция даёт `None`.
+
+    Входы — по одному на разные формы записей перечня защищённых путей:
+    каталог `.github/`, точный файл, каталог `templates/`, маска
+    `**/conftest.py` на вложенном пути, корневой `pyproject.toml`; плюс
+    файл пределов `OPERATOR_COMMIT_LIMIT_FILE`, который защищённым не
+    является.
+
+    Ловит мутацию: файл пределов не допущен (нет сверки с
+    `OPERATOR_COMMIT_LIMIT_FILE`) — для «orchestrator/config.py» приходит
+    текст отказа вместо `None`; либо защищённость сверяется своим списком
+    префиксов без масок — «sub/conftest.py» получает отказ.
+
+    Группа: долгоживущий"""
+    assert hasattr(notes, "operator_commit_path_refusal"), \
+        "функции operator_commit_path_refusal ещё нет"
+    assert notes.OPERATOR_COMMIT_LIMIT_FILE == "orchestrator/config.py"
+    for rel in (".github/workflows/ci.yml", "tests/test_invariants.py",
+                "templates/PLAN.md", "sub/conftest.py", "pyproject.toml",
+                notes.OPERATOR_COMMIT_LIMIT_FILE):
+        assert notes.operator_commit_path_refusal(rel) is None, rel
+
+
+def test_ac1_operator_commit_path_sends_doc_commit_paths_to_doc_commit():
+    """Путь, который принимает `doc-commit`, отказан с подсказкой команды.
+
+    Входы — `docs/**` (в том числе защищённые «docs/invariants.md» и
+    «docs/adr/…»), конфигурация Оператора «gates.yaml» (тоже защищена) и
+    файл карточек знаний «knowledge/artel.yaml» (под защищённым
+    `knowledge/`): все они защищены, поэтому без правила «путь doc-commit»
+    прошли бы как защищённые.
+
+    Ловит мутацию: путь `doc-commit` проходит параллельным каналом
+    (правило «принимает doc-commit» стоит после правила защищённости или
+    снято) — для «gates.yaml» приходит `None` вместо отказа, называющего
+    doc-commit.
+
+    Группа: долгоживущий"""
+    assert hasattr(notes, "operator_commit_path_refusal"), \
+        "функции operator_commit_path_refusal ещё нет"
+    for rel in ("docs/invariants.md", "docs/adr/0002-integrity-principle.md",
+                "gates.yaml", "knowledge/artel.yaml"):
+        refusal_text = notes.operator_commit_path_refusal(rel)
+        assert refusal_text is not None, rel
+        assert "doc-commit" in refusal_text, (rel, refusal_text)
+
+
+def test_ac1_operator_commit_path_refuses_unprotected_path_naming_it():
+    """Незащищённый путь вне `doc-commit` отказан текстом с самим путём.
+
+    Входы: код пульта, обычный тест, копилка (её `doc-commit` не
+    принимает, и она не защищена) и скрипт.
+
+    Ловит мутацию: допустим любой путь (функция всегда `None`) — для
+    «orchestrator/notes.py» приходит `None`; либо отказ копилки
+    «docs/backlog.md» идёт через ветку doc-commit и путь не называет.
+
+    Группа: долгоживущий"""
+    assert hasattr(notes, "operator_commit_path_refusal"), \
+        "функции operator_commit_path_refusal ещё нет"
+    for rel in ("orchestrator/notes.py", "tests/test_ci.py",
+                "docs/backlog.md", "scripts/guard.py"):
+        refusal_text = notes.operator_commit_path_refusal(rel)
+        assert refusal_text, rel
+        assert rel in refusal_text, (rel, refusal_text)
+
+
+def test_ac1_operator_commit_path_refuses_non_canonical_paths():
+    """Неканоничный путь отказан до сверки защищённости.
+
+    «templates/../orchestrator/notes.py» и «../conftest.py» защищены по
+    `config.is_protected_path` (префикс `templates/`, маска
+    `**/conftest.py`), «CLAUDE.md\\x» (обратная косая, затем «x») защищён
+    и каноничен для `PurePosixPath` — без правила 1 все три дали бы
+    `None`. «./orchestrator/config.py» после нормализации совпал бы с файлом
+    пределов.
+
+    Ловит мутацию: правило 1 снято либо путь нормализуется перед сверкой —
+    «./orchestrator/config.py» допускается (`None`); запрет `\\` снят —
+    «CLAUDE.md\\x» допускается; `..` проверяется сверкой префикса —
+    «templates/../orchestrator/notes.py» допускается.
+
+    Группа: долгоживущий"""
+    assert hasattr(notes, "operator_commit_path_refusal"), \
+        "функции operator_commit_path_refusal ещё нет"
+    for rel in ("../gates.yaml", "/gates.yaml", "",
+                "templates/../orchestrator/notes.py", "../conftest.py",
+                "./orchestrator/config.py", ".github//workflows/ci.yml",
+                "CLAUDE.md\\x", "templates\\PLAN.md"):
+        assert notes.operator_commit_path_refusal(rel), repr(rel)
+
+
+def test_ac2_operator_commit_path_reads_protected_list_at_call_time(monkeypatch):
+    """Перечень защищённых путей читается в момент вызова.
+
+    «scripts/guard.py» с исходным перечнем отказан; после подмены
+    `config.PROTECTED_PATHS` перечнем с добавленным «scripts/» тот же путь
+    допущен.
+
+    Ловит мутацию: перечень скопирован в модуль `notes` при импорте (или
+    передан снимком) — после подмены «scripts/guard.py» по-прежнему
+    отказан.
+
+    Группа: долгоживущий"""
+    assert hasattr(notes, "operator_commit_path_refusal"), \
+        "функции operator_commit_path_refusal ещё нет"
+    assert notes.operator_commit_path_refusal("scripts/guard.py")
+    monkeypatch.setattr(config, "PROTECTED_PATHS",
+                        tuple(config.PROTECTED_PATHS) + ("scripts/",))
+    assert notes.operator_commit_path_refusal("scripts/guard.py") is None
+
+
+def test_ac3_limit_change_accepts_numeric_value_changes_and_comments():
+    """Смена числовых значений существующих констант допустима.
+
+    Пары: число с подчёркиванием и новый комментарий; выражение с
+    умножением и `float`; унарный минус; аннотированное присваивание.
+
+    Ловит мутацию: комментарии считаются кодом (сверка по тексту строк) —
+    первая пара отказана; числа внутри `32 * 1024` не маскируются —
+    вторая пара отказана; `AnnAssign` не учтён — четвёртая пара отказана.
+
+    Группа: долгоживущий"""
+    assert hasattr(notes, "limit_change_refusal"), \
+        "функции limit_change_refusal ещё нет"
+    pairs = (
+        ("A = 262_144\n",
+         "# подъём 03.12 для задачи X\nA = 458_752  # вернуть\n"),
+        ("B = 32 * 1024\nC = 1.5\n", "B = 64 * 1024\nC = 2.5\n"),
+        ("D = -1\n", "D = -2\n"),
+        ("E: int = 1\n", "E: int = 2\n"),
+    )
+    for old, new in pairs:
+        assert notes.limit_change_refusal(old.encode("utf-8"),
+                                          new.encode("utf-8")) is None, \
+            (old, new)
+
+
+def test_ac4_limit_change_refuses_everything_but_numeric_values():
+    """Любая правка, кроме смены чисел верхнего уровня, отказана.
+
+    Пары таблицы AC-4: новая, удалённая и переименованная константа,
+    нечисловые значения (кортеж, `bool`, строка, `None`), код, имя в
+    выражении, кодировка не utf-8 с `\\x0a` литералом в комментарии, `\\r`
+    внутри комментария, второй оператор в строке, цепное присваивание,
+    вызов, смена формы выражения, числа в теле функции, в условии `if`,
+    внутри вызова в значении и в присваиваниях не верхнего уровня.
+
+    Ловит мутацию: сравнение по строкам диффа вместо разбора — пара с `\\r`
+    проходит; разбор декодированного текста без сверки кодировки — пара
+    `unicode_escape` проходит; `bool` принят за число — «X = False»
+    проходит; маскируется любая константа — «S = "b"» и «N = 1» проходят;
+    числа маскируются во всём дереве (`ast.walk`) — пары с `return 2`,
+    `A > 2`, `int(2)` и `B = 2` внутри `if`/функции проходят.
+
+    Группа: долгоживущий"""
+    assert hasattr(notes, "limit_change_refusal"), \
+        "функции limit_change_refusal ещё нет"
+    pairs = (
+        (b"A = 1\n", b"A = 1\nN = 2\n"),
+        (b"A = 1\nB = 2\n", b"A = 1\n"),
+        (b"A = 1\n", b"A2 = 1\n"),
+        (b'T = ("a",)\n', b'T = ("a", "b")\n'),
+        (b"X = True\n", b"X = False\n"),
+        (b"A = 1\n", b"A = 1\ndef f():\n    return 0\n"),
+        (b"A = 1\n", b"A = B\n"),
+        # Последовательность «\x0a» — четыре знака литералом в комментарии:
+        # при кодировке unicode_escape она стала бы переводом строки.
+        (b"A = 1\n", b"# coding: unicode_escape\nA = 1  # \\x0aimport os\n"),
+        (b"A = 1\n", b"A = 1  # x\rimport os\n"),
+        (b"A = 1\n", b"A = 1; import os\n"),
+        (b"A = 1\n", b"A = B = 1\n"),
+        (b"A = 1\n", b"A = int(1)\n"),
+        (b"A = 1\n", b"A = 2**10\n"),
+        (b"A = 1\ndef f():\n    return 1\n", b"A = 1\ndef f():\n    return 2\n"),
+        (b"A = 1\nif A > 1:\n    pass\n", b"A = 1\nif A > 2:\n    pass\n"),
+        (b"F = int(1)\n", b"F = int(2)\n"),
+        (b'S = "a"\n', b'S = "b"\n'),
+        (b"N = None\n", b"N = 1\n"),
+        (b"A = 1\nif A:\n    B = 1\n", b"A = 1\nif A:\n    B = 2\n"),
+        (b"A = 1\ndef f():\n    B = 1\n", b"A = 1\ndef f():\n    B = 2\n"),
+    )
+    for old, new in pairs:
+        assert notes.limit_change_refusal(old, new), (old, new)
+
+
+def test_ac5_operator_commit_role_refused_first_before_parsing(no_role, monkeypatch,
+                                                              tmp_path):
+    """Под признаком роли команда отказывает первым действием.
+
+    Окно мержа, канарейка, БД и git подменены шпионами; команда зовётся
+    дважды — с полным верным набором аргументов и без аргументов вовсе.
+    Оба вызова — `SystemExit` с одним и тем же текстом, называющим
+    operator-commit; ни один шпион не вызван.
+
+    Ловит мутацию: рубеж роли стоит после разбора аргументов — вызов без
+    аргументов получает отказ разбора, и тексты двух вызовов расходятся;
+    рубеж стоит после git — шпион `in_repo` вызван.
+
+    Группа: долгоживущий"""
+    assert hasattr(notes, "cmd_operator_commit"), \
+        "команды operator-commit ещё нет"
+    assert hasattr(notes, "merge_window_reason"), \
+        "функции merge_window_reason ещё нет"
+    from orchestrator import canary
+    calls = []
+
+    def forbidden(*args, **kwargs):
+        calls.append(args)
+        raise AssertionError("обращение до конца разбора")
+
+    def git_spy(*args, **kwargs):
+        calls.append(args)
+        return None
+
+    monkeypatch.setattr(notes, "merge_window_reason", forbidden)
+    monkeypatch.setattr(canary, "live_run_note", forbidden)
+    monkeypatch.setattr(store, "db", forbidden)
+    monkeypatch.setattr(notes.gitcmd, "in_repo", git_spy)
+    monkeypatch.setattr(config, "ROOT", tmp_path)
+    source = tmp_path / "from"
+    (source / ".github" / "workflows").mkdir(parents=True)
+    (source / ".github" / "workflows" / "ci.yml").write_text(
+        "name: ci\n", encoding="utf-8")
+    monkeypatch.setenv(config.ARTEL_ROLE_ENV, "developer")
+    texts = []
+    for argv in (["--from", str(source), "--message", "основание",
+                  ".github/workflows/ci.yml"], []):
+        with contextlib.redirect_stdout(io.StringIO()), \
+                pytest.raises(SystemExit) as ctx:
+            notes.cmd_operator_commit(argv)
+        texts.append(str(ctx.value))
+    assert "operator-commit" in texts[0], texts
+    assert texts[0] == texts[1], texts
+    assert calls == []
+
+
+def test_ac5_operator_commit_parse_refusals_before_git_and_db(no_role, monkeypatch,
+                                                             tmp_path):
+    """Отказы разбора выходят до окна мержа, канарейки, БД и git.
+
+    Окно мержа, признак канарейки и `store.db` — шпионы, падающие при
+    вызове; `in_repo` — шпион, отдающий `None`. Каждый из одиннадцати
+    случаев разбора (основание `--during-canary`, пути, дубликат,
+    `--message`, `--from`, отсутствующий и не-UTF-8 файл) — `SystemExit`,
+    отказ пути называет путь, ни один шпион не вызван.
+
+    Ловит мутацию: дубликат пути проходит, пустой или пробельный
+    `--message` проходит, пропуск без путей или без `--from` — команда
+    доходит до окна мержа и шпион записывает вызов; проверка канарейки или
+    обращение к БД стоят до разбора — шпион вызван.
+
+    Группа: долгоживущий"""
+    assert hasattr(notes, "cmd_operator_commit"), \
+        "команды operator-commit ещё нет"
+    assert hasattr(notes, "merge_window_reason"), \
+        "функции merge_window_reason ещё нет"
+    from orchestrator import canary
+    calls = []
+
+    def forbidden(*args, **kwargs):
+        calls.append(args)
+        raise AssertionError("обращение до конца разбора")
+
+    def git_spy(*args, **kwargs):
+        calls.append(args)
+        return None
+
+    monkeypatch.setattr(notes, "merge_window_reason", forbidden)
+    monkeypatch.setattr(canary, "live_run_note", forbidden)
+    monkeypatch.setattr(store, "db", forbidden)
+    monkeypatch.setattr(notes.gitcmd, "in_repo", git_spy)
+    monkeypatch.setattr(config, "ROOT", tmp_path)
+    ci = ".github/workflows/ci.yml"
+    source = tmp_path / "from"
+    (source / ".github" / "workflows").mkdir(parents=True)
+    (source / ci).write_text("name: ci\n", encoding="utf-8")
+    broken = tmp_path / "broken"
+    (broken / ".github" / "workflows").mkdir(parents=True)
+    (broken / ci).write_bytes(b"name: \xff\xfe ci\n")
+    plain_file = tmp_path / "plain.txt"
+    plain_file.write_text("x\n", encoding="utf-8")
+    src = str(source)
+    cases = (
+        ("--during-canary без основания",
+         ["--from", src, "--message", "m", ci, "--during-canary"], None),
+        ("нет путей", ["--from", src, "--message", "m"], None),
+        ("незащищённый путь",
+         ["--from", src, "--message", "m", "orchestrator/notes.py"],
+         "orchestrator/notes.py"),
+        ("путь дважды", ["--from", src, "--message", "m", ci, ci], None),
+        ("нет --message", ["--from", src, ci], None),
+        ("пустой --message", ["--from", src, "--message", "", ci], None),
+        ("пробельный --message", ["--from", src, "--message", "   ", ci], None),
+        ("нет --from", ["--message", "m", ci], None),
+        ("--from — файл", ["--from", str(plain_file), "--message", "m", ci],
+         None),
+        ("файла нет в --from",
+         ["--from", src, "--message", "m", "pyproject.toml"], None),
+        ("файл не в UTF-8", ["--from", str(broken), "--message", "m", ci],
+         None),
+    )
+    for name, argv, must_name in cases:
+        with contextlib.redirect_stdout(io.StringIO()), \
+                pytest.raises(SystemExit) as ctx:
+            notes.cmd_operator_commit(argv)
+        text = str(ctx.value)
+        assert text and text != "0", (name, text)
+        if must_name is not None:
+            assert must_name in text, (name, text)
+        assert calls == [], (name, calls)
+
+
+def test_ac6_operator_commit_merge_gate_task_closes_command(schema_root, no_role,
+                                                            monkeypatch, tmp_path):
+    """Задача артели в `merge_gate` закрывает команду до git.
+
+    Песочница `schema_root`: одна задача артели в `merge_gate`. Причина
+    `merge_window_reason()` на этом состоянии БД называет задачу; отказ
+    команды содержит ту же строку; шпион `in_repo` не вызван.
+
+    Ловит мутацию: окно мержа не сверяется — команда доходит до git, шпион
+    вызван, отказ «не рабочее дерево git» вместо причины окна.
+
+    Группа: долгоживущий"""
+    assert hasattr(notes, "cmd_operator_commit"), \
+        "команды operator-commit ещё нет"
+    assert hasattr(notes, "merge_window_reason"), \
+        "функции merge_window_reason ещё нет"
+    calls = []
+
+    def git_spy(*args, **kwargs):
+        calls.append(args)
+        return None
+
+    ci = ".github/workflows/ci.yml"
+    source = tmp_path / "from"
+    (source / ".github" / "workflows").mkdir(parents=True)
+    (source / ci).write_text("name: ci\n", encoding="utf-8")
+    insert_task_in_state("merge_gate", "T-GATE")
+    reason = notes.merge_window_reason()
+    assert reason and "T-GATE" in reason, reason
+    # Первые `store.db()` песочницы засевают счётчики задач по git клона —
+    # это подготовка БД, не команда: шпион ставится после неё.
+    monkeypatch.setattr(notes.gitcmd, "in_repo", git_spy)
+    with contextlib.redirect_stdout(io.StringIO()), \
+            pytest.raises(SystemExit) as ctx:
+        notes.cmd_operator_commit(["--from", str(source), "--message", "m", ci])
+    assert reason in str(ctx.value), str(ctx.value)
+    assert calls == []
+
+
+def test_ac6_operator_commit_live_merge_lock_holder_closes_command(
+        schema_root, no_role, monkeypatch, tmp_path):
+    """Живой держатель мьютекса мержа задачи артели закрывает команду до git.
+
+    Песочница `schema_root`: задача артели вне `merge_gate` (`done`) и
+    живой держатель мьютекса с ней. Причина `merge_window_reason()` называет
+    задачу держателя; отказ команды содержит ту же строку; шпион `in_repo`
+    не вызван.
+
+    Ловит мутацию: мьютекс мержа не учитывается (сверяются только состояния
+    задач) — команда доходит до git, шпион вызван.
+
+    Группа: долгоживущий"""
+    assert hasattr(notes, "cmd_operator_commit"), \
+        "команды operator-commit ещё нет"
+    assert hasattr(notes, "merge_window_reason"), \
+        "функции merge_window_reason ещё нет"
+    calls = []
+
+    def git_spy(*args, **kwargs):
+        calls.append(args)
+        return None
+
+    ci = ".github/workflows/ci.yml"
+    source = tmp_path / "from"
+    (source / ".github" / "workflows").mkdir(parents=True)
+    (source / ci).write_text("name: ci\n", encoding="utf-8")
+    insert_task_in_state("done", "T-LOCK")
+    set_live_merge_lock("T-LOCK")
+    reason = notes.merge_window_reason()
+    assert reason and "T-LOCK" in reason, reason
+    # Первые `store.db()` песочницы засевают счётчики задач по git клона —
+    # это подготовка БД, не команда: шпион ставится после неё.
+    monkeypatch.setattr(notes.gitcmd, "in_repo", git_spy)
+    with contextlib.redirect_stdout(io.StringIO()), \
+            pytest.raises(SystemExit) as ctx:
+        notes.cmd_operator_commit(["--from", str(source), "--message", "m", ci])
+    assert reason in str(ctx.value), str(ctx.value)
+    assert calls == []
+
+
+def test_ac6_operator_commit_in_dev_task_reaches_worktree_check(
+        schema_root, no_role, monkeypatch, tmp_path):
+    """Задача артели в `in_dev` команду не закрывает: она доходит до git.
+
+    Песочница `schema_root`: одна задача артели в `in_dev` (состояние окна
+    тишины, но не окна мержа). Первое обращение к git — проверка рабочего
+    дерева `--from` — получает `None` от шпиона; отказ называет «не рабочее
+    дерево git».
+
+    Ловит мутацию: вместо окна мержа взято окно тишины целиком — `in_dev`
+    закрывает команду, шпион не вызван; первым обращением к git идёт fetch
+    — отказ иной, не «не рабочее дерево git».
+
+    Группа: долгоживущий"""
+    assert hasattr(notes, "cmd_operator_commit"), \
+        "команды operator-commit ещё нет"
+    calls = []
+
+    def git_spy(*args, **kwargs):
+        calls.append(args)
+        return None
+
+    ci = ".github/workflows/ci.yml"
+    source = tmp_path / "from"
+    (source / ".github" / "workflows").mkdir(parents=True)
+    (source / ci).write_text("name: ci\n", encoding="utf-8")
+    insert_task_in_state("in_dev", "T-DEV")
+    # Первые `store.db()` песочницы засевают счётчики задач по git клона —
+    # это подготовка БД, не команда: шпион ставится после неё.
+    monkeypatch.setattr(notes.gitcmd, "in_repo", git_spy)
+    with contextlib.redirect_stdout(io.StringIO()), \
+            pytest.raises(SystemExit) as ctx:
+        notes.cmd_operator_commit(["--from", str(source), "--message", "m", ci])
+    assert "не рабочее дерево git" in str(ctx.value), str(ctx.value)
+    assert calls != []
+
+
+def test_ac7_operator_commit_live_canary_needs_reason_and_journals_it(
+        schema_root, no_role, monkeypatch, tmp_path):
+    """Живая канарейка: без основания — отказ, с основанием — одна запись журнала.
+
+    Песочница `schema_root`, признак канарейки подменён. Без
+    `--during-canary` — отказ, называющий канарейку, до git. С основанием —
+    команда доходит до git (шпион `in_repo`, отказ рабочего дерева), а в
+    журнале пульта ровно одна запись `canary.DURING_CANARY_ACTION`,
+    подробность называет operator-commit и основание.
+
+    Ловит мутацию: канарейка не сверяется — без флага команда доходит до
+    git, шпион вызван; основание не пишется в журнал — записей ноль.
+
+    Группа: долгоживущий"""
+    assert hasattr(notes, "cmd_operator_commit"), \
+        "команды operator-commit ещё нет"
+    from orchestrator import canary
+    calls = []
+
+    def git_spy(*args, **kwargs):
+        calls.append(args)
+        return None
+
+    ci = ".github/workflows/ci.yml"
+    source = tmp_path / "from"
+    (source / ".github" / "workflows").mkdir(parents=True)
+    (source / ci).write_text("name: ci\n", encoding="utf-8")
+    # Первые `store.db()` песочницы засевают счётчики задач по git клона —
+    # это подготовка БД, не команда: шпион ставится после неё.
+    store.db()
+    monkeypatch.setattr(notes.gitcmd, "in_repo", git_spy)
+    monkeypatch.setattr(canary, "live_run_note",
+                        lambda *args, **kwargs: "идёт канарейка R1 на abcdef0")
+    with contextlib.redirect_stdout(io.StringIO()), \
+            pytest.raises(SystemExit) as ctx:
+        notes.cmd_operator_commit(["--from", str(source), "--message", "m", ci])
+    assert "идёт канарейка R1" in str(ctx.value), str(ctx.value)
+    assert calls == []
+    with contextlib.redirect_stdout(io.StringIO()), \
+            pytest.raises(SystemExit):
+        notes.cmd_operator_commit(["--from", str(source), "--message", "m",
+                                   "--during-canary", "основание", ci])
+    rows = store.db().execute(
+        "SELECT detail FROM steps WHERE action = ?",
+        (canary.DURING_CANARY_ACTION,)).fetchall()
+    assert len(rows) == 1, rows
+    assert "operator-commit" in rows[0][0], rows
+    assert "основание" in rows[0][0], rows
+    assert calls != []
+
+
+def test_ac8_dispatcher_routes_operator_commit_outside_role_only(no_role,
+                                                                monkeypatch,
+                                                                tmp_path):
+    """Диспетчер передаёт хвост аргументов команде; под ролью — отказ.
+
+    `config.ROOT` подменён на временный каталог (иначе диспетчер отказывает
+    по признаку рабочей копии git), `notes.cmd_operator_commit` — шпион.
+    Без роли шпион получает хвост `--message m x`; под признаком роли —
+    `SystemExit`, шпион больше не вызван.
+
+    Ловит мутацию: команда не зарегистрирована в таблице диспетчера —
+    «Неизвестная команда», шпион не вызван; команда внесена в белый список
+    роли — под ролью шпион вызван второй раз.
+
+    Группа: долгоживущий"""
+    assert hasattr(notes, "cmd_operator_commit"), \
+        "команды operator-commit ещё нет"
+    import sys
+    from orchestrator import artel
+    calls = []
+    monkeypatch.setattr(notes, "cmd_operator_commit",
+                        lambda argv: calls.append(list(argv)))
+    monkeypatch.setattr(config, "ROOT", tmp_path)
+    monkeypatch.setattr(sys, "argv",
+                        ["artel.py", "operator-commit", "--message", "m", "x"])
+    artel.main()
+    assert calls == [["--message", "m", "x"]]
+    monkeypatch.setenv(config.ARTEL_ROLE_ENV, "developer")
+    with contextlib.redirect_stdout(io.StringIO()), pytest.raises(SystemExit):
+        artel.main()
+    assert calls == [["--message", "m", "x"]]
