@@ -3,95 +3,79 @@ task: 01M91HJWSKEQRK9F21A8Q7N3ZY
 type: review
 author_role: reviewer
 status: approved
-iteration: 1
+iteration: 2
 schema_version: 5
 ---
 
 # REVIEW: окончательный цвет CI main после слияния — `merge_ci_watch`, `settle` в `auto` и надзоре эпика, алерт `merge.main_ci`
 
+## Что изменилось с итерации 1
+- Код зоны после итерации 1 не менялся: `git diff 3e3b58c0a HEAD` по шести
+  файлам зоны пуст. Новые коммиты — подтяжка main `4ced1c29d` (пин
+  `fdb6a3ff2` — предок `origin/main`) и регенерация карты `4c529bf6f`.
+- `orchestrator/measure.py`, `orchestrator/measure_plug.py`,
+  `tests/test_measure.py` и `tests/test_measure_plug.py` в diff пакета
+  взялись из устаревшего локального `main` (`f68d1b868`). Это код задачи
+  01M90M6KC2NZYE60J7VGYSK2H7, он пришёл с пином. Против пина
+  `git diff fdb6a3ff2 HEAD --stat` показывает ровно файлы зоны и карту:
+  чужих файлов в задаче нет.
+
 ## Фаза A — план
-- Таблица покрытия PLAN.md полна: требования 1–10 привязаны к шагам 1–4.
-- Шаги размера MR (схема, `store`, модуль, подключение). Проверка — шаг 5.
-- Подход согласован с архитектурой: SQL только в `store`, литерал DDL в
-  `SCHEMA` и `migrate` по образцу `SUITE_COSTS_DDL`. Общая обёртка
-  `_merge_ci_transaction` — помощник внутри `store`, не новая абстракция
-  вне его.
-- «Влияние на систему» сходится с diff: тронуты ровно 5 файлов зоны и новый
-  `tests/test_merge_ci.py`. Существующие `tests/`, `gates.yaml`,
-  `.github/`, `_refuse_if_main_red` не тронуты. Откат — revert, таблица
-  `IF NOT EXISTS` безвредна.
+- Таблица покрытия полна: требования 1–10 привязаны к шагам 1–4. Шаг 6
+  описывает возврат с приёмки, он сходится с историей ветки: подтяжка, затем
+  карта.
+- Шаги имеют размер MR. Подход согласован с архитектурой: SQL только в
+  `store`, литерал DDL лежит в `SCHEMA` и `migrate`.
+- «Влияние на систему» сходится с diff против пина.
 
 ## Соответствие SPEC
 
 | Требование | Вердикт | Комментарий |
 |---|---|---|
-| 1 | OK | `schema.py`: `MERGE_CI_WATCH_DDL` дословно по требованию, стоит в `SCHEMA` (после `SUITE_COSTS_DDL`) и в `migrate`. |
-| 2 | OK | `store.py` `_merge_ci_transaction`: `commit` при `in_transaction`, затем `BEGIN IMMEDIATE`. На любом исключении — `rollback` и проброс. `False` — тоже откат. Запись журнала — своя вставка `_merge_ci_journal` с колонками `target` (`task_target`), `ts` (`now()`) и `session_id` (`resolve_session_id(None)`), без `journal`. Повтор sha: `INSERT OR IGNORE` + `rowcount != 1` → `False` → откат, журнал не пишется. `merge_ci_due`: SELECT и UPDATE `last_read_at` внутри одной транзакции `BEGIN IMMEDIATE` — атомарность, которую SPEC поручил ревью по коду, есть. `merge_ci_finish`: непустой `outcome` → `False` → откат. |
-| 3 | OK | Константы дословны (сверены с AC-1). Сравнения с `config.DEFAULT_TARGET` нет, кроме проекта алерта. |
-| 4 | OK | `verdict` и `final_detail` по букве. `FINAL_LIMIT_SEC // 60` берётся в момент вызова (имя модуля, не захваченное значение). |
-| 5 | OK | `read_colour` → `ci.main_line_status(sha)`, `except Exception` → `MAIN_UNKNOWN` с `str(exc)` в `note`. `KeyboardInterrupt` не перехватывается. |
-| 6 | OK | `record_merge`: пустой sha — `journal` `NOT_GREEN_ACTION` + `EMPTY_HEAD_DETAIL` + алерт `incident`. Иначе — `merge_ci_watch_add` с деталью — полным sha. |
-| 7 | OK | `settle`: границы через `store.now()` ± константы в формате `store.now`. Нет строк — пустой перечень без чтения. `late` → `merge_ci_late`. Исход — `merge_ci_finish`; алерт только при `True` и не зелёном. `except Exception` → `warning` `FAILURE_MESSAGE: <класс>`, сбой самого `raise_alert` глушится. Вывода нет, состояния модуля нет. |
-| 8 | OK | `fsm_merge_gate._await_main_ci:793` — `record_merge(conn, task_id, head)` после прежних `journal`/`print`, во всех пяти ветках первого чтения. Внешний проект отсечён ранним `return` выше (`:772`). Нового чтения, паузы или `settle` в `approve` нет. |
-| 9 | OK | `auto._auto_cycle`: `settle` первой строкой тела `while` (до `_stop_requested` и ветви `verifying`) и после цикла перед `auto_stop_advice`. `_supervise`: сразу после `memory.poll += 1`, до `_epic_stop_requested` и, значит, до `_epic_sleep`. Возврат не печатается и в журнал не пишется. Мутацию «запись о вызове постоянным текстом» SPEC поручил ревью: записи нет. |
-| 10 | OK | `_refuse_if_main_red`, `pin-update`, `doctor`, стоп-кран не тронуты. Алерт ничего не блокирует. `record_merge` — только у проекта пульта. |
-
-Тесты: `tests/test_merge_ci.py` — три функции pytest. Первое утверждение
-каждой — `find_spec`, следом `hasattr`. Входы литеральные, у каждой
-функции есть заявка «Ловит мутацию: …» с наблюдаемым расхождением. Группа
-в докстринге — «долгоживущий». Заявки сверены временными мутациями (см.
-«Проверено исполнением»): все пять названных мутаций краснят тест.
-Существующие тесты `tests/` не изменены: diff `tests/` — только новый
-файл. Раздел «Изменённые утверждения» пуст, находок под мандатом 0.
+| 1 | OK | `MERGE_CI_WATCH_DDL` дословный, стоит в `SCHEMA` и в `migrate`. |
+| 2 | OK | `_merge_ci_transaction`: `commit` при `in_transaction`, затем `BEGIN IMMEDIATE`. На исключении — `rollback` и проброс, `False` тоже откатывает. Своя вставка в `steps` через `_merge_ci_journal`: заполнены `target`, `ts` и `session_id`. В `merge_ci_due` выбор и отметка идут одной транзакцией: атомарность проверена по коду. |
+| 3 | OK | Константы дословные. |
+| 4 | OK | `verdict` и `final_detail` написаны по букве, `FINAL_LIMIT_SEC // 60` берётся в момент вызова. |
+| 5 | OK | Есть `except Exception` с переводом в `MAIN_UNKNOWN`, `BaseException` не перехватывается. |
+| 6 | OK | Пустой sha: запись журнала и `incident`, строки в таблице нет. |
+| 7 | OK | `settle` по букве: нет вывода, нет состояния модуля, `warning` по имени класса, сбой самого `raise_alert` заглушён. |
+| 8 | OK | `fsm_merge_gate._await_main_ci` вызывает `record_merge` после прежней записи и `print` во всех ветках. Внешний проект отсечён ранним `return`. |
+| 9 | OK | `_auto_cycle` вызывает `settle` в начале прохода и перед финальной остановкой, `_supervise` — сразу после `memory.poll += 1`. Перечень не печатается и в журнал не пишется. |
+| 10 | OK | Существующие гейты не тронуты, существующие `tests/` не изменены. |
 
 ## Замечания
 Нет замечаний уровня blocker, major или minor.
 
-Наблюдение для Оператора (не замечание разработчику): подключение
-`settle` в `auto`/`_supervise` и `record_merge` в `_await_main_ci` держат
-только разовые AC-4/AC-5 планки. После мержа их не сторожит ни один тест
-`tests/`: удаление строки `merge_ci.settle(conn)` из `auto.py` CI не
-заметит. Это выбор SPEC (тесты закрытых функций — разовые), одобренный на
-гейте. Если сторож нужен, его стоит завести отдельной задачей.
+Наблюдение для Оператора (повтор итерации 1, не замечание разработчику):
+подключение в `auto`/`_supervise`/`_await_main_ci` держат только разовые
+AC-4 и AC-5. После мержа его не сторожит ни один тест `tests/`. Так выбрала
+SPEC, Оператор одобрил это на гейте.
 
 ## Реестр замечаний
 
 | id | статус | файл/строка | суть | последствие | решение |
 |---|---|---|---|---|---|
 
-Записей нет: замечаний в итерации 1 не заведено.
+Записей нет: ни в итерации 1, ни в итерации 2 замечаний не заведено.
 
 ## Вердикт
 approved
 
 ## Проверено исполнением
+- `git diff 3e3b58c0a HEAD -- <6 файлов зоны>` — пусто: код с итерации 1 не менялся.
+- `git diff fdb6a3ff2 HEAD --stat`: изменены только файлы зоны и `docs/codebase-map.md`.
+- `git merge-base --is-ancestor fdb6a3ff2 origin/main` — истина.
 - `python3 -m pytest tests/test_merge_ci.py -p no:cacheprovider -q` — 3 passed.
-- `artel.py plank-run 01M91HJWSKEQRK9F21A8Q7N3ZY` — планка AC-4, AC-5,
-  AC-7: 3 passed, код выхода pytest 0.
-- `python3 scripts/codebase_map.py`, затем `git diff -- docs/codebase-map.md`:
-  расхождение только в `built_at_sha`, карта свежа; изменение откатил.
-- Временные мутации, после каждой — прогон `tests/test_merge_ci.py`, код
-  тут же возвращался (`git status` чистый):
-  - нет `rollback` в `_merge_ci_transaction` (точное место, `store.py:790`) — 1 failed (`assert not conn.in_transaction`);
-  - нет `commit` перед `BEGIN IMMEDIATE` — 1 failed;
-  - алерт и перечень без проверки «`merge_ci_finish` вернула `True`» — 1 failed;
-  - `recorded_at<?` вместо `<=?` — 1 failed;
-  - «timeout» после одного позднего чтения — 2 failed.
-  Первая попытка мутации отката сработала ложно: замена «первого
-  вхождения» попала в другой `except BaseException` файла `store.py`
-  (строки 175/214/570/790). Её перезапуск по точному месту покраснел.
-- Опыт на Python 3.13.12 / SQLite 3.51.0: после `RAISE(ABORT)` в триггере
-  транзакция остаётся открытой, и `commit` без отката фиксирует первую
-  запись. Подтверждает, что откат в `_merge_ci_transaction` нужен.
+- `artel.py plank-run 01M91HJWSKEQRK9F21A8Q7N3ZY` — 3 passed, код выхода 0.
+- `python3 scripts/codebase_map.py`, затем `git diff -- docs/codebase-map.md`
+  без строк `built_at_sha` — пусто, карта свежая. Изменение откатил.
+- Временная мутация: удалил `merge_ci.settle(conn)` из `_supervise`
+  (якорь с `count == 1`), прогнал `plank-run` — 1 failed, 2 passed (AC-5
+  ловит). Код вернул, `git status` чистый.
 
 ## Предложения системе
-- Приём «временная мутация» (skills/review-checklist.md): правка через
-  `str.replace(..., 1)` в файле с повторяющимися блоками (`store.py`, 4×
-  `except BaseException: conn.rollback()`) молча мутирует не ту функцию и
-  даёт ложное «мутация выжила». Стоит добавить в скил: якорь мутации
-  проверять `count(...) == 1`.
-- Свойства подключения в закрытых функциях (`_await_main_ci`, `_auto_cycle`,
-  `_supervise`) по правилу «долгоживущий тест — только открытые имена»
-  остаются без сторожа после мержа (здесь AC-4/AC-5 — разовые). Это класс
-  для ADR-0018/0033: нужна легальная форма долгоживущего теста
-  подключения.
+- Пакет ревью строит diff от локального `main`, который отстал от пина
+  подтяжки (`f68d1b868` против `fdb6a3ff2` в `origin/main`). Поэтому в
+  diff попали 4 файла чужой задачи (`measure*`, около 2000 строк). Пакету
+  стоит брать базой пин подтяжки или `origin/main`
+  (`orchestrator/role_prompt.py`/сборка пакета ревьювера).
