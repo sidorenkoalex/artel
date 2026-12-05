@@ -452,7 +452,8 @@ class NoAnswerFlagReturnsTest(NoAnswerSandbox):
                       self.rng.choice(("in_dev", None)))
         rows_before = len(self.rows())
 
-        out, _code, error = self.main("approve", self.TASK, NO_ANSWER_FLAG)
+        out, _code, error = self.main("approve", self.TASK, NO_ANSWER_FLAG,
+                                      "конфликт разобран вручную")
 
         self.assertIsNone(error, self.why(f"исключение {error}\n{out}"))
         self.assert_returned("in_dev", out, rows_before)
@@ -463,6 +464,10 @@ class NoAnswerFlagReturnsTest(NoAnswerSandbox):
                  and detail in f"{r['action']} {r['detail'] or ''}"]
         self.assertTrue(noted, self.why(
             f"нет записи Оператора с текстом эскалации «{detail}»:\n{self.dump()}"))
+        self.assertTrue(
+            any("основание: конфликт разобран вручную" in (r["detail"] or "")
+                for r in noted),
+            self.why(f"запись Оператора без основания:\n{self.dump()}"))
 
         events = self.run_auto_until_first_step()
 
@@ -498,7 +503,7 @@ class NoAnswerFlagKeepsBaselineTest(NoAnswerSandbox):
         marker = self.rng.choice((fsm.ARTIFACT_ESCALATION_ROLE_STEP_MARKER, None))
         self.escalate(f"вопрос роли {self.token()}: {self.words()}", marker, back_from)
         store.update_task(store.db(), self.TASK, answer_baseline=k)
-        variants = [(), (NO_ANSWER_FLAG,)]
+        variants = [(), (NO_ANSWER_FLAG, "конфликт разобран вручную")]
         self.rng.shuffle(variants)
         for flags in variants:
             with self.subTest(flags=flags, k=k, marker=bool(marker), зерно=self.seed):
@@ -577,7 +582,8 @@ class NoAnswerFlagOutsideEscalatedTest(NoAnswerSandbox):
             with self.subTest(state=state, зерно=self.seed):
                 self.set_state(state)
 
-                out, _code, error = self.main("approve", self.TASK, NO_ANSWER_FLAG)
+                out, _code, error = self.main("approve", self.TASK, NO_ANSWER_FLAG,
+                                              "конфликт разобран вручную")
 
                 self.assertIsNone(error, self.why(f"{state}: исключение {error}\n{out}"))
                 self.assertEqual(state, self.state(), self.why(
@@ -614,6 +620,8 @@ class AdviceAfterMarkedEscalationTest(NoAnswerSandbox):
 
         self.assertTrue(NO_ANSWER_FLAG in hint or ANSWER_COMMAND.search(hint),
                         self.why(f"с меткой: нет флага и команды answer: {hint}"))
+        self.assertIn(f'{NO_ANSWER_FLAG} "<основание>"', hint,
+                      self.why(f"с меткой: флаг без основания: {hint}"))
         self.assertEqual([], bare_approve(hint, self.TASK),
                          self.why(f"с меткой: голый approve: {hint}"))
 
@@ -680,6 +688,8 @@ class AdviceAfterMarkedEscalationTest(NoAnswerSandbox):
             f"остановка не по серии конфликтов:\n{out}"))
         self.assertTrue(NO_ANSWER_FLAG in hint or ANSWER_COMMAND.search(hint),
                         self.why(f"нет флага и команды answer: {hint}"))
+        self.assertIn(f'{NO_ANSWER_FLAG} "<основание>"', hint,
+                      self.why(f"флаг без основания: {hint}"))
         self.assertEqual([], bare_approve(hint, self.TASK),
                          self.why(f"голый approve: {hint}"))
 

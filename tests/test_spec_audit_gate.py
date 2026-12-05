@@ -48,7 +48,7 @@ class AutoStopVerdictTest(_AuditJournalTest):
         self.verdict("fail")
         reason, hint = auto.auto_stop_advice(self.conn, TASK, "spec_gate")
         self.assertIn("вердикт fail", reason)
-        self.assertIn(spec_audit.ACCEPT_FAIL_FLAG, hint)
+        self.assertIn(f'{spec_audit.ACCEPT_FAIL_FLAG} "<основание>"', hint)
 
         self.verdict("pass")
         reason, hint = auto.auto_stop_advice(self.conn, TASK, "spec_gate")

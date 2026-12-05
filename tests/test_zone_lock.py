@@ -309,7 +309,7 @@ class ZoneLockTest(TaskSeededTmpRootTest):
         self.seed_other("in_dev", "a/b")
         store.journal(store.db(), self.TASK, "system", "state -> in_dev", "")
 
-        zone_lock.cmd_zone_release(self.TASK)
+        zone_lock.cmd_zone_release(self.TASK, "держатель завис")
 
         self.assertIsNone(zone_lock.blocking_conflict(
             store.db(), self.TASK, self.get_task()))
@@ -322,7 +322,7 @@ class ZoneLockTest(TaskSeededTmpRootTest):
         self.set_own_zones("a/b")
         occupier = self.seed_other("in_dev", "a/b")
         self._mark_already_started(occupier)
-        zone_lock.cmd_zone_release(self.TASK)
+        zone_lock.cmd_zone_release(self.TASK, "держатель завис")
         store.journal(store.db(), self.TASK, "system",
                      "state -> tests_writing", "")
 
@@ -338,19 +338,20 @@ class ZoneLockTest(TaskSeededTmpRootTest):
         `RELEASE_ACTION` актором `operator` со словом «риск» в деталях —
         требование 6 обязывает пометку «осознанный риск», не тихое
         снятие."""
-        out = capture(zone_lock.cmd_zone_release, self.TASK)
+        out = capture(zone_lock.cmd_zone_release, self.TASK, "держатель завис")
 
         tail = store.task_steps(store.db(), self.TASK)[-1]
         self.assertEqual(tail["actor"], "operator")
         self.assertEqual(tail["action"], zone_lock.RELEASE_ACTION)
         self.assertIn("риск", tail["detail"])
+        self.assertIn("основание: держатель завис", tail["detail"])
         self.assertIn(self.TASK, out)
 
     def test_cmd_zone_release_resolves_prefix(self):
         """Ловит мутацию: `cmd_zone_release` не резолвит короткий префикс
         id через `store.resolve_task_id` — команда падает или пишет в
         журнал несуществующей задачи вместо `self.TASK`."""
-        capture(zone_lock.cmd_zone_release, "T00")
+        capture(zone_lock.cmd_zone_release, "T00", "держатель завис")
 
         tail = store.task_steps(store.db(), self.TASK)[-1]
         self.assertEqual(tail["action"], zone_lock.RELEASE_ACTION)

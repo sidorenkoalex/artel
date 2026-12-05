@@ -691,7 +691,7 @@ class Pult:
             self.set_state(holder, "spec_writing", actor="operator")
         elif kind == "zone-release":
             for task in waiting:
-                self.ok("zone-release", task)
+                self.ok("zone-release", task, "--reason", "держатель завис")
         else:
             self.set_state(holder, "awaiting_human")
 
