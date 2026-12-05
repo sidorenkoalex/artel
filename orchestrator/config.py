@@ -313,6 +313,10 @@ SUITE_DURATION_RATIO = 0.6
 # доля предела, с которой строка `doctor` «suite-cost» предупреждает, и
 # доля, с которой она поднимает алерт `suite.cost`.
 SUITE_COST_CI_LIMIT_SEC = 2400
+# Цель длительности задания полного набора CI (поправка 02.12.2026 к
+# ADR-0033, А7): строка `doctor` «цель CI:» и оповещение `suite.goal` —
+# те же доли предупреждения и тревоги, но от цели, а не от предела.
+SUITE_COST_CI_GOAL_SEC = 600
 SUITE_COST_WARN_RATIO = 0.75
 SUITE_COST_ALERT_RATIO = 0.85
 # Предел ожидания замка полных прогонов машины прогоном гейта пульта (SPEC
@@ -1097,7 +1101,7 @@ AUTO_STOP_BUDGET = ("эскалация по бюджету — нужен Оп�
 ESCALATED_ROLE_STEP_HINT = (
     "ответь роли: artel.py answer {id} <файл-с-ответом>, затем approve "
     "той же задачи; снять эскалацию без ответа: "
-    "artel.py approve {id} --no-answer")
+    'artel.py approve {id} --no-answer "<основание>"')
 AUTO_STOP_ESCALATED_ROLE_STEP = (
     "эскалация «нужен шаг роли» без ответа — нужен Оператор",
     "разберись: artel.py log {id}; " + ESCALATED_ROLE_STEP_HINT + "; "
@@ -1126,7 +1130,8 @@ AUTO_STOP_PAUSE = ("задача на паузе",
 # подсказка на явное снятие Оператором.
 AUTO_STOP_ZONE_WAIT = ("ждёт зоны",
                       "artel.py status  (кто держит зону) — дождись мержа/"
-                      "kill занявшей задачи либо artel.py zone-release {id}; "
+                      "kill занявшей задачи либо artel.py zone-release {id} "
+                      '--reason "<основание>"; '
                       + _BOTH_COMMANDS)
 
 # Штатное ожидание зоны внутри `auto` (SPEC 01M1VBEAWZW4EBZHKMGNBBK648,

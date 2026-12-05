@@ -35,7 +35,8 @@ spec_auditor: задача с ТЗ уходит из `spec_writing` на гей�
 него. Вердикт `SPEC-AUDIT.md`: pass/concerns — на гейт, fail — возврат
 аналитику (не больше двух за жизнь задачи), затем гейт с этим вердиктом.
 `approve` на гейте при последнем вердикте fail требует флага
-`--accept-audit-fail`; `spec-audit <id>` возвращает задачу с гейта SPEC на
+`--accept-audit-fail "<основание>"` (основание видно в журнале записью
+о принятии fail); `spec-audit <id>` возвращает задачу с гейта SPEC на
 повторный аудит (в том числе задачу без ТЗ).
 
 `approve` из escalated возвращает задачу в in_dev, а если эскалировал упавший
@@ -186,7 +187,8 @@ workspace, tasks, knowledge, logs). БД одна на все проекты: с
   hook-migrate inspect|apply|restore --client codex|claude --config <path>
                [--backup <path>] [--verified] [--json] |
   approve <id> [sha] [--accept-red "<основание>"] [--fixes-main "<основание>"]
-           [--fresh-suite] [--no-answer] [--accept-audit-fail]
+           [--fresh-suite] [--no-answer "<основание>"]
+           [--accept-audit-fail "<основание>"]
            [--during-canary "<основание>"] [--as-epic] [--note <файл>] |
   reject <id> "<причина>" | reject <id> --decision <файл> | spec-audit <id> |
   verify-ok <id> <имя> <sha> "<итог>" | verify-fail <id> <имя> "<причина>" |
@@ -233,7 +235,8 @@ workspace, tasks, knowledge, logs). БД одна на все проекты: с
   mr-sync [<id>…] | mr-sync <id> --confirm [--by-content] |
   knowledge <id> <путь>[::<символ>]|::<символ> | task-rm <id> <путь>… |
   forge-probe <проект> [--ref <ветка> | --sha <sha>] [--job <имя>] |
-  pin --to [<sha>] | zone-release <id> | zone-reorder <id1> <id2> ... |
+  pin --to [<sha>] | zone-release <id> --reason "<основание>" |
+  zone-reorder <id1> <id2> ... |
   venv-sync | note (копилка|бэклог|очередь) --text "<строка>" |
   note --append <ключ> --text "<текст>" | note --flush |
   note --pending | note --drop-pending <id> |
@@ -241,6 +244,8 @@ workspace, tasks, knowledge, logs). БД одна на все проекты: с
   doc-commit <путь-в-репозитории> --from <файл> --message "<основание>"
              [--accept-red "<основание>"] |
   doc-commit --flush |
+  operator-commit --from <каталог> --message "<основание>"
+                  [--during-canary "<основание>"] <путь> [<путь> ...] |
   watch [--tasks <id>[,<id>...]] [--mine] [--all] [--observation <id>]
         [--notify] [--takeover]
         [--events <класс>[,...]]
@@ -296,6 +301,15 @@ models.yaml) гоняет перед отправкой на дереве с у�
 Набор красный или не запустился вовсе — отказ, называющий упавшие тесты,
 без коммита и без удержанной записи; с флагом коммит проходит, а путь и
 основание уходят в журнал пульта. Пути `docs/**` набор не гоняют.
+
+`operator-commit --from <каталог> --message "<основание>" <путь> …` (SPEC
+01M90APXCSQYXW90SMAVX93FK9) — коммит Оператора в защищённые пути и подъём
+числовых пределов `orchestrator/config.py` (ADR-0002, каналы 4 и 6).
+`--from` — корень рабочего дерева git от origin/main с незакоммиченной
+правкой. Все пути уходят одним коммитом «оператор: <основание>» после
+сверки свежести каждого пути, окна мержа и канарейки и зелёного полного
+набора tests/ во временной рабочей копии клона; обхода красного набора и
+удержания записи нет. Пути `doc-commit` эта команда не принимает.
 
 `admit <роль> <модель> --basis "<основание>"` (SPEC
 01M3YCHP14179R32SFJVKQB32G) — допуск пары «роль — модель» в разделе
@@ -467,8 +481,9 @@ COMMON_ZONES`) отказывает шагу именованно («зона <�
 `stop`, которая прерывает сон ожидания сразу). Одиночный `run` настройка
 не затрагивает — он отказывает немедленно. `status`/`doctor`
 показывают ожидание и держателя. Снимается само после `merge_gate ->
-done`/`kill` занявшей задачи либо явно: `zone-release <id>` (журналируется
-как осознанный риск). `zone-reorder <id1> <id2> ...` переставляет порядок
+done`/`kill` занявшей задачи либо явно: `zone-release <id> --reason "<основание>"`
+(журналируется как осознанный риск вместе с основанием; без основания —
+отказ). `zone-reorder <id1> <id2> ...` переставляет порядок
 очереди задач, заблокированных одной и той же зоной (естественный порядок
 — по времени approve их SPEC); `status`/`doctor` показывают позицию
 задачи в этой очереди («очередь N/M») рядом с держателем, когда
@@ -527,7 +542,7 @@ escalate` из `tests_writing`, вердикт REVIEW.md `status: escalate` из
 класса «лимит» (бюджет, попытки агента, итерации ревью, отказы приёмки,
 инцидент целостности) ответа не требуют, как и до этой задачи;
 эскалация с меткой «нужен шаг роли» (конфликт подтяжки главной ветки)
-требует ANSWER после себя либо флага `--no-answer` (ниже). Следующий запуск роли получает ответ
+требует ANSWER после себя либо флага `--no-answer "<основание>"` (ниже). Следующий запуск роли получает ответ
 (и исходный вопрос, если он был) в своём брифе (`orchestrator/brief.py`).
 
 `answer <id> <файл>` для задачи в `in_dev`/`review` (SPEC
@@ -558,15 +573,18 @@ escalate` из `tests_writing`, вердикт REVIEW.md `status: escalate` из
 <id> <файл-с-ответом>`; ANSWER не создаётся, lease не берётся, журнал
 не пишется — в любом состоянии задачи.
 
-`approve <id> [sha] --no-answer` (SPEC 01M44ENW1B73Z80PR73HP1C9CG) —
-эскалация с меткой «нужен шаг роли» (конфликт подтяжки, эскалация по
-содержимому артефакта роли) без ANSWER после последней записи «state
--> escalated» снимается `approve` только с этим флагом; без него —
-отказ, называющий `answer <id> <файл-с-ответом>` и флаг. С флагом
-переход прежний, а журнал получает отдельную запись Оператора
-«эскалация снята без ответа» с текстом эскалации. Сверку `answer_
-baseline` (вопрос роли) флаг не обходит; вне `escalated` флаг —
-отказ.
+`approve <id> [sha] --no-answer "<основание>"` (SPEC
+01M44ENW1B73Z80PR73HP1C9CG) — эскалация с меткой «нужен шаг роли»
+(конфликт подтяжки, эскалация по содержимому артефакта роли) без ANSWER
+после последней записи «state -> escalated» снимается `approve` только с
+этим флагом; без него — отказ, называющий `answer <id>
+<файл-с-ответом>` и флаг. С флагом переход прежний, а журнал получает
+отдельную запись Оператора «эскалация снята без ответа» с текстом
+эскалации и строкой «основание: <текст>». Флаг без основания (последним,
+пустое, пробельное или на `--`) — отказ до любого действия; тем же
+правилом основание обязательно у флага принятия вердикта fail аудита
+SPEC. Сверку `answer_baseline` (вопрос роли) флаг не обходит; вне
+`escalated` флаг — отказ.
 
 `zones-extend <id> <путь1>[, <путь2>] --matrix <файл>` (SPEC 01M287TPG0HAVXS8CHBCY679WN)
 — коммитит `ANSWER-n.md` с той же строкой маркера, текстом «мандат
@@ -2283,7 +2301,19 @@ ACCEPT_AUDIT_FAIL_FLAG = spec_audit.ACCEPT_FAIL_FLAG
 
 def _approve_reason_indices(rest: list) -> set[int]:
     """Позиции флагов `--accept-red`/`--fixes-main`/`--during-canary`/
-    `--note` и их значений."""
+    `--note`/`--no-answer`/`--accept-audit-fail` и их значений."""
+    skipped = _approve_value_flag_indices(rest)
+    for flag in (NO_ANSWER_FLAG, ACCEPT_AUDIT_FAIL_FLAG):
+        flag_idx = _approve_reason_flag_index(rest, flag)
+        if flag_idx is not None:
+            skipped.update((flag_idx, flag_idx + 1))
+    return skipped
+
+
+def _approve_value_flag_indices(rest: list) -> set[int]:
+    """Позиции флагов `--accept-red`/`--fixes-main`/`--during-canary`/
+    `--note` и их значений — первым вхождением текста, как до SPEC
+    01M92NG6FTM7C8RTYMY12TZZMH."""
     skipped: set[int] = set()
     for flag in (ACCEPT_RED_FLAG, FIXES_MAIN_FLAG, DURING_CANARY_FLAG,
                  NOTE_FLAG):
@@ -2293,19 +2323,49 @@ def _approve_reason_indices(rest: list) -> set[int]:
     return skipped
 
 
-def _approve_no_answer_arg(rest: list) -> bool:
-    """Флаг `approve <id> [sha] --no-answer` (SPEC
-    01M44ENW1B73Z80PR73HP1C9CG, требование 3) — снятие эскалации «нужен
-    шаг роли» без ответа. Основание другого флага, совпавшее с текстом
-    флага, флагом не считается."""
-    return _approve_bool_flag(rest, NO_ANSWER_FLAG)
+def _approve_reason_flag_index(rest: list, flag: str) -> int | None:
+    """Позиция флага `--no-answer`/`--accept-audit-fail` после `<id>` — не
+    первым вхождением текста (`rest.index`): текст ключа, ставший
+    значением другого флага, ключом не считается и следующий аргумент
+    (sha) своим основанием не забирает (SPEC 01M92NG6FTM7C8RTYMY12TZZMH,
+    требование 3). Значением друг друга два этих ключа стать не могут:
+    основание на `--` — отказ."""
+    skipped = _approve_value_flag_indices(rest)
+    for i, arg in enumerate(rest[1:], start=1):
+        if arg == flag and i not in skipped:
+            return i
+    return None
 
 
-def _approve_accept_audit_fail_arg(rest: list) -> bool:
-    """Флаг `approve <id> [sha] --accept-audit-fail` (SPEC
-    01M4MQAGRWMWR0GFDM9086P3TD, требование 16) — принятие последнего
-    вердикта `fail` аудита SPEC на гейте SPEC."""
-    return _approve_bool_flag(rest, ACCEPT_AUDIT_FAIL_FLAG)
+def _approve_reason_flag(rest: list, flag: str) -> str | None:
+    """Основание флага `approve <id> [sha] <флаг> "<основание>"`; `None` —
+    флага нет. Флаг последним, пустое или пробельное основание, основание
+    на `--` — отказ до исполнения, приёмом `--accept-red`."""
+    idx = _approve_reason_flag_index(rest, flag)
+    if idx is None:
+        return None
+    reason = rest[idx + 1] if idx + 1 < len(rest) else ""
+    if not reason.strip() or reason.startswith("--"):
+        sys.exit(f"{flag} требует основание следующим аргументом: "
+                 f'artel.py approve <id> {flag} "<основание>"')
+    return reason
+
+
+def _approve_no_answer_arg(rest: list) -> str | None:
+    """Основание флага `approve <id> [sha] --no-answer "<основание>"` (SPEC
+    01M44ENW1B73Z80PR73HP1C9CG, требование 3; SPEC
+    01M92NG6FTM7C8RTYMY12TZZMH, требование 2) — снятие эскалации «нужен
+    шаг роли» без ответа; `None` — флага нет. Основание другого флага,
+    совпавшее с текстом флага, флагом не считается."""
+    return _approve_reason_flag(rest, NO_ANSWER_FLAG)
+
+
+def _approve_accept_audit_fail_arg(rest: list) -> str | None:
+    """Основание флага `approve <id> [sha] --accept-audit-fail
+    "<основание>"` (SPEC 01M4MQAGRWMWR0GFDM9086P3TD, требование 16; SPEC
+    01M92NG6FTM7C8RTYMY12TZZMH, требование 1) — принятие последнего
+    вердикта `fail` аудита SPEC на гейте SPEC; `None` — флага нет."""
+    return _approve_reason_flag(rest, ACCEPT_AUDIT_FAIL_FLAG)
 
 
 def _approve_bool_flag(rest: list, flag: str) -> bool:
@@ -2911,11 +2971,13 @@ def main() -> None:
         "mr-sync": lambda: mr_sync.cmd_mr_sync(rest),
         "pin-update": lambda: _cmd_pin_update(rest),
         "pin": lambda: _cmd_pin(rest),
-        "zone-release": lambda: zone_lock.cmd_zone_release(rest[0]),
+        "zone-release": lambda: zone_lock.cmd_zone_release(rest[0],
+                                                           _reason_arg(rest)),
         "zone-reorder": lambda: zone_lock.cmd_zone_reorder(rest),
         "venv-sync": lambda: venv.cmd_venv_sync(),
         "note": lambda: notes.cmd_note(rest),
         "doc-commit": lambda: notes.cmd_doc_commit(rest),
+        "operator-commit": lambda: notes.cmd_operator_commit(rest),
         "watch": lambda: watch.cmd_watch(rest),
         "observe": lambda: _cmd_observe(rest),
         "hook-migrate": lambda: _cmd_hook_migrate(rest),

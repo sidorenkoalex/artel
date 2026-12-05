@@ -27,10 +27,12 @@ class ApproveArgsTest(unittest.TestCase):
         arg` смотрит только на последний аргумент — первая форма с флагом
         не в конце теряет флаг.
         """
-        for rest in ([TASK_ID, SHA, "--no-answer"], [TASK_ID, "--no-answer", SHA]):
+        for rest in ([TASK_ID, SHA, "--no-answer", "конфликт разобран вручную"],
+                     [TASK_ID, "--no-answer", "конфликт разобран вручную", SHA]):
             with self.subTest(rest=rest):
                 self.assertEqual(SHA, artel._approve_sha_arg(rest))
-                self.assertTrue(artel._approve_no_answer_arg(rest))
+                self.assertEqual("конфликт разобран вручную",
+                                 artel._approve_no_answer_arg(rest))
 
     def test_reason_text_equal_to_flag_is_not_the_flag(self):
         """Основание `--accept-red`, совпавшее с текстом «--no-answer», флагом не считается.
@@ -89,7 +91,7 @@ class NoAnswerFlagOnPlainEscalationTest(LightTransitionSandbox):
                           escalated_from="in_dev")
         self.journal("fsm", "state -> escalated", "агент упал после всех попыток")
 
-        out = self.approve(fsm.NO_ANSWER_FLAG)
+        out = self.approve(fsm.NO_ANSWER_FLAG, "конфликт разобран вручную")
 
         self.assertEqual("in_dev", store.get_task(store.db(), self.TASK)["state"], out)
         actions = [r["action"] for r in store.task_steps(store.db(), self.TASK)]
