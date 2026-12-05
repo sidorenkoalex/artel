@@ -1,0 +1,2 @@
+73693cb0c4094baa59443001f13d3cb5254374f03905aaa624a60f226f3c8689 -  tests/test_measure.py
+c166bcf670a97ae3f3bee0e6e2b130b26f724e251693c7befaa9a8f775d1f35e -  tests/test_measure_plug.py
