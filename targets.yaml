@@ -42,6 +42,14 @@ targets:
     # поле проверкой не читается (лишнее поле записи не отвергается).
     sandbox: off
     knowledge: knowledge/artel.yaml
+    # Перечень сценарных фикстур, песочниц и запусков процессов (ADR-0033,
+    # поправка 02.12.2026, п. А2; задача ТА1): тестовая функция tests/ с
+    # признаком из перечня — сценарий; сценариев не больше двух на задачу.
+    scenarios:
+      fixtures: [tmp_root, initialized_tmp_root, real_git, origin_real_git, light_transition]
+      sandboxes: [TmpRootTest]
+      launchers: [subprocess.run, subprocess.Popen, subprocess.call, subprocess.check_call, subprocess.check_output, os.system, os.popen, tests.sandbox.make_project_repo, tests.sandbox.init_bare_origin, tests.sandbox.clone_artel_from_origin, tests.sandbox.seed_artel_clone_stub, tests.sandbox.stand_git, tests.sandbox.network_guarded_real_run, tests.sandbox.alias_docs_ref_to_branch, tests.sandbox.claude_only_run, tests.sandbox.claude_only_popen]
+      max_variants: 2
     # Компонент вместо test_profile (ADR-0033 п.4, этап 4б ADR-0031):
     # итог полного набора — задание CI «Синтаксис и тесты оркестратора»
     # (orchestrator/ci.py, FULL_SUITE_JOB) и его артефакт отчёта junit
