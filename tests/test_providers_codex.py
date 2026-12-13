@@ -631,6 +631,71 @@ class RoleHomeDeploymentTest(TmpRootTest):
                         [c.detail for c in drifted])
 
 
+class LoginStatusLaunchFailureTest(unittest.TestCase):
+    """Диагностика запуска без файловой песочницы и настоящего CLI."""
+
+    def check_launch(self, role, **kwargs):
+        runs = _LoginStatusRuns(returncode=127, **kwargs)
+        provider = providers.get("codex")
+        with mock.patch.object(provider, "login_status_command", return_value=[
+                f"{STUB_BIN}/codex", "login", "status"]), \
+                mock.patch.object(provider, "environment", return_value={
+                    "HOME": "/stub/role-home", "CODEX_HOME": "/stub/role-home/.codex",
+                }), mock.patch.object(doctor.subprocess, "run", runs):
+            check = doctor.check_codex_chatgpt_auth(role)
+        self.assertEqual(check[:2], ("codex-chatgpt-auth", "fail"))
+        self.assertEqual(len(runs.calls), 1)
+        self.assertEqual(len(runs.login_calls), 1)
+        self.assertIn(role, check.detail)
+        self.assertIn("127", check.detail)
+        self.assertIn("сбой запуска", check.detail)
+        self.assertIn("исполняемого файла", check.detail)
+        self.assertIn("интерпретатора обёртки в окружении роли", check.detail)
+        self.assertIn("при необходимости", check.detail)
+        self.assertIn("нативный Codex CLI для пульта", check.detail)
+        condition = "Если после исправления запуска вход ChatGPT всё ещё не подтверждён"
+        self.assertLess(check.detail.index("Сначала проверь"),
+                        check.detail.index(condition))
+        self.assertLess(check.detail.index(condition),
+                        check.detail.index("security default-keychain"))
+        self.assertLess(check.detail.index("security default-keychain"),
+                        check.detail.index("`codex login`"))
+        self.assertIn("с HOME курируемого дома роли", check.detail)
+        self.assertIn("с тем же HOME/CODEX_HOME", check.detail)
+        self.assertNotIn(STATUS_MARKER, check.detail)
+        self.assertNotIn(NOISE_MARKER, check.detail)
+        return check
+
+    def test_missing_node_explains_launch_failure_before_login(self):
+        """Ловит мутацию: общий рецепт вместо причины Node.js при 127;
+        пропуск диагностики после первой строки или успех по ложному ChatGPT.
+        """
+        for error in ("env: node: No such file or directory",
+                      "env: ‘node’: No such file or directory",
+                      "node: command not found"):
+            for stdout in ("", LOGGED_IN_CHATGPT):
+                with self.subTest(error=error, stdout=stdout):
+                    check = self.check_launch(
+                        "developer", status=f"{STATUS_MARKER}\n{error}",
+                        noise=stdout, stream="stderr")
+                    self.assertIn("Node.js не найден", check.detail)
+                    self.assertNotIn(error, check.detail)
+
+    def test_unknown_launch_failure_does_not_claim_missing_node(self):
+        """Ловит мутацию: код 127 или независимый поиск node и ошибки
+        отсутствующего python объявляют Node.js отсутствующим.
+        """
+        for stderr in ("", "node: warning", LOGGED_IN_CHATGPT,
+                       "env: python: No such file or directory",
+                       "node: warning\nenv: python: No such file or directory"):
+            with self.subTest(stderr=stderr):
+                check = self.check_launch(
+                    "analyst", status=stderr, noise=LOGGED_IN_CHATGPT,
+                    stream="stderr")
+                self.assertIn("причина сбоя исполнения не установлена", check.detail)
+                self.assertNotIn("Node.js", check.detail)
+
+
 class PreflightTest(TmpRootTest):
     """Предполётный набор провайдера — требование 12."""
 
