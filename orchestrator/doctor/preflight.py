@@ -164,9 +164,9 @@ def check_codex_cli_version() -> doctor.Check:
 CODEX_AUTH_CHECK = "codex-chatgpt-auth"
 
 # Оба однократных шага Оператора одной строкой — она приписывается к
-# КАЖДОМУ исходу отказа, не только к «вход не выполнен»: истёкший таймаут и
-# незапустившийся CLI тоже оставляют Оператора без авторизованной роли, и
-# отказ без рецепта в этих исходах был бы тем же дефектом.
+# КАЖДОМУ исходу отказа, не только к «вход не выполнен». При коде 127
+# рецепт условен: сначала нужно устранить сбой исполнения CLI, который
+# сам по себе ничего не говорит о состоянии входа.
 #
 # Указатель связки ключей — не теория: живой вход 22.09
 # (`docs/research/codex-live-check-2026-09-22.md`) в изолированном `HOME`
@@ -255,6 +255,21 @@ def check_codex_chatgpt_auth(role: str) -> doctor.Check:
         return doctor.Check(
             CODEX_AUTH_CHECK, "fail",
             f"роль {role}: `codex login status` не запустился ({exc}) — "
+            f"{CODEX_AUTH_RECIPE}")
+    if res.returncode == 127:
+        node_missing = any(line in {
+            "env: node: no such file or directory",
+            "env: ‘node’: no such file or directory",
+            "node: command not found",
+        } for line in _login_status_lines(res))
+        reason = "; не найден Node.js" if node_missing else ""
+        return doctor.Check(
+            CODEX_AUTH_CHECK, "fail",
+            f"роль {role}: сбой исполнения `codex login status`, "
+            f"код 127{reason}. Проверь доступность исполняемого файла и "
+            f"интерпретатора обёртки в окружении роли; при необходимости "
+            f"выбери нативный Codex CLI для пульта. Если после устранения "
+            f"проблемы запуска вход действительно не подтверждён — "
             f"{CODEX_AUTH_RECIPE}")
     if res.returncode != 0:
         return doctor.Check(

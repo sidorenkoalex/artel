@@ -368,6 +368,122 @@ class CuratedHomeTest(unittest.TestCase):
         self.assertNotIn("OPENAI_API_KEY", text)
 
 
+    def test_ac1_node_missing_127_diagnoses_execution_before_conditional_login(self):
+        """Ошибка node распознаётся в каждой позиции независимо от stdout.
+
+        Группа: долгоживущий
+        Красен до реализации: код 127 получает общий безусловный рецепт без Node.js и совета исправить запуск.
+        Ловит мутацию: просмотр лишь первой, последней или крайних строк
+        теряет Node.js; ложное подтверждение даёт ok; рецепт связки ключей
+        оказывается до условия о входе либо до совета исправить запуск.
+        """
+        role = "developer"  # AC-2 использует другую роль: ловим константу роли.
+        provider = mock.Mock()
+        provider.login_status_command.return_value = ["codex", "login", "status"]
+        provider.environment.return_value = {"HOME": "/role-home", "CODEX_HOME": "/role-home/.codex"}
+        # Три написания и все четыре положения E заданы AC-1.
+        errors = ("env: node: No such file or directory",
+                  "env: ‘node’: No such file or directory",
+                  "node: command not found")
+        for error in errors:
+            for stderr in (error, "notice\n" + error, error + "\nnotice",
+                           "notice\n" + error + "\nfinished"):
+                for stdout in ("", "Logged in using ChatGPT"):
+                    with self.subTest(stderr=stderr, stdout=stdout), \
+                            mock.patch.object(doctor.providers, "get", return_value=provider), \
+                            mock.patch.object(doctor.subprocess, "run", return_value=mock.Mock(
+                                returncode=127, stdout=stdout, stderr=stderr)):
+                        check = doctor.check_codex_chatgpt_auth(role)
+                        self.assertEqual((check.name, check.status),
+                                         ("codex-chatgpt-auth", "fail"))
+                        detail = " ".join(check.detail.lower().split())
+                        self.assertIn(role, detail)
+                        self.assertIn("127", detail)
+                        self.assertIn("node.js", detail)
+                        # Проверяем смысл и порядок частей, не точную фразу.
+                        self.assertIn("если", detail, detail)
+                        condition_at = detail.rfind("если", 0, detail.find("security default-keychain"))
+                        self.assertGreaterEqual(condition_at, 0, detail)
+                        advice, conditional = detail[:condition_at], detail[condition_at:]
+                        self.assertRegex(advice, r"(?:сбой|ошиб|не (?:запуст|выполн)|проблем).*(?:исполн|запуск)|(?:исполн|запуск).*(?:сбой|ошиб|проблем)")
+                        self.assertRegex(advice, r"провер")
+                        self.assertRegex(advice, r"исполняем")
+                        self.assertIn("интерпретатор", advice)
+                        self.assertRegex(advice, r"об[её]ртк")
+                        self.assertRegex(advice, r"окружен.*рол")
+                        self.assertRegex(advice, r"нативн.*codex|codex.*нативн")
+                        self.assertRegex(conditional, r"после.*(?:исправ|устран).*(?:запуск|исполн)")
+                        self.assertRegex(conditional, r"вход.*не подтвержд|не подтвержд.*вход")
+                        self.assertIn("security default-keychain -d user -s", conditional)
+                        self.assertIn("home", conditional)
+                        self.assertIn("codex login`", conditional)
+                        self.assertIn("home/codex_home", conditional)
+                        # Обе команды находятся ПОСЛЕ полного условия о входе.
+                        condition, _, keychain_step = conditional.partition("security default-keychain")
+                        self.assertRegex(condition, r"вход.*не подтвержд|не подтвержд.*вход")
+                        self.assertIn("codex login`", keychain_step)
+                        self.assertNotRegex(advice, r"связк.*ключ|keychain")
+                        self.assertNotIn("codex login`", advice)
+                        self.assertNotRegex(advice, r"не вош[её]л|вход.*не подтвержд|(?:нет|отсутствует) авторизац")
+
+    def test_ac2_unknown_127_does_not_infer_node_or_logout(self):
+        """Код 127 без сигнатуры node не доказывает причину или выход из аккаунта.
+
+        Группа: долгоживущий
+        Красен до реализации: пустые потоки и D1 получают безусловный рецепт вместо диагностики исполнения.
+        Ловит мутацию: слово node или склейка строк превращает ошибку python
+        в отсутствие Node.js; подтверждение в любом потоке даёт ok;
+        роль захардкожена; только codex login остаётся под условием.
+        """
+        role = "analyst"  # Отличается от developer в AC-1.
+        provider = mock.Mock()
+        provider.login_status_command.return_value = ["codex", "login", "status"]
+        provider.environment.return_value = {"HOME": "/role-home", "CODEX_HOME": "/role-home/.codex"}
+        # Оба D1 различают ошибку python и постороннее упоминание node.
+        for stdout, stderr in (("", ""), ("", "node"),
+                               ("Logged in using ChatGPT", ""),
+                               ("", "Logged in using ChatGPT"),
+                               ("", "env: python: No such file or directory"),
+                               ("", "node: warning\nenv: python: No such file or directory")):
+            with self.subTest(stdout=stdout, stderr=stderr), \
+                    mock.patch.object(doctor.providers, "get", return_value=provider), \
+                    mock.patch.object(doctor.subprocess, "run", return_value=mock.Mock(
+                        returncode=127, stdout=stdout, stderr=stderr)):
+                check = doctor.check_codex_chatgpt_auth(role)
+                self.assertEqual((check.name, check.status),
+                                 ("codex-chatgpt-auth", "fail"))
+                detail = " ".join(check.detail.lower().split())
+                self.assertIn(role, detail)
+                self.assertIn("127", detail)
+                self.assertNotRegex(detail, r"(?:нет|отсутств\w*|не найден\w*|недоступ\w*)[^.;\n]*node(?:\.js)?")
+                self.assertNotRegex(detail, r"node(?:\.js)?[^.;\n]*(?:отсутств\w*|не найден\w*|недоступ\w*)")
+                # Проверяем смысл и порядок частей, не точную фразу.
+                self.assertIn("если", detail, detail)
+                condition_at = detail.rfind("если", 0, detail.find("security default-keychain"))
+                self.assertGreaterEqual(condition_at, 0, detail)
+                advice, conditional = detail[:condition_at], detail[condition_at:]
+                self.assertRegex(advice, r"(?:сбой|ошиб|не (?:запуст|выполн)|проблем).*(?:исполн|запуск)|(?:исполн|запуск).*(?:сбой|ошиб|проблем)")
+                self.assertRegex(advice, r"провер")
+                self.assertRegex(advice, r"исполняем")
+                self.assertIn("интерпретатор", advice)
+                self.assertRegex(advice, r"об[её]ртк")
+                self.assertRegex(advice, r"окружен.*рол")
+                self.assertRegex(advice, r"нативн.*codex|codex.*нативн")
+                self.assertRegex(conditional, r"после.*(?:исправ|устран).*(?:запуск|исполн)")
+                self.assertRegex(conditional, r"вход.*не подтвержд|не подтвержд.*вход")
+                self.assertIn("security default-keychain -d user -s", conditional)
+                self.assertIn("home", conditional)
+                self.assertIn("codex login`", conditional)
+                self.assertIn("home/codex_home", conditional)
+                # Обе команды находятся ПОСЛЕ полного условия о входе.
+                condition, _, keychain_step = conditional.partition("security default-keychain")
+                self.assertRegex(condition, r"вход.*не подтвержд|не подтвержд.*вход")
+                self.assertIn("codex login`", keychain_step)
+                self.assertNotRegex(advice, r"связк.*ключ|keychain")
+                self.assertNotIn("codex login`", advice)
+                self.assertNotRegex(advice, r"не вош[её]л|вход.*не подтвержд|(?:нет|отсутствует) авторизац")
+
+
 class EnvironmentTest(TmpRootTest):
     """Окружение процесса роли — требование 4."""
 
