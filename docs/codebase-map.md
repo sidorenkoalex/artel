@@ -1,5 +1,5 @@
 ---
-built_at_sha: 7557ea1cd693175443e026e71c6e8a57b5f163a2
+built_at_sha: 3b9a246e83553e043e3d2403934328c5ec87f700
 ---
 
 # Codebase-map пульта
@@ -1189,7 +1189,7 @@ built_at_sha: 7557ea1cd693175443e026e71c6e8a57b5f163a2
 
 **Импортирует:** —
 
-**Импортируется:** `orchestrator/doctor/__init__.py`, `tests/test_preflight_step_provider.py`
+**Импортируется:** `orchestrator/doctor/__init__.py`, `tests/test_01m9qm5tpw4sn3vnkzb06n81yw_codex_launch.py`, `tests/test_preflight_step_provider.py`
 
 ## orchestrator/doctor/project_checks.py
 
@@ -12915,6 +12915,20 @@ built_at_sha: 7557ea1cd693175443e026e71c6e8a57b5f163a2
 - `test_ac9_answer_checks_component_id_with_task_profile`
 
 **Импортирует:** `orchestrator/advance_gates/mandate.py`, `orchestrator/answer.py`, `orchestrator/checkpoint.py`, `orchestrator/config.py`, `orchestrator/github_adapter.py`, `orchestrator/idgen.py`, `orchestrator/project_profile.py`, `orchestrator/store.py`, `orchestrator/workspace.py`, `tests/sandbox.py`
+
+**Импортируется:** —
+
+## tests/test_01m9qm5tpw4sn3vnkzb06n81yw_codex_launch.py
+
+**Назначение:** Диагностика результата 127 без обращения к установленному CLI.
+
+**Публичные функции:**
+- `assert_launch_advice`
+- `auth_process`
+- `test_ac1_missing_node_explains_launch_before_conditional_login`
+- `test_ac2_unknown_launch_failure_does_not_invent_missing_node`
+
+**Импортирует:** `orchestrator/doctor/preflight.py`
 
 **Импортируется:** —
 

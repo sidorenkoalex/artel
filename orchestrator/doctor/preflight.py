@@ -5,6 +5,7 @@ orchestrator/doctor/__init__.py) -- не импортируются напрям
 """
 from pathlib import Path
 import os
+import re
 
 from orchestrator import doctor
 
@@ -165,8 +166,9 @@ CODEX_AUTH_CHECK = "codex-chatgpt-auth"
 
 # Оба однократных шага Оператора одной строкой — она приписывается к
 # КАЖДОМУ исходу отказа, не только к «вход не выполнен»: истёкший таймаут и
-# незапустившийся CLI тоже оставляют Оператора без авторизованной роли, и
-# отказ без рецепта в этих исходах был бы тем же дефектом.
+# незапустившийся CLI тоже не позволяют подтвердить вход роли. При коде
+# 127 рецепт применим только после исправления запуска, если вход всё ещё
+# не подтверждён.
 #
 # Указатель связки ключей — не теория: живой вход 22.09
 # (`docs/research/codex-live-check-2026-09-22.md`) в изолированном `HOME`
@@ -256,6 +258,23 @@ def check_codex_chatgpt_auth(role: str) -> doctor.Check:
             CODEX_AUTH_CHECK, "fail",
             f"роль {role}: `codex login status` не запустился ({exc}) — "
             f"{CODEX_AUTH_RECIPE}")
+    if res.returncode == 127:
+        # Имя интерпретатора и ошибка должны относиться к одной строке:
+        # упоминание node рядом с ошибкой отсутствующего python не доказательство.
+        missing_node = any(re.fullmatch(
+            r"(?:env:\s*)?['\"‘’]?node['\"‘’]?:\s*"
+            r"(?:no such file or directory|command not found|not found)",
+            line.strip(), re.IGNORECASE,
+        ) for line in (res.stderr or "").splitlines())
+        cause = ("Node.js не найден в окружении роли" if missing_node
+                 else "причина сбоя исполнения не установлена")
+        return doctor.Check(
+            CODEX_AUTH_CHECK, "fail",
+            f"роль {role}: сбой запуска `codex login status`, код 127 — {cause}. "
+            "Сначала проверь доступность исполняемого файла и интерпретатора "
+            "обёртки в окружении роли; при необходимости выбери нативный "
+            "Codex CLI для пульта. Если после исправления запуска вход ChatGPT "
+            f"всё ещё не подтверждён, выполни {CODEX_AUTH_RECIPE}")
     if res.returncode != 0:
         return doctor.Check(
             CODEX_AUTH_CHECK, "fail",
