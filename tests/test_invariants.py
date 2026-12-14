@@ -2298,6 +2298,36 @@ class ProtectedTestFilesFormTest(unittest.TestCase):
     самим файлам, целиком и без перечня исключений.
     """
 
+    def test_pre_spec_probe_owner_contract(self):
+        """Ловит мутацию: из любого из двух документов удалено назначение
+        исполнителя опыта, запрос недостающего доказательства с остановкой
+        до ANSWER или запрет пробной правки аналитиком, при сохранении
+        названий ролей, документов и артефактов.
+        """
+        obligations = (
+            "Пробную правку и полный прогон выполняет Оператор либо явно "
+            "уполномоченная сессия при Операторе.",
+            "Аналитику запрещено делать пробную правку.",
+            "Если риск обнаружен позже, доказательство отсутствует, неполно или "
+            "устарело, аналитик запрашивает опыт в QUESTIONS и останавливается "
+            "до ANSWER.",
+            "Готовое доказательство на том же проверенном пине передаётся "
+            "в ТЗ до new.",
+            "В QUESTIONS аналитик задаёт проверяемую модель: общий вход, "
+            "подозреваемое условие, различающие входные данные и наблюдаемый "
+            "результат с условием и без него.",
+        )
+        for rel in ("docs/operator-session.md", "skills/spec-authoring.md"):
+            with self.subTest(document=rel):
+                # Предмет проверки — сами документы дерева с приложением.
+                text, error = disk_backed_show("", rel)
+                self.assertEqual(error, "", rel)
+                self.assertIsNotNone(text, rel)
+                section = guard.section_body(text, "Предварительный опыт общего пути")
+                normalized = " ".join(section.split())
+                for obligation in obligations:
+                    self.assertIn(obligation, normalized, f"{rel}: {obligation}")
+
     def test_protected_test_files_have_no_clock_waits_live_reads_or_addresses(self):
         """Ловит мутацию: в защищённый файл добавлены `time.sleep(1)`, цикл
         по `time.monotonic()`, чтение `targets.yaml` от `__file__` или адрес
