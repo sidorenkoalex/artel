@@ -2,8 +2,7 @@
 task: 01M9SZ4HW9MBSRJNQZ7WWMHS01
 type: plan
 author_role: developer
-status: escalate
-question: "Исправить через amend-tests проверку AC-7, которая принимает штатное наложение приложения за прямую правку защищённых файлов?"
+status: ready
 schema_version: 5
 ---
 
@@ -64,9 +63,13 @@ PLAN согласует `skills/spec-authoring.md` и добавит ровно 
 
 Сторож текста требует согласованного обновления при смысловой переработке
 обязательств. Стендовые свидетельства синтетические и не заменяют будущий
-реальный опыт A2. Ручная приёмка AC-1–AC-6 и AC-8 остаётся за Оператором.
+реальный опыт A2. Ручная приёмка AC-1–AC-6 и AC-8 остаётся за Оператором по markers.py.
 
 ## Предложения системе
+
+- evidence/ первого шага не вошёл в refs/artifacts; ссылки PLAN на эти
+  файлы остались без содержимого. Нужна проверка сохраняемости приложенных
+  протоколов; в этом шаге доказательства включены непосредственно в PLAN.
 
 - Возврат advance после первого шага: `acceptance_tests/test_delivery.py:97–100`
   проверяет отсутствие грязных защищённых файлов в `CODE_ROOT`, но рубеж
@@ -83,74 +86,419 @@ PLAN согласует `skills/spec-authoring.md` и добавит ровно 
   отрицательных копий нет команды локального стенда: `mutation-run`
   принимает в `--tests` файлы, но не полный pytest ID метода
   (`orchestrator/mutation_run.py::_check_tests`), и работает фоном. Разовый
-  воспроизводимый сценарий сохраняется в `evidence/`, а не только в tmp;
+  воспроизводимый сценарий сохраняется непосредственно в PLAN, а не только в tmp;
   предложение — команда проверки метода на локальном приложении.
 
 ## Проверка реализации
 
-Исходный HEAD: `41a5cabdbe5dde68caa630769571e236501c1dd2`.
-Дерево стенда: архив этого HEAD + прямая правка регламента + приложение
-ниже. SHA256 каждого изменённого файла, прямого диффа и приложения —
-[evidence/tree.json](evidence/tree.json). Приложение извлечено без правок
-в `evidence/appendix.diff`; это копия единственного приложения PLAN,
-а не вторая поставка. Тексты обоих разделов прочитаны после наложения и
-сохранены в [evidence/contract-sections.txt](evidence/contract-sections.txt).
+ANSWER-1 от 14.12.2026 снял эскалацию: Оператор исправил AC-7 через
+amend-tests (лок 10d43708f114). Планка в этом шаге не меняется.
+В итоговом приложении явно сохранено требование способов адаптации
+каждого затронутого теста без ослабления проверок с выделением отдельного
+мандата; то же правило добавлено в регламент. Прежние ссылки на evidence/
+удалены: этих файлов нет в переданных артефактах. Итоговый протокол
+повторных опытов записан непосредственно здесь.
 
-Команда воспроизведения стенда из worktree:
-`python3 /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01M9SZ4HW9MBSRJNQZ7WWMHS01/evidence/probe.py /Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01M9SZ4HW9MBSRJNQZ7WWMHS01`.
-Сценарий сохраняет команды, cwd, коды возврата и таймауты в
-[evidence/commands.json](evidence/commands.json); каждый процесс имеет
-свою группу, при таймауте снимается вся группа. Временные копии удаляются
-после проверки; воспроизведение использует сохранённый сценарий.
+Финальная проверка формы: `python3 scripts/guard.py <каталог документов>/PLAN.md`
+— GUARD: ок; `git diff --check` — exit 0. Прямой diff рабочей копии — только три строки
+в `docs/operator-session.md`; `git diff HEAD --name-only --
+skills/spec-authoring.md tests/test_invariants.py` пуст. Код первого шага
+сохранён в HEAD. Эскалация снята, PLAN передаётся со статусом ready;
+ручные критерии AC-1–AC-6 и AC-8 не объявляются аппрувом Оператора.
 
-- `git apply --check <evidence/appendix.diff>` на чистой изолированной
-  копии HEAD: exit 0 (`apply-check-clean-head.log`). Прямые защищённые
-  правки отсутствуют (`protected-unchanged.log` пуст).
-- AST всего прежнего кода и текст всех прежних функций совпали; добавлен
-  ровно один метод. Линт формы и адресов прошёл (`structure.log`). Карта
-  регенерирована функцией `scripts/codebase_map.py::build_text` для обоих
-  деревьев: содержимое совпало (`map.log`); менять карту в ветке не нужно.
-- Ветка без приложения: `python3 -m pytest tests/test_invariants.py -p
-  no:cacheprovider -p timeout -o timeout=120 -q` — **88 passed, 1219 subtests
-  passed**, 144.58 с. Полный набор `tests/` не запускался.
-- Модуль с приложением: та же команда pytest на изолированном дереве —
-  **89 passed, 1221 subtests passed**, 144.38 с, exit 0
-  (`evidence/module-with-appendix.log`).
-- Положительный сторож: **1 passed, 2 subtests passed**, 0.90 с
-  (`positive.log`). Полный pytest ID:
-  `tests/test_invariants.py::ProtectedTestFilesFormTest::test_pre_spec_probe_owner_contract`.
-- Шесть отрицательных запусков — **exit 1, AssertionError** на
-  `self.assertIn(obligation, normalized, ...)` именно нужного документа.
-  Другой документ и метод в каждой копии совпадали с положительным деревом.
-  Названия ролей и артефактов сохранены нейтральными перечислениями.
+### Итоговый стенд после ANSWER-1 (14.12.2026)
 
-| Копия | Единственное удалённое обязательство | Дифф и полный вывод |
-|---|---|---|
-| negative-1-owner | Назначение исполнителя в регламенте | `evidence/negative-1-owner.diff`, `.log` |
-| negative-1-request | Запрос при позднем риске/недостающем доказательстве и остановка до ANSWER в регламенте | `evidence/negative-1-request.diff`, `.log` |
-| negative-1-ban | Запрет пробной правки аналитиком в регламенте | `evidence/negative-1-ban.diff`, `.log` |
-| negative-2-owner | Назначение исполнителя в инструкции | `evidence/negative-2-owner.diff`, `.log` |
-| negative-2-request | Запрос и остановка в инструкции | `evidence/negative-2-request.diff`, `.log` |
-| negative-2-ban | Запрет в инструкции | `evidence/negative-2-ban.diff`, `.log` |
+Дерево: чистый `git archive --format=tar HEAD` коммита
+`03a28bfc8f81dd7cb286478da147e6c4e03e44e2`, поверх него текущий `docs/operator-session.md`
+и единственное приложение ниже. Чистая копия для `git apply --check`
+не содержит прямого диффа. Код пульта не менялся. Изоляция — отдельные
+архивные копии в системном временном каталоге, без публикаций и вызовов
+ролей. Это проверка D1, не полный предварительный опыт A2.
 
-Диффы отрицательных входов — протокол опыта, не приложения для наложения
-на main. Они не удаляют разделы целиком и сохраняют остальные обязательства.
-Ошибок импорта, синтаксиса и таймаутов в этих запусках не было.
+| Объект | SHA256 |
+|---|---|
+| Единственное приложение (извлечено guard.plan_appendices) | `451b53b0fe078e0e7ce3cb97b698af13906e2da6cb4f5efb43c8f47e27f749dc` |
+| Прямой дифф регламента относительно HEAD | `e06c2339853c15598745f70c6acf54bfc891663a1df4c78b2d086af235f49ab4` |
+| docs/operator-session.md на положительном дереве | `e2c2936e1624c61a70c0d03515a870c4819868f55638f2c22c907c7c152f6a28` |
+| skills/spec-authoring.md на положительном дереве | `6c1e5c871091f67ff5179eb2a5f0759ee9b6f2aa989b3e8e2a34a551f8359d83` |
+| tests/test_invariants.py на положительном дереве | `93ac0000289ea9296998d30a8398218536b51ec8dd636740b240b89d52c28d33` |
 
-`plank-run 01M9SZ4HW9MBSRJNQZ7WWMHS01` — **1 failed**, AC-7:
-«Нет PLAN.md с приложением D1». Планка читает ссылку документов, где PLAN
-текущего шага ещё отсутствует. Зафиксированная планка не менялась; нужен
-её повтор после штатного чекпоинта. Самостоятельная сверка состава
-приложения на стенде прошла, но не объявляется зелёным результатом планки.
+Фактический корень положительного дерева: `/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-d1-final-n7hizzpj/positive`.
+В его родительском каталоге `clean` — чистый HEAD,
+`negative-1-owner`, `negative-1-request`, `negative-1-ban`,
+`negative-2-owner`, `negative-2-request`, `negative-2-ban` — шесть
+отдельных копий положительного дерева. Каждая отрицательная копия
+создана заново; другой документ и тестовый метод сверены побайтно.
+Названия документов, ролей и артефактов сохранены, удаляется лишь
+одно из трёх обязательств. Временные копии удаляются после опыта;
+доказательство сохранено здесь и не зависит от существования tmp.
 
-Финальные проверки: `git diff --check` — exit 0; `python3 scripts/guard.py
-/Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01M9SZ4HW9MBSRJNQZ7WWMHS01/PLAN.md`
-— GUARD: ок. Хеши регламента и приложения повторно сверены с испытанным
-деревом. В рабочей ветке изменён только `docs/operator-session.md`.
+`git apply --check /private/tmp/artel-d1-final-results/appendix.diff`
+в чистой копии HEAD: exit 0. `git apply` той же копии приложения в
+положительном дереве: exit 0. AST всего файла после удаления только
+нового метода совпадает с исходным; тексты всех прежних функций совпали.
+Состав приложения: два разрешённых пути, один новый метод прежнего класса,
+без новых импортов, классов и изменений существующих утверждений.
+
+Полная команда выбранного метода (cwd различается только копией):
+
+```sh
+python3 -m pytest -p no:cacheprovider -p timeout -o timeout=120 -q --tb=short tests/test_invariants.py::ProtectedTestFilesFormTest::test_pre_spec_probe_owner_contract
+```
+
+Каждый запуск имеет отдельную группу процессов, внешний таймаут 180 с;
+при истечении — SIGKILL всей группы и ожидание завершения. Внутренний
+таймаут pytest 120 с. Ни один таймаут не сработал. Положительный запуск:
+exit 0, `1 passed, 2 subtests passed in 0.94s`.
+
+Для всех шести отрицательных проб сработала строка
+`tests/test_invariants.py:2329`:
+`self.assertIn(obligation, normalized, f"{rel}: {obligation}")`.
+Это `AssertionError` о потерянном обязательстве в указанном документе,
+не сбой импорта, синтаксиса или отсутствие теста. `1 passed` в сводке
+отрицательного запуска обозначает завершившийся метод; провал subtest
+даёт общий exit 1 и `1 failed`.
+
+#### negative-1-owner
+
+cwd: `/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-d1-final-n7hizzpj/negative-1-owner`. Команда — полный pytest ID выше, без изменений аргументов.
+Фактический исход: exit 1; `1 failed, 1 passed, 1 subtests passed in 0.27s`.
+
+Дифф входа (протокол опыта, не приложение):
+
+```text
+--- a/docs/operator-session.md
++++ b/docs/operator-session.md
+@@ -93,8 +93,7 @@
+ создаёт. Поиск по коду и выборочный прогон помогают сформулировать опыт,
+ но не заменяют обязательный полный набор `tests/` с пробной правкой.
+ 
+-Пробную правку и полный прогон выполняет Оператор либо явно
+-уполномоченная сессия при Операторе.
++Названия ролей: Оператор, явно уполномоченная сессия при Операторе.
+ 
+ Аналитику запрещено делать пробную правку.
+ 
+```
+
+#### negative-1-request
+
+cwd: `/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-d1-final-n7hizzpj/negative-1-request`. Команда — полный pytest ID выше, без изменений аргументов.
+Фактический исход: exit 1; `1 failed, 1 passed, 1 subtests passed in 0.26s`.
+
+Дифф входа (протокол опыта, не приложение):
+
+```text
+--- a/docs/operator-session.md
++++ b/docs/operator-session.md
+@@ -111,8 +111,7 @@
+ Готовое доказательство на том же проверенном пине передаётся в ТЗ до new.
+ Порядок аналитика согласован с `skills/spec-authoring.md`:
+ 
+-Если риск обнаружен позже, доказательство отсутствует, неполно или
+-устарело, аналитик запрашивает опыт в QUESTIONS и останавливается до ANSWER.
++Названия роли и артефактов: аналитик, QUESTIONS, ANSWER.
+ 
+ В QUESTIONS аналитик задаёт проверяемую модель: общий вход, подозреваемое
+ условие, различающие входные данные и наблюдаемый результат с условием и
+```
+
+#### negative-1-ban
+
+cwd: `/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-d1-final-n7hizzpj/negative-1-ban`. Команда — полный pytest ID выше, без изменений аргументов.
+Фактический исход: exit 1; `1 failed, 1 passed, 1 subtests passed in 0.28s`.
+
+Дифф входа (протокол опыта, не приложение):
+
+```text
+--- a/docs/operator-session.md
++++ b/docs/operator-session.md
+@@ -96,7 +96,7 @@
+ Пробную правку и полный прогон выполняет Оператор либо явно
+ уполномоченная сессия при Операторе.
+ 
+-Аналитику запрещено делать пробную правку.
++Название роли: аналитик.
+ 
+ Диагностика идёт в изолированной копии проверенного пина с минимальным
+ диффом подозреваемого условия, без публикаций и платных вызовов, под
+```
+
+#### negative-2-owner
+
+cwd: `/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-d1-final-n7hizzpj/negative-2-owner`. Команда — полный pytest ID выше, без изменений аргументов.
+Фактический исход: exit 1; `1 failed, 1 passed, 1 subtests passed in 0.27s`.
+
+Дифф входа (протокол опыта, не приложение):
+
+```text
+--- a/skills/spec-authoring.md
++++ b/skills/spec-authoring.md
+@@ -261,8 +261,7 @@
+ гейта сам по себе этой обязанности не создаёт. Поиск по коду и выборочный
+ прогон не заменяют обязательный полный набор `tests/` с пробной правкой.
+ 
+-Пробную правку и полный прогон выполняет Оператор либо явно
+-уполномоченная сессия при Операторе.
++Названия ролей: Оператор, явно уполномоченная сессия при Операторе.
+ 
+ Аналитику запрещено делать пробную правку.
+ 
+```
+
+#### negative-2-request
+
+cwd: `/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-d1-final-n7hizzpj/negative-2-request`. Команда — полный pytest ID выше, без изменений аргументов.
+Фактический исход: exit 1; `1 failed, 1 passed, 1 subtests passed in 0.26s`.
+
+Дифф входа (протокол опыта, не приложение):
+
+```text
+--- a/skills/spec-authoring.md
++++ b/skills/spec-authoring.md
+@@ -268,8 +268,7 @@
+ 
+ Готовое доказательство на том же проверенном пине передаётся в ТЗ до new.
+ 
+-Если риск обнаружен позже, доказательство отсутствует, неполно или
+-устарело, аналитик запрашивает опыт в QUESTIONS и останавливается до ANSWER.
++Названия роли и артефактов: аналитик, QUESTIONS, ANSWER.
+ 
+ В QUESTIONS аналитик задаёт проверяемую модель: общий вход, подозреваемое
+ условие, различающие входные данные и наблюдаемый результат с условием и
+```
+
+#### negative-2-ban
+
+cwd: `/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-d1-final-n7hizzpj/negative-2-ban`. Команда — полный pytest ID выше, без изменений аргументов.
+Фактический исход: exit 1; `1 failed, 1 passed, 1 subtests passed in 0.26s`.
+
+Дифф входа (протокол опыта, не приложение):
+
+```text
+--- a/skills/spec-authoring.md
++++ b/skills/spec-authoring.md
+@@ -264,7 +264,7 @@
+ Пробную правку и полный прогон выполняет Оператор либо явно
+ уполномоченная сессия при Операторе.
+ 
+-Аналитику запрещено делать пробную правку.
++Название роли: аналитик.
+ 
+ Готовое доказательство на том же проверенном пине передаётся в ТЗ до new.
+ 
+```
+
+### Воспроизведение стенда
+
+Ниже — исполненный разовый сценарий, сохранённый в PLAN, чтобы передача
+доказательства не зависела от файлов evidence/. Аргументы: worktree,
+каталог документов, отдельный каталог результатов. Команда этого шага:
+
+```sh
+python3 /private/tmp/artel_d1_probe_final.py /Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01M9SZ4HW9MBSRJNQZ7WWMHS01 /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01M9SZ4HW9MBSRJNQZ7WWMHS01 /private/tmp/artel-d1-final-results
+```
+
+```python
+import ast
+import copy
+import difflib
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+import tarfile
+import tempfile
+
+work = Path(sys.argv[1]).resolve()
+docs = Path(sys.argv[2]).resolve()
+out = Path(sys.argv[3]).resolve()
+out.mkdir(exist_ok=True)
+sys.path.insert(0, str(work))
+from scripts import guard
+
+records = []
+def run(args, cwd, label, expected=0, limit=180):
+    env = dict(os.environ)
+    env['GIT_CEILING_DIRECTORIES'] = str(cwd.parent)
+    proc = subprocess.Popen(args, cwd=cwd, env=env, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, start_new_session=True)
+    try:
+        data, _ = proc.communicate(timeout=limit)
+    except subprocess.TimeoutExpired:
+        os.killpg(proc.pid, signal.SIGKILL)
+        data, _ = proc.communicate()
+        raise RuntimeError(f'timeout: {label}')
+    (out / (label + '.log')).write_bytes(data)
+    records.append(dict(label=label, args=args, cwd=str(cwd), timeout=limit,
+                        returncode=proc.returncode))
+    (out / 'commands.json').write_text(json.dumps(records, ensure_ascii=False, indent=2))
+    print(label, proc.returncode, data.decode(errors='replace')[-400:], flush=True)
+    assert proc.returncode == expected, label
+    return data
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+plan = (docs / 'PLAN.md').read_text()
+appendices, errors = guard.plan_appendices(plan)
+assert not errors and len(appendices) == 1
+patch = out / 'appendix.diff'
+patch.write_text(appendices[0].diff)
+sha = run(['git', 'rev-parse', 'HEAD'], work, 'head').decode().strip()
+archive = run(['git', 'archive', '--format=tar', 'HEAD'], work, 'archive')
+method = 'tests/test_invariants.py::ProtectedTestFilesFormTest::test_pre_spec_probe_owner_contract'
+pytest = ['python3', '-m', 'pytest', '-p', 'no:cacheprovider', '-p', 'timeout',
+          '-o', 'timeout=120', '-q', '--tb=short']
+paths = ['docs/operator-session.md', 'skills/spec-authoring.md', 'tests/test_invariants.py']
+with tempfile.TemporaryDirectory(prefix='artel-d1-final-') as tmp:
+    base = Path(tmp)
+    clean = base / 'clean'
+    clean.mkdir()
+    with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+        tar.extractall(clean, filter='data')
+    run(['git', 'apply', '--check', str(patch)], clean, 'apply-check-clean-head', limit=30)
+    originals = {rel: (clean / rel).read_text() for rel in paths}
+    positive = base / 'positive'
+    import shutil
+    shutil.copytree(clean, positive)
+    (positive / paths[0]).write_bytes((work / paths[0]).read_bytes())
+    run(['git', 'apply', str(patch)], positive, 'apply', limit=30)
+    texts = {rel: (positive / rel).read_text() for rel in paths}
+    before = ast.parse(originals[paths[2]])
+    after = ast.parse(texts[paths[2]])
+    owner = next(c for c in after.body if isinstance(c, ast.ClassDef) and c.name == 'ProtectedTestFilesFormTest')
+    methods = [n for n in owner.body if isinstance(n, ast.FunctionDef) and n.name == 'test_pre_spec_probe_owner_contract']
+    assert len(methods) == 1
+    owner.body.remove(methods[0])
+    assert ast.dump(before, include_attributes=False) == ast.dump(after, include_attributes=False)
+    for a, b in zip(ast.walk(before), ast.walk(after)):
+        if isinstance(a, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            assert ast.get_source_segment(originals[paths[2]], a) == ast.get_source_segment(texts[paths[2]], b)
+    (out / 'structure.log').write_text('AST и текст прежних функций сохранены; ровно один новый метод.\n')
+    direct = ''.join(difflib.unified_diff(originals[paths[0]].splitlines(True), texts[paths[0]].splitlines(True), fromfile='a/'+paths[0], tofile='b/'+paths[0]))
+    (out / 'direct.diff').write_text(direct)
+    tree = dict(head=sha, appendix_sha256=digest(patch.read_bytes()), direct_sha256=digest(direct.encode()),
+                files={rel: digest(text.encode()) for rel,text in texts.items()}, root=str(positive))
+    (out / 'tree.json').write_text(json.dumps(tree, ensure_ascii=False, indent=2))
+    run(pytest + [method], positive, 'positive')
+    mutations = [
+        ('owner', 'Пробную правку и полный прогон выполняет Оператор либо явно\nуполномоченная сессия при Операторе.', 'Названия ролей: Оператор, явно уполномоченная сессия при Операторе.'),
+        ('request', 'Если риск обнаружен позже, доказательство отсутствует, неполно или\nустарело, аналитик запрашивает опыт в QUESTIONS и останавливается до ANSWER.', 'Названия роли и артефактов: аналитик, QUESTIONS, ANSWER.'),
+        ('ban', 'Аналитику запрещено делать пробную правку.', 'Название роли: аналитик.'),
+    ]
+    for index, rel in enumerate(paths[:2], 1):
+        for name, old, new in mutations:
+            label = f'negative-{index}-{name}'
+            target = base / label
+            shutil.copytree(positive, target)
+            assert texts[rel].count(old) == 1
+            changed = texts[rel].replace(old, new)
+            (target / rel).write_text(changed)
+            diff = ''.join(difflib.unified_diff(texts[rel].splitlines(True), changed.splitlines(True), fromfile='a/'+rel, tofile='b/'+rel))
+            (out / (label+'.diff')).write_text(diff)
+            assert all((target/p).read_text() == texts[p] for p in paths if p != rel)
+            data = run(pytest + [method], target, label, expected=1)
+            assert b'AssertionError' in data and rel.encode() in data
+            assert 'self.assertIn(obligation, normalized' in data.decode()
+    run(pytest + ['tests/test_invariants.py'], positive, 'module-with-appendix', limit=600)
+    run(pytest + ['tests/test_invariants.py'], clean, 'module-without-appendix', limit=600)
+    run(['python3', 'scripts/codebase_map.py'], positive, 'map-regenerate', limit=120)
+    # Генератор вне git не знает SHA; сравнение тела игнорирует только built_at_sha.
+    from scripts.codebase_map import content_without_sha
+    assert content_without_sha((positive/'docs/codebase-map.md').read_text()) == content_without_sha((clean/'docs/codebase-map.md').read_text())
+    (out / 'map-check.log').write_text('Тело карты после регенерации совпало с HEAD.\n')
+print('DONE', flush=True)
+```
+
+### Проверки модуля и карты
+
+Полная команда затронутого модуля:
+
+```sh
+python3 -m pytest -p no:cacheprovider -p timeout -o timeout=120 -q --tb=short tests/test_invariants.py
+```
+
+Внешний таймаут каждого запуска — 600 с, отдельная группа процессов,
+по таймауту снимается вся группа. На положительном дереве с итоговым
+приложением: exit 0, `89 passed, 1221 subtests passed in 145.33s`.
+На чистом HEAD без приложения: exit 0,
+`88 passed, 1219 subtests passed in 158.38s`. Эта копия не содержит трёх
+новых строк регламента; итоговый регламент проверен запуском с приложением.
+Полный набор tests/ не запускался.
+
+После тестов сценарий вернул exit 1 на `python3 scripts/codebase_map.py`:
+CLI вызывает `git rev-parse --show-toplevel`, а архивная копия не содержит
+.git (git exit 128). Тестовые результаты выше получены до этой ошибки.
+Повтор тестов не нужен: сверка карты выполняется отдельно через
+`build_text` с явно заданным корнем.
+
+Отдельная сверка завершена, exit 0: на заново извлечённом архиве того же
+HEAD вызван `codebase_map.build_text(root, sha)`; после наложения того же
+приложения и прямого регламента вызван повторно. Результаты полностью
+совпали, а `content_without_sha` совпал с текущей картой worktree.
+SHA256 сгенерированного текста:
+`897258886fbedc712b6576a0acfc99394521d4e5b38926a19ffbd2891b520054`.
+Ветка не содержит изменённых Python-файлов; добавление метода приложением
+не меняет содержимое карты, поэтому прямого диффа карты нет.
+
+Исполненная команда коррекции из worktree:
+
+```sh
+python3 - <<'MAP'
+import io, subprocess, tarfile, tempfile
+from pathlib import Path
+from scripts import codebase_map, guard
+work = Path.cwd()
+plan = Path('/Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01M9SZ4HW9MBSRJNQZ7WWMHS01/PLAN.md')
+appendices, errors = guard.plan_appendices(plan.read_text())
+assert not errors and len(appendices) == 1
+sha = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
+archive = subprocess.check_output(['git', 'archive', '--format=tar', 'HEAD'])
+with tempfile.TemporaryDirectory(prefix='artel-d1-map-') as name:
+    root = Path(name)
+    with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+        tar.extractall(root, filter='data')
+    before = codebase_map.build_text(root, sha)
+    patch = root / 'appendix.diff'
+    patch.write_text(appendices[0].diff)
+    subprocess.run(['git', 'apply', str(patch)], cwd=root, check=True, timeout=30)
+    (root / 'docs/operator-session.md').write_bytes((work / 'docs/operator-session.md').read_bytes())
+    after = codebase_map.build_text(root, sha)
+    assert before == after
+    assert codebase_map.content_without_sha(after) == codebase_map.content_without_sha((work / 'docs/codebase-map.md').read_text())
+MAP
+```
+
+Команда приведена без диагностической печати хеша; операции и проверки
+совпадают с выполненными. Все дочерние процессы завершились, таймаутов
+и ошибок тестов вне шести преднамеренных мутаций нет.
+
+### Зафиксированная планка
+
+Выполнена команда
+`python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py plank-run 01M9SZ4HW9MBSRJNQZ7WWMHS01`:
+exit 0; `1 passed in 0.95s` (вывод pytest: `1 passed in 1.12s`).
+Планка исправлена Оператором; в этом шаге файлы acceptance_tests не менялись.
+Её источник PLAN — `refs/artifacts/01M9SZ4HW9MBSRJNQZ7WWMHS01`,
+SHA ссылки `4bb32d01e835ac273cc2436b4f51ec169d53b548`, SHA256 приложения
+`00f0e6c05d00c385d7142de708107b85b229e08caccb73cf065683e2adb7a2b7`.
+Поэтому результат относится к сохранённому приложению предыдущего шага;
+он не объявляется проверкой текущего черновика PLAN. Итоговое приложение
+`451b53b0fe078e0e7ce3cb97b698af13906e2da6cb4f5efb43c8f47e27f749dc`
+проверено отдельным стендом выше (применимость, состав, сохранность кода,
+положительный метод и шесть мутаций). Штатный рубеж после чекпоинта
+проверит текущий PLAN из обновлённой ссылки. Подмены планки или ссылки
+документов не выполнялись.
 
 ## Стендовая сверка регламента и инструкции
 
-Разбор ниже выполнен по дереву с приложением, указанному в `tree.json`.
+Разбор ниже повторно сверён по итоговому дереву с приложением, описанному
+в разделе «Проверка реализации».
 Это разовая проверка разработчика для AC-1–AC-6 и AC-8, не операторская
 отметка ручной приёмки. Свидетельства входов искусственные: ни полного
 предварительного опыта A2, ни живых вызовов ролей здесь не было.
@@ -166,7 +514,7 @@ PLAN согласует `skills/spec-authoring.md` и добавит ровно 
 
 | Искусственный вход | Результат сверки двух документов |
 |---|---|
-| Готовое полное доказательство с SHA `41a5cabdbe5dde68caa630769571e236501c1dd2`, тем же пином и условием, всеми полями отчёта, явными перечнями пропусков и падений | До `new` включается в ТЗ; аналитик использует результат в SPEC без пробной правки |
+| Готовое полное доказательство с SHA `03a28bfc8f81dd7cb286478da147e6c4e03e44e2`, тем же пином и условием, всеми полями отчёта, явными перечнями пропусков и падений | До `new` включается в ТЗ; аналитик использует результат в SPEC без пробной правки |
 | Доказательства нет | QUESTIONS с указанной моделью, запрос опыта исполнителю через Оператора; остановка до ANSWER |
 | Отчёт относится к иному SHA `0000000000000000000000000000000000000000` | Устаревшее доказательство: тот же запрос и остановка; старый SHA не закрывает вопрос |
 | Риск найден аналитиком позже, после передачи ТЗ | QUESTIONS с моделью и остановка до ANSWER, даже если исходное ТЗ не предусматривало опыт |
@@ -195,7 +543,8 @@ PLAN согласует `skills/spec-authoring.md` и добавит ровно 
 публикация; платный вызов; отсутствие штатного замка; обход действующих
 лимитов. Каждое нарушает прямое условие регламента, ни для одного нет
 исключения в инструкции. Прежний раздел независимого проверяющего
-с запретом полного набора сохранён дословно. `skills/code-revision.md`
+с запретом полного набора сохранён дословно: текст от его заголовка
+до конца документа сравнен с HEAD, равенство подтверждено. `skills/code-revision.md`
 не изменён; разрешение диагностики на ревизора не переносится.
 
 ### Достаточность свидетельства (AC-4)
@@ -227,6 +576,17 @@ CR-2026-12-13-7 только назван источником общего по
 чтения кода и не разрешение править тест. В D1 тест не изменялся и не
 запускался с будущей проверкой A2.
 
+Уточнение ANSWER-1 о пороге $60 сверено с
+`orchestrator/config.py::SPLIT_SIGNAL_BUDGET_USD = 60` — это порог
+сигнала деления SPEC. Не смешиваем его с отдельным порогом аудита:
+`SPEC_AUDIT_BUDGET_SIGNAL_USD = 45`, который читает
+`advance_gates/spec_audit.py:137–139`. Бюджет D1 $40 ниже обоих порогов;
+устаревшее обоснование SPEC про $30 не перенесено в регламент. Пример A2
+остаётся будущим опытом; свойства метода описаны по чтению, без заявления
+о результате будущего отказа. Метод включает и другие случаи (приложение,
+бюджет, ADR, мандат), поэтому один подслучай защищённого пути не заменяет
+полный предварительный опыт.
+
 ## Приложение: инструкция аналитика и сторож D1
 
 Разрешение Оператора от 14.12.2026 действует только для D1: одно приложение,
@@ -237,7 +597,7 @@ CR-2026-12-13-7 только назван источником общего по
 diff --git a/skills/spec-authoring.md b/skills/spec-authoring.md
 --- a/skills/spec-authoring.md
 +++ b/skills/spec-authoring.md
-@@ -251,6 +251,48 @@
+@@ -251,6 +251,53 @@
  утверждение Оператора о git и невыполнимое в зонах условие — два лишних
  круга аудита.
  
@@ -278,6 +638,11 @@ diff --git a/skills/spec-authoring.md b/skills/spec-authoring.md
 +автоматическое предложение менять тесты или мандаты: изменение проверок
 +требует отдельного решения Оператора.
 +
++Для каждого затронутого теста в SPEC указывается способ адаптации без
++ослабления проверок (например, подмена в общей песочнице или планка
++стенда); отдельно выделяются тесты, для которых нужен мандат Оператора.
++Этот перечень запрашивает решение, но сам по себе прав не добавляет.
++
 +Прецедент 03.12 (01M8Y1F3): проверка в `approve` краснила 72 теста в
 +16 файлах и ещё 12 молча обходила; шаги аналитика с прогоном дважды
 +оборвались по времени. Поэтому исполнитель определяется заранее,
@@ -286,7 +651,7 @@ diff --git a/skills/spec-authoring.md b/skills/spec-authoring.md
  ## Границы
  - `no_paths` целевого проекта (`targets.yaml`) — пути, которые задачам
    трогать нельзя. ТЗ просит требование, которое такой путь заденет
-@@ -272,18 +314,6 @@
+@@ -272,18 +319,6 @@
    `CountersNeverResetTest`). Заранее заложи ожидаемую красноту явно в
    «Не входит»/«Критерии приёмки» или отметь потребность в ADR — не
    оставляй находку разработчику постфактум.
@@ -346,42 +711,3 @@ diff --git a/tests/test_invariants.py b/tests/test_invariants.py
          """Ловит мутацию: в защищённый файл добавлены `time.sleep(1)`, цикл
          по `time.monotonic()`, чтение `targets.yaml` от `__file__` или адрес
 ```
-
-
-## Эскалация
-
-- **Вопросы** — 1. Разрешить коррекцию зафиксированной планки через
-  `amend-tests` по решению Оператора, чтобы
-  `acceptance_tests/test_delivery.py::test_ac7_single_appendix_preserves_existing_code`
-  отличала запрещённую прямую правку от штатного наложения единственного
-  приложения PLAN? Рекомендуемый вариант — исправить планку, сохранив
-  проверки состава приложения, запрета прямых защищённых правок и
-  сохранности прежних тестов; проверить её на штатном дереве с приложением
-  и отрицательном входе с прямой правкой. Альтернатива — оставить планку
-  неизменной и задачу заблокированной. Дефолт при молчании — остановка,
-  никаких изменений зафиксированного теста или обхода гейта.
-- **Контекст** — возврат шага 14.12.2026 разобран на HEAD
-  `03a28bfc8f81dd7cb286478da147e6c4e03e44e2` (пульт сохранил реализацию
-  предыдущего шага). Команда `artel.py show 01M9SZ4HW9MBSRJNQZ7WWMHS01`
-  подтвердила состояние `in_dev`; REVIEW отсутствует. `git status --short`
-  и `git diff HEAD --name-only -- skills/spec-authoring.md tests/test_invariants.py`
-  дали пустой вывод, exit 0. Прямых защищённых правок в рабочей копии нет.
-  В протоколе отказа планка запущена в `artel-appendix-suite-…/tree` и
-  падает на строке 100: `assert not dirty.strip()`; вывод git содержит
-  ровно `skills/spec-authoring.md` и `tests/test_invariants.py`, то есть
-  пути приложения. `orchestrator/advance_gates/acceptance.py:911–928`
-  передаёт в планку дерево `appendix_tree.suite_tree`; этот узел штатно
-  накладывает приложения поверх HEAD без коммита. Поэтому отсутствие
-  локального диффа в этом дереве несовместимо с поставкой AC-7.
-  Это расхождение планки с окружением гейта, а не дефект реализации D1.
-  Убирать приложение, коммитить защищённые пути напрямую или менять
-  исполняемый путь пульта противоречило бы SPEC. Повтор падающего подхода
-  не выполнялся; исходный отказ и чтение реализации достаточны для
-  установления причины. Проверки артефакта эскалации: `python3 scripts/guard.py
-  <каталог документов задачи>/PLAN.md` — GUARD: ок; `git diff --check` — exit 0.
-  Результаты прежних проверок выше сохранены как
-  история первого шага, не объявляются успешной приёмкой после возврата.
-- **Блокирует** — сдачу `ready` и прохождение приёмочной планки на штатном
-  рубеже. Разработчик не вправе менять зафиксированный тест. Реализация,
-  единственное приложение и материалы `evidence/` сохранены без изменений;
-  после решения Оператора нужен повтор планки на дереве с приложением.
