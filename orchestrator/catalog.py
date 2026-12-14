@@ -10,7 +10,7 @@ from scripts import guard
 
 from . import (alerts, artifact_branch, board, budget, config, cycle_hint,
               epics, github_adapter, gitcmd, idgen, liveness, merge_after, merge_queue, models,
-              notes, providers, repo_context, retro, runner,
+              notes, plan_route, providers, repo_context, retro, runner,
               store, targets, tz_check, verify, workspace, zone_lock)
 from .advance_gates import spec_audit
 
@@ -363,6 +363,16 @@ def _tz_zone_items(tz_raw: str) -> list[str]:
     одном и том же ТЗ."""
     zones_text, _ = _tz_sections(tz_raw, (_TZ_ZONES_LABEL,), joiner=",")
     return sorted(guard.zone_items(_TZ_WRAPPED_PATH_BREAK.sub("", zones_text)))
+
+
+def plan_route_input(tz_raw: str) -> tuple[list[str], list[str]]:
+    """Прямые зоны и отдельные непустые тела «Приложением» по порядку ТЗ."""
+    appendices = []
+    for match in _tz_section_re(r"Приложением").finditer(tz_raw):
+        body = match.group(1).strip()
+        if body:
+            appendices.append(body)
+    return _tz_zone_items(tz_raw), appendices
 
 
 def _tz_zone_paths(tz_raw: str) -> set[str]:
@@ -967,6 +977,13 @@ def cmd_new(title: str, tz_path: str | None = None, *,
     tz_check_detail = None
     if tz_raw is not None and not canary:
         tz_check_detail = _tz_content_check(tz_raw, target, strict_tz)
+    if tz_raw is not None:
+        direct_zones, appendices = plan_route_input(tz_raw)
+        decision = plan_route.evaluate(
+            direct_zones, appendices, {"target": target, "canary": canary},
+            route_available=False)
+        if decision["refusal"] is not None:
+            sys.exit(decision["refusal"])
     task_id = idgen.new_task_id()
     # Имя ветки по шаблону — до ссылки документов и строки БД (SPEC
     # 01M5WDB7F14SQ30QVWJY2XYBG2, требование 2): отказ не оставляет следов.
