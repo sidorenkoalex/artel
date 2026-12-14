@@ -97,7 +97,12 @@ def test_ac7_single_appendix_preserves_existing_code(tmp_path):
     # changed_paths не учитывает незакоммиченные правки отслеживаемых файлов.
     dirty = run_command(["git", "diff", "--name-only", "HEAD", "--",
                          INSTRUCTION, INVARIANTS], CODE_ROOT)
-    assert not dirty.strip(), "Защищённые файлы изменены в рабочей копии"
+    staged = run_command(["git", "diff", "--cached", "--name-only", "HEAD", "--",
+                          INSTRUCTION, INVARIANTS], CODE_ROOT)
+    assert not staged.strip(), "В индексе изменены защищённые файлы"
+    if dirty.strip():
+        branch = run_command(["git", "branch", "--show-current"], CODE_ROOT)
+        assert not branch.strip(), "В рабочей ветке запрещены прямые правки"
     assert apply_check(appendix.diff) == "", "Приложение не применимо к HEAD"
 
     archive = run_command(["git", "archive", "--format=tar", "HEAD", "--",
@@ -117,6 +122,17 @@ def test_ac7_single_appendix_preserves_existing_code(tmp_path):
     # Эта копия состоит только из точных файлов HEAD, без локальных правок.
     run_command(["git", "apply", "--check", str(patch)], tmp_path)
     run_command(["git", "apply", str(patch)], tmp_path)
+    # Пульт накладывает приложение без индекса в отделённом дереве.
+    # Оба файла должны вместе совпадать с HEAD либо с точным результатом PLAN.
+    for name in (INSTRUCTION, INVARIANTS):
+        actual = Path(CODE_ROOT) / name
+        assert actual.is_file() and not actual.is_symlink(), name
+        expected = ((tmp_path / name).read_bytes() if dirty.strip()
+                    else originals[name].encode("utf-8"))
+        assert actual.read_bytes() == expected, f"Посторонняя правка в {name}"
+        mode = run_command(["git", "ls-tree", "HEAD", "--", name], CODE_ROOT).split()[0]
+        assert mode in (b"100644", b"100755"), name
+        assert actual.stat().st_mode & 0o111 == int(mode, 8) & 0o111, name
     instruction = (tmp_path / INSTRUCTION).read_text(encoding="utf-8")
     assert instruction != originals[INSTRUCTION], "В приложении нет правки инструкции"
     original = python_tree(originals[INVARIANTS])
@@ -149,3 +165,12 @@ def test_ac7_single_appendix_preserves_existing_code(tmp_path):
             assert ast.get_source_segment(originals[INVARIANTS], before) == (
                 ast.get_source_segment(updated_text, after)), (
                     f"Переписана существующая функция {before.name}")
+
+# Для трассировки amend-tests. Дословные пометки из markers.py.
+# AC-1: manual — человеческий вердикт о нормативном смысле свободного текста: принадлежности условия каждому общему входу, моменте обязанности и исключении частного пути; машинная грамматика регламента критерием не задана.
+# AC-2: manual — полномочия, запреты и область действия исключений выражены свободной прозой; присутствие названий условий не определяет, разрешает или запрещает документ нарушающий их опыт.
+# AC-3: manual — требуется смысловая согласованность двух документов и проверяемость модели опыта, а не заданная строка или исполняемый маршрутизатор; выбор обязательных слов тестом навязал бы не заданный SPEC язык регламента.
+# AC-4: manual — достаточность произвольного описания доказательства и отсутствие смыслового дублирования CR-2026-12-13-7 требуют человеческой оценки нормативных связей; счёт упоминаний полей этих свойств не устанавливает.
+# AC-5: manual — критерий проверяет факт и содержательную корректность человеческого стендового разбора, включая достоверность происхождения свидетельств; вычислимый формат протокола или исполняемый маршрутизатор SPEC не задаёт.
+# AC-6: manual — устанавливается смысл примера и граница между будущим опытом и уже полученным доказательством; совпадение pytest ID не доказывает эту границу и полноту описанного предмета существующего метода.
+# AC-8: manual — шесть отрицательных входов требуют человеческого выделения смыслового обязательства в ещё не написанной свободной прозе каждого документа; автоматическое удаление слов или целых разделов не гарантирует удаление именно одного обязательства и даёт ложное доказательство чувствительности.
