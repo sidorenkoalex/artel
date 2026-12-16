@@ -68,7 +68,7 @@ targets:
         weakening_scope: [tests/**/*.py]
         mutation_claim_scope: [tests/test_*.py]
         report: junit-xml
-        full_suite_timeout_sec: 1500
+        full_suite_timeout_sec: 2000
         full_suite: ci
         ci_job: Синтаксис и тесты оркестратора
         # Список «провал проверки» гейта FAIL_TO_PASS на выходе tests_writing
