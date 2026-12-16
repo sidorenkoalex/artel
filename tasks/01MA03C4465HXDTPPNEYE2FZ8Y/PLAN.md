@@ -2,8 +2,7 @@
 task: 01MA03C4465HXDTPPNEYE2FZ8Y
 type: plan
 author_role: developer
-status: escalate
-question: Как устранить смешение стилей в tests/test_models.py при закреплённой функции и запрете ANSWER-1 менять тесты?
+status: ready
 schema_version: 5
 ---
 
@@ -304,7 +303,7 @@ for label, error in [("empty", sqlite3.OperationalError()),
 Проверка итогового PLAN через `python3 scripts/guard.py <каталог документов>/PLAN.md`: **GUARD: ок (1 файлов)**, exit 0. `git diff --check` — без замечаний; рабочее дерево кода чистое.
 
 
-## Эскалация
+## История эскалации формы (закрыта ANSWER-2)
 
 ### Вопросы
 
@@ -357,3 +356,52 @@ for label, error in [("empty", sqlite3.OperationalError()),
 
 - `python3 -m pytest tests/test_models.py -p no:cacheprovider -p timeout -o timeout=120`: **46 passed**, 2.44 s, exit 0. Функциональное исправление проходит, отказ формы сохраняется.
 - `python3 scripts/guard.py <каталог документов>/PLAN.md`: **GUARD: ок (1 файлов)**. `git diff --check` — без замечаний; `git status --short` — пусто. Карта не регенерировалась: Python-файлы не изменены.
+
+
+## Продолжение после ANSWER-2
+
+Текущий шаг проверяет перенос, уже выполненный Оператором в коммите
+`40b326bb3`: тест `test_forecast_blank_diagnostic_error_is_not_success`
+размещён в существующем классе `RolesModelFieldTest`
+(`tests/test_models.py:1216`). Восьмая строка закреплённого перечня
+называет новый адрес метода и хеш
+`969b552e5ced6c3b60e8d781ad2444c83f96a0d8e2ea68290c675886d592b453`.
+Прежний запрет размещения снят ANSWER-2; предыдущие эскалации и результаты
+выше сохранены как история. Открытого вопроса о переносе больше нет.
+
+Перед записью документов `artel.py show` подтвердил `in_dev`, ID и
+ожидаемую ветку; рабочее дерево чистое. Исправления в
+`catalog.py:1040` и `models.py:1418` сохранены. План текущего шага:
+проверить форму относительно базы ветки, исполнить `tests/test_models.py`
+и штатную планку, проверить актуальность карты и guard итогового PLAN.
+Реализация и тесты сохраняются без новых изменений согласно ANSWER-2.
+
+### Итог проверки ANSWER-2
+
+- `test_form.form_findings` для `tests/test_models.py` относительно
+  штатной базы `gitcmd.diff_base`
+  (`39d82ab7b344a76d5993a7aa970461f36458d195`) вернул `[]`.
+  Прямая `guard.pytest_style_errors_from_files` без послаблений базы
+  также вернула `[]`. Последний отказ смешения стилей снят переносом
+  Оператора; гейты не менялись. Проверка выполнена чтением текстов
+  через `gitcmd.show` и вызовом чистых проверок формы, без перехода FSM.
+- `python3 -m pytest tests/test_models.py -p no:cacheprovider -p timeout
+  -o timeout=120`: **46 passed**, 2.43 s, exit 0. В том числе проходит
+  перенесённый метод `RolesModelFieldTest.test_forecast_blank_diagnostic_error_is_not_success`
+  и все прежние AC-1–5/7/8. Тела и утверждения тестов роль не меняла.
+- `python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py
+  plank-run 01MA03C4465HXDTPPNEYE2FZ8Y`: **6 passed**, exit 0
+  (pytest: 1.37 s; сводка пульта: 0.77 s). AC-6 и AC-9 подтверждены
+  на текущем коде штатным раннером.
+- `python3 scripts/codebase_map.py`: карта обновлена после переноса
+  Оператора; из списка публичных функций модуля tests/test_models.py
+  исчезло прежнее модульное определение, обновлён built_at_sha.
+  Это единственное изменение рабочего дерева текущего шага.
+- `git diff --check`: без замечаний. Полный набор не запускался;
+  реализация, тесты, перечни и гейты сохранены, merge не выполнялся.
+
+Итог текущего шага — `ready`. Обе прежние эскалации закрыты ANSWER-1
+и ANSWER-2. Новых вопросов нет; результаты прошлых шагов выше являются
+историей, а не текущим статусом.
+
+Итоговый `python3 scripts/guard.py <каталог документов>/PLAN.md`: **GUARD: ок (1 файлов)**, exit 0. В рабочем дереве изменена только docs/codebase-map.md.
