@@ -1401,6 +1401,35 @@ def task_set_members(task) -> dict:
     return members
 
 
+def acceptance_forecast(task: dict, policy: str, trial_reason: str | None,
+                        diagnostic_error: str | None) -> str | None:
+    """Прогноз приёмки по переданным сведениям на момент создания.
+
+    Отсутствие пробной причины не означает одобрения: остальные условия
+    проверяет гейт. История и её порог остаются в `set_trial_reason`.
+    """
+    if not task_set_name(task):
+        return None
+    prefix = "Прогноз приёмки на момент создания задачи: "
+    caveat = (" К гейту политика и история могут измениться. "
+              "Решения по SPEC и слиянию остаются ручными.")
+    if policy == "manual":
+        return prefix + "приёмка — ручной гейт Оператора." + caveat
+    if diagnostic_error:
+        return prefix + f"недоступен — {diagnostic_error}." + caveat
+    try:
+        members = task_set_members(task)
+    except TaskSetError as exc:
+        return prefix + f"неопределён — {exc}." + caveat
+    if not members:
+        return (prefix + "неопределён — состав именованного набора "
+                "не записан или пуст." + caveat)
+    if trial_reason:
+        return prefix + trial_reason + "." + caveat
+    return (prefix + "решение зависит от остальных условий на момент "
+            "гейта; автоматическое прохождение не обещается." + caveat)
+
+
 def task_set_hint(task) -> str:
     """Хвост подсказки `approve` на гейте задачи с набором (требование 8):
     Оператор решает гейт, зная, на каких моделях шла задача. Пусто — без
