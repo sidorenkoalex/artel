@@ -1214,5 +1214,20 @@ class RolesModelFieldTest(unittest.TestCase):
                 self.assertNotRegex(text.lower(), r"(?:гарантирован[а-я]*|обязательно)\s+(?:авто|пройд)")
 
 
+def test_forecast_blank_diagnostic_error_is_not_success():
+    """Ловит мутацию: пустая или пробельная ошибка считается отсутствующей
+    и даёт обычный прогноз вместо недоступности с непустой причиной.
+    """
+    task = dict(id="current", state="spec_writing", model_set="amber",
+                model_set_members='{"developer":"model-a"}', is_canary=0)
+    normal = models.acceptance_forecast(task, "auto", None, None)
+    assert "решение зависит от остальных условий" in normal
+    for error in ("", " \t\n "):
+        text = models.acceptance_forecast(task, "auto", None, error)
+        assert "недоступен — ошибка диагностики без сообщения." in text
+        assert "решение зависит от остальных условий" not in text
+        assert text != normal
+
+
 if __name__ == "__main__":
     unittest.main()

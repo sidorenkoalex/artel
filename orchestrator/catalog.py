@@ -1037,7 +1037,7 @@ def cmd_new(title: str, tz_path: str | None = None, *,
         except (models.ModelsError, sqlite3.Error, OSError, SystemExit) as exc:
             # get_task сообщает отсутствие строки через SystemExit.
             # Создание и его побочные эффекты находятся вне этого перехвата.
-            diagnostic_error = str(exc)
+            diagnostic_error = str(exc).strip() or type(exc).__name__
         forecast = models.acceptance_forecast(
             snapshot, policy, trial_reason, diagnostic_error)
         if forecast is not None:

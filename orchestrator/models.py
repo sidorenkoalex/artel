@@ -1415,8 +1415,9 @@ def acceptance_forecast(task: dict, policy: str, trial_reason: str | None,
               "Решения по SPEC и слиянию остаются ручными.")
     if policy == "manual":
         return prefix + "приёмка — ручной гейт Оператора." + caveat
-    if diagnostic_error:
-        return prefix + f"недоступен — {diagnostic_error}." + caveat
+    if diagnostic_error is not None:
+        reason = diagnostic_error.strip() or "ошибка диагностики без сообщения"
+        return prefix + f"недоступен — {reason}." + caveat
     try:
         members = task_set_members(task)
     except TaskSetError as exc:
