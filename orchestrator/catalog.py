@@ -3,13 +3,14 @@ import json
 import re
 import shutil
 import socket
+import sqlite3
 import sys
 from pathlib import Path
 
 from scripts import guard
 
 from . import (alerts, artifact_branch, board, budget, config, cycle_hint,
-              epics, github_adapter, gitcmd, idgen, liveness, merge_after, merge_queue, models,
+              epics, gates, github_adapter, gitcmd, idgen, liveness, merge_after, merge_queue, models,
               notes, plan_route, providers, repo_context, retro, runner,
               store, targets, tz_check, verify, workspace, zone_lock)
 from .advance_gates import spec_audit
@@ -1021,8 +1022,26 @@ def cmd_new(title: str, tz_path: str | None = None, *,
         _warn_exhausted_envelope(conn, epic_id)
     if model_set is not None:
         print(f"  набор задачи: {model_set} "
-              f"({models.members_text(set_members)}); приёмка — ручной "
-              f"гейт Оператора")
+              f"({models.members_text(set_members)})")
+        # При сбое чтения уже созданной строки сохраняем известные поля
+        # для сообщения; ошибка диагностики исключает положительный прогноз.
+        snapshot = dict(id=task_id, state="spec_writing", model_set=model_set,
+                        model_set_members=json.dumps(set_members, ensure_ascii=False),
+                        is_canary=canary)
+        policy = gates.policy("acceptance")
+        trial_reason = diagnostic_error = None
+        try:
+            snapshot = dict(store.get_task(conn, task_id))
+            if policy == gates.AUTO:
+                trial_reason = models.set_trial_reason(conn, snapshot)
+        except (models.ModelsError, sqlite3.Error, OSError, SystemExit) as exc:
+            # get_task сообщает отсутствие строки через SystemExit.
+            # Создание и его побочные эффекты находятся вне этого перехвата.
+            diagnostic_error = str(exc).strip() or type(exc).__name__
+        forecast = models.acceptance_forecast(
+            snapshot, policy, trial_reason, diagnostic_error)
+        if forecast is not None:
+            print(f"  {forecast}")
     _warn_pin_divergence(conn, task_id)
     if tz_raw is not None:
         _print_new_calibration_hint(conn, task_id, tz_raw)

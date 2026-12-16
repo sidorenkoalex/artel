@@ -821,6 +821,167 @@ class DispatcherTest(unittest.TestCase):
 
         self.assertIn('"models": lambda: models.cmd_models()', source)
 
+    def test_ac7_new_prints_forecast_for_saved_composition(self):
+        """Настоящий new сохраняет строку и печатает условный прогноз.
+
+        Группа: долгоживущий
+        Красен до реализации: acceptance_forecast отсутствует, new печатает безусловный ручной гейт.
+        Связка: new → БД → штатный пробный барьер → сообщение; git и
+        документы находятся в общей временной песочнице, origin отсутствует.
+        Ловит мутацию: new оставляет старое сообщение, считает по имени
+        вместо сохранённого состава либо продвигает созданную задачу.
+        """
+        assert hasattr(models, "acceptance_forecast"), "функции ещё нет"
+        import json
+        from orchestrator import catalog, doctor, gates, workspace
+        from orchestrator.doctor import project_checks
+        from tests.sandbox import RealGitSandbox
+
+        # Два входа одного сценария: с ТЗ и без ТЗ.
+        for with_tz in [False, True]:
+            with self.subTest(with_tz=with_tz):
+                stand = RealGitSandbox()
+                stand.setUp()
+                try:
+                    stand.use_role_map()
+                    stand.use_catalog_fixture()
+                    members = {"developer": "model-alfa", "reviewer": "model-beta"}
+                    conn = store.db()
+                    for prior_id, name, raw in [
+                        ("history-first", "amber", '{"developer":"model-alfa","reviewer":"model-beta"}'),
+                        ("history-second", "violet", '{"developer":"model-alfa","reviewer":"model-beta"}'),
+                        ("history-third", "amber", '{"reviewer":"model-beta","developer":"model-alfa"}'),
+                    ]:
+                        store.insert_task(conn, prior_id, "История", "done", "history/" + prior_id,
+                                          config.DEFAULT_TARGET, config.DEFAULT_BUDGET_USD,
+                                          model_set=name, model_set_members=raw)
+                    before = {row["id"] for row in store.all_tasks(conn)}
+                    tz = stand.root / "input.txt"
+                    tz.write_text("Уточнить сообщение при создании задачи.\n", encoding="utf-8")
+                    out = io.StringIO()
+                    with mock.patch.object(models, "admitted_set_members", return_value=members), \
+                            mock.patch.object(gates, "policy", return_value="auto"), \
+                            mock.patch.object(project_checks, "commit_author_checks", return_value=[]), \
+                            mock.patch.object(workspace, "ensure", return_value=(stand.root, None)), \
+                            mock.patch.object(doctor, "fetch_origin_main_sha", return_value=(None, "нет origin")), \
+                            redirect_stdout(out):
+                        task_id = catalog.cmd_new("Прогноз набора", str(tz) if with_tz else None,
+                                                  model_set="amber")
+                    rows = store.all_tasks(conn)
+                    self.assertEqual({row["id"] for row in rows} - before, {task_id})
+                    row = dict(store.get_task(conn, task_id))
+                    self.assertEqual(row["state"], "spec_writing")
+                    self.assertEqual(row["model_set"], "amber")
+                    self.assertEqual(json.loads(row["model_set_members"]), members)
+                    reason = models.set_trial_reason(conn, row)
+                    self.assertIsNone(reason)
+                    forecast = models.acceptance_forecast(row, "auto", reason, None)
+                    text = out.getvalue()
+                    self.assertIn(forecast, text)
+                    self.assertIn(task_id, text)
+                    self.assertIn("amber", text)
+                    for role, model in members.items():
+                        self.assertIn(role, text)
+                        self.assertIn(model, text)
+                    self.assertRegex(forecast.lower(), r"остальн|други|прочи")
+                    self.assertIn("услов", forecast.lower())
+                    self.assertIn("гейт", forecast.lower())
+                    self.assertNotIn("приёмка — ручной гейт Оператора", text)
+                    self.assertNotRegex(forecast.lower(), r"при[её]мка\s*[—:-]?\s*ручн")
+                    self.assertNotRegex(forecast.lower(), r"(?:гарантирован[а-я]*|обязательно)\s+(?:авто|пройд)")
+                    self.assertNotRegex(forecast.lower(), r"при[её]мка\s*[—:-]?\s*автоматическ")
+                finally:
+                    stand.doCleanups()
+
+    def test_ac8_new_keeps_created_task_when_diagnostics_fail(self):
+        """Сбой диагностики после вставки не теряет ID, строку и документы.
+
+        Группа: долгоживущий
+        Красен до реализации: acceptance_forecast отсутствует и new не сообщает диагностический исход.
+        Связка: new → строка/документы → ошибка чтения → успешный ID.
+        Ловит мутацию: ошибка БД или локальный SystemExit чтения созданной
+        строки роняет new, теряет причину, повторяет создание или удаляет
+        документы. При выборе снимка без get_task проверяется сбой барьера.
+        """
+        assert hasattr(models, "acceptance_forecast"), "функции ещё нет"
+        import json
+        from orchestrator import catalog, doctor, gates, workspace
+        from orchestrator.doctor import project_checks
+        from tests.sandbox import RealGitSandbox
+
+        for missing_row in [False, True]:
+            with self.subTest(missing_row=missing_row):
+                stand = RealGitSandbox()
+                stand.setUp()
+                try:
+                    stand.use_role_map()
+                    stand.use_catalog_fixture()
+                    members = {"developer": "model-alfa", "reviewer": "model-beta"}
+                    conn = store.db()
+                    original_get = store.get_task
+                    original_trial = models.set_trial_reason
+                    created = []
+                    failures = []
+                    original_insert = store.insert_task
+
+                    def record_insert(*args, **kwargs):
+                        result = original_insert(*args, **kwargs)
+                        created.append(args[1])
+                        return result
+
+                    def diagnostic_failure(*args, **kwargs):
+                        if created:
+                            failures.append("database diagnostic unavailable")
+                            raise sqlite3.OperationalError(failures[-1])
+                        return original_trial(*args, **kwargs)
+
+                    def read_created(connection, task_id):
+                        if missing_row and task_id in created and not failures:
+                            failures.append("снимок созданной строки недоступен")
+                            raise SystemExit(failures[-1])
+                        return original_get(connection, task_id)
+
+                    out = io.StringIO()
+                    with mock.patch.object(models, "admitted_set_members", return_value=members), \
+                            mock.patch.object(gates, "policy", return_value="auto"), \
+                            mock.patch.object(project_checks, "commit_author_checks", return_value=[]), \
+                            mock.patch.object(workspace, "ensure", return_value=(stand.root, None)), \
+                            mock.patch.object(doctor, "fetch_origin_main_sha", return_value=(None, "нет origin")), \
+                            mock.patch.object(store, "insert_task", side_effect=record_insert), \
+                            mock.patch.object(store, "get_task", side_effect=read_created), \
+                            mock.patch.object(models, "set_trial_reason", side_effect=diagnostic_failure), \
+                            redirect_stdout(out):
+                        task_id = catalog.cmd_new("Диагностика после создания", model_set="amber")
+                    self.assertEqual(created, [task_id])
+                    self.assertTrue(failures, "сбой диагностики не был введён")
+                    rows = store.all_tasks(conn)
+                    self.assertEqual([row["id"] for row in rows], [task_id])
+                    row = dict(store.get_task(conn, task_id))
+                    self.assertEqual(row["state"], "spec_writing")
+                    self.assertEqual(row["model_set"], "amber")
+                    self.assertEqual(json.loads(row["model_set_members"]), members)
+                    forecast = models.acceptance_forecast(row, "auto", None, failures[0])
+                    text = out.getvalue()
+                    self.assertIn(forecast, text)
+                    self.assertIn(failures[0], text)
+                    self.assertRegex(forecast.lower(), r"неопредел|недоступ|невозмож|не уда[её]тся")
+                    self.assertEqual(text.count("создана (target"), 1)
+                    self.assertIn(task_id, text)
+                    self.assertIn("amber", text)
+                    for role, model in members.items():
+                        self.assertIn(role, text)
+                        self.assertIn(model, text)
+                    self.assertNotIn("задача не заведена", text)
+                    self.assertNotRegex(forecast.lower(), r"остальн[а-я]* услов")
+                    # Читается только временный репозиторий общей песочницы.
+                    ref = f"refs/artifacts/{task_id}"
+                    paths = stand.git("ls-tree", "-r", "--name-only", ref).splitlines()
+                    spec_paths = [path for path in paths if path.endswith("/SPEC.md")]
+                    self.assertEqual(len(spec_paths), 1)
+                    self.assertIn(task_id, stand.git("show", f"{ref}:{spec_paths[0]}"))
+                finally:
+                    stand.doCleanups()
+
 
 class DocsTemplateTest(unittest.TestCase):
     """AC-17: образец в `docs/reference/` — тот же текст, что кладёт
@@ -844,6 +1005,227 @@ class RolesModelFieldTest(unittest.TestCase):
         действует, стало бы вопросом порядка чтения."""
         self.assertFalse(hasattr(roles, "model"))
         self.assertTrue(callable(roles.model_tier))
+
+    def test_ac1_forecast_manual_policy_has_priority(self):
+        """Ручная политика остаётся ручной при любом исходе диагностики.
+
+        Группа: долгоживущий
+        Красен до реализации: публичной acceptance_forecast ещё нет.
+        Ловит мутацию: отсутствие пробной причины разрешает автоприёмку
+        вопреки manual; ошибка диагностики вытесняет ручную политику.
+        """
+        assert hasattr(models, "acceptance_forecast"), "функции ещё нет"
+        task = dict(id="current", state="spec_writing", model_set="amber",
+                    model_set_members='{"developer":"model-a"}', is_canary=0)
+        # manual уже нормализован gates.policy: происхождение значения
+        # (явная политика или ошибка файла) поверхности не передаётся.
+        for reason, error in [(None, None), ("пробная причина", None),
+                              (None, "БД недоступна"),
+                              ("пробная причина", "модели недоступны")]:
+            with self.subTest(reason=reason, error=error):
+                text = models.acceptance_forecast(task, "manual", reason, error)
+                self.assertIsInstance(text, str)
+                self.assertRegex(text.lower(), r"ручн")
+                self.assertRegex(text.lower(), r"при[её]м")
+                self.assertRegex(text.lower(), r"созда|созд[а-я]*ни")
+                self.assertNotRegex(text.lower(), r"прогноз[^.\n]*(?:недоступ|неопредел)")
+                self.assertNotIn("БД недоступна", text)
+                self.assertNotIn("модели недоступны", text)
+        auto = models.acceptance_forecast(task, "auto", None, None)
+        self.assertNotEqual(auto, models.acceptance_forecast(task, "manual", None, None))
+
+    def test_ac2_forecast_trial_boundary_and_gate_conditions(self):
+        """История на границе пробного периода меняет смысл нового текста.
+
+        Группа: долгоживущий
+        Красен до реализации: публичной acceptance_forecast ещё нет.
+        Ловит мутацию: при двух завершениях теряется третья пробная причина,
+        а при трёх или четырёх остаётся безусловная ручная приёмка либо
+        обещается автопрохождение вместо остальных условий на гейте.
+        """
+        assert hasattr(models, "acceptance_forecast"), "функции ещё нет"
+        task = dict(id="current", state="spec_writing", model_set="amber",
+                    model_set_members='{"developer":"model-a"}', is_canary=0)
+        for completed, ordinal in [(0, "1 из 3"), (1, "2 из 3"),
+                                   (2, "3 из 3"), (3, None), (4, None)]:
+            with self.subTest(completed=completed):
+                history = [dict(task, id=f"history-{i}", state="done")
+                           for i in range(completed)]
+                with mock.patch.object(store, "all_tasks", return_value=history):
+                    reason = models.set_trial_reason(None, task)
+                text = models.acceptance_forecast(task, "auto", reason, None)
+                self.assertIsInstance(text, str)
+                lower = text.lower()
+                self.assertRegex(lower, r"созда|созд[а-я]*ни")
+                self.assertIn("политик", lower)
+                self.assertIn("истори", lower)
+                self.assertRegex(lower, r"измен|помен|пересмотр")
+                self.assertIn("гейт", lower)
+                if ordinal:
+                    self.assertIn(ordinal, reason)
+                    self.assertIn(reason, text)
+                    self.assertRegex(lower, r"ручн")
+                else:
+                    self.assertIsNone(reason)
+                    self.assertRegex(lower, r"остальн|други|прочи")
+                    self.assertIn("услов", lower)
+                    self.assertNotIn("приёмка — ручной гейт Оператора", text)
+                    self.assertNotRegex(lower, r"при[её]мка\s*[—:-]?\s*ручн")
+                self.assertNotRegex(lower, r"(?:spec|слияни[ея])[^.;\n]{0,25}(?:автоматическ|автопроход)")
+                self.assertNotRegex(lower, r"(?:гарантирован[а-я]*|обязательно)\s+(?:авто|пройд)")
+                self.assertNotRegex(lower, r"при[её]мка\s*[—:-]?\s*автоматическ")
+
+    def test_ac3_forecast_uses_composition_history(self):
+        """Одна изменяемая строка различает состав, имя и исключения истории.
+
+        Группа: долгоживущий
+        Красен до реализации: публичной acceptance_forecast ещё нет.
+        Ловит мутацию: прогноз теряет штатную причину для изменённого
+        состава, самой задачи, канарейки и не-done либо сохраняет ручную
+        приёмку при другом имени и переставленных ключах того же состава.
+        """
+        assert hasattr(models, "acceptance_forecast"), "функции ещё нет"
+        raw = '{"developer":"model-a","reviewer":"model-b"}'
+        task = dict(id="current", state="spec_writing", model_set="amber",
+                    model_set_members=raw, is_canary=0)
+        cases = [
+            ("alias", {"model_set": "violet"}, False),
+            ("model", {"model_set_members": '{"developer":"model-c","reviewer":"model-b"}'}, True),
+            ("removed", {"model_set_members": '{"developer":"model-a"}'}, True),
+            ("added", {"model_set_members": '{"developer":"model-a","reviewer":"model-b","analyst":"model-a"}'}, True),
+            ("order", {"model_set_members": '{"reviewer":"model-b","developer":"model-a"}'}, False),
+            ("self", {"id": "current"}, True),
+            ("canary", {"is_canary": 1}, True),
+            ("unfinished", {"state": "review"}, True),
+            ("current_changed", {}, True),
+        ]
+        for label, changed, trial in cases:
+            with self.subTest(case=label):
+                history = [dict(task, id="first", state="done"),
+                           dict(task, id="second", state="done")]
+                third = dict(task, id="third", state="done")
+                third.update(changed)
+                current = dict(task)
+                if label == "current_changed":
+                    current["model_set_members"] = '{"developer":"model-c","reviewer":"model-b"}'
+                with mock.patch.object(store, "all_tasks", return_value=history + [third]):
+                    reason = models.set_trial_reason(None, current)
+                text = models.acceptance_forecast(current, "auto", reason, None)
+                self.assertIsInstance(text, str)
+                self.assertRegex(text.lower(), r"созда|созд[а-я]*ни")
+                self.assertRegex(text.lower(), r"измен|помен|пересмотр")
+                self.assertIn("политик", text.lower())
+                self.assertIn("истори", text.lower())
+                self.assertIn("гейт", text.lower())
+                if trial:
+                    self.assertIn("1 из 3" if label == "current_changed" else "3 из 3", reason)
+                    self.assertIn(reason, text)
+                else:
+                    self.assertIsNone(reason)
+                    self.assertRegex(text.lower(), r"остальн|други|прочи")
+                    self.assertIn("услов", text.lower())
+                    self.assertNotRegex(text.lower(), r"при[её]мка\s*[—:-]?\s*ручн")
+
+    def test_ac4_forecast_distinguishes_missing_and_unreadable_data(self):
+        """Повреждение текущего состава отличается от пустоты и шума истории.
+
+        Группа: долгоживущий
+        Красен до реализации: публичной acceptance_forecast ещё нет.
+        Ловит мутацию: пустой или повреждённый состав с None-причиной
+        получает положительный прогноз; повреждённая история превращается
+        в ошибку текущей строки либо теряется переданная ошибка БД/моделей.
+        """
+        assert hasattr(models, "acceptance_forecast"), "функции ещё нет"
+        task = dict(id="current", state="spec_writing", model_set="amber",
+                    model_set_members='{"developer":"model-a"}', is_canary=0)
+        for raw, kind in [("{broken", "invalid"), ("[]", "invalid"),
+                          ('{"developer":7}', "invalid"),
+                          (None, "empty"), ("", "empty"), ("{}", "empty")]:
+            with self.subTest(raw=raw):
+                current = dict(task, model_set_members=raw)
+                text = models.acceptance_forecast(current, "auto", None, None)
+                self.assertIsInstance(text, str)
+                lower = text.lower()
+                self.assertRegex(lower, r"неопредел|недоступ|невозмож|не уда[её]тся")
+                self.assertIn("состав", lower)
+                if kind == "empty":
+                    self.assertRegex(lower, r"отсутств|пуст|не (?:записан|сохран[её]н|указан)")
+                    self.assertNotRegex(lower, r"json|не читается|не отображение")
+                else:
+                    self.assertRegex(lower, r"чтен|проч|чита|разбор|разобра|форм|json|отображени")
+                self.assertNotRegex(lower, r"остальн[а-я]* услов")
+        for error in ["модель model-a отсутствует в каталоге", "database diagnostic unavailable"]:
+            with self.subTest(error=error):
+                text = models.acceptance_forecast(task, "auto", None, error)
+                self.assertIn(error, text)
+                self.assertRegex(text.lower(), r"неопредел|недоступ|невозмож|не уда[её]тся")
+                self.assertNotRegex(text.lower(), r"остальн[а-я]* услов")
+        for count in [2, 3]:
+            with self.subTest(history=count):
+                history = [dict(task, id=f"good-{i}", state="done") for i in range(count)]
+                history.append(dict(task, id="broken", state="done", model_set_members="{broken"))
+                with mock.patch.object(store, "all_tasks", return_value=history):
+                    reason = models.set_trial_reason(None, task)
+                text = models.acceptance_forecast(task, "auto", reason, None)
+                self.assertNotRegex(text.lower(), r"неопредел|недоступ|не читается")
+                if count == 2:
+                    self.assertIn("3 из 3", reason)
+                    self.assertIn(reason, text)
+                else:
+                    self.assertIsNone(reason)
+                    self.assertRegex(text.lower(), r"остальн|други|прочи")
+                    self.assertIn("услов", text.lower())
+
+    def test_ac5_forecast_without_set_and_for_canary(self):
+        """Обычная задача не получает прогноз набора, канарейка не пробная.
+
+        Группа: долгоживущий
+        Красен до реализации: публичной acceptance_forecast ещё нет.
+        Ловит мутацию: прогноз появляется без имени, а канарейка с пустой
+        историей объявляется первой пробной либо автоматически одобренной.
+        """
+        assert hasattr(models, "acceptance_forecast"), "функции ещё нет"
+        task = dict(id="current", state="spec_writing", model_set="amber",
+                    model_set_members='{"developer":"model-a"}', is_canary=0)
+        for name, policy, error in [(None, "auto", None), ("", "manual", None),
+                                    (None, "auto", "БД недоступна")]:
+            with self.subTest(name=name, policy=policy, error=error):
+                self.assertIsNone(models.acceptance_forecast(
+                    dict(task, model_set=name), policy, None, error))
+        for canary, policy in [(0, "auto"), (1, "auto"), (1, "manual")]:
+            with self.subTest(canary=canary, policy=policy):
+                current = dict(task, is_canary=canary)
+                with mock.patch.object(store, "all_tasks", return_value=[]):
+                    reason = models.set_trial_reason(None, current)
+                text = models.acceptance_forecast(current, policy, reason, None)
+                if not canary:
+                    self.assertIn("1 из 3", reason)
+                    self.assertIn(reason, text)
+                elif policy == "auto":
+                    self.assertIsNone(reason)
+                    self.assertNotIn("1 из 3", text)
+                    self.assertRegex(text.lower(), r"остальн|други|прочи")
+                    self.assertIn("услов", text.lower())
+                    self.assertIn("гейт", text.lower())
+                else:
+                    self.assertIsNone(reason)
+                    self.assertRegex(text.lower(), r"ручн")
+                self.assertRegex(text.lower(), r"созда|созд[а-я]*ни")
+                self.assertNotRegex(text.lower(), r"(?:гарантирован[а-я]*|обязательно)\s+(?:авто|пройд)")
+
+    def test_forecast_blank_diagnostic_error_is_not_success(self):
+        """Ловит мутацию: пустая или пробельная ошибка считается отсутствующей
+        и даёт обычный прогноз вместо недоступности с непустой причиной.
+        """
+        task = dict(id="current", state="spec_writing", model_set="amber",
+                    model_set_members='{"developer":"model-a"}', is_canary=0)
+        normal = models.acceptance_forecast(task, "auto", None, None)
+        assert "решение зависит от остальных условий" in normal
+        for error in ("", " \t\n "):
+            text = models.acceptance_forecast(task, "auto", None, error)
+            assert "недоступен — ошибка диагностики без сообщения." in text
+            assert "решение зависит от остальных условий" not in text
+            assert text != normal
 
 
 if __name__ == "__main__":
