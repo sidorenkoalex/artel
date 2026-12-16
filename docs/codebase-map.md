@@ -1,5 +1,5 @@
 ---
-built_at_sha: eb9ac4e360e1c4881af7588166a4b218feb2d9af
+built_at_sha: 40b326bb32cee1d8b48506a0a5484a714b3ad35d
 ---
 
 # Codebase-map пульта
@@ -16343,8 +16343,7 @@ built_at_sha: eb9ac4e360e1c4881af7588166a4b218feb2d9af
 
 **Назначение:** Юнит-тесты `orchestrator/models.py` (SPEC 01M3009Y9AGGY6ZCFA7H1HJ1TD,
 
-**Публичные функции:**
-- `test_forecast_blank_diagnostic_error_is_not_success`
+**Публичные функции:** (нет)
 
 **Импортирует:** `orchestrator/artel.py`, `orchestrator/catalog.py`, `orchestrator/config.py`, `orchestrator/doctor/project_checks.py`, `orchestrator/gates.py`, `orchestrator/models.py`, `orchestrator/roles.py`, `orchestrator/store.py`, `orchestrator/workspace.py`, `tests/sandbox.py`
 
