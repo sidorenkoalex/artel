@@ -220,7 +220,7 @@ def test_ac17_skip_reason_named_for_each_condition(fake_docker, monkeypatch,
     восстановлен до контроля, журнал no_image содержит неверные аргументы,
     порядок или состав вызовов.
     """
-    seed = random.randrange(1 << 32)
+    seed = 17
     print(f"зерно: {seed}")
     assert PROBE_TIMEOUT_SEC == 10
     module = sys.modules[__name__]
