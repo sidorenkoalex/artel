@@ -14,6 +14,26 @@ schema_version: 5
 
 В `catalog.cmd_new` заменить безусловную ручную приёмку получением снимка созданной строки, штатной политики и пробной причины. Исключения перехватываются только при чтении диагностики после успешного создания; доступные имя и состав сохраняются даже при сбое чтения строки. Путь без набора не получает новой диагностики.
 
+## Возврат из merge_gate: пустая ошибка диагностики
+
+Причина подтверждена чтением кода: `catalog.cmd_new` передаёт `str(exc)`,
+а `models.acceptance_forecast` проверяет истинность строки. Поэтому
+`sqlite3.OperationalError()` теряется и даёт обычный прогноз.
+
+План исправления требования 4 / AC-4/8:
+1. В существующем диагностическом перехвате сохранить текст ошибки после
+   удаления краевых пробелов либо имя класса, если текста нет.
+2. В чистой функции отличать `diagnostic_error is not None` от отсутствия
+   ошибки; для переданной пустой/пробельной строки дать непустое объяснение.
+3. Добавить малый тест этого различия в `tests/test_models.py`, не меняя
+   закреплённых функций и кода уровня модуля; проверить его красноту.
+4. Настоящим `cmd_new` в изолированном стенде проверить ошибку без текста,
+   пробельный текст и нормальный исход при двух завершениях. Повторить
+   прежние AC, регенерировать карту и пройти guard.
+
+Границы перехвата, гейт, допуск и создание не меняются. Нового постоянного
+сценария команды нет; опыт возврата фиксируется в этом документе.
+
 ## Шаги
 
 1. Реализовать чистую функцию прогноза в `orchestrator/models.py` и подключить её после создания в `orchestrator/catalog.py`.
@@ -42,6 +62,9 @@ schema_version: 5
 
 ## Результаты реализации и проверки
 
+Ниже сохранены результаты первой сдачи; результаты исправления возврата
+и воспроизводимый изолированный опыт приведены после них.
+
 - `orchestrator/models.py:1404`: добавлена чистая `acceptance_forecast`; использует штатный разбор текущего состава, возвращает ручной, пробный, условный или неопределённый прогноз. Порог и история не скопированы.
 - `orchestrator/catalog.py:1023`: после создания выводятся прежние имя/состав и новый прогноз. Снимок читается через `store.get_task`, политика — через `gates.policy("acceptance")`, причина — через `models.set_trial_reason`. Штатные ошибки моделей, SQLite, OSError и локальный SystemExit чтения превращаются в сообщение, не охватывая создание.
 - `python3 -m pytest tests/test_models.py -p no:cacheprovider -p timeout -o timeout=120`: **45 passed**, 2.97 s. Покрыты все семь новых методов автора тестов, включая два сценария команды; тесты не менялись и не дублировались. Собственных новых тестов нет, отдельная мутационная проверка разработчика не требуется.
@@ -50,3 +73,134 @@ schema_version: 5
 - `python3 scripts/codebase_map.py`: карта регенерирована. Полный набор tests/ не запускался; слияние и коммиты роли не выполнялись.
 - `python3 scripts/guard.py /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA03C4465HXDTPPNEYE2FZ8Y/PLAN.md`: **GUARD: ок (1 файлов)**. `git diff --check`: без замечаний.
 
+## Изолированный опыт возврата merge_gate
+
+Разовый опыт требования 4 / AC-8: код выполняется из корня worktree,
+использует общую `RealGitSandbox`, временные БД/git/документы и дублёры
+внешних эффектов. Два завершения того же состава заведены до `new`;
+ошибка вводится только при диагностике уже созданной строки. Опыт не
+добавляет постоянного сценария и не обращается к рабочим задачам/сети.
+Код сохранён здесь для воспроизведения, отдельного внешнего скрипта нет.
+
+```python
+# BEGIN empty-diagnostic-experiment
+import io
+import json
+import sqlite3
+from contextlib import ExitStack, redirect_stdout
+from unittest import mock
+from orchestrator import catalog, config, doctor, gates, models, store, workspace
+from orchestrator.doctor import project_checks
+from tests.sandbox import RealGitSandbox
+
+for label, error in [("empty", sqlite3.OperationalError()),
+                     ("whitespace", sqlite3.OperationalError(" \t\n ")),
+                     ("normal", None)]:
+    stand = RealGitSandbox()
+    stand.setUp()
+    try:
+        stand.use_role_map()
+        stand.use_catalog_fixture()
+        members = {"developer": "model-alfa", "reviewer": "model-beta"}
+        conn = store.db()
+        for prior_id in ("history-first", "history-second"):
+            store.insert_task(conn, prior_id, "История", "done", "history/" + prior_id,
+                              config.DEFAULT_TARGET, config.DEFAULT_BUDGET_USD,
+                              model_set="amber", model_set_members=json.dumps(members))
+        before = {row["id"] for row in store.all_tasks(conn)}
+        original_trial = models.set_trial_reason
+        diagnosed = []
+
+        def diagnose(connection, task):
+            assert task["id"] not in before
+            assert store.get_task(connection, task["id"])["state"] == "spec_writing"
+            diagnosed.append(task["id"])
+            if error is not None:
+                raise error
+            return original_trial(connection, task)
+
+        out = io.StringIO()
+        with ExitStack() as stack:
+            for obj, name, value in [
+                (models, "admitted_set_members", members),
+                (gates, "policy", "auto"),
+                (project_checks, "commit_author_checks", []),
+                (workspace, "ensure", (stand.root, None)),
+                (doctor, "fetch_origin_main_sha", (None, "нет origin")),
+            ]:
+                stack.enter_context(mock.patch.object(obj, name, return_value=value))
+            stack.enter_context(mock.patch.object(models, "set_trial_reason", side_effect=diagnose))
+            stack.enter_context(redirect_stdout(out))
+            task_id = catalog.cmd_new("Пустая ошибка диагностики", model_set="amber")
+        assert {row["id"] for row in store.all_tasks(conn)} - before == {task_id}
+        assert diagnosed == [task_id]
+        row = dict(store.get_task(conn, task_id))
+        assert row["state"] == "spec_writing"
+        assert row["model_set"] == "amber"
+        assert json.loads(row["model_set_members"]) == members
+        text = out.getvalue()
+        assert text.count("создана (target") == 1
+        assert f"[{task_id}]" in text
+        assert "amber" in text and models.members_text(members) in text
+        if error is not None:
+            assert "недоступен — OperationalError." in text
+            assert "решение зависит от остальных условий" not in text
+            assert models.acceptance_forecast(row, "auto", None, "OperationalError") in text
+        else:
+            reason = original_trial(conn, row)
+            assert "3 из 3" in reason
+            assert reason in text and "недоступен" not in text
+            assert models.acceptance_forecast(row, "auto", reason, None) in text
+        ref = f"refs/artifacts/{task_id}"
+        paths = stand.git("ls-tree", "-r", "--name-only", ref).splitlines()
+        specs = [path for path in paths if path.endswith("/SPEC.md")]
+        assert len(specs) == 1
+        assert task_id in stand.git("show", f"{ref}:{specs[0]}")
+        print(f"{label}: OK; one new ID, spec_writing, SPEC retained")
+        print(next(line.strip() for line in text.splitlines() if "Прогноз приёмки" in line))
+    finally:
+        stand.doCleanups()
+# END empty-diagnostic-experiment
+```
+
+
+
+## Результаты исправления возврата
+
+- `orchestrator/catalog.py:1040`: `str(exc).strip() or type(exc).__name__`
+  сохраняет непустую причину для всех уже перехватываемых типов ошибок.
+  Перечень исключений и границы `try` не расширены; создание вне него.
+- `orchestrator/models.py:1418`: проверка `is not None` различает ошибку
+  без текста и отсутствие ошибки. Пустая/пробельная строка получает причину
+  «ошибка диагностики без сообщения». Ручная политика сохраняет приоритет.
+- `tests/test_models.py:1217`: добавлена одна малая функция
+  `test_forecast_blank_diagnostic_error_is_not_success` без фикстур,
+  файлов, процессов и БД. Проверяет пустой/пробельный текст и парный `None`.
+  Закреплённые функции, существующие утверждения и код вне тестов не менялись.
+- До исправления: `python3 -m pytest tests/test_models.py -k
+  blank_diagnostic_error -p no:cacheprovider -p timeout -o timeout=120` —
+  **1 failed, 45 deselected**, 0.15 s: обычный прогноз вместо недоступности.
+- После исправления: `python3 -m pytest tests/test_models.py -p
+  no:cacheprovider -p timeout -o timeout=120` — **46 passed**, 2.27 s.
+  Прежние AC-1–5, AC-7/8 сохранены и проходят.
+- Мутация сторожа: временная замена `if diagnostic_error is not None:`
+  на `if diagnostic_error:`. Тот же адресный прогон — **1 failed,
+  45 deselected**, 0.14 s. Мутация снята; повтор после восстановления —
+  **1 passed, 45 deselected**, 0.13 s.
+- Изолированный опыт выше выполнен на исправленном коде: **3/3 OK**.
+  `OperationalError()` и `OperationalError(" \t\n ")` дают сообщение
+  «Прогноз приёмки на момент создания задачи: недоступен — OperationalError».
+  В обоих случаях создан ровно один новый ID; возвращён тот же ID,
+  сообщение о создании одно, имя/состав сохранены, строка `spec_writing`,
+  SPEC существует в единственной новой ссылке документов. Контроль без
+  ошибки при двух завершениях даёт штатную «3 из 3 — приёмка ручная» и
+  те же гарантии единственной задачи. Все утверждения опыта прошли.
+- Штатный `python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py
+  plank-run 01MA03C4465HXDTPPNEYE2FZ8Y` — **6 passed**, exit 0.
+  AC-6 и AC-9 по-прежнему подтверждают штатные источники, отсутствие
+  побочных эффектов прогноза и сохранение реальных ошибок создания.
+- `python3 scripts/codebase_map.py` выполнена; карта обновлена.
+  `git diff --check` — без замечаний. `scripts/guard.py` на итоговом
+  PLAN.md — **GUARD: ок (1 файлов)**.
+- Полный набор не запускался. Изменения оставлены в worktree; коммиты,
+  слияние и изменения гейтов не выполнялись. PLAN: `ready`.
