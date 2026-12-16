@@ -207,7 +207,8 @@ def test_ac17_skip_reason_named_for_each_condition(fake_docker, monkeypatch,
     """Каждое условие пропуска даёт свою именованную причину; без условий — прогон идёт.
 
     Подменённый `docker`: `version` с ненулевым кодом; `version`, зависающий
-    дольше предела пробы (предел подменён 1 с, его значение в файле — 10 с);
+    дольше предела пробы (только для hang предел подменён на 1 с,
+    остальные пробы и положительные контроли используют штатные 10 с);
     `image inspect` с ненулевым кодом; выставленная `CI` — `docker` не
     вызывается вовсе. Контроль: `version` и `image inspect` с кодом 0 —
     причины нет. Проба идёт с `DOCKER_CONFIG` не из `HOME`.
@@ -215,13 +216,14 @@ def test_ac17_skip_reason_named_for_each_condition(fake_docker, monkeypatch,
     Ловит мутацию: проба без предела (зависание висит до предела теста),
     проверка `CI` после вызова `docker` или пропущена, отсутствие образа не
     проверено (прогон тянул бы образ из сети), проба читает настоящий
-    `~/.docker`.
+    `~/.docker`, причина зависания не содержит «за 1 с», предел не
+    восстановлен до контроля, журнал no_image содержит неверные аргументы,
+    порядок или состав вызовов.
     """
-    seed = random.randrange(1 << 32)
+    seed = 17
     print(f"зерно: {seed}")
     assert PROBE_TIMEOUT_SEC == 10
     module = sys.modules[__name__]
-    monkeypatch.setattr(module, "PROBE_TIMEOUT_SEC", 1)
     scenario = {"version --format": {"stdout": "27.0.0"},
                 "image inspect": {"stdout": "[]"}}
     if condition == "silent":
@@ -233,11 +235,24 @@ def test_ac17_skip_reason_named_for_each_condition(fake_docker, monkeypatch,
     else:
         monkeypatch.setenv("CI", "true")
     write_scenario(fake_docker, scenario)
-    reason = docker_skip_reason()
+    if condition == "hang":
+        with monkeypatch.context() as timeout_patch:
+            timeout_patch.setattr(module, "PROBE_TIMEOUT_SEC", 1)
+            reason = docker_skip_reason()
+    else:
+        reason = docker_skip_reason()
     where = f"зерно {seed}, {condition}: {reason!r}"
     assert reason and expected in reason, where
+    if condition == "hang":
+        assert "за 1 с" in reason, where
+    assert PROBE_TIMEOUT_SEC == 10, where
     if condition == "ci":
         assert calls(fake_docker) == [], where
+    elif condition == "no_image":
+        assert [call["argv"] for call in calls(fake_docker)] == [
+            ["version", "--format", "{{.Server.Version}}"],
+            ["image", "inspect", IMAGE],
+        ], where
     for call in calls(fake_docker):
         assert call["env"].get("DOCKER_CONFIG") and not call["env"][
             "DOCKER_CONFIG"].startswith(os.environ.get("HOME", "\0")), where
