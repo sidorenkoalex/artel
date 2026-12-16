@@ -69,3 +69,4 @@ canary_templates:
   canary-log-tail: средний
   canary-usage-invariant: средний
   canary-budget-percent-ambiguous: трудный
+  canary-stage-duration-ambiguous: трудный
