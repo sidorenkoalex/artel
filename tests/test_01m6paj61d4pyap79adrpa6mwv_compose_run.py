@@ -265,7 +265,15 @@ def task_id(rng) -> str:
 def await_docker_ready(proc, read_fd):
     """Подготовка имитатора имеет собственный предел и не является отказом Docker."""
     deadline = REAL_MONOTONIC() + 5.0
+    own_group = None
     try:
+        # start_new_session выделил группу этому Popen; PID не служит её именем.
+        if proc.poll() is None:
+            try:
+                own_group = os.getpgid(proc.pid)
+            except (ProcessLookupError, PermissionError):
+                if proc.poll() is None:
+                    raise
         while True:
             remaining = deadline - REAL_MONOTONIC()
             if remaining <= 0:
@@ -283,8 +291,11 @@ def await_docker_ready(proc, read_fd):
             try:
                 if proc.poll() is None:
                     group = os.getpgid(proc.pid)
-                    if group != proc.pid:
+                    if group != own_group or group <= 0 or group == os.getpgrp():
                         raise RuntimeError("подготовка Docker: процесс вне собственной группы")
+                    if proc.poll() is None:
+                        if os.getpgid(proc.pid) != own_group:
+                            raise RuntimeError("подготовка Docker: группа процесса изменилась")
                     if proc.poll() is None:
                         os.killpg(group, signal.SIGKILL)
             except (ProcessLookupError, PermissionError):
