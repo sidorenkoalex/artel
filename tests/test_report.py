@@ -202,6 +202,431 @@ class MetricsHtmlTest(unittest.TestCase):
         self.assertIn("Суммарная верхняя оценка", html)
         self.assertIn("$0.00", html)
 
+    def test_ac2_decision_labels_follow_only_initial_tokens(self):
+        """Форма решения сохраняет решения, а метки берёт только из начала текста.
+
+        Группа: долгоживущий
+        Красен до реализации: spec_decision_labels отсутствует в report.
+        Ловит мутацию: поиск меток во всех полях добавляет постороннюю причину;
+        принятие неизвестного класса ошибочно делает разметку полной.
+        """
+        assert hasattr(report, "spec_decision_labels"), "нет spec_decision_labels"
+        from orchestrator import spec_gate_decision
+
+        def document(texts):
+            return "# Решение Оператора на гейте SPEC\n\n## Решения\n" + "".join(
+                f"### Решение {number}\nТекст: {text}\n"
+                "Утверждения о коде и поведении: нет\n"
+                "Чем проверяется: AC-2; не меняет файлов; [rules:outside]\n"
+                "Существующие тесты: нет\nПрежние решения: первое решение\n"
+                "Зоны: выполнимо в зонах SPEC\n"
+                for number, text in enumerate(texts, 1))
+
+        cases = [
+            ("  [spec:counterexample] \t[spec:green-list] уточнить", [("spec", "counterexample"), ("spec", "green-list")], True),
+            ("[spec:counterexample] [spec:counterexample] повтор", [("spec", "counterexample")], True),
+            ("[operator:x] [rules:a_2] [evidence:b-3] [other:z9] текст", [("operator", "x"), ("rules", "a_2"), ("evidence", "b-3"), ("other", "z9")], True),
+            ("[unknown:x] [spec:counterexample] текст", [("spec", "counterexample")], False),
+            ("[spec:] [spec:ok] текст", [("spec", "ok")], False),
+            ("[spec:<script>] [spec:ok] текст", [("spec", "ok")], False),
+            ("[spec:Я] [spec:ok] текст", [("spec", "ok")], False),
+            ("[spec:Upper] [spec:ok] текст", [("spec", "ok")], False),
+            ("[spec:9x] [spec:ok] текст", [("spec", "ok")], False),
+            ("[spec:a.b] [spec:ok] текст", [("spec", "ok")], False),
+            ("[spec:x][rules:y] текст", [], False),
+            ("[spec:x]suffix текст", [], False),
+            ("обычный текст [spec:counterexample]", [], False),
+            ("<!-- [spec:comment] --> обычный текст", [], False),
+            ("без разметки", [], False),
+            ("[spec:first] обычный текст [spec:late]", [("spec", "first")], True),
+        ]
+        for text, labels, complete in cases:
+            with self.subTest(text=text):
+                source = document([text, "[spec:counterexample] второе решение"])
+                self.assertEqual(len(spec_gate_decision.parse(source)), 2)
+                result = report.spec_decision_labels(source)
+                self.assertTrue(result["known"])
+                self.assertEqual(len(result["decisions"]), 2)
+                first, second = result["decisions"]
+                self.assertEqual(first["number"], 1)
+                self.assertEqual(set(map(tuple, first["labels"])), set(labels))
+                self.assertEqual(first["complete"], complete)
+                self.assertEqual(second["number"], 2)
+                self.assertEqual(set(map(tuple, second["labels"])), {("spec", "counterexample")})
+                self.assertTrue(second["complete"])
+                for decision in result["decisions"]:
+                    self.assertNotIn("outside", str(decision))
+                    self.assertNotIn("обычный текст", str(decision))
+        for source in ["[spec:counterexample] старый текст", "", document(["[spec:x] x"]).replace("Зоны:", "Неправильное поле:")]:
+            with self.subTest(source=source):
+                result = report.spec_decision_labels(source)
+                self.assertFalse(result["known"])
+                self.assertEqual(result["decisions"], [])
+
+    def test_ac3_audit_and_returns_use_each_tasks_previous_state(self):
+        """Парные записи не удваивают аудит; прошлый pass не переживает новый аудит.
+
+        Группа: долгоживущий
+        Красен до реализации: spec_feedback отсутствует в report.
+        Ловит мутацию: общий previous_state смешивает задачи; счёт парных строк
+        удваивает вердикт, а сохранённый старый pass добавляет after_pass.
+        """
+        assert hasattr(report, "spec_feedback"), "нет spec_feedback"
+        tasks = [{"id": "T901", "target": "alpha"}, {"id": "T902", "target": "beta"}]
+        # Каждый вариант — законченный визит; количество возвратов не зависит от текста.
+        for verdict, destination, operator_return, expected in [
+            ("pass", "spec_gate", True, (1, 1, 0)),
+            ("concerns", "spec_gate", False, (0, 0, 0)),
+            ("fail", "spec_gate", False, (0, 0, 0)),
+            ("fail", "spec_writing", False, (0, 0, 1)),
+        ]:
+            with self.subTest(verdict=verdict, destination=destination):
+                paired = "аудит SPEC: возврат аналитику по fail" if destination == "spec_writing" else "аудит SPEC: вердикт"
+                entries = [
+                    ("T901", "fsm", "state -> spec_audit", ""),
+                    ("T901", "fsm", f"state -> {destination}", (f"аудит SPEC: вердикт {verdict} — SPEC ждёт approve" if destination == "spec_gate" else "аудит SPEC: вердикт fail, возврат 1 из 2 — отклонения SPEC-AUDIT.md:")),
+                    ("T901", "fsm", paired, f"вердикт {verdict}; сигналы: нет"),
+                    ("T902", "fsm", "state -> escalated", ""),
+                    ("T902", "operator", "state -> spec_writing", "возврат из spec_gate: pass"),
+                ]
+                if operator_return:
+                    entries.append(("T901", "operator", "state -> spec_writing", "свободная причина без служебных слов"))
+                steps = [dict(id=i, task_id=t, actor=a, action=b, detail=d) for i, (t, a, b, d) in enumerate(entries, 1)]
+                result = report.spec_feedback(tasks, steps)["projects"]
+                summary = result["alpha"]
+                self.assertEqual(summary["audit_first"], {key: int(key == verdict) for key in ("pass", "concerns", "fail")})
+                self.assertEqual(summary["audit_repeat"], {"pass": 0, "concerns": 0, "fail": 0})
+                op, after, auto = expected
+                self.assertEqual(summary["returns"], dict(operator=op, after_pass=after, automatic_fail=auto, total=op + auto))
+                self.assertEqual(result["beta"]["returns"]["total"], 0)
+        for second in ["pass", "concerns", "fail", None]:
+            with self.subTest(second=second):
+                # Сначала fail с автоматическим возвратом, затем два аудита.
+                entries = [
+                    ("fsm", "state -> spec_audit", ""),
+                    ("fsm", "state -> spec_writing", "аудит SPEC: вердикт fail, возврат 1 из 2 — отклонения"),
+                    ("fsm", "аудит SPEC: возврат аналитику по fail", "вердикт fail; возврат по fail"),
+                    ("fsm", "state -> spec_audit", ""),
+                    ("fsm", "state -> spec_gate", "аудит SPEC: вердикт pass — SPEC ждёт approve"),
+                    ("fsm", "аудит SPEC: вердикт", "вердикт pass; сигналы: нет"),
+                    ("operator", "state -> spec_audit", "новая проверка"),
+                    ("fsm", "state -> spec_gate", f"аудит SPEC: вердикт {second} — SPEC ждёт approve" if second else "неизвестный исход"),
+                    ("operator", "state -> spec_writing", "pass в произвольной причине"),
+                ]
+                steps = [dict(id=i, task_id="T901", actor=a, action=b, detail=d) for i, (a, b, d) in enumerate(entries, 1)]
+                summary = report.spec_feedback(tasks, steps)["projects"]["alpha"]
+                self.assertEqual(summary["audit_first"], {"pass": 0, "concerns": 0, "fail": 1})
+                self.assertEqual(summary["audit_repeat"], {"pass": 1 + int(second == "pass"), "concerns": int(second == "concerns"), "fail": int(second == "fail")})
+                self.assertEqual(summary["returns"], dict(operator=1, after_pass=int(second == "pass"), automatic_fail=1, total=2))
+        # Одинаковые события разных проектов в двух порядках выявляют общий previous_state.
+        for order in [("T901", "T902"), ("T902", "T901")]:
+            entries = [("T901", "fsm", "state -> spec_gate", ""), ("T902", "fsm", "state -> escalated", "")]
+            entries += [(task, "operator", "state -> spec_writing", "возврат из spec_gate: pass") for task in order]
+            steps = [dict(id=i, task_id=t, actor=a, action=b, detail=d) for i, (t, a, b, d) in enumerate(entries, 1)]
+            result = report.spec_feedback(tasks, steps)["projects"]
+            self.assertEqual(result["alpha"]["returns"]["operator"], 1)
+            self.assertEqual(result["alpha"]["returns"]["after_pass"], 0)
+            self.assertEqual(result["beta"]["returns"]["operator"], 0)
+
+    def test_ac4_early_compatibility_and_revision_identity(self):
+        """Таблица A2/D2 фильтрует события до счёта SHA-редакций.
+
+        Группа: долгоживущий
+        Красен до реализации: spec_feedback отсутствует в report.
+        Ловит мутацию: profile_unavailable принимается с оформлением;
+        дедупликация по коду или null теряет задачи и неизвестные редакции.
+        """
+        assert hasattr(report, "spec_feedback"), "нет spec_feedback"
+        import hashlib
+
+        sha = "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881"
+        other_sha = hashlib.sha256(b"x\n").hexdigest()
+        tasks = [{"id": "T901", "target": "alpha"}, {"id": "T902", "target": "alpha"}]
+        a2 = ["spec_unavailable", "profile_unavailable", "route_unavailable", "empty_zones", "protected_direct"]
+        d2 = ["green_range", "green_syntax", "green_mismatch"]
+        actions = [
+            "переход отклонён: зоны SPEC — оформление",
+            "переход отклонён: зоны SPEC — решение Оператора",
+            "переход отклонён: зелёные AC SPEC — оформление",
+            "переход отклонён: зелёные AC SPEC — решение Оператора",
+            "spec-audit отклонён", "approve возврата в аудит отклонён", "approve отклонён",
+        ]
+        stages = ["analyst_submit", "operator_submit", "manual_audit", "audit_return", "spec_approve"]
+        for stage in stages:
+            for code in a2 + d2:
+                if stage == "analyst_submit":
+                    allowed = actions[:2] if code in ["empty_zones", "protected_direct"] else [actions[1] if code in a2 else actions[2]]
+                elif stage == "operator_submit":
+                    allowed = [actions[1] if code in a2 else actions[3]]
+                else:
+                    allowed = [{"manual_audit": actions[4], "audit_return": actions[5], "spec_approve": actions[6]}[stage]]
+                actor = "fsm" if stage in stages[:2] else "operator"
+                for action in actions:
+                    with self.subTest(stage=stage, code=code, action=action):
+                        event = dict(id=1, task_id="T901", actor=actor, action=action, detail=json.dumps(dict(version=1, stage=stage, reason_code=code, spec_sha=sha, explanation="профиль проекта недоступен — зоны SPEC не проверены")))
+                        early = report.spec_feedback(tasks, [event])["projects"]["alpha"]["early"]
+                        count = int(action in allowed)
+                        self.assertEqual((early["raw"], early["unique"], early["unknown_revision"]), (count, count, 0))
+                        if count:
+                            self.assertEqual(len(early["reasons"]), 1)
+                            row = early["reasons"][0]
+                            for key, value in dict(family="A2" if code in a2 else "D2", code=code, stage=stage, task_id="T901", raw=1, unique=1, unknown_revision=0).items():
+                                self.assertEqual(row[key], value)
+                            wrong_actor = "operator" if actor == "fsm" else "fsm"
+                            rejected = report.spec_feedback(tasks, [dict(event, actor=wrong_actor)])["projects"]["alpha"]["early"]
+                            self.assertEqual((rejected["raw"], rejected["unique"]), (0, 0))
+        base = dict(version=1, stage="analyst_submit", reason_code="profile_unavailable", spec_sha=sha, explanation="не включать в ключ")
+        event = dict(id=1, task_id="T901", actor="fsm", action=actions[1], detail=json.dumps(base))
+        for field, value in [("actor", "operator"), ("actor", "agent"), ("action", "reason_code"), ("version", True), ("version", 1.0), ("version", "1"), ("version", 2), ("stage", "unknown"), ("reason_code", "unknown")]:
+            with self.subTest(field=field, value=value):
+                changed = dict(event)
+                if field in ["actor", "action"]:
+                    changed[field] = value
+                else:
+                    changed["detail"] = json.dumps(dict(base, **{field: value}))
+                early = report.spec_feedback(tasks, [changed])["projects"]["alpha"]["early"]
+                self.assertEqual((early["raw"], early["unique"], early["unknown_revision"]), (0, 0, 0))
+        for field in ["version", "stage", "reason_code"]:
+            detail = dict(base)
+            detail.pop(field)
+            early = report.spec_feedback(tasks, [dict(event, detail=json.dumps(detail))])["projects"]["alpha"]["early"]
+            self.assertEqual((early["raw"], early["unique"]), (0, 0))
+        for detail in ["{broken", "reason_code profile_unavailable", "[]", "null", "1", "{}"]:
+            early = report.spec_feedback(tasks, [dict(event, detail=detail)])["projects"]["alpha"]["early"]
+            self.assertEqual((early["raw"], early["unique"]), (0, 0))
+        for revision in [None, "", "abc", "g" * 64, 123, "a" * 40, "absent"]:
+            for action, expected in [(actions[1], 2), (actions[0], 0)]:
+                detail = dict(base, reason_code="spec_unavailable", spec_sha=revision)
+                if revision == "absent":
+                    detail.pop("spec_sha")
+                entries = [dict(event, id=i, action=action, detail=json.dumps(detail)) for i in [2, 3]]
+                entries.insert(0, dict(event, id=1, action="аудит SPEC: вход", detail=json.dumps({"spec_sha": "a" * 40})))
+                early = report.spec_feedback(tasks, entries)["projects"]["alpha"]["early"]
+                self.assertEqual((early["raw"], early["unique"], early["unknown_revision"]), (expected, 0, expected))
+        entries = [dict(event, id=i, detail=json.dumps(dict(base, explanation=str(i)))) for i in [1, 2, 3]]
+        early = report.spec_feedback(tasks, entries)["projects"]["alpha"]["early"]
+        self.assertEqual((early["raw"], early["unique"]), (3, 1))
+        for extra in [
+            dict(event, detail=json.dumps(dict(base, spec_sha=other_sha))),
+            dict(event, detail=json.dumps(dict(base, stage="operator_submit"))),
+            dict(event, detail=json.dumps(dict(base, reason_code="route_unavailable"))),
+            dict(event, task_id="T902"),
+        ]:
+            early = report.spec_feedback(tasks, entries + [dict(extra, id=4)])["projects"]["alpha"]["early"]
+            self.assertEqual((early["raw"], early["unique"]), (4, 2))
+        # Десять фиксированных ID из AC, один код: это десять находок, не возвратов.
+        ids = ["T901", "T902", "T903", "T904", "T905", "T906", "T907", "T908", "T909", "T910"]
+        summary = report.spec_feedback([dict(id=t, target="alpha") for t in ids], [dict(event, id=i, task_id=t) for i, t in enumerate(ids, 1)])["projects"]["alpha"]
+        self.assertEqual((summary["early"]["raw"], summary["early"]["unique"]), (10, 10))
+        self.assertEqual(summary["returns"]["total"], 0)
+
+    def test_ac5_decisions_returns_and_reason_pairs_are_distinct(self):
+        """Эталон пяти решений даёт три возврата и четыре пары переход–причина.
+
+        Группа: долгоживущий
+        Красен до реализации: spec_feedback отсутствует в report.
+        Ловит мутацию: счёт решений по уникальным причинам даёт четыре вместо
+        пяти; объединение одинакового кода разных классов создаёт ложный повтор.
+        """
+        assert hasattr(report, "spec_feedback"), "нет spec_feedback"
+
+        def document(texts):
+            return "# Решение Оператора на гейте SPEC\n\n## Решения\n" + "".join(
+                f"### Решение {n}\nТекст: {text} уточнение\n"
+                "Утверждения о коде и поведении: нет\n"
+                "Чем проверяется: AC-5; не меняет файлов\n"
+                "Существующие тесты: нет\nПрежние решения: первое решение\n"
+                "Зоны: выполнимо в зонах SPEC\n" for n, text in enumerate(texts, 1))
+
+        for first, known, x_decisions in [
+            (["[spec:counterexample]", "[spec:counterexample]", "[spec:green-list]"], 5, 4),
+            (["[spec:counterexample] [spec:counterexample] [spec:green-list]"], 3, 3),
+        ]:
+            with self.subTest(first=first):
+                steps = []
+                for task, texts in [("T901", first), ("T901", ["[spec:counterexample]"]), ("T902", ["[spec:counterexample]"])]:
+                    steps.extend([
+                        dict(id=len(steps)+1, task_id=task, actor="fsm", action="state -> spec_gate", detail=""),
+                        dict(id=len(steps)+2, task_id=task, actor="operator", action="state -> spec_writing", detail="возврат из spec_gate: " + document(texts)),
+                    ])
+                summary = report.spec_feedback([dict(id="T901", target="alpha"), dict(id="T902", target="alpha")], steps)["projects"]["alpha"]
+                self.assertEqual(summary["returns"], dict(operator=3, after_pass=0, automatic_fail=0, total=3))
+                self.assertEqual(summary["decisions"], dict(known=known, labelled=known))
+                self.assertEqual(summary["transition_code_pairs"], 4)
+                self.assertEqual(summary["coverage"], dict(full=3, partial=0, unknown=0))
+                reasons = {(row["class"], row["code"]): row for row in summary["reasons"]}
+                self.assertEqual(set(reasons), {("spec", "counterexample"), ("spec", "green-list")})
+                x, y = reasons[("spec", "counterexample")], reasons[("spec", "green-list")]
+                self.assertEqual((x["decisions"], x["returns"], x["task_returns"]), (x_decisions, 3, {"T901": 2, "T902": 1}))
+                self.assertEqual((y["decisions"], y["returns"], y["task_returns"]), (1, 1, {"T901": 1}))
+        steps = []
+        for task, label in [("T901", "spec"), ("T902", "operator")]:
+            steps.extend([
+                dict(id=len(steps)+1, task_id=task, actor="fsm", action="state -> spec_gate", detail=""),
+                dict(id=len(steps)+2, task_id=task, actor="operator", action="state -> spec_writing", detail="возврат из spec_gate: " + document([f"[{label}:x]"])),
+            ])
+        summary = report.spec_feedback([dict(id="T901", target="alpha"), dict(id="T902", target="alpha")], steps)["projects"]["alpha"]
+        reasons = {(r["class"], r["code"]): r for r in summary["reasons"]}
+        self.assertEqual(set(reasons), {("spec", "x"), ("operator", "x")})
+        self.assertEqual(reasons[("spec", "x")]["task_returns"], {"T901": 1})
+        self.assertEqual(reasons[("operator", "x")]["task_returns"], {"T902": 1})
+
+    def test_ac6_coverage_and_project_membership_need_confirmed_returns(self):
+        """Полные, частичные и неизвестные возвраты сохраняют отдельные знаменатели.
+
+        Группа: долгоживущий
+        Красен до реализации: spec_feedback отсутствует в report.
+        Ловит мутацию: наличие одной метки объявляет возврат полным;
+        steps.target переносит чужую причину в проект и создаёт ложный повтор.
+        """
+        assert hasattr(report, "spec_feedback"), "нет spec_feedback"
+
+        def document(texts):
+            return "# Решение Оператора на гейте SPEC\n\n## Решения\n" + "".join(
+                f"### Решение {n}\nТекст: {text}\n"
+                "Утверждения о коде и поведении: нет\n"
+                "Чем проверяется: AC-6; не меняет файлов\n"
+                "Существующие тесты: нет\nПрежние решения: первое решение\n"
+                "Зоны: выполнимо в зонах SPEC\n" for n, text in enumerate(texts, 1))
+
+        full = document(["[spec:x] первое", "[spec:y] второе"])
+        partial = document(["[spec:x] первое", "без метки"])
+        # Три возврата основного примера, затем независимые варианты неизвестности.
+        for extra, known, labelled, full_count, partial_count, unknown in [
+            ([], 4, 3, 1, 1, 1),
+            ([document(["без метки"])], 5, 3, 1, 1, 2),
+            ([full.replace("Зоны:", "Нет поля:")], 4, 3, 1, 1, 2),
+            ([document(["[unknown:x] [spec:x] текст"])], 5, 4, 1, 2, 1),
+        ]:
+            steps = []
+            for text in [full, partial, "старый свободный текст pass [spec:x]"] + extra:
+                steps.extend([
+                    dict(id=len(steps)+1, task_id="T901", target="beta", actor="fsm", action="state -> spec_gate", detail=""),
+                    dict(id=len(steps)+2, task_id="T901", target="beta", actor="operator", action="state -> spec_writing", detail="возврат из spec_gate: " + text),
+                ])
+            tasks = [dict(id="T901", target="alpha"), dict(id="T902", target="beta"), dict(id="T903", target="empty")]
+            baseline = report.spec_feedback(tasks, steps)["projects"]["alpha"]
+            self.assertEqual(baseline["decisions"], dict(known=known, labelled=labelled))
+            self.assertEqual(baseline["coverage"], dict(full=full_count, partial=partial_count, unknown=unknown))
+            self.assertEqual(sum(baseline["coverage"].values()), baseline["returns"]["total"])
+            for task, actor, action, detail in [
+                ("T901", "operator", "решение", full),
+                ("T901", "operator", "approve отклонён", full),
+                ("T902", "fsm", "state -> spec_gate", ""),
+                ("T902", "operator", "state -> spec_writing", "возврат из spec_gate: " + document(["[spec:x] текст"])),
+                ("T999", "fsm", "state -> spec_gate", ""),
+                ("T999", "operator", "state -> spec_writing", "возврат из spec_gate: " + full),
+            ]:
+                steps.append(dict(id=len(steps)+1, task_id=task, target="alpha", actor=actor, action=action, detail=detail))
+            result = report.spec_feedback(tasks, steps)["projects"]
+            self.assertEqual(result["alpha"], baseline)
+            self.assertEqual(result["beta"]["returns"]["total"], 1)
+            self.assertEqual(result["beta"]["reasons"][0]["task_returns"], {"T902": 1})
+            self.assertEqual(set(result["alpha"]["task_ids"]), {"T901"})
+            self.assertEqual(result["empty"]["returns"]["total"], 0)
+            self.assertEqual(result["empty"]["reasons"], [])
+            self.assertEqual(result["empty"]["task_ids"], [])
+        # Автоматический fail и два неизвестных возврата не образуют причину unknown.
+        entries = [
+            ("T901", "fsm", "state -> spec_audit", ""),
+            ("T901", "fsm", "state -> spec_writing", "аудит SPEC: вердикт fail, возврат 1 из 2"),
+            ("T901", "fsm", "аудит SPEC: возврат аналитику по fail", "вердикт fail"),
+            ("T901", "fsm", "state -> spec_gate", ""),
+            ("T901", "operator", "state -> spec_writing", "старые данные"),
+            ("T902", "fsm", "state -> spec_gate", ""),
+            ("T902", "operator", "state -> spec_writing", "старые данные"),
+        ]
+        result = report.spec_feedback([dict(id="T901", target="alpha"), dict(id="T902", target="alpha")], [dict(id=i, task_id=t, actor=a, action=b, detail=d) for i, (t, a, b, d) in enumerate(entries, 1)])["projects"]["alpha"]
+        self.assertEqual(result["coverage"], dict(full=0, partial=0, unknown=3))
+        self.assertEqual(result["decisions"], dict(known=0, labelled=0))
+        self.assertEqual(result["reasons"], [])
+        self.assertEqual(result["transition_code_pairs"], 0)
+        self.assertEqual(report.spec_feedback([], []), {"projects": {}})
+
+    def test_ac7_feedback_html_exposes_counts_without_free_text(self):
+        """Новый блок показывает отдельные метрики и экранирует данные сводки.
+
+        Группа: долгоживущий
+        Красен до реализации: spec_feedback_html отсутствует в report.
+        Ловит мутацию: рендер вставляет сырой проект как тег, теряет счётчик
+        редакций либо выводит свободные поля решения вместо чисел.
+        """
+        assert hasattr(report, "spec_feedback_html"), "нет spec_feedback_html"
+        from html import escape, unescape
+
+        # Различимые фиксированные числа не дают одному соседнему счётчику скрыть пропуск.
+        project, task = 'p<script>"&', 'T<901>"&'
+        summary = {"projects": {project: dict(
+            task_ids=[task],
+            audit_first={"pass": 11, "concerns": 13, "fail": 17},
+            audit_repeat={"pass": 19, "concerns": 23, "fail": 29},
+            returns=dict(operator=31, after_pass=7, automatic_fail=37, total=68),
+            decisions=dict(known=97, labelled=89),
+            coverage=dict(full=5, partial=3, unknown=60),
+            transition_code_pairs=12,
+            reasons=[{ "class": "spec", "code": "counterexample", "decisions": 53, "returns": 7, "task_returns": {task: 7}},
+                     { "class": "spec", "code": "green-list", "decisions": 36, "returns": 5, "task_returns": {task: 5}}],
+            early=dict(raw=79, unique=71, unknown_revision=2, reasons=[dict(family="A2", code="profile_unavailable", stage="analyst_submit", task_id=task, raw=79, unique=71, unknown_revision=2)]),
+            detail="TEXT_SENTINEL_ae31", explanation="EXPLANATION_SENTINEL_ae31",
+            fields={"Чем проверяется": "EVIDENCE_SENTINEL_ae31"},
+        )}}
+        rendered = report.spec_feedback_html(summary)
+        visible = unescape(re.sub(r"<[^>]*>", " ", rendered))
+        self.assertIn(escape(project), rendered)
+        self.assertIn(escape(task), rendered)
+        self.assertNotIn("<script>", rendered)
+        self.assertNotIn("<901>", rendered)
+        for token in ["counterexample", "profile_unavailable", "analyst_submit", "A2"]:
+            self.assertIn(token, visible)
+        for number in [11, 13, 17, 19, 23, 29, 31, 7, 37, 68, 97, 89, 5, 3, 60, 12, 53, 36, 79, 71, 2]:
+            with self.subTest(number=number):
+                self.assertRegex(visible, rf"(?<![0-9]){number}(?![0-9])")
+        for token in ["TEXT_SENTINEL_ae31", "EXPLANATION_SENTINEL_ae31", "EVIDENCE_SENTINEL_ae31"]:
+            self.assertNotIn(token, rendered)
+        # Любое значение, пришедшее для отображения, остаётся текстом, в том числе код.
+        for field in ["family", "code", "stage"]:
+            summary["projects"][project]["early"]["reasons"][0][field] = f"{field}<img>"
+        rendered = report.spec_feedback_html(summary)
+        for field in ["family", "code", "stage"]:
+            self.assertIn(f"{field}&lt;img&gt;", rendered)
+        self.assertNotIn("<img>", rendered)
+        empty = report.spec_feedback_html({"projects": {}})
+        empty_text = unescape(re.sub(r"<[^>]*>", " ", empty)).strip()
+        self.assertTrue(empty_text, "пустая строка не сообщает об отсутствии данных")
+        self.assertRegex(empty_text.lower(), r"нет|отсутств|пуст|no data")
+        self.assertNotIn("counterexample", empty_text)
+        # Нулевые возвраты и десять ранних находок должны остаться разными числами.
+        row = summary["projects"][project]
+        row.update(audit_first={"pass": 0, "concerns": 0, "fail": 0}, audit_repeat={"pass": 0, "concerns": 0, "fail": 0},
+                   returns=dict(operator=0, after_pass=0, automatic_fail=0, total=0),
+                   decisions=dict(known=0, labelled=0), coverage=dict(full=0, partial=0, unknown=0),
+                   transition_code_pairs=0, reasons=[])
+        row["early"] = dict(raw=10, unique=10, unknown_revision=0, reasons=[dict(family="D2", code="green_range", stage="operator_submit", task_id=task, raw=10, unique=10, unknown_revision=0)])
+        visible = unescape(re.sub(r"<[^>]*>", " ", report.spec_feedback_html(summary)))
+        self.assertRegex(visible, r"(?<![0-9])0(?![0-9])")
+        self.assertRegex(visible, r"(?<![0-9])10(?![0-9])")
+        self.assertIn("green_range", visible)
+        # Сквозная композиция чистых поверхностей: чувствительные строки исходных
+        # событий не должны появиться ни в решении, ни в HTML нового блока.
+        assert hasattr(report, "spec_feedback"), "нет spec_feedback"
+        decision = (
+            "# Решение Оператора на гейте SPEC\n\n## Решения\n"
+            "### Решение 1\nТекст: [spec:counterexample] TEXT_SENTINEL_ae31\n"
+            "Утверждения о коде и поведении: опыт: CLAIM_SENTINEL_ae31\n"
+            "Чем проверяется: AC-7; не меняет файлов; EVIDENCE_SENTINEL_ae31\n"
+            "Существующие тесты: нет\nПрежние решения: первое решение\n"
+            "Зоны: выполнимо в зонах SPEC\n")
+        events = [
+            dict(id=1, task_id=task, actor="fsm", action="state -> spec_gate", detail=""),
+            dict(id=2, task_id=task, actor="operator", action="state -> spec_writing", detail="возврат из spec_gate: " + decision),
+            dict(id=3, task_id=task, actor="operator", action="approve отклонён", detail=json.dumps(dict(version=1, stage="spec_approve", reason_code="green_range", spec_sha="b" * 64, explanation="EXPLANATION_SENTINEL_ae31"))),
+        ]
+        rendered = report.spec_feedback_html(report.spec_feedback([dict(id=task, target=project)], events))
+        for token in ["TEXT_SENTINEL_ae31", "CLAIM_SENTINEL_ae31", "EVIDENCE_SENTINEL_ae31", "EXPLANATION_SENTINEL_ae31"]:
+            self.assertNotIn(token, rendered)
+        self.assertIn(escape(project), rendered)
+        self.assertIn(escape(task), rendered)
+
 
 class TileHtmlTest(unittest.TestCase):
 
@@ -362,6 +787,55 @@ class CmdReportIntegrationTest(TmpRootTest):
 
         path = config.ROOT / ".artel" / "report.html"
         self.assertIn("$7.00", path.read_text(encoding="utf-8"))
+
+    def test_ac8_report_includes_feedback_from_shared_journal(self):
+        """Команда report связывает общую выборку, чистые функции и HTML-файл.
+
+        Группа: долгоживущий
+        Красен до реализации: новые поверхности и блок report отсутствуют.
+        Ловит мутацию: блок не подключён к cmd_report либо повторно читает
+        steps по ID каждой задачи, добавляя SQL и нарушая общую выборку.
+        """
+        assert hasattr(report, "spec_feedback"), "нет spec_feedback"
+        assert hasattr(report, "spec_feedback_html"), "нет spec_feedback_html"
+        conn = store.db()
+        decision = (
+            "# Решение Оператора на гейте SPEC\n\n## Решения\n"
+            "### Решение 1\nТекст: [spec:counterexample] уточнить\n"
+            "Утверждения о коде и поведении: нет\n"
+            "Чем проверяется: AC-8; не меняет файлов\n"
+            "Существующие тесты: нет\nПрежние решения: первое решение\n"
+            "Зоны: выполнимо в зонах SPEC\n")
+        # Две фиксированные вымышленные задачи одного проекта; T001 из setUp не участвует.
+        for task, code in [("T901", "empty_zones"), ("T902", "protected_direct")]:
+            store.insert_task(conn, task, "Пример отчёта", "spec_writing", "task/" + task.lower(), "feedback-fixture", 10.0)
+            store.journal(conn, task, "fsm", "state -> spec_gate", "")
+            store.journal(conn, task, "operator", "state -> spec_writing", "возврат из spec_gate: " + decision)
+            store.journal(conn, task, "fsm", "переход отклонён: зоны SPEC — оформление", json.dumps(dict(version=1, stage="analyst_submit", reason_code=code, spec_sha="a" * 64)))
+        tasks = store.all_tasks(conn)
+        steps = store.all_steps(conn)
+        summary = report.spec_feedback(tasks, steps)
+        self.assertEqual(summary["projects"]["feedback-fixture"]["returns"]["total"], 2)
+        self.assertEqual(summary["projects"]["feedback-fixture"]["early"]["unique"], 2)
+        expected = report.spec_feedback_html(summary)
+        self.assertTrue(expected.strip())
+        statements = []
+        conn.set_trace_callback(statements.append)
+        try:
+            # Независимая калибровка курса уже читает task_steps для каждой задачи;
+            # AC-8 ограничивает новые чтения, поэтому её изолируем публичной подменой.
+            with mock.patch.object(store, "db", return_value=conn), mock.patch.object(report, "token_rate_divergence", return_value=None):
+                self.capture(report.cmd_report)
+        finally:
+            conn.set_trace_callback(None)
+        page = (self.root / ".artel" / "report.html").read_text(encoding="utf-8")
+        self.assertIn(expected, page)
+        # Полный журнал нужен один раз; выборки рядов других блоков по action допустимы.
+        reads = [sql for sql in statements if re.search(r"\bfrom\s+steps\b", sql, re.I)]
+        full_reads = [sql for sql in reads if not re.search(r"\bwhere\b", sql, re.I)]
+        self.assertEqual(len(full_reads), 1, reads)
+        for sql in reads:
+            self.assertNotRegex(sql, r"(?i)\bwhere\b.*\btask_id\s*=\s*['\"]T90[12]")
 
 
 class TaskStepLogsTest(TmpRootTest):
