@@ -1471,9 +1471,10 @@ def _spec_entry_refuses(conn, task_id: str, t, stage: str,
     """Общий рубеж новых входов и одобрения SPEC перед эффектами команды.
 
     Здесь собираются входы чистого решения и пишется единственное событие.
-    Соседнюю проверку D2 можно подключить на этом же рубеже.
+    D2 проверяет тот же текст только после допуска A2.
     """
-    from . import plan_route
+    from . import plan_route, spec_green_check
+    from .advance_gates import refusal_classes
 
     profile = _spec_zone_profile(conn, task_id, bool(t["is_canary"]))
     command = ("advance" if stage in ("analyst_submit", "operator_submit")
@@ -1489,8 +1490,20 @@ def _spec_entry_refuses(conn, task_id: str, t, stage: str,
                    role=role, tz_text=_spec_source_text(task_id, branch, foreign, "TZ.md"))
     decision = plan_route.spec_zone_decision(spec_text, profile, context)
     if decision["refusal"] is None:
-        return False
-    event = plan_route.spec_zone_refusal_event(decision, stage, spec_text)
+        decision = spec_green_check.check(spec_text)
+        if decision["refusal"] is None:
+            return False
+        decision["owner"] = (refusal_classes.ROLE_FIXES
+                             if stage == "analyst_submit"
+                             else refusal_classes.OPERATOR_FIXES)
+        event = plan_route.spec_zone_refusal_event(decision, stage, spec_text)
+        if stage in ("analyst_submit", "operator_submit"):
+            event["action"] = (
+                refusal_classes.SPEC_GREEN_FORMAT_REFUSAL_ACTION
+                if stage == "analyst_submit"
+                else refusal_classes.SPEC_GREEN_OPERATOR_REFUSAL_ACTION)
+    else:
+        event = plan_route.spec_zone_refusal_event(decision, stage, spec_text)
     store.journal(conn, task_id, event["actor"], event["action"],
                   json.dumps(event["detail"], ensure_ascii=False))
     print(f"[{task_id}] {event['action']}: {decision['refusal']}")

@@ -21,6 +21,8 @@ OPERATOR_FIXES = "чинит Оператор"
 
 SPEC_ZONE_FORMAT_REFUSAL_ACTION = "переход отклонён: зоны SPEC — оформление"
 SPEC_ZONE_OPERATOR_REFUSAL_ACTION = "переход отклонён: зоны SPEC — решение Оператора"
+SPEC_GREEN_FORMAT_REFUSAL_ACTION = "переход отклонён: зелёные AC SPEC — оформление"
+SPEC_GREEN_OPERATOR_REFUSAL_ACTION = "переход отклонён: зелёные AC SPEC — решение Оператора"
 
 GUARD_REFUSAL_ACTION = "переход отклонён guard'ом"
 TREE_NOT_ON_BRANCH_REFUSAL_ACTION = "переход отклонён: дерево не на ветке задачи"
@@ -117,6 +119,8 @@ OUTCOME_MERGE_PREPARE_ACTION = f"{OUTCOME_MERGE_REFUSAL_ACTION} — подгот
 
 # Таблица «Перечень отказов» SPEC: действие журнала -> класс.
 REFUSAL_CLASSES = {
+    SPEC_GREEN_FORMAT_REFUSAL_ACTION: ROLE_FIXES,
+    SPEC_GREEN_OPERATOR_REFUSAL_ACTION: OPERATOR_FIXES,
     SPEC_ZONE_FORMAT_REFUSAL_ACTION: ROLE_FIXES,
     SPEC_ZONE_OPERATOR_REFUSAL_ACTION: OPERATOR_FIXES,
     GUARD_REFUSAL_ACTION: ROLE_FIXES,
