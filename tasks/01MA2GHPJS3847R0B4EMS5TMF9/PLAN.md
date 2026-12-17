@@ -153,3 +153,147 @@ schema_version: 5
 Риск: помощник повторяет распознавание структурных границ действующей формы, поэтому при изменении формата spec_gate_decision.parse его нужно сверять вместе с читателем отчёта. Поведение валидатора, схема БД, FSM и защищённые тесты не менялись. Откат текущей доработки — revert её коммита.
 
 Заключительная проверка текущей итерации: `python3 scripts/guard.py <каталог документов>/PLAN.md <каталог документов>/REVIEW.md` — **GUARD: ок (2 файлов)**, exit 0. PLAN status: ready; REVIEW status: changes_requested сохранён, разработчик изменил только запись R1-F1 на fixed. Код оставлен для автокоммита пульта, merge не выполнялся.
+
+## Доработка R1-F1 после ревью итерации 2
+
+План: перед разбором токенов маскировать содержимое HTML-комментариев, сохраняя исходные пробельные границы и недопустимость затронутых токенов. Проверить четыре контрпримера ревью и смежные случаи, включая многострочные и незакрытые комментарии, чистыми функциями; проверить мутацией возврат к прежнему split. Прогнать закреплённый модуль штатным plank-run, обновить карту и проверить артефакты guard. Новые методы tests/test_report.py без amend-tests не добавляются; разовые проверки и их воспроизведение сохраняются в PLAN.
+
+### Результат исправления R1-F1, итерация 2
+
+В orchestrator/report.py:232–240 перед split каждый непробельный символ HTML-комментария заменяется на недопустимый для метки символ NUL. Исходные пробельные границы сохраняются. Поэтому токен, пересечённый комментарием, остаётся недопустимым, а токен из тела комментария не начинается с квадратной скобки и завершает начальную последовательность. Незакрытый комментарий маскируется до конца поля. Маска существует только внутри разбора и в HTML не попадает. Проверка формы через spec_gate_decision.parse и извлечение исходных полей сохранены.
+
+Четыре входа из REVIEW дают ожидаемые результаты: первый — labels=[], unknown; второй — только spec:green-list, partial; третий и четвёртый — labels=[], unknown. В каждом из двух последних вариантов known=1, labelled=0, transition_code_pairs=0 на один возврат. Отдельные запуски на двух задачах подтверждают отсутствие ложного межзадачного повтора hidden.
+
+Разовый малый unittest проверил 18 вариантов: прежние и новые контрпримеры, соседние комментарии, переносы, табуляцию и Unicode-пробел, незакрытый комментарий, маркеры комментария внутри комментария, повтор метки, неизвестный класс, обычный текст перед меткой, комментарий с фиктивным решением. Проверяются labels/complete, coverage, decisions, число возвратов и пар, все строки reasons и отсутствие hidden в HTML. Итог: **1 test OK, 18 subTest**, exit 0.
+
+Мутация в памяти отключила только маску комментариев, сохранив извлечение исходного поля: **7 failures, 0 errors**. После выхода из patch тот же тест снова **OK**. Первая попытка обвязки мутации через Mock(wraps=re) подменила числовую константу DOTALL и дала 18 ошибок стенда; она не была доказательством красноты. В приведённом ниже успешном опыте SimpleNamespace сохраняет реальные атрибуты re. Код файлов при мутации не менялся.
+
+Новых долгоживущих методов не добавлено: общий файл закреплён, ограничение и штатный путь amend-tests уже зафиксированы в «Предложения системе» и ANSWER-1. Эти 18 вариантов — разовые свидетельства исправления, не расширение зафиксированной планки.
+
+Воспроизводимый код опыта (в рабочем каталоге передать в `python3 -`; использует только синтетические строки и словари):
+
+```python
+import io
+import re
+import signal
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+from orchestrator import report, spec_gate_decision
+
+signal.alarm(30)
+cases = [
+    ("[spec:counter<!--note-->example]", [], False),
+    ("[spec:counter<!--note-->example] [spec:green-list]",
+     [("spec", "green-list")], False),
+    ("[spec:counter<!-- [operator:hidden] -->example]", [], False),
+    ("[spec:counterexample]<!-- [operator:hidden] -->", [], False),
+    ("[spec:counter<!--\n[operator:hidden]\n-->example]", [], False),
+    ("[spec:counter<!-- [operator:hidden] -->example] [spec:green-list]", [], False),
+    ("[spec:counter<!--note-->example] [spec:green-list] [spec:green-list]",
+     [("spec", "green-list"), ("spec", "green-list")], False),
+    ("[spec:counterexample] <!-- [operator:hidden] --> [spec:late]",
+     [("spec", "counterexample")], True),
+    ("<!-- [operator:hidden] --> [spec:late]", [], False),
+    ("[spec:counterexample]\n[spec:green-list]",
+     [("spec", "counterexample"), ("spec", "green-list")], True),
+    ("[unknown:x] [spec:green-list]", [("spec", "green-list")], False),
+    ("[spec:counterexample] ordinary [operator:hidden]",
+     [("spec", "counterexample")], True),
+    ("[sp<!--note-->ec:counterexample] [spec:green-list]",
+     [("spec", "green-list")], False),
+    ("[spec:counterexample<!--note-->] [spec:green-list]",
+     [("spec", "green-list")], False),
+    ("[spec:counter<!--first--><!--second-->example] [spec:green-list]",
+     [("spec", "green-list")], False),
+    ("[spec:counter<!-- [operator:hidden]", [], False),
+    ("[spec:counter<!--\t[operator:hidden]\u2003-->example]", [], False),
+    ("[spec:counter<!-- [operator:hidden] <!-- [rules:hidden] -->example]",
+     [], False),
+]
+def document(value):
+    return (
+        "# Решение Оператора на гейте SPEC\n\n## Решения\n"
+        "<!--\n### Решение 99\nТекст: [other:hidden]\n-->\n"
+        "### Решение 1\nТекст: " + value + " текст\n"
+        "Утверждения о коде и поведении: опыт: изолированная сверка\n"
+        "Чем проверяется: AC-2; не меняет файлов\n"
+        "Существующие тесты: нет\n"
+        "Прежние решения: первое решение\n"
+        "Зоны: выполнимо в зонах SPEC\n"
+    )
+
+class CommentLabels(unittest.TestCase):
+    def test_labels_and_returns(self):
+        for value, labels, complete in cases:
+            with self.subTest(value=value):
+                text = document(value)
+                self.assertEqual(len(spec_gate_decision.parse(text)), 1)
+                self.assertEqual(report.spec_decision_labels(text), {
+                    "known": True, "decisions": [
+                        {"number": 1, "labels": labels, "complete": complete}
+                    ]})
+                tasks = [{"id": task, "target": "alpha"}
+                         for task in ("T901", "T902")]
+                steps = []
+                for task in tasks:
+                    for actor, action, detail in [
+                        ("fsm", "state -> spec_gate", ""),
+                        ("operator", "state -> spec_writing",
+                         "возврат из spec_gate: " + text),
+                    ]:
+                        steps.append(dict(id=len(steps) + 1, task_id=task["id"],
+                                          actor=actor, action=action, detail=detail))
+                summary = report.spec_feedback(tasks, steps)
+                project = summary["projects"]["alpha"]
+                coverage = "full" if complete else "partial" if labels else "unknown"
+                self.assertEqual(project["coverage"],
+                                 {key: 2 if key == coverage else 0
+                                  for key in ("full", "partial", "unknown")})
+                self.assertEqual(project["decisions"],
+                                 {"known": 2, "labelled": 2 if labels else 0})
+                self.assertEqual(project["returns"]["total"], 2)
+                self.assertEqual(project["transition_code_pairs"], 2 * len(set(labels)))
+                self.assertEqual(
+                    {(r["class"], r["code"]): (r["decisions"], r["returns"],
+                                               r["task_returns"])
+                     for r in project["reasons"]},
+                    {label: (2, 2, {"T901": 1, "T902": 1}) for label in set(labels)})
+                self.assertNotIn("hidden", report.spec_feedback_html(summary))
+
+def run():
+    output = io.StringIO()
+    result = unittest.TextTestRunner(stream=output).run(
+        unittest.defaultTestLoader.loadTestsFromTestCase(CommentLabels))
+    return result, output.getvalue()
+
+result, output = run()
+print("Исправление: " + output)
+assert result.wasSuccessful()
+real_sub = re.sub
+proxy = SimpleNamespace(**vars(re))
+proxy.sub = lambda pattern, repl, string, *args, **kwargs: (
+    string if pattern == r"<!--.*?(?:-->|$)"
+    else real_sub(pattern, repl, string, *args, **kwargs))
+with patch.object(report, "re", proxy):
+    result, output = run()
+    print("Мутация без маски комментариев:",
+          len(result.failures), "failures,", len(result.errors), "errors")
+    assert result.failures and not result.errors
+result, output = run()
+print("После снятия мутации: " + output)
+assert result.wasSuccessful()
+
+```
+
+Проверки 18.12.2026:
+
+- `python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py plank-run 01MA2GHPJS3847R0B4EMS5TMF9 tests/test_report.py` — **74 passed**, pytest 1.16 s, exit 0; timeout 120 секунд.
+- `python3 scripts/codebase_map.py` — exit 0.
+- `git diff --check` — exit 0.
+- Diff кода: только orchestrator/report.py (8 добавленных строк, одна заменённая) и штатно регенерированная docs/codebase-map.md. tests/, валидатор, схема и FSM не менялись. Полный набор tests/ не запускался.
+
+R1-F1 размечено fixed с описанием исправления; статус REVIEW остаётся changes_requested, принятие — за ревьювером. Риск и откат прежние: читатель зависит от формы валидатора; откат — revert коммита доработки. Код оставлен в worktree для автокоммита пульта; merge не выполнялся.
+
+
+Заключительная проверка итерации 2: `python3 scripts/guard.py <каталог документов>/PLAN.md <каталог документов>/REVIEW.md` — **GUARD: ок (2 файлов)**, exit 0. PLAN status: ready; активных вопросов эскалации нет.
