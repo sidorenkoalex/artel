@@ -2,554 +2,110 @@
 task: 01MA2513R46NC4A65ZSC6VW5YK
 type: plan
 author_role: developer
-status: escalate
+status: ready
 schema_version: 5
-question: Выполнить внешний прогон исправления ANSWER-5 на новом автокоммите пульта и вернуть SHA, полные протоколы и EXPERIMENT.
 ---
 
 # PLAN: Docker Compose — подготовка процесса отдельно от таймаута команды
 
 ## Подход
 
-Текущий результат шага — раздел «Исправление по ANSWER-5» ниже. Результаты
-прежних шагов сохранены как история и не заменяют прогон новой версии.
+Реализация завершена и проверена на коммите
+`0e4a3c63f85c738bc20e2a4efeef08c88813ca76`. По ANSWER-6 этот шаг сводит
+свидетельства внешних прогонов; код и проверки не менялись. Прежняя эскалация
+снята: обычный прогон двух модулей — 217 passed, штатная планка — 56 passed.
+AC-4 остаётся ручным критерием Оператора после ревью, его отметку разработчик
+не выставляет. Ниже приведены данные для этой оценки, отдельно от результатов
+исполняемых AC-1–AC-3 и AC-5.
 
+В двух существующих стендах отдельный pipe создаётся для каждого запуска
+собственного имитатора Docker при включённом prepare_docker. После закрытия
+записи фактического вызова в журнал имитатор пишет R, затем выполняет действие.
+SpyPopen ждёт R до возврата продукту; это отделяет подготовку от communicate
+и секундного предела зависания. Ожидание ограничено 5 с REAL_MONOTONIC,
+ошибка подготовки — RuntimeError. EOF без R не превращается в ожидаемый
+таймаут; отдельный канал не принимает подтверждение прежнего запуска даже
+при повторном видимом PID. Чужие процессы и вызовы без включения подготовки
+сохраняют прежнее поведение.
 
-В двух существующих стендах включить для восьми случаев SPEC отдельный pipe
-на каждый запуск собственного Docker. Имитатор пишет подтверждение после
-закрытия записи журнала и до действия; конструктор SpyPopen ждёт его до
-возврата продукту. Предел подготовки — 5 секунд реального monotonic,
-уборки процесса при ошибке — 5 секунд; ошибка подготовки — RuntimeError,
-а не ожидаемый продуктом TimeoutExpired. Свежий pipe исключает повторное
-использование подтверждения, включая совпадение PID. Канал закрывается
-на всех путях, при сбое снимается собственная группа процесса. Её фактический
-PGID сохраняется до ожидания и сверяется перед сигналом; равенство с видимым
-PID не требуется, группа родителя исключается.
+При ошибке подготовки проверяется жизнь процесса, сохранённая фактическая
+группа собственного Popen и её неизменность; родительская группа исключена.
+PGID не сравнивается с видимым PID. Выход между проверкой и сигналом допустим
+только при подтверждении poll; ошибка сигнала живому процессу не скрывается.
+wait(timeout=5), закрытие потоков и обоих концов pipe защищены finally.
+Чтение R/EOF после select не опережается poll, что сохраняет подтверждение
+процесса, успевшего завершиться. Создание группы — start_new_session=True.
 
-Существующие четыре функции усиливаются проверками журнала, точной команды,
-причины отказа и первого переданного communicate таймаута. Для code/not_json
-секундная подстановка снимается; исходные утверждения остаются.
+Четыре существующие функции усилены проверками фактически достигнутой
+команды, точного argv, причины отказа и первого timeout реального communicate.
+Первый config различается с config --no-interpolate. Для code/not_json
+секундная подстановка снята; для шести зависаний сохранена. Состав функций,
+параметризация, прежние утверждения и проверки сдвига часов сохранены.
 
 ## Шаги
 
-Возврат ANSWER-5: сохранить фактическую выделенную группу конкретного
-Popen перед ожиданием готовности. При уборке сверить её повторно, исключить
-группу родителя и проверить жизнь перед сигналом. Проверить оба помощника
-малыми моделями PID/PGID, выхода и смены группы, сохранить проверки ANSWER-4.
-Обновить карту и суммы; передать исправленную версию Оператору по ANSWER-5.
-
-
-Возврат ANSWER-4: исправить ожидание R/EOF до абсолютного срока без poll
-между select и чтением; при ошибке проверять живой процесс и принадлежность
-группы перед сигналом, гарантировать wait/close даже при ошибке сигнала.
-Локально проверить расписание пустой select → R и выход, ранний выход,
-живую/чужую группу и ошибки сигнала малыми разовыми проверками помощника.
-Регенерировать карту, проверить состав поставки и передать новую версию
-Оператору для двух модулей и полной планки; bind/ps повторно не запускать.
-
-
-1. Изменить два стенда и усилить четыре существующие функции, сохранив имена,
-   параметризацию, утверждения и проверки сдвига часов.
-2. Запустить два затронутых модуля, затем разовую планку штатным plank-run:
-   серии восьми случаев с задержкой/без неё и отрицательные мутации с
-   независимой страховкой. При запрете bind/ps — эскалация по ANSWER-3.
-3. Регенерировать карту, оформить матрицу сохранности и свидетельства,
-   проверить PLAN через scripts/guard.py.
+1. Выполнено: изменить подмену в двух стендах и усилить четыре существующие
+   функции в пределах SPEC, сохранив реальные subprocess и журнал.
+2. Выполнено: проверить прежние и новые различения на изолированных копиях,
+   обе серии 8×0/1.25 с, отрицательные опыты и независимую уборку; выполнить
+   обычный прогон двух модулей. Финальные реальные прогоны выполнил Оператор
+   по ANSWER-6 в среде с доступными AF_UNIX и ps.
+3. Выполнено: регенерировать карту при изменении Python в предыдущем шаге,
+   сверить идентификацию, состав поставки и матрицу сохранности. В текущем
+   документном шаге свести PLAN, обновить NOTE-developer, проверить guard.
 
 ## Покрытие требований
 
-| Требование | Шаг |
-|---|---|
-| 1: готовность своего запуска, предел и уборка | 1, 2 |
-| 2: реальные процессы, прежние пределы и проверки | 1, 2 |
-| 3: команда, причина, секунда только зависанию | 1, 2 |
-| 4: различающие опыты и два модуля | 2, 3 |
-| 5: две зоны, планка и матрица | 1, 2, 3 |
+| Требование SPEC | Шаг | Свидетельство |
+|---|---|---|
+| 1: готовность текущего запуска, предел и уборка | 1, 2 | AC-1: order, no_ready, early_exit, old_ready/old_pid, control, аварийные мутации |
+| 2: реальные процессы, прежние пределы и проверки | 1–3 | Матрица сохранности; 217 passed; AC-5 |
+| 3: команда, причина, секунда только для зависания | 1, 2 | 16 положительных опытов AC-2/AC-3; 19 отказов по assert и 2 снятых предела |
+| 4: различающие опыты и обычный прогон | 2, 3 | Полные протоколы, 57 EXPERIMENT финальной версии, красная фаза базы |
+| 5: две зоны, исполняемая планка и матрица | 1–3 | 56 passed штатной планки, хеши поставки и выкладки, матрица ниже |
 
 ## Влияние на систему
 
-Изменяются только два тестовых файла зон и производная карта. Боевой код,
-часы продукта, лимиты CI/полного набора, планка и состав постоянных тестов
-сохраняются. Новых функций-сценариев нет. Pipe доступен только собственному
-исполняемому файлу стенда и только при явном включении ожидания; остальные
-вызовы SpyPopen сохраняют прежний путь. Откат — возврат двух файлов зон
-и регенерация карты. Бюджет и merge_after не меняются.
+От базы `bc02be1c1f17c7f317982fd63747c068310b50ca` изменены только два
+файла зон и производная docs/codebase-map.md: 218 вставок, 4 удаления.
+Боевой код, часы, пределы продукта, гейты, лимиты CI/полного набора и
+зафиксированная планка не изменены. Новых постоянных тестов/сценариев,
+искусственной задержки 1.25 с, настоящего Docker и генератора нагрузки нет.
+Остаются четыре функции-сценария с прежними 19, 3, 3, 1 вариантами.
+Смысловая сохранность показана матрицей; сохранность assert и состава
+проверена исполняемым AC-5. Откат — возврат двух файлов к базе и регенерация
+карты. Бюджет и merge_after этим PLAN не меняются.
 
 ## Риски
 
-Ответ ANSWER-5 требует нового внешнего прогона исправленной версии.
-Локальные малые проверки расписания и ветвей уборки не удостоверяют
-отсутствие сирот реального опыта; эти свидетельства даст планка Оператора.
-
-
-Ограничения среды на AF_UNIX и /bin/ps могут не позволить выполнить полную
-проверку; ANSWER-3 требует передать такой прогон Оператору без обхода.
-Свидетельства временного стаба из ANSWER-3 не являются прогоном реализации.
+Сигнал группе и проверки poll/getpgid не являются одной атомарной операцией;
+выход между ними обработан, группа проверяется повторно. Реальные early_exit
+и old_pid обоих стендов теперь проходят без остатков до независимой уборки.
+Независимая страховка в намеренно сломанных копиях подтверждает ограниченность
+опыта, но не считается исправной уборкой стендом. Полный набор tests/ в шаге
+разработчика не запускался: его держат CI и гейт приёмки.
 
 ## Предложения системе
 
-Обычный прогон двух разрешённых модулей останавливается на AF_UNIX.bind
-(`compose_run.py:434`, PermissionError), как и ранее у автора тестов.
-Предложение: предусмотреть штатную передачу такого ограниченного прогона
-Оператору с протоколом; ограничения не обходились. Различающие опыты
-с надзором ps также переданы Оператору по ANSWER-3, без нового обходного
-сценария или изменения планки.
-
-`scripts/guard.py --help` трактуется как имя файла и возвращает «файл не найден».
-Предложение: добавить явную справку CLI, чтобы диагностический вызов не выглядел
-как нарушение структуры артефакта.
-
-## Матрица сохранности
-
-Сокращения: paths — `tests/test_01m70s13qh8bae8jet84dpza7b_compose_paths.py`,
-run — `tests/test_01m6paj61d4pyap79adrpa6mwv_compose_run.py`.
-
-| Прежнее свойство | Сохранённая проверка | Усиление |
-|---|---|---|
-| Настоящий subprocess и журнал вызова | SpyPopen наследует REAL_POPEN; FAKE_DOCKER пишет calls.jsonl | Подтверждение только после закрытия записи журнала; pipe отдельный у каждого запуска |
-| Уборка копии окружения на 19 выходах | paths::test_ac4_env_copy_removed_on_every_exit: b.calls(), not b.env_copy_exists | В трёх случаях дополнительно сверяются конкретный этап, argv, причина и секунда |
-| Первый/второй config различаются | paths::test_ac8_second_config_failure_refused_with_argv: second, assert_refused_before_up, argv in refusal | Один первый и один второй вызов; флаг --no-interpolate; конкретная причина каждого режима |
-| Секундный предел зависания | Подстановки COMPOSE_CONFIG_TIMEOUT_SEC=1 сохранены для шести зависаний | Первый timeout реального communicate равен 1; текст отказа содержит «превысил предел 1 с» |
-| Code/not_json первого config | run::test_ac5_config_failure_refused_without_stand: refusal, config in refusal | Один первый config, его argv, код 3 и stderr либо не JSON и stdout; timeout не равен 1 |
-| Менее 30 с | Оба исходных assert elapsed < 30 в run сохранены | Отдельный предел подготовки не заменяет их |
-| Запрет последующих команд | run: прежние запреты up/run/down и up/run; paths: assert_refused_before_up | В трёх timeout-вариантах уборки paths дополнительно запрещены up/run/down |
-| Уборка процессов | Прежние reap/finally остаются | Если Popen ещё не вернулся, await_docker_ready снимает собственную группу, ждёт до 5 с, закрывает потоки; конструктор закрывает оба конца pipe |
-| Часы и границы продукта | shifted_clock, jump_after, продукт и константы не изменены | Подготовка использует сохранённый REAL_MONOTONIC |
-| Состав тестов и прежние assert | AC-5 разовой планки | Локально: 1 passed, 0.06 с; AST-проверка прежних assert и имён пройдена |
-
-## Свидетельства предыдущего шага (до ANSWER-4)
-
-Следующие результаты относятся к версии `51a932fd7c5a12190043431a01399eb6c6df5139`,
-а не к исправлениям нынешнего шага. Они сохранены как история; актуальные
-результаты и идентификация приведены ниже.
-
-База кода: `bc02be1c1f17c7f317982fd63747c068310b50ca`.
-Изменения пока в worktree задачи; коммит кода выполняет пульт после шага.
-Карта регенерирована командой `python3 scripts/codebase_map.py`.
-`git diff --check` прошёл. Проверка `python3 scripts/guard.py
-/Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA2513R46NC4A65ZSC6VW5YK/PLAN.md`
-вернула `GUARD: ок (1 файлов)`, exit 0; статус эскалации валиден.
-
-Команда AC-5:
-
-```sh
-python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py plank-run 01MA2513R46NC4A65ZSC6VW5YK test_delivery.py
-```
-
-Итог: 1 passed, 0.06 с, код 0. Планка и постоянные тесты других задач не правились.
-
-Свидетельства до реализации уже записаны Оператором в ANSWER-3: на той же
-базе red2.log — 55 failed, 1 passed за 214.76 с; 77 EXPERIMENT с подтверждённой
-уборкой, 6 emergency, максимум опыта 9.828352 с и уборки 0.095211 с по записке
-автора тестов. Это внешние свидетельства; здесь повторно не воспроизводились.
-Зелёный прогон временного стаба (56 passed) из ANSWER-3 не засчитывается
-как проверка текущего кода. Индивидуальные времена стаба неизвестны.
-
-Планка `_experiment.py` задаёт независимые границы: опыт 48 с с отсечкой
-45 с, намеренная неисправность 8 с после fault_entered, аварийная уборка
-8 с. Она проверяет отсутствие собственных процессов и ресурсов отдельно
-от уборки стендом, в том числе для отдельных сеансов. Эти значения не
-менялись. Результаты текущей реализации фиксируются после её прогона.
-
-### Обычный прогон реализации
-
-```sh
-python3 -m pytest tests/test_01m70s13qh8bae8jet84dpza7b_compose_paths.py tests/test_01m6paj61d4pyap79adrpa6mwv_compose_run.py -p no:cacheprovider -p timeout -o timeout=120 -x -q
-```
-
-Итог: **145 passed, 1 error in 235.55s**, exit 1. Весь `compose_paths`
-прошёл, включая 19 вариантов уборки и три варианта второго config.
-Первый тест `compose_run::test_ac3_plank_run_argv_and_outcome_from_report[False]`
-не дошёл до проверки: `Stand.install_docker`, строка 434,
-`self.sock.bind(str(self.socket_path))` → `PermissionError: [Errno 1] Operation
-not permitted`, зерно 1412876055. Это ограничение среды при setup,
-а не провал assert и не таймаут Docker. Опция `-x` остановила прогон на
-первом таком отказе, повторов/подмен bind не было.
-
-### Матрица восьми случаев реализации
-
-«Обычный» ниже — результат существующего теста в модуле; он не заменяет
-опыт на изолированной копии. «Ожидает» означает, что свидетельства ещё нет.
-
-| Случай | Обычный без задержки | Копия: 0 с | Копия: 1.25 с |
-|---|---|---|---|
-| paths: уборка/socket_refusal | passed | ожидает Оператора | ожидает Оператора |
-| paths: уборка/config_timeout | passed | ожидает Оператора | ожидает Оператора |
-| paths: уборка/ni_timeout | passed | ожидает Оператора | ожидает Оператора |
-| paths: второй config/timeout | passed | ожидает Оператора | ожидает Оператора |
-| run: первый config/code | не исполнен | ожидает Оператора | ожидает Оператора |
-| run: первый config/not_json | не исполнен | ожидает Оператора | ожидает Оператора |
-| run: первый config/hang | не исполнен | ожидает Оператора | ожидает Оператора |
-| run: hanging_context_inspect | не исполнен | ожидает Оператора | ожидает Оператора |
-
-Отрицательные опыты текущей реализации ещё не исполнены. Запрошен полный
-набор AC-1–AC-3: журнал до действия; no_ready/early_exit; control_foreign/
-control_plain; old_ready/old_pid; unbounded_prepare/wait_completion;
-earlier/first_for_second/wrong_argv; wrong_cause/code_to_json/json_to_code;
-limit_two/limit_none. Их аварийные исходы и отсутствие сирот нельзя
-вывести из зелёного обычного прогона. Внешние пределы 48/45/8/8 с заданы
-планкой выше; фактические длительности и отдельная проверка уборки
-текущего кода ожидаются от Оператора. Локальный полный набор tests/ не
-запускался; новых постоянных тестов и искусственной задержки нет.
-
-### Идентификация поставки
-
-Исходный HEAD указан выше. После шага пульт зафиксирует незакоммиченный код;
-для внешнего прогона нужен именно полученный коммит с этими суммами файлов:
-
-| Файл | SHA256 |
-|---|---|
-| `tests/test_01m70s13qh8bae8jet84dpza7b_compose_paths.py` | `acba4186d6a3e3e4f46b867455c356a42a8948f8ba85884a57987a913c1c257b` |
-| `tests/test_01m6paj61d4pyap79adrpa6mwv_compose_run.py` | `d534cfca3f8c7f1c58f93585704c3f41626525c1bb4944673b47563600170a91` |
-| `docs/codebase-map.md` | `efde6a5a12f6037a1a01a7cacd6cb2d11bd7eac41e0a3de7cd067e2e8ec8c195` |
-
-## Исправление по ANSWER-4
-
-Оператор проверил версию `51a932fd7c5a12190043431a01399eb6c6df5139`:
-54 passed, 2 failed за 222.34 с. Источник — ANSWER-4, протокол
-`/Users/al.sidorenko/projects/artel/.artel/docker-ready-20261217/dev.log`.
-Два early_exit выявили PermissionError при сигнале уже вышедшей группе;
-обычный прогон обоих модулей Оператор не повторял. Эти результаты не
-являются проверкой исправления ниже и не закрывают AC-4.
-
-В обоих `await_docker_ready` (paths:223, run:265) сделано одинаково:
-
-1. `select` ждёт оставшееся время до абсолютного срока 5 с; готовый R
-   принимается, EOF без R даёт ошибку подготовки. Удалён `poll` после
-   пустого select: если имитатор успел записать R и завершиться между
-   select и poll, следующий select прочитает R. Родитель закрыл свою
-   копию пишущего конца до входа в помощник; ожидание не зависит от
-   завершения зависшего действия.
-2. При ошибке подготовки `poll` исключает сигнал уже вышедшему процессу;
-   `getpgid(pid) == pid` проверяет отдельную группу собственного имитатора,
-   который конструктор запустил с `start_new_session=True`. Повторный poll
-   перед сигналом учитывает выход во время проверки группы.
-3. ProcessLookupError/PermissionError при проверке группы или сигнале
-   допускаются только при подтверждённом poll выходе; для живого процесса
-   ошибка пробрасывается. Чужой группе сигнал не посылается.
-4. `REAL_POPEN.wait(timeout=5)` и закрытие потоков находятся во вложенных
-   finally, поэтому выполняются также при ошибке сигнала/группы. Закрытие
-   обоих концов pipe остаётся в finally конструктора. Пределы 5/5 с,
-   RuntimeError подготовки и секундный предел действия сохранены.
-
-Существующие тестовые функции, их assert, docstring и параметризация
-в этом шаге не изменены. Изменения — только два помощника и производная
-карта; планка не менялась. Новых постоянных тестов нет.
-
-### Локальные проверки исправления
-
-Разовые малые проверки помощника сохранены ниже в разделе «Код разовой
-проверки ANSWER-4». Временный исполняемый файл —
-`/tmp/artel-docker-ready-answer4-check.py`; cwd — worktree задачи.
-Он не запускает Docker или испытуемые дочерние процессы, не требует bind/ps
-и не заменяет AC-1–AC-3; режим --baseline только читает прежний код через git show.
-
-```sh
-python3 /tmp/artel-docker-ready-answer4-check.py -v
-python3 /tmp/artel-docker-ready-answer4-check.py --baseline ReadyChecks.test_ready_after_empty_select ReadyChecks.test_exited -v
-```
-
-Первая команда: **12 tests, OK, 0.010 с, exit 0**; каждый метод проверяет
-оба стенда (24 отдельных случая). Покрыты R после пустого select и выхода,
-EOF уже вышедшего, живая и чужая группа, выход перед getpgid/сигналом,
-PermissionError и ProcessLookupError при живом/вышедшем процессе,
-ошибка wait с закрытием потоков, истечение абсолютного срока подготовки.
-
-Вторая команда подставляет в память отдельного процесса прежние помощники
-из `51a932fd7c5a12190043431a01399eb6c6df5139`, не меняя файлы worktree:
-**2 tests, failures=2, errors=2, 0.004 с, exit 1**. Гонка R/выход в обоих
-стендах даёт RuntimeError «ранний выход без готовности»; два других провала
-фиксируют сигнал уже завершившемуся процессу. Таким образом, проверки
-различают обе причины возврата. Это проверка малых моделей расписания,
-а не протокол реальных процессов из планки.
-
-Команда существующих сценариев paths (19 + 3 варианта):
-
-```sh
-python3 -m pytest tests/test_01m70s13qh8bae8jet84dpza7b_compose_paths.py -k 'env_copy_removed_on_every_exit or second_config_failure_refused_with_argv' -p no:cacheprovider -p timeout -o timeout=120 -q
-```
-
-Результат: **22 passed, 123 deselected in 52.16s**, exit 0.
-
-AC-5 повторяется штатной командой:
-
-```sh
-python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py plank-run 01MA2513R46NC4A65ZSC6VW5YK test_delivery.py
-```
-
-Результат пульта: **1 passed in 0.06s**, exit 0 (pytest session: 0.08 с).
-
-Карта регенерирована `python3 scripts/codebase_map.py`, exit 0.
-`git diff --check` — exit 0. Полный набор tests/ не запускался;
-недоступные bind/ps повторно не запускались по ANSWER-4.
-
-Проверка итогового PLAN со статусом escalate:
-`python3 scripts/guard.py /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA2513R46NC4A65ZSC6VW5YK/PLAN.md`
-— `GUARD: ок (1 файлов)`, exit 0.
-
-### Матрица свидетельств шага ANSWER-4
-
-| Свойство | После ANSWER-4 | Что ещё нужно |
-|---|---|---|
-| R после пустого select и выхода | Малые проверки обоих помощников зелёные; прежняя версия красная | Полная реальная планка |
-| EOF/early_exit, wait/close | Малые проверки обоих помощников зелёные; прежняя версия сигнализирует вышедшему | Реальные early_exit paths_context/run_context |
-| Живая собственная группа, отказы сигнала | Проверены принадлежность, ограниченное wait и закрытие, ошибки живого процесса не скрываются | Независимая проверка процессов и ресурсов |
-| Прежние assert, argv, уборка, секунды, <30 с | Тестовые функции не изменены в этом шаге; AC-5 зелёный; 22 варианта paths зелёные; матрица сохранности выше | Обычный прогон обоих модулей новой версии |
-| Все 8 случаев × 0/1.25 с | Для исправленной версии ещё нет внешних свидетельств | Все 16 исходов EXPERIMENT |
-| Отрицательные AC-1–AC-3 | Малые проверки не засчитываются как реальные опыты | no_ready, early_exit, old_ready/old_pid, control_foreign/control_plain, unbounded_prepare/wait_completion, earlier/first_for_second/wrong_argv, wrong_cause/code_to_json/json_to_code, limit_two/limit_none |
-| Пределы независимой страховки | Прежние 48 с опыт, 45 с отсечка, 8 с неисправность, 8 с уборка | Фактические elapsed/cleanup_elapsed и emergency, раздельно штатная и аварийная уборка |
-
-### Идентификация поставки шага ANSWER-4
-
-Родительский HEAD — `51a932fd7c5a12190043431a01399eb6c6df5139`.
-Новые изменения оставлены в worktree для штатного автокоммита пульта после
-шага; его SHA ещё не существует на момент записи. Внешний прогон должен
-использовать этот новый коммит с суммами ниже, а не родительский HEAD.
-
-| Файл | SHA256 |
-|---|---|
-| `tests/test_01m70s13qh8bae8jet84dpza7b_compose_paths.py` | `cc64bd3ef04330ccf62cc0261375ed059ede36db0ca5a7c072193c7943552c18` |
-| `tests/test_01m6paj61d4pyap79adrpa6mwv_compose_run.py` | `96d4746bf49a912197fdf1c3f591c7ca0566d19ff4ccab24bdc9a90078cdc3d0` |
-| `docs/codebase-map.md` | `dcbb1313e17556e0a9e54d044f398dda3739961f3f763a661c3ad12b37806cc2` |
-
-## Код разовой проверки ANSWER-4
-
-Полный текст для воспроизведения приведённых малых проверок (сохранить
-во временный файл по имени из команд выше). Это документные свидетельства
-текущего шага, не дополнение постоянного набора или зафиксированной планки.
-
-```python
-"""Разовые малые проверки ANSWER-4; без процессов, bind и ps."""
-import importlib
-import io
-import subprocess
-import sys
-import unittest
-from contextlib import ExitStack
-from pathlib import Path
-from unittest.mock import Mock, patch
-
-sys.path.insert(0, str(Path.cwd()))
-MODULES = [importlib.import_module("tests." + name) for name in (
-    "test_01m70s13qh8bae8jet84dpza7b_compose_paths",
-    "test_01m6paj61d4pyap79adrpa6mwv_compose_run",
-)]
-if "--baseline" in sys.argv:
-    sys.argv.remove("--baseline")
-    import ast
-    for module in MODULES:
-        rel = "tests/" + module.__name__.split(".")[-1] + ".py"
-        source = subprocess.check_output([
-            "git", "show", "51a932fd7c5a12190043431a01399eb6c6df5139:" + rel
-        ], text=True)
-        node = next(n for n in ast.parse(source).body
-                    if isinstance(n, ast.FunctionDef) and n.name == "await_docker_ready")
-        exec(compile(ast.Module(body=[node], type_ignores=[]), rel, "exec"), module.__dict__)
-
-
-class ReadyChecks(unittest.TestCase):
-    def check_case(self, mode):
-        for module in MODULES:
-            with self.subTest(module=module.__name__, mode=mode), ExitStack() as stack:
-                proc = Mock(pid=31415)
-                proc.stdin, proc.stdout, proc.stderr = [io.BytesIO() for _ in range(3)]
-                proc.poll.return_value = None
-                clock = stack.enter_context(patch.object(module, "REAL_MONOTONIC", side_effect=[0, 0, 0]))
-                select = stack.enter_context(patch.object(module.select, "select", return_value=([7], [], [])))
-                read = stack.enter_context(patch.object(module.os, "read", return_value=b""))
-                group = stack.enter_context(patch.object(module.os, "getpgid", return_value=proc.pid))
-                kill = stack.enter_context(patch.object(module.os, "killpg"))
-                wait = stack.enter_context(patch.object(module.REAL_POPEN, "wait", return_value=0))
-                error, message = RuntimeError, "выход без готовности"
-                if mode == "ready_after_empty_select":
-                    select.side_effect = [([], [], []), ([7], [], [])]
-                    read.return_value = b"R"
-                    # Процесс уже завершился после R; poll не должен обогнать чтение.
-                    proc.poll.return_value = 3
-                    module.await_docker_ready(proc, 7)
-                    read.assert_called_once_with(7, 1)
-                    wait.assert_not_called()
-                    kill.assert_not_called()
-                    self.assertTrue(all(not s.closed for s in (proc.stdin, proc.stdout, proc.stderr)))
-                    continue
-                if mode == "exited":
-                    proc.poll.return_value = 3
-                elif mode == "foreign_group":
-                    group.return_value = 999
-                    message = "вне собственной группы"
-                elif mode in ("permission_alive", "lookup_alive"):
-                    error = PermissionError if mode == "permission_alive" else ProcessLookupError
-                    kill.side_effect = error("live signal refused")
-                    message = "live signal refused"
-                elif mode in ("permission_exited", "lookup_exited"):
-                    proc.poll.side_effect = [None, None, 3]
-                    kill.side_effect = PermissionError() if mode == "permission_exited" else ProcessLookupError()
-                elif mode == "exited_before_signal":
-                    proc.poll.side_effect = [None, 3]
-                elif mode == "exited_before_getpgid":
-                    proc.poll.side_effect = [None, 3]
-                    group.side_effect = ProcessLookupError()
-                elif mode == "wait_error":
-                    wait.side_effect = subprocess.TimeoutExpired("docker", 5)
-                    error, message = subprocess.TimeoutExpired, "5 seconds"
-                elif mode == "deadline":
-                    clock.side_effect = [0, 0, 5.01]
-                    select.return_value = ([], [], [])
-                    message = "нет готовности за 5 с"
-                with self.assertRaisesRegex(error, message):
-                    module.await_docker_ready(proc, 7)
-                wait.assert_called_once_with(proc, timeout=5)
-                self.assertTrue(all(s.closed for s in (proc.stdin, proc.stdout, proc.stderr)))
-                if mode in ("exited", "foreign_group", "exited_before_signal", "exited_before_getpgid"):
-                    kill.assert_not_called()
-                else:
-                    kill.assert_called_once_with(proc.pid, module.signal.SIGKILL)
-                if mode == "exited":
-                    group.assert_not_called()
-                if mode == "deadline":
-                    select.assert_called_once_with([7], [], [], 5.0)
-                    read.assert_not_called()
-
-    def test_ready_after_empty_select(self):
-        self.check_case("ready_after_empty_select")
-
-    def test_exited(self):
-        self.check_case("exited")
-
-    def test_live_group(self):
-        self.check_case("live_group")
-
-    def test_foreign_group(self):
-        self.check_case("foreign_group")
-
-    def test_permission_alive(self):
-        self.check_case("permission_alive")
-
-    def test_lookup_alive(self):
-        self.check_case("lookup_alive")
-
-    def test_permission_exited(self):
-        self.check_case("permission_exited")
-
-    def test_lookup_exited(self):
-        self.check_case("lookup_exited")
-
-    def test_exited_before_signal(self):
-        self.check_case("exited_before_signal")
-
-    def test_exited_before_getpgid(self):
-        self.check_case("exited_before_getpgid")
-
-    def test_wait_error(self):
-        self.check_case("wait_error")
-
-    def test_deadline(self):
-        self.check_case("deadline")
-
-
-if __name__ == "__main__":
-    unittest.main()
-```
-
-
-## Исправление по ANSWER-5
-
-Исходный HEAD `8612895a1e1a492c8ca11461ae42254d2bbd9321`; БД перед записью
-артефактов сверена командой `artel.py show`: `in_dev`, ветка задачи верна.
-REVIEW отсутствует. Исходное дерево чистое. Этот шаг меняет только
-`await_docker_ready` в двух файлах зон (paths:223, run:265) и производную карту.
-Существующие тестовые функции, assert и параметры, планка не изменялись.
-
-### Причина возврата и внешние свидетельства прежней версии
-
-ANSWER-5: штатная планка на исходном HEAD — **54 passed, 2 failed / 236.66 с**,
-код pytest 1; оба early_exit прошли. Обычный прогон двух модулей не проводился.
-Прочитан полный `dev2.log` по адресу
-`/Users/al.sidorenko/projects/artel/.artel/docker-ready-20261217/dev2.log`;
-SHA256 `1b1e164bcd095eff526af57521355ef9f25b25ac6bbc0c61eafa45bf38c567e5`.
-Протокол содержит только две строки EXPERIMENT упавших случаев; индивидуальные
-длительности успешных опытов из общей длительности не выводятся.
-
-| Опыт прежней версии | elapsed, с | emergency | before_cleanup | resources_before_cleanup | cleanup_elapsed, с | processes_absent / resources_absent |
-|---|---:|---|---|---|---:|---|
-| paths_config / old_pid | 11.913327958 | false | [32673] | [] | 0.051667834 | true / true |
-| run_hang / old_pid | 11.572162458 | false | [32982] | [] | 0.050314916 | true / true |
-
-`emergency=false` означает возврат проверяемого вызова до watchdog, а не
-исправную уборку стенда: в каждом случае остался один процесс, снятый
-независимой уборкой. Ошибка «процесс вне собственной группы» была перекрыта
-`TimeoutExpired` от wait(5). Эти два опыта не засчитываются зелёными.
-Они имели прежние независимые границы: опыт 48 с, отсечка 45 с,
-намеренная неисправность 8 с, уборка 8 с.
-
-### Изменение и сохранность
-
-1. До ожидания готовности сохраняется реальный `own_group = os.getpgid(proc.pid)`
-   живого конкретного Popen. Его вызов конструктора уже имеет
-   `start_new_session=True`; создание нового сеанса завершено до возврата
-   конструктора. Получение группы не основывается на равенстве PID/PGID.
-2. После ошибки подготовки сигнал разрешён лишь живому Popen, чья текущая
-   группа совпала с сохранённой, положительна и отличается от группы родителя.
-   Непосредственно перед сигналом повторяются getpgid и poll; сменившаяся
-   группа не получает сигнал. Между системными вызовами нет атомарной гарантии,
-   поэтому прежняя обработка выхода между проверкой и сигналом сохраняется.
-3. ProcessLookupError/PermissionError при получении исходной группы допустимы
-   только после подтверждённого выхода. При уборке прежнее правило ошибок
-   живого процесса сохранено. wait(timeout=5) и закрытие потоков остаются во
-   вложенных finally; конструктор закрывает pipe. Ожидание R/EOF до абсолютного
-   срока 5 с и отсутствие poll между select и чтением не изменены.
-4. Защита не зависит от названия опыта, алиаса PID, содержимого планки или
-   конкретных чисел из неё. Новых постоянных тестов и задержек нет. Боевой
-   код, секундный предел исполнения, часы, лимиты CI не менялись.
-
-Матрица сохранности выше действует: весь diff этого шага — только помощники
-и карта, ни одна прежняя тестовая функция не затронута. К двум её строкам
-добавляются свидетельства:
-
-| Свойство | Проверка исправления ANSWER-5 | Ограничение свидетельства |
-|---|---|---|
-| Уборка своего запуска при PID ≠ PGID | Малые проверки обоих помощников проходят; прежние помощники красные | Реальные old_pid требуют внешней планки |
-| Запрет сигнала родителю и другой группе | parent_group, invalid_group, changed_group, changed_before_signal | Модель системных вызовов |
-| early_exit и finally | exited, exit_at_capture, exit_at_cleanup, exit_before_signal; ошибки сигнала и wait | Реальный early_exit предстоит повторить новой версии |
-| Готовность и предел | ready, ready_after_empty, deadline | Проверка помощника без дочерних процессов |
-| Прежние assert, argv, секунды и уборка paths | 22 существующих варианта зелёные; AC-5 зелёный | Не заменяет задержанные копии и compose_run |
-
-### Проверки этого шага
-
-Разовые малые проверки не запускают процессы, Docker, bind или ps.
-Полный воспроизводимый текст сохранён ниже; постоянный набор не расширяется.
-
-```sh
-python3 /tmp/artel-docker-ready-answer5-check.py -v
-python3 /tmp/artel-docker-ready-answer5-check.py --baseline ReadyChecks.test_aliased_pid_cleanup -v
-```
-
-Первая команда: **3 tests, OK / 0.012 с**, exit 0: 18 режимов каждого из
-двух стендов, всего 36 случаев. Вторая подставляет в память отдельного
-интерпретатора прежний помощник из исходного HEAD: **1 test, failures=2 /
-0.002 с**, exit 1. В обоих стендах диагностируется запрет собственной группы
-при отличающемся видимом PID. Worktree при красной фазе не менялся.
-
-```sh
-python3 -m pytest tests/test_01m70s13qh8bae8jet84dpza7b_compose_paths.py -k 'env_copy_removed_on_every_exit or second_config_failure_refused_with_argv' -p no:cacheprovider -p timeout -o timeout=120 -q
-python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py plank-run 01MA2513R46NC4A65ZSC6VW5YK test_delivery.py
-```
-
-Первая команда: **22 passed, 123 deselected / 55.69 с**, exit 0.
-Вторая: **1 passed / 0.06 с**, exit 0 по итогу пульта (pytest session 0.08 с).
-`python3 scripts/codebase_map.py` и `git diff --check` — exit 0.
-Недоступные bind/ps и полный набор tests/ не запускались. Новая реальная
-планка и обычный прогон обоих модулей остаются Оператору по ANSWER-5.
-
-Проверка итогового PLAN со статусом escalate:
-`python3 scripts/guard.py /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA2513R46NC4A65ZSC6VW5YK/PLAN.md`
-— `GUARD: ок (1 файлов)`, exit 0.
-
-### Идентификация поставки ANSWER-5
-
-Исходный HEAD выше — родитель будущего автокоммита. Незакоммиченный код
-оставлен пульту; SHA исправленной версии нужно взять после его автокоммита.
-Суммы проверенного рабочего дерева:
+- В роли AF_UNIX.bind и /bin/ps недоступны; штатная передача ограниченного
+  прогона Оператору с протоколом нужна как поддерживаемый маршрут. Повторных
+  попыток запретных операций или обхода ограничений в этом шаге нет.
+- Профиль plank-run скрывает stdout успешных тестов даже при PYTEST_ADDOPTS=-s
+  (dev3.log). Для AC-4 Оператору понадобился отдельный сбор dev-protocol.log
+  на точной выкладке. Нужна команда/опция пульта для сохранения полных
+  EXPERIMENT успешных опытов, чтобы исключить ручной дополнительный запуск.
+- scripts/guard.py --help ранее трактовался как имя файла и дал «файл не
+  найден»; добавить явную справку CLI. В этом шаге использован прямой путь PLAN.
+
+## Идентификация и команды
+
+Перед записью документов БД сверена командой
+`python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py show 01MA2513R46NC4A65ZSC6VW5YK`:
+состояние in_dev, ветка задачи верна; REVIEW отсутствует.
+`git rev-parse HEAD` подтвердил проверенный ANSWER-6 коммит выше,
+`git status --short` — чистое дерево. Документы внешнего прогона по ANSWER-6:
+`79151717605024ee2f9f3661fa494f2bda699b3e`. Рабочие файлы сейчас побайтно
+соответствуют суммам, проверенным Оператором:
 
 | Файл | SHA256 |
 |---|---|
@@ -557,194 +113,320 @@ python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py plank-run 01MA2
 | `tests/test_01m6paj61d4pyap79adrpa6mwv_compose_run.py` | `b349f31199cdf6fe5c19b25c86ade52270c9b40b60882354a500c064a377ac0b` |
 | `docs/codebase-map.md` | `bf668e11579d846f7a4e673d7dbd5a1c15ff5c0f64e00126682950b70b72431c` |
 
-### Код разовых малых проверок ANSWER-5
-
-Сохранить следующий блок как `/tmp/artel-docker-ready-answer5-check.py`,
-исполнять из рабочего каталога задачи командами выше. Это документное
-свидетельство, не дополнение зафиксированной планки или постоянного набора.
-
-```python
-"""Разовые малые проверки ANSWER-5: без процессов, bind и ps."""
-import ast
-import importlib
-import io
-import subprocess
-import sys
-import unittest
-from contextlib import ExitStack
-from pathlib import Path
-from unittest.mock import patch
-from types import SimpleNamespace
-
-sys.path.insert(0, str(Path.cwd()))
-MODULES = [importlib.import_module("tests." + name) for name in (
-    "test_01m70s13qh8bae8jet84dpza7b_compose_paths",
-    "test_01m6paj61d4pyap79adrpa6mwv_compose_run",
-)]
-if "--baseline" in sys.argv:
-    sys.argv.remove("--baseline")
-    for module in MODULES:
-        rel = "tests/" + module.__name__.split(".")[-1] + ".py"
-        source = subprocess.check_output([
-            "git", "show", "8612895a1e1a492c8ca11461ae42254d2bbd9321:" + rel
-        ], text=True)
-        node = next(n for n in ast.parse(source).body
-                    if isinstance(n, ast.FunctionDef) and n.name == "await_docker_ready")
-        exec(compile(ast.Module(body=[node], type_ignores=[]), rel, "exec"), module.__dict__)
-
-
-class ReadyChecks(unittest.TestCase):
-    def check_case(self, mode):
-        for module in MODULES:
-            with self.subTest(module=module.__name__, mode=mode), ExitStack() as stack:
-                proc = SimpleNamespace(pid=31415, stdin=io.BytesIO(),
-                                       stdout=io.BytesIO(), stderr=io.BytesIO())
-                state = dict(exited=False, groups=0, selected=0)
-                group_id = 27182 if mode == "alias" else proc.pid
-                if mode == "parent_group":
-                    group_id = 999
-                if mode == "invalid_group":
-                    group_id = 0
-                if mode == "exited":
-                    state["exited"] = True
-                events = []
-
-                def poll():
-                    events.append("poll")
-                    return 3 if state["exited"] else None
-
-                def getgroup(pid):
-                    self.assertEqual(pid, proc.pid)
-                    state["groups"] += 1
-                    events.append("group")
-                    n = state["groups"]
-                    if mode == "exit_at_capture" and n == 1:
-                        state["exited"] = True
-                        raise ProcessLookupError()
-                    if mode == "exit_at_cleanup" and n == 2:
-                        state["exited"] = True
-                        raise ProcessLookupError()
-                    if mode == "exit_before_signal" and n == 3:
-                        state["exited"] = True
-                    if mode == "changed_group" and n >= 2:
-                        return 55555
-                    if mode == "changed_before_signal" and n >= 3:
-                        return 55555
-                    return group_id
-
-                def select_ready(*args):
-                    state["selected"] += 1
-                    if mode == "ready_after_empty" and state["selected"] == 1:
-                        state["exited"] = True
-                        return ([], [], [])
-                    return ([], [], []) if mode == "deadline" else ([7], [], [])
-
-                def kill(group, sig):
-                    events.append("kill")
-                    self.assertEqual(group, group_id)
-                    self.assertEqual(sig, module.signal.SIGKILL)
-                    self.assertFalse(state["exited"])
-                    if mode in ("permission_exit", "lookup_exit"):
-                        state["exited"] = True
-                    if mode.startswith("permission"):
-                        raise PermissionError("signal refused")
-                    if mode.startswith("lookup"):
-                        raise ProcessLookupError("signal refused")
-
-                proc.poll = poll
-                stack.enter_context(patch.object(module.os, "getpgid", side_effect=getgroup))
-                stack.enter_context(patch.object(module.os, "getpgrp", return_value=999))
-                signal_mock = stack.enter_context(patch.object(module.os, "killpg", side_effect=kill))
-                wait = stack.enter_context(patch.object(module.REAL_POPEN, "wait", return_value=0))
-                stack.enter_context(patch.object(module.select, "select", side_effect=select_ready))
-                ready = mode in ("ready", "ready_after_empty")
-                stack.enter_context(patch.object(module.os, "read", return_value=b"R" if ready else b""))
-                stack.enter_context(patch.object(module, "REAL_MONOTONIC",
-                    side_effect=[0, 0, 5.01] if mode == "deadline" else [0, 0, 0]))
-                error, message = RuntimeError, "выход без готовности"
-                if mode in ("parent_group", "invalid_group", "changed_group"):
-                    message = "вне собственной группы"
-                elif mode == "changed_before_signal":
-                    message = "группа процесса изменилась"
-                elif mode == "permission_alive":
-                    error, message = PermissionError, "signal refused"
-                elif mode == "lookup_alive":
-                    error, message = ProcessLookupError, "signal refused"
-                elif mode == "wait_error":
-                    wait.side_effect = subprocess.TimeoutExpired("docker", 5)
-                    error, message = subprocess.TimeoutExpired, "5 seconds"
-                elif mode == "deadline":
-                    message = "нет готовности за 5 с"
-                if ready:
-                    module.await_docker_ready(proc, 7)
-                    wait.assert_not_called()
-                    signal_mock.assert_not_called()
-                    self.assertTrue(all(not s.closed for s in (proc.stdin, proc.stdout, proc.stderr)))
-                    continue
-                with self.assertRaisesRegex(error, message):
-                    module.await_docker_ready(proc, 7)
-                wait.assert_called_once_with(proc, timeout=5)
-                self.assertTrue(all(s.closed for s in (proc.stdin, proc.stdout, proc.stderr)))
-                no_signal = ("exited", "exit_at_capture", "exit_at_cleanup", "exit_before_signal",
-                             "parent_group", "invalid_group", "changed_group", "changed_before_signal")
-                if mode in no_signal:
-                    signal_mock.assert_not_called()
-                else:
-                    signal_mock.assert_called_once_with(group_id, module.signal.SIGKILL)
-                    self.assertEqual(events[events.index("kill") - 1], "poll")
-                if mode == "exited":
-                    self.assertEqual(state["groups"], 0)
-
-    def test_aliased_pid_cleanup(self):
-        """Ловит мутацию: сравнение PGID с видимым PID оставляет своего ребёнка."""
-        self.check_case("alias")
-
-    def test_cleanup_safety(self):
-        """Ловит мутацию: сигнал родительской или сменившейся группе либо вышедшему."""
-        for mode in ("live", "parent_group", "invalid_group", "changed_group",
-                     "changed_before_signal", "exited", "exit_at_capture",
-                     "exit_at_cleanup", "exit_before_signal", "permission_alive",
-                     "lookup_alive", "permission_exit", "lookup_exit", "wait_error"):
-            self.check_case(mode)
-
-    def test_readiness_and_deadline(self):
-        """Ловит мутацию: poll опережает R или снимается предел подготовки."""
-        for mode in ("ready", "ready_after_empty", "deadline"):
-            self.check_case(mode)
-
-
-if __name__ == "__main__":
-    unittest.main()
-```
-
-## Эскалация
-
-- **Вопросы** — выполнить ли предусмотренный ANSWER-5 внешний прогон новой
-  версии после автокоммита пульта? Рекомендуемый ответ: выполнить обе команды
-  ниже на коммите с указанными суммами, вернуть SHA, коды завершения, полные
-  протоколы и все EXPERIMENT. Альтернатива: остановить задачу до доступной
-  среды. Дефолт при молчании — остановка, локальные модели не заменяют AC-4.
-- **Контекст** — устранено равенство видимого PID и PGID; собственная группа
-  сохраняется до ожидания и сверяется перед сигналом, группа родителя
-  исключается. Защита early_exit, пределы, finally сохранены. 36 малых случаев
-  зелёные, прежний помощник красный для PID/PGID в обоих стендах. 22 варианта
-  paths и AC-5 зелёные. Планка не менялась, ограничения среды не обходились.
-- **Блокирует** — обычный прогон обоих модулей исправленной версии, реальные
-  AC-1–AC-3 с отдельной проверкой штатной/аварийной уборки и завершение AC-4.
-  Нельзя поставить ready по результатам отклонённого HEAD или малых моделей.
-
-Команды Оператору из worktree после автокоммита:
+Все команды ниже выполнены Оператором из worktree задачи на указанном SHA;
+python3 — venv пульта (в dev3.log Python 3.13.12). Внешний предел команд
+обычных модулей и дополнительного сбора — 300 с по ANSWER-6. Они не заменяют
+внутренние независимые пределы отдельных опытов 48/45/8/8 с.
 
 ```sh
-git rev-parse HEAD
 python3 -m pytest tests/test_01m70s13qh8bae8jet84dpza7b_compose_paths.py tests/test_01m6paj61d4pyap79adrpa6mwv_compose_run.py -p no:cacheprovider -p timeout -o timeout=120 -q
 PYTEST_ADDOPTS=-s python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py plank-run 01MA2513R46NC4A65ZSC6VW5YK
 ```
 
-Нужны результаты всех восьми случаев × 0/1.25 с и отрицательных опытов,
-включая оба old_pid и оба early_exit, source_sha256/copy, elapsed, emergency,
-before_cleanup, resources_before_cleanup, cleanup_elapsed,
-processes_absent/resources_absent. Пределы независимой страховки 48/45/8/8 с
-не меняются. Сигнал страховки либо остатки до независимой уборки нельзя
-выдать за исправную уборку стендом. Полноту свидетельств AC-4 оценивает
-Оператор после получения протоколов.
+- dev-modules.log: **217 passed / 148.04 с**, exit 0 по ANSWER-6.
+- dev3.log: **56 passed / 221.25 с**, exit 0 по итогу пульта
+  (длительность pytest session 221.33 с). Включает AC-5 и 55 узлов AC-1–AC-3.
+
+Дополнительный сбор протоколов Оператором, не повтор разработчиком и не
+замена штатного plank-run:
+
+```sh
+python3 -m pytest /Users/al.sidorenko/projects/artel/.artel/docker-ready-20261217/deployed3/test_readiness.py /Users/al.sidorenko/projects/artel/.artel/docker-ready-20261217/deployed3/test_stages.py -rP -s -p no:cacheprovider -p timeout -o timeout=120 -q
+```
+
+dev-protocol.log: **55 passed / 215.73 с**, exit 0 по ANSWER-6;
+57 строк EXPERIMENT (дополнительные order входят в проверку разделения подготовки).
+Выложенные девять Python-файлов планки побайтно совпали с документами задачи.
+_pult.py указывает CODE_ROOT на этот worktree и DIFF_BASE на указанную базу.
+Разработчик только прочитал и разобрал протоколы, повторных запусков нет.
+
+Полные протоколы находятся в
+`/Users/al.sidorenko/projects/artel/.artel/docker-ready-20261217/`.
+Суммы позволяют отличить их от прежних неполных прогонов:
+
+| Протокол | SHA256 |
+|---|---|
+| [dev3.log](/Users/al.sidorenko/projects/artel/.artel/docker-ready-20261217/dev3.log) | `4f21f095d15965ce850731d56412da00d6f37d07d6f88a340aa6039533994407` |
+| [dev-modules.log](/Users/al.sidorenko/projects/artel/.artel/docker-ready-20261217/dev-modules.log) | `979cd5e6be690fe4e1c05a5ef283125918cb73aef269d9337bf4b490976a6d37` |
+| [dev-protocol.log](/Users/al.sidorenko/projects/artel/.artel/docker-ready-20261217/dev-protocol.log) | `59547432b818d61fc92b2691a0823e6718a9cb49922caee54d9499d22a325dc4` |
+| [red2.log](/Users/al.sidorenko/projects/artel/.artel/docker-ready-20261217/red2.log) | `604cdaa6c0e2639224b287aa26fd913f3c02a4c6367892b315b60db18534b9f1` |
+
+## Матрица сохранности
+
+paths = tests/test_01m70s13qh8bae8jet84dpza7b_compose_paths.py;
+run = tests/test_01m6paj61d4pyap79adrpa6mwv_compose_run.py.
+Номера строк относятся к проверенному HEAD, номера EXPERIMENT — к строкам
+полного dev-protocol.log (строки 1–57).
+
+| Прежнее свойство | Сохранённая проверка и усиление | Результат |
+|---|---|---|
+| Настоящий subprocess и журнал | SpyPopen наследует REAL_POPEN; FAKE_DOCKER: paths:139–150, run:131–145 пишет журнал до R и действия | AC-1 order №1,2,4,7; фактические spawn/journal/action/communicate в протоколе |
+| Уборка окружения на 19 выходах | paths:1061 test_ac4_env_copy_removed_on_every_exit сохраняет b.calls(), not b.env_copy_exists; три таймаута сверяют этап/argv/причину/1 с | Все 19 вариантов в 217 passed; №21–26 |
+| Первый/второй config | paths:1420 test_ac8_second_config_failure_refused_with_argv сохраняет second, assert_refused_before_up, argv in refusal; усилен одним первым/вторым вызовом и флагом --no-interpolate | Все 3 варианта; №27,28; подмена первого/второго и argv красная №32–34 |
+| Секундный предел зависания | В шести случаях первый spy_timeouts[0] == 1 и «превысил предел 1 с» | Все 12 исходов с задержкой/без; limit_two красный №35–38,54,55; limit_none №56,57 прерван страховкой |
+| Причины code/not_json | run:963 test_ac5_config_failure_refused_without_stand сохраняет refusal/config; дополнительно один первый config, его argv, код 3 со stderr либо не JSON со stdout; timeout != 1 | №39–42: первый communicate 60 с; неверные причины красные №50–53 |
+| Менее 30 с | Исходные assert elapsed < 30 в run:992 и run:1329 сохранены; подготовка не заменяет их | Оба модуля зелёные; №39–46 зелёные |
+| Запрет дальнейших команд | run:991 запрет up/run/down, run:1336 запрет up/run, paths:1439 assert_refused_before_up; добавлен запрет up/run/down для трёх таймаутов уборки | 217 passed; №21–28,39–46; earlier красный №29–31,47–49 |
+| Уборка процесса при ошибке подготовки | await_docker_ready paths:223/run:265 проверяет группу и жизнь, wait/close finally; конструктор закрывает pipe | no_ready/early_exit №3,5,6,8 и old_ready/old_pid №17–20: RuntimeError, без остатков до независимой уборки |
+| Часы и продукт | shifted_clock/jump_after и боевые константы не менялись; REAL_MONOTONIC отдельно для подготовки | Обычный прогон обоих модулей зелёный; AC-5 ограничивает diff |
+| Состав и прежние assert | AC-5 сравнивает имена/число тестов, AST прежних assert, запрет 1.25 и изменения вне двух зон/карты | test_delivery.py passed в dev3.log; новых постоянных тестов нет |
+
+## AC-2 и AC-3: восемь случаев в двух сериях
+
+Во всех 16 опытах fault=none, rc=0, emergency=false,
+before_cleanup=[], resources_before_cleanup=[]; после независимой проверки
+processes_absent=true и resources_absent=true. Время ниже — elapsed всего
+опыта, а не только команды; cleanup — время независимой уборки/проверки.
+Для hang протокол подтверждает первый timeout=1, для code/not_json — 60.
+
+| Случай SPEC / имя опыта | Достигнутый этап и причина | 0 с: №; elapsed / cleanup, с | 1.25 с: №; elapsed / cleanup, с |
+|---|---|---|---|
+| уборка/socket_refusal / `paths_context` | context inspect; таймаут 1 с | 21; 2.644018 / 0.037668 | 22; 3.890363 / 0.037433 |
+| уборка/config_timeout / `paths_config` | первый config; таймаут 1 с | 23; 2.747516 / 0.034469 | 24; 4.013401 / 0.036495 |
+| уборка/ni_timeout / `paths_ni` | config --no-interpolate; таймаут 1 с | 25; 2.726434 / 0.034290 | 26; 3.947214 / 0.032876 |
+| второй config/timeout / `paths_second` | config --no-interpolate; таймаут 1 с | 27; 2.727009 / 0.035363 | 28; 3.994275 / 0.034126 |
+| первый config/code / `run_code` | первый config; код 3 и stderr | 39; 1.199857 / 0.035916 | 40; 2.538994 / 0.038809 |
+| первый config/not_json / `run_json` | первый config; не JSON и stdout | 41; 1.218352 / 0.036819 | 42; 2.463236 / 0.039444 |
+| первый config/hang / `run_hang` | первый config; таймаут 1 с | 43; 2.256001 / 0.041941 | 44; 3.535103 / 0.037836 |
+| hanging_context_inspect / `run_context` | context inspect; таймаут 1 с | 45; 2.270207 / 0.039661 | 46; 3.425450 / 0.036606 |
+
+## AC-1–AC-3: отрицательные и контрольные опыты
+
+Таблица перечисляет все остальные 41 EXPERIMENT. «R» — существующий тест
+завершился ошибкой подготовки RuntimeError, rc=1; «A» — AssertionError
+существующей проверки, rc=1; «OK» — rc=0; «E» — вызов не вернулся,
+rc=null, emergency=true. У всех иных исходов emergency=false.
+Отрицательный опыт считается успешной проверкой планки именно потому,
+что сломанная копия отвергнута, а не потому, что её внутренний тест зелёный.
+
+Для всех R/A/OK оба перечня до независимой уборки пусты. Для каждого E
+ниже указаны фактические PID до уборки и число временных ресурсов (полные
+пути — resources_before_cleanup в указанной строке протокола).
+Во всех 57 случаях после уборки processes_absent=resources_absent=true.
+Пределы независимо заданы до запуска: execution_limit=48 с,
+watchdog_at=45 с, fault_limit=8 с после fault_entered, cleanup_limit=8 с.
+Все шесть E вызваны fault_limit; это явный провал ограниченности
+испытуемой копии, не ожидаемый Docker timeout и не штатная уборка стендом.
+Максимумы финального прогона: elapsed=9.732883292 с,
+cleanup_elapsed=0.091801000 с. У 51 штатно завершившегося опыта остатков
+до независимой уборки нет, включая оба early_exit и оба old_pid.
+
+| № | Случай | fault; delay, с | Исход | elapsed, с | cleanup, с | До уборки: PID / число ресурсов |
+|---|---|---|---|---:|---:|---|
+| 1 | paths_context | order; 1.25 | OK | 3.887255 | 0.033641 | [] / 0 |
+| 2 | run_context | order; 1.25 | OK | 3.418388 | 0.034270 | [] / 0 |
+| 3 | paths_context | no_ready; 0 | R | 6.361279 | 0.032476 | [] / 0 |
+| 4 | paths_context | order; 1.25 | OK | 3.954577 | 0.033864 | [] / 0 |
+| 5 | paths_context | early_exit; 0 | R | 1.774150 | 0.031351 | [] / 0 |
+| 6 | run_context | no_ready; 0 | R | 5.901252 | 0.033288 | [] / 0 |
+| 7 | run_context | order; 1.25 | OK | 3.419955 | 0.036703 | [] / 0 |
+| 8 | run_context | early_exit; 0 | R | 1.350161 | 0.034334 | [] / 0 |
+| 9 | paths_context | control_foreign; 0 | OK | 3.177107 | 0.032693 | [] / 0 |
+| 10 | paths_context | control_plain; 0 | OK | 1.570430 | 0.034534 | [] / 0 |
+| 11 | run_context | control_foreign; 0 | OK | 2.369542 | 0.036495 | [] / 0 |
+| 12 | run_context | control_plain; 0 | OK | 1.123588 | 0.033685 | [] / 0 |
+| 13 | paths_context | unbounded_prepare; 0 | E | 9.189539 | 0.091586 | [55836, 55918] / 4 |
+| 14 | paths_context | wait_completion; 0 | E | 9.234462 | 0.090300 | [56003, 56085] / 4 |
+| 15 | run_context | unbounded_prepare; 0 | E | 8.795063 | 0.076727 | [56170, 56199] / 4 |
+| 16 | run_context | wait_completion; 0 | E | 8.755047 | 0.076207 | [56293, 56322] / 4 |
+| 17 | paths_config | old_ready; 0 | R | 6.762534 | 0.034140 | [] / 0 |
+| 18 | paths_config | old_pid; 0 | R | 6.762576 | 0.038029 | [] / 0 |
+| 19 | run_hang | old_ready; 0 | R | 6.317919 | 0.034211 | [] / 0 |
+| 20 | run_hang | old_pid; 0 | R | 6.354026 | 0.036221 | [] / 0 |
+| 29 | paths_config | earlier; 0 | A | 1.732769 | 0.036733 | [] / 0 |
+| 30 | paths_ni | earlier; 0 | A | 1.673266 | 0.035174 | [] / 0 |
+| 31 | paths_second | earlier; 0 | A | 1.784301 | 0.035113 | [] / 0 |
+| 32 | paths_second | first_for_second; 0 | A | 1.808707 | 0.036162 | [] / 0 |
+| 33 | paths_ni | first_for_second; 0 | A | 1.778242 | 0.033527 | [] / 0 |
+| 34 | paths_second | wrong_argv; 0 | A | 3.010215 | 0.039163 | [] / 0 |
+| 35 | paths_context | limit_two; 0 | A | 3.747059 | 0.040379 | [] / 0 |
+| 36 | paths_config | limit_two; 0 | A | 3.830902 | 0.034318 | [] / 0 |
+| 37 | paths_ni | limit_two; 0 | A | 3.743060 | 0.035638 | [] / 0 |
+| 38 | paths_second | limit_two; 0 | A | 3.742429 | 0.035274 | [] / 0 |
+| 47 | run_code | earlier; 0 | A | 1.259091 | 0.036534 | [] / 0 |
+| 48 | run_json | earlier; 0 | A | 1.223859 | 0.037774 | [] / 0 |
+| 49 | run_hang | earlier; 0 | A | 1.294924 | 0.036477 | [] / 0 |
+| 50 | run_code | wrong_cause; 0 | A | 1.229508 | 0.036602 | [] / 0 |
+| 51 | run_code | code_to_json; 0 | A | 1.246510 | 0.037012 | [] / 0 |
+| 52 | run_json | json_to_code; 0 | A | 1.246932 | 0.037590 | [] / 0 |
+| 53 | run_hang | wrong_cause; 0 | A | 1.255548 | 0.037224 | [] / 0 |
+| 54 | run_hang | limit_two; 0 | A | 3.317395 | 0.030518 | [] / 0 |
+| 55 | run_context | limit_two; 0 | A | 3.235797 | 0.042043 | [] / 0 |
+| 56 | paths_config | limit_none; 0 | E | 9.732883 | 0.091801 | [60200, 60303] / 4 |
+| 57 | run_hang | limit_none; 0 | E | 9.205795 | 0.081335 | [60385, 60420] / 4 |
+
+order удерживает действие до первого communicate: журнал уже записан,
+а завершения действия для готовности не требуется. no_ready проверяет живой
+процесс без подтверждения, early_exit — завершившийся без него;
+old_ready/old_pid воспроизводят старое подтверждение перед следующим config.
+control_foreign проверяет посторонний процесс с тем же basename,
+control_plain — отключённое ожидание. unbounded_prepare и wait_completion
+проверяют страховку ещё до возврата конструктора. earlier/first_for_second,
+wrong_argv и неверные причины делают существующие тесты красными.
+limit_two обнаруживается assert секундного предела, limit_none — независимой
+страховкой с явным AssertionError от successful(result). Планка в обоих
+случаях подтверждает отсутствие процессов и ресурсов после своей уборки.
+
+## Идентификация изолированных копий
+
+Для каждой строки ниже copy — имя каталога под `/private/tmp/`;
+полный module имеет вид `/private/tmp/<copy>/repo/<файл стенда>`.
+Стенд определяется колонкой case таблиц выше: paths_* → paths, run_* → run.
+Все 57 source_sha256 сверены с двумя SHA256 поставки выше и совпали.
+У каждой записи ровно одно событие copy. fake_sha256 ниже взят из этого
+события и идентифицирует имитатор с внесённой задержкой/мутацией;
+точная правка названа fault и delay, события и полный вывод — в протоколе.
+Временные копии удалены после опытов; эти пути служат идентификаторами,
+а не ссылками на сохранившиеся файлы.
+
+| № EXPERIMENT | copy | fake_sha256 |
+|---|---|---|
+| 1 | `cpx-p1ovv050` | `3907d78944a73f6df811dca564af0b6f3a6bb8124b2b63c6c594d9591c0b8653` |
+| 2 | `cpx-jekxjx49` | `ad843b06c85ad635f7802f6d86f7ce82d1024761fadac0a0a781e9ff2996b8f0` |
+| 3 | `cpx-yqcjc45m` | `8cbe854bd8231f691da4c32e30e268877d3e18c5d762a3611d9fa76e84d581f7` |
+| 4 | `cpx-7a9jgz0p` | `714f4a028565ead6253a551884f8560a82f9083bfe33d7f7c2248d5432084bed` |
+| 5 | `cpx-vyugz5wy` | `34a395e4bbd7166e2fb7c7f26ff3f7231b1bc2025d40488b1294ffcccd2b94ba` |
+| 6 | `cpx-o36hfrn5` | `69949fa664bc64c76ade6c4e612c22b49bb8bc03c74fedfe70421cb3ac3a4406` |
+| 7 | `cpx-ywo3kvck` | `f3132bf63f2ec78c347d73fcde5f006f3409634a7437c33c86a0f7f4fd9fcac5` |
+| 8 | `cpx-nbdg5moi` | `e17efc3ac9ad9ac2d03ec8f57babfda74e2f260a319fb4712c33557bcae2a9db` |
+| 9 | `cpx-jov2i44e` | `c6d480819ea1d98573f1e8cde7858b5866ac0d68788c3cbe28507913557e0aa9` |
+| 10 | `cpx-fz3zp_cs` | `e7b1f588b5a0f688a6f3f8c9acf0fd56038d5880f68cb37bb9678f449bfd8db2` |
+| 11 | `cpx-up20mx8h` | `da8fe992a479b6e981322ea2753b9863ef8fbbb6f06661f1d233b5f47d39426a` |
+| 12 | `cpx-p5iuexrz` | `56140d763a437e0f7a898b2fd6b177312e3fbd333b4be0916e9d8b493b5a5124` |
+| 13 | `cpx-0m2gnnyp` | `4c9542219888a1467c23ae52529cf80cdabad72c2212bc33381421239fe2f665` |
+| 14 | `cpx-j6rij8o8` | `cd937518d6661ed919a02a00392d5f390eb5a9e5f01aaa667c27645d3d34e0ca` |
+| 15 | `cpx-fo5qp0dl` | `f8a0c95271dbbd5875d3b0109fe699d73f06bee09a9d47a2d8027486f390fa4a` |
+| 16 | `cpx-ckmbca5l` | `b9515543bf3d6d754895b558ff7cf0072f4b7d73f0cbd1c17284866601d437c6` |
+| 17 | `cpx-yghbjbjb` | `00307d0fff235757ca47a3e41eeea153cb89b1523ad82bb641f829a8d75ca5dd` |
+| 18 | `cpx-lsuruack` | `8fca94afe17db979c0e24d77ffaf85f29146820ee4d1b2ee1d5d05ecbcb92a90` |
+| 19 | `cpx-ibkd4edx` | `53dd0d818adcb5610718cd710e84b035793708e533bcc7035fc3677d3ca6ae76` |
+| 20 | `cpx-k8_e67mx` | `985624ad15ca1c4cdc4be0b87c99d94eea237ce6e998d7c3a217d0b1fd1ed718` |
+| 21 | `cpx-d30iumla` | `d2b92864b6455d8eb3ea3e631ba96208760ae72a5db46ce868461495ff8b050c` |
+| 22 | `cpx-aj454xd5` | `c9fdf2239695f000fad20679dda2f67770c38ba1d94274f0c22b5eb4f912d428` |
+| 23 | `cpx-tpegxz2t` | `8256344a6761d5586636213e1f02449a15b17fea3eefcec42c164207d22d44aa` |
+| 24 | `cpx-312_qjpt` | `98449d00d85c7d825c0f3d83e0d8964772f596075f0c8ca9aa2afe3455de9678` |
+| 25 | `cpx-h2jysw88` | `989fd98534d994293c603b483013720018e82014df3bd8047e93dce54cd17c0f` |
+| 26 | `cpx-7l5xofe8` | `efb050d5d0db7265faae9c45d409169a3a1291cbd80f66d1d6a408da331aef24` |
+| 27 | `cpx-j18hooc6` | `7c0597263e4134a179965ced8ed15979ad96d848e89b2a8990e974fc6df00b8d` |
+| 28 | `cpx-xhvrg78_` | `ac1b3405853a36c679f74a91489264d1a159e5161b52c0ebfff62c38a34d38e1` |
+| 29 | `cpx-5uekq72d` | `48a468ba3fcee3d401446070c5441b6a80fe15b880f8e3e9c6411a28a957a11a` |
+| 30 | `cpx-p1u_jahk` | `181f31bfc70be92ca48a8d21435d4cea192b5eddbc79df330d1d94e3bd30c039` |
+| 31 | `cpx-dap5x_jo` | `72e0e946b8349c99718aaf0ebaf3f19b27af576546662249c0645684ea4097f6` |
+| 32 | `cpx-y7lc_qg4` | `a43c2a9ecc761295def66fbf93837e8d19e4affc15825b87258c987ba4887259` |
+| 33 | `cpx-38olbc_b` | `3cc0f5352ca6e15de8ade869514ad87a096a7ecfe5ca312d5325e7f3f85b6b02` |
+| 34 | `cpx-ufheu29b` | `8026389f439739b6b5d83cd4a646734ccf81a0b26b917ada991057b2646e697b` |
+| 35 | `cpx-t_7kxf7j` | `5189b46fe0a5c082aadc66a78f8d63415e69d702e1bc2928af662c94f86556e7` |
+| 36 | `cpx-hp8pzdqn` | `05831c230cc6c167cd4e9734e9f11d180143a087f2477fd9f2ad9a5061db3046` |
+| 37 | `cpx-khv_7143` | `1409f4e80098ab39758be19ae08ff7a4b3fe6b277b5efa41f0be1ec299bedca4` |
+| 38 | `cpx-178ww5h4` | `29082ff694097a2cf71a3082511d0c6ddfe4826088a42f845129f8ab9e2c8023` |
+| 39 | `cpx-_xffw77q` | `2bdf86ecf5fb894d8734abccc707ce188a53e38bd0088322b00d4ab271950bc4` |
+| 40 | `cpx-y8upolfb` | `bcd70a1bff6319f7e112e7d2be2c8e6dc81860f89e308c3fe001a0b70759e1b0` |
+| 41 | `cpx-_zwdxkjh` | `eb3bace28015627a72030bd51859da28cc771b386736ea8d3e4e29b474509d41` |
+| 42 | `cpx-zttc9npf` | `a261ebb05aa724ff4b160077c88209a56408362178f2f8ca1553f968760ecd5d` |
+| 43 | `cpx-rj_crc5h` | `e5969b45f7e9f4b2fd3ef675ddc70ffac359b7d9d187f7377dc7e87a9d5cef79` |
+| 44 | `cpx-z1fpvyp1` | `17c1eafc7cdcd974efa78e4044ae43c2c08c9895a85c17b94f413aab92a220c1` |
+| 45 | `cpx-falzl8ci` | `534b4b3c5e299400919c217debc7af60db74b81bf14f9d3f021f0a94dc743611` |
+| 46 | `cpx-2laa3est` | `6814694cde6936bf1e50034b81eec2a029fd22a27058607adc3ea44a49d167f8` |
+| 47 | `cpx-txuh79g0` | `77a333e6173e50312828ace9e2a251be069e03b43e3a6895357d7315d04daf23` |
+| 48 | `cpx-nr6cu_iw` | `4c81dcea4c4e1d0b9de6f975e5011996a89302834eaab4316de3a78451aa21fc` |
+| 49 | `cpx-49qdyzbk` | `c0fd140d99e14281ccc0c75fb1662aa917461ce4cb34361534023ab22155cc0c` |
+| 50 | `cpx-8vd11ccy` | `050a61ab4aeaa16626098bde2b27c28bc9ae389d0e8257c08db424e7b18853ae` |
+| 51 | `cpx-npax69rc` | `f152c87fefedabc14408574fc622ccf6ede7d1eff5738e8b58d51c1cc7d971e6` |
+| 52 | `cpx-l9pk48kn` | `66a510ed84279eedc22d0aac14485e7dcc626fae25f7ff62f434939387130881` |
+| 53 | `cpx-4_41p1rn` | `1b3dc08d8b05731a5e458717c78d470896fa879f45a6542c0fd37154b26ed7dd` |
+| 54 | `cpx-2l4tca36` | `3ddba39597487cd0f55e4aa42881ed3c2a4d0ac1b69fbd05ef45302e87c2385c` |
+| 55 | `cpx-o8zfk1c0` | `4777779fe9780b4bc1f4e589764e2d999c4c5b2bc320e6b6d97766063bcf7fe9` |
+| 56 | `cpx-cn9_xajt` | `21d3d2f7ec2d8730c09a54246b7277eaaee50639d6a05339a708d15c2801eb99` |
+| 57 | `cpx-1su2mkpb` | `c4f1bc9055a8581ebfa19260d8a3bc5a0346d0a33d9f6c0df47b18b0fc01fc06` |
+
+## Красная фаза до реализации и история исправлений
+
+Красная фаза — внешний штатный plank-run на базе
+`bc02be1c1f17c7f317982fd63747c068310b50ca`, подтверждённый ANSWER-3:
+**55 failed, 1 passed / 214.76 с**, код 1. AC-5 был зелёным с рождения.
+Команда: `python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py plank-run 01MA2513R46NC4A65ZSC6VW5YK`.
+В red2.log повторно разобраны все 77 EXPERIMENT; source_sha256:
+paths `67578405dd23b85836d4492614f6fa8e82b0c86309b0c57be0fb229b551fd2f4`,
+run `6389c7f1918777091b84268f02f190d70a1390d86211903957a987152620d0f6`.
+Полные идентификаторы копий, fake_sha256, события и ошибки сохранены в red2.log
+с суммой выше. Зелёный временный стаб из ANSWER-3 не засчитывается реализацией.
+
+Независимые пределы красной фазы также 48/45/8/8 с; 6 emergency,
+максимум elapsed=9.828351708 с, cleanup_elapsed=0.095210917 с.
+После уборки все процессы и ресурсы отсутствуют во всех 77 опытах;
+у остальных 71 до независимой уборки оба перечня пусты. Отсутствие механизма
+даёт конечный провал, а не зависший раннер. Ниже rc относится к внутреннему
+тесту копии: его ошибочная зелёность при мутации не означает успех планки.
+
+| fault базы | Число | elapsed min–max, с | cleanup max, с | emergency | Внутренние rc: число |
+|---|---:|---:|---:|---:|---|
+| order | 24 | 1.773964–2.477761 | 0.037154 | 0 | 1: 24 |
+| no_ready | 2 | 1.766563–2.286621 | 0.035331 | 0 | 1: 2 |
+| early_exit | 2 | 1.350517–1.761360 | 0.034846 | 0 | 1: 2 |
+| control_foreign | 2 | 1.968290–2.665768 | 0.036032 | 0 | 0: 2 |
+| control_plain | 2 | 1.165985–1.704439 | 0.035676 | 0 | 0: 2 |
+| unbounded_prepare | 2 | 8.753560–9.128195 | 0.093684 | 2 | null: 2 |
+| wait_completion | 2 | 8.754762–9.153528 | 0.092296 | 2 | null: 2 |
+| old_ready | 2 | 2.283255–2.653008 | 0.036977 | 0 | 0: 2 |
+| old_pid | 2 | 2.324487–2.707433 | 0.038593 | 0 | 0: 2 |
+| none | 16 | 1.259500–2.693543 | 0.038132 | 0 | 0: 8, 1: 8 |
+| earlier | 6 | 1.237243–1.821889 | 0.037200 | 0 | 0: 2, 1: 4 |
+| first_for_second | 2 | 1.791239–1.810441 | 0.037235 | 0 | 1: 1, 0: 1 |
+| wrong_argv | 1 | 2.788815–2.788815 | 0.033032 | 0 | 1: 1 |
+| limit_two | 6 | 2.793575–3.814366 | 0.038333 | 0 | 0: 6 |
+| wrong_cause | 2 | 1.238655–1.365527 | 0.037526 | 0 | 0: 2 |
+| code_to_json | 1 | 1.332254–1.332254 | 0.034973 | 0 | 0: 1 |
+| json_to_code | 1 | 1.302056–1.302056 | 0.037953 | 0 | 0: 1 |
+| limit_none | 2 | 9.318828–9.828352 | 0.095211 | 2 | null: 2 |
+
+Для fault=none базы восемь случаев без задержки имели rc=0, все восемь
+с задержкой 1.25 с — rc=1; order без механизма тоже отвергнут. Варианты
+limit_two и неверных причин могли ложно проходить внутренние проверки базы;
+финальная версия отвергает их (таблица выше). В шести аварийных опытах базы
+остатки до независимой уборки были, поэтому уборка базы ими не подтверждается.
+
+Промежуточные возвраты закрыты последовательно: ANSWER-4 исправил гонку
+чтения R/выхода и сигнал завершившемуся процессу; ANSWER-5 — предположение
+PID==PGID, оставлявшее процесс в обоих old_pid. Малые проверки предыдущего
+шага дали 36 зелёных случаев, старые помощники — два красных PID/PGID;
+22 варианта paths и AC-5 также прошли. Эти модели не заменяли реальные
+опыты. Теперь ANSWER-6 и протокол финального SHA подтверждают оба early_exit
+и old_pid с ошибкой подготовки и без остатков до независимой уборки.
+Устаревшие ожидания внешнего прогона и повторяющиеся листинги малых моделей
+из текущего PLAN удалены; прежние редакции остаются в истории артефактов.
+
+## Сверка выкладки планки
+
+Все девять файлов acceptance_tests совпадают с deployed3 побайтно;
+их текущие SHA256 (планка в этом шаге не правилась):
+
+| Файл | SHA256 |
+|---|---|
+| `_baseline.py` | `3e1e538fea228861767441215554903276dc256ee79339feab0eac31463a9c28` |
+| `_child.py` | `b934da2c5c7f82f0cebc9f9ca4cfe9bc8db6f7103d8dddfccbde6e35afa70c84` |
+| `_environment_probe.py` | `9c7f9384e2fb5af7526340d584c64e0d1b0a2edde3b00ac31e18d58f6baceb17` |
+| `_experiment.py` | `27db2fcbe51bb86192fc4543725f68124c66b6862b84844372c31e4080f2b593` |
+| `_replay.py` | `d053e76b73670aacdc5c03e2767488279c405d0ae149608ddb3932340214836a` |
+| `markers.py` | `70d029284047a8ae7e75829e17c9ab9dc3287bb0aa15b246e916441057aedd63` |
+| `test_delivery.py` | `ad657aaaf8a584dc8b24d025748851cc30c50a285157b6083622875e036d7ecf` |
+| `test_readiness.py` | `f76662d015bab360969693c846747170a4a0ee3a5956bb6521c49c3101de20be` |
+| `test_stages.py` | `13c1a93dd7591775f4c072e4a123bb8fad9d041e7cfe54d032847b2f62633297` |
+| `deployed3/_pult.py` | `aeba486b5075bd9140a53c8da985a78f5d028fe33058cd785ff5bb365f4ba148` |
+
+## Проверки текущего документного шага
+
+Кодовый HEAD и суммы трёх файлов неизменны. Изменены только PLAN.md и
+NOTE-developer.md в каталоге документов задачи. Карта уже соответствует
+проверенной реализации; регенерация без изменения Python не требуется.
+Тесты, bind и ps повторно не запускались согласно ANSWER-6.
+
+Команда валидации:
+
+```sh
+python3 scripts/guard.py /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA2513R46NC4A65ZSC6VW5YK/PLAN.md
+```
+
+Результат: `GUARD: ок (1 файлов)`, exit 0. `git diff --check` — exit 0;
+`git status --short` — пустой вывод. Ручная отметка AC-4 остаётся Оператору
+после ревью; статус ready означает готовность поставки разработчика и
+свидетельств, а не самостоятельный approve.
