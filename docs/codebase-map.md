@@ -1,5 +1,5 @@
 ---
-built_at_sha: 8612895a1e1a492c8ca11461ae42254d2bbd9321
+built_at_sha: 63f8ce3c13ce03359ccf1e177716b6bad08b005a
 ---
 
 # Codebase-map пульта
@@ -2342,9 +2342,12 @@ built_at_sha: 8612895a1e1a492c8ca11461ae42254d2bbd9321
 - `map_growth_cost_estimate`
 - `map_growth_open_alerts`
 - `map_size_table_rows`
+- `spec_decision_labels`
+- `spec_feedback`
+- `spec_feedback_html`
 - `token_rate_divergence`
 
-**Импортирует:** `orchestrator/advance_gates/test_integrity.py`, `orchestrator/advance_gates/two_sided.py`, `orchestrator/agent_log.py`, `orchestrator/alerts.py`, `orchestrator/board.py`, `orchestrator/config.py`, `orchestrator/explore_metric.py`, `orchestrator/fsm.py`, `orchestrator/providers/base.py`, `orchestrator/providers/claude.py`, `orchestrator/retro.py`, `orchestrator/rounds.py`, `orchestrator/spend.py`, `orchestrator/store.py`, `orchestrator/targets.py`
+**Импортирует:** `orchestrator/advance_gates/test_integrity.py`, `orchestrator/advance_gates/two_sided.py`, `orchestrator/agent_log.py`, `orchestrator/alerts.py`, `orchestrator/board.py`, `orchestrator/config.py`, `orchestrator/explore_metric.py`, `orchestrator/fsm.py`, `orchestrator/providers/base.py`, `orchestrator/providers/claude.py`, `orchestrator/retro.py`, `orchestrator/rounds.py`, `orchestrator/spec_gate_decision.py`, `orchestrator/spend.py`, `orchestrator/store.py`, `orchestrator/targets.py`
 
 **Импортируется:** `orchestrator/artel.py`, `tests/test_01m3xtf5506gf43hd51ece230t_role_refusal.py`, `tests/test_01m4mqagrwmwr0gfdm9086p3td_spec_audit_units.py`, `tests/test_01m4nz5w9ztkgtw7dgzqgmp2gp_test_author_report.py`, `tests/test_01m4nz5w9ztkgtw7dgzqgmp2gp_two_sided_observation.py`, `tests/test_01m4rzayh3swjw4wfbw4qw15fp_command_report.py`, `tests/test_01m4rzb9287pxz4y7zjg7hdr6y_short_log_path.py`, `tests/test_01m563e1sh9sb63s2mw4a9b82n_project_label.py`, `tests/test_01m57pmbhwk5egq8hpa5tqx72h_report.py`, `tests/test_01m59dp2gv3san54m562cqy42r_rounds.py`, `tests/test_01m5enwtdd8np9smpfx3jn08j9_watch_report.py`, `tests/test_01m5tbfh5vz7gsrxx7vnkhfccq_report_model.py`, `tests/test_01m5xz9z68v75vxf5z66c708t4_awaiting_views.py`, `tests/test_report.py`, `tests/test_report_project_label.py`, `tests/test_rounds.py`, `tests/test_token_rate_divergence.py`
 
@@ -2578,7 +2581,7 @@ built_at_sha: 8612895a1e1a492c8ca11461ae42254d2bbd9321
 
 **Импортирует:** `orchestrator/advance_gates/mandate.py`
 
-**Импортируется:** `orchestrator/fsm.py`, `tests/test_01m6pfgzheqyfezh6xacbxs7yd_decision_equals_form.py`, `tests/test_spec_gate_decision.py`
+**Импортируется:** `orchestrator/fsm.py`, `orchestrator/report.py`, `tests/test_01m6pfgzheqyfezh6xacbxs7yd_decision_equals_form.py`, `tests/test_report.py`, `tests/test_spec_gate_decision.py`
 
 ## orchestrator/spec_green_check.py
 
@@ -17348,7 +17351,7 @@ built_at_sha: 8612895a1e1a492c8ca11461ae42254d2bbd9321
 
 **Публичные функции:** (нет)
 
-**Импортирует:** `orchestrator/agent_log.py`, `orchestrator/config.py`, `orchestrator/report.py`, `orchestrator/store.py`, `tests/sandbox.py`
+**Импортирует:** `orchestrator/agent_log.py`, `orchestrator/config.py`, `orchestrator/report.py`, `orchestrator/spec_gate_decision.py`, `orchestrator/store.py`, `tests/sandbox.py`
 
 **Импортируется:** —
 

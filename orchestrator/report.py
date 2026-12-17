@@ -30,7 +30,7 @@ from pathlib import Path
 # этого не спрашивает — и не могла бы: `token_rate_divergence` ниже
 # алерты на пути `cmd_report` как раз заводит (см. её докстроку).
 from . import agent_log, alerts, config, explore_metric, retro, rounds, spend, store, targets  # noqa: F401
-from . import board, fsm
+from . import board, fsm, spec_gate_decision
 from .advance_gates import test_integrity, two_sided
 from .providers import base as provider_base
 from .providers import claude as claude_provider
@@ -162,6 +162,295 @@ def _all_steps(conn, tasks: list) -> list:
     """
     known = {row["id"] for row in tasks}
     return [row for row in store.all_steps(conn) if row["task_id"] in known]
+
+
+_SPEC_LABEL = re.compile(r"\[(spec|operator|rules|evidence|other):([a-z][a-z0-9_-]*)\]")
+_SPEC_AUDIT_VERDICT = re.compile(r"аудит SPEC: вердикт (pass|concerns|fail)(?=\s|,|$)")
+_SPEC_EARLY_CODES = {
+    "A2": {"spec_unavailable", "profile_unavailable", "route_unavailable",
+           "empty_zones", "protected_direct"},
+    "D2": {"green_range", "green_syntax", "green_mismatch"},
+}
+_SPEC_OPERATOR_STAGES = {
+    "manual_audit": "spec-audit отклонён",
+    "audit_return": "approve возврата в аудит отклонён",
+    "spec_approve": "approve отклонён",
+}
+
+
+def _spec_source_text_fields(text: str) -> dict:
+    """Поля проверенной формы с исходными комментариями и границами токенов."""
+    # Структура совпадает с parse после удаления комментариев, но значения
+    # берём из оригинала: склейка вокруг комментария не создаёт метку.
+    positions = []
+    previous = 0
+    for comment in re.finditer(r"<!--.*?-->", text, re.DOTALL):
+        positions.extend(range(previous, comment.start()))
+        previous = comment.end()
+    positions.extend(range(previous, len(text)))
+    clean = "".join(text[pos] for pos in positions)
+    fields = {}
+    number = None
+    start = None
+    in_section = False
+    offset = 0
+    for line in clean.splitlines(keepends=True):
+        stripped = line.strip()
+        subsection = (stripped == spec_gate_decision.SUBSECTION
+                      or stripped.startswith(spec_gate_decision.SUBSECTION + " "))
+        field = next((name for name in spec_gate_decision.FIELDS
+                      if line.lstrip().startswith(name + ":")), None)
+        boundary = line.startswith("## ") or subsection or field is not None
+        if start is not None and boundary:
+            fields[number] = text[start:positions[offset]]
+            start = None
+        if not in_section:
+            in_section = stripped == spec_gate_decision.SECTION
+        elif line.startswith("## "):
+            break
+        elif subsection:
+            number = int(stripped[len(spec_gate_decision.SUBSECTION):].strip())
+        elif number is not None and field == spec_gate_decision.FIELD_TEXT:
+            start = positions[offset + line.index(":")] + 1
+        offset += len(line)
+    if start is not None:
+        fields[number] = text[start:]
+    return fields
+
+
+def spec_decision_labels(text: str) -> dict:
+    """Добровольные причины действующей формы; свободные поля не выходят наружу."""
+    try:
+        parsed = spec_gate_decision.parse(text)
+    except spec_gate_decision.DecisionError:
+        return {"known": False, "decisions": []}
+    source_fields = _spec_source_text_fields(text)
+    decisions = []
+    for decision in parsed:
+        labels = []
+        valid = True
+        # Маска сохраняет пробельные границы и портит затронутый токен:
+        # комментарий не склеивает метку и не отдаёт метки из своего тела.
+        source = re.sub(
+            r"<!--.*?(?:-->|$)",
+            lambda comment: re.sub(r"\S", "\x00", comment.group()),
+            source_fields[decision["number"]], flags=re.DOTALL,
+        )
+        for token in source.split():
+            if not token.startswith("["):
+                break
+            match = _SPEC_LABEL.fullmatch(token)
+            if match:
+                labels.append(match.groups())
+            else:
+                valid = False
+        decisions.append({"number": decision["number"], "labels": labels,
+                          "complete": bool(labels) and valid})
+    return {"known": True, "decisions": decisions}
+
+
+def _spec_early_event(step) -> tuple | None:
+    """Совместимый контракт A2/D2, включая отдельную неизвестную редакцию."""
+    if step["actor"] not in ("fsm", "operator"):
+        return None
+    try:
+        detail = json.loads(step["detail"] or "")
+    except (ValueError, TypeError):
+        return None
+    if not isinstance(detail, dict) or type(detail.get("version")) is not int:
+        return None
+    stage, code = detail.get("stage"), detail.get("reason_code")
+    if detail["version"] != 1 or not isinstance(stage, str) or not isinstance(code, str):
+        return None
+    family = next((name for name, codes in _SPEC_EARLY_CODES.items()
+                   if code in codes), None)
+    if family is None:
+        return None
+    if stage in _SPEC_OPERATOR_STAGES:
+        actor, actions = "operator", {_SPEC_OPERATOR_STAGES[stage]}
+    elif stage in ("analyst_submit", "operator_submit"):
+        actor = "fsm"
+        subject = "зоны SPEC" if family == "A2" else "зелёные AC SPEC"
+        prefix = f"переход отклонён: {subject} — "
+        actions = {prefix + "решение Оператора"}
+        if stage == "analyst_submit":
+            if family == "D2":
+                actions = {prefix + "оформление"}
+            elif code in ("empty_zones", "protected_direct"):
+                actions.add(prefix + "оформление")
+    else:
+        return None
+    if step["actor"] != actor or step["action"] not in actions:
+        return None
+    sha = detail.get("spec_sha")
+    sha = (sha.lower() if isinstance(sha, str)
+           and re.fullmatch(r"[0-9a-fA-F]{64}", sha) else None)
+    return family, code, stage, sha
+
+
+def _spec_feedback_project() -> dict:
+    return {
+        "task_ids": [],
+        "audit_first": dict.fromkeys(("pass", "concerns", "fail"), 0),
+        "audit_repeat": dict.fromkeys(("pass", "concerns", "fail"), 0),
+        "returns": dict.fromkeys(("operator", "after_pass", "automatic_fail", "total"), 0),
+        "decisions": {"known": 0, "labelled": 0},
+        "coverage": {"full": 0, "partial": 0, "unknown": 0},
+        "transition_code_pairs": 0, "reasons": [],
+        "early": {"raw": 0, "unique": 0, "unknown_revision": 0, "reasons": []},
+    }
+
+
+def _spec_return_labels(summary: dict, reasons: dict, task_id: str, detail: str) -> None:
+    decisions = spec_decision_labels(detail.removeprefix("возврат из spec_gate: "))["decisions"]
+    summary["decisions"]["known"] += len(decisions)
+    transition_labels = set()
+    for decision in decisions:
+        labels = set(decision["labels"])
+        summary["decisions"]["labelled"] += bool(labels)
+        for label in labels:
+            if label not in reasons:
+                reasons[label] = {"class": label[0], "code": label[1],
+                                  "decisions": 0, "returns": 0, "task_returns": {}}
+            reasons[label]["decisions"] += 1
+        transition_labels.update(labels)
+    summary["transition_code_pairs"] += len(transition_labels)
+    for label in transition_labels:
+        row = reasons[label]
+        row["returns"] += 1
+        row["task_returns"][task_id] = row["task_returns"].get(task_id, 0) + 1
+    coverage = ("full" if decisions and all(d["complete"] for d in decisions)
+                else "partial" if transition_labels else "unknown")
+    summary["coverage"][coverage] += 1
+
+
+def spec_feedback(tasks: list, steps: list) -> dict:
+    """Сводка по уже выбранному журналу; переход — единица счёта возвратов."""
+    task_projects = {task["id"]: _project(task) for task in tasks}
+    projects = {project: _spec_feedback_project() for project in task_projects.values()}
+    reasons = {project: {} for project in projects}
+    early_reasons = {project: {} for project in projects}
+    task_ids = {project: set() for project in projects}
+    states, gate_pass, audited = {}, {}, set()
+    revisions = set()
+    for step in steps:
+        task_id = step["task_id"]
+        if task_id not in task_projects:
+            continue
+        project = task_projects[task_id]
+        summary = projects[project]
+        early = _spec_early_event(step)
+        if early:
+            family, code, stage, sha = early
+            key = (task_id, stage, code)
+            row = early_reasons[project].setdefault(key, {
+                "family": family, "code": code, "stage": stage, "task_id": task_id,
+                "raw": 0, "unique": 0, "unknown_revision": 0,
+            })
+            revision = (*key, sha)
+            counts = {"raw": 1, "unique": int(sha is not None and revision not in revisions),
+                      "unknown_revision": int(sha is None)}
+            for name, count in counts.items():
+                summary["early"][name] += count
+                row[name] += count
+            if sha is not None:
+                revisions.add(revision)
+            task_ids[project].add(task_id)
+
+        action = step["action"]
+        if not action.startswith("state -> "):
+            continue
+        state = action.removeprefix("state -> ")
+        previous = states.get(task_id)
+        detail = step["detail"] or ""
+        verdict = None
+        if (previous == "spec_audit" and step["actor"] == "fsm"
+                and state in ("spec_gate", "spec_writing")):
+            match = _SPEC_AUDIT_VERDICT.match(detail)
+            if match and (state == "spec_gate" or match[1] == "fail"):
+                verdict = match[1]
+                bucket = "audit_repeat" if task_id in audited else "audit_first"
+                summary[bucket][verdict] += 1
+                audited.add(task_id)
+                task_ids[project].add(task_id)
+        if state == "spec_writing":
+            if previous == "spec_gate" and step["actor"] == "operator":
+                summary["returns"]["operator"] += 1
+                summary["returns"]["after_pass"] += bool(gate_pass.get(task_id))
+                summary["returns"]["total"] += 1
+                _spec_return_labels(summary, reasons[project], task_id, detail)
+                task_ids[project].add(task_id)
+            elif verdict == "fail":
+                summary["returns"]["automatic_fail"] += 1
+                summary["returns"]["total"] += 1
+                summary["coverage"]["unknown"] += 1
+        # Pass принадлежит только этому визиту на гейт, не всей истории задачи.
+        gate_pass[task_id] = state == "spec_gate" and verdict == "pass"
+        states[task_id] = state
+    for project, summary in projects.items():
+        summary["task_ids"] = sorted(task_ids[project])
+        summary["reasons"] = [reasons[project][key] for key in sorted(reasons[project])]
+        summary["early"]["reasons"] = [early_reasons[project][key]
+                                         for key in sorted(early_reasons[project])]
+    return {"projects": projects}
+
+
+def _spec_feedback_table(headers: tuple, rows) -> str:
+    return ("<table><thead><tr>" + "".join(f"<th>{_esc(h)}</th>" for h in headers)
+            + "</tr></thead><tbody>"
+            + "".join("<tr>" + "".join(f"<td>{_esc(v)}</td>" for v in row) + "</tr>"
+                      for row in rows) + "</tbody></table>")
+
+
+def spec_feedback_html(summary: dict) -> str:
+    """Только разрешённые поля сводки, без текстов решений и объяснений отказов."""
+    parts = ["<p>Решения не равны независимым дефектам. Полнота добровольной разметки "
+             "возвратов не оценивает качество SPEC. Неизвестные причины (unknown) и "
+             "отсутствие совместимых событий не доказывают отсутствие дефектов.</p>"]
+    if not summary["projects"]:
+        return "<p>Нет данных о задачах.</p>" + parts[0]
+    for project, row in sorted(summary["projects"].items()):
+        parts.append(f"<h3>{_esc(project)}</h3><p>ID задач с учитываемыми событиями: "
+                     + (", ".join(_esc(t) for t in row["task_ids"]) or "нет") + "</p>")
+        parts.append(_spec_feedback_table(("Завершённые аудиты", "pass", "concerns", "fail"),
+                     [(label, *(row[key][v] for v in ("pass", "concerns", "fail")))
+                      for key, label in (("audit_first", "Первые"), ("audit_repeat", "Повторные"))]))
+        metrics = [(label, row[section][key]) for section, key, label in (
+            ("returns", "total", "Возвраты всего"),
+            ("returns", "operator", "Возвраты Оператора"),
+            ("returns", "after_pass", "Из них после pass"),
+            ("returns", "automatic_fail", "Автоматические возвраты fail"),
+            ("decisions", "known", "Решения разобранных файлов"),
+            ("decisions", "labelled", "Размеченные решения"),
+            ("coverage", "full", "Полностью размеченные возвраты (full)"),
+            ("coverage", "partial", "Частично размеченные возвраты (partial)"),
+            ("coverage", "unknown", "Возвраты без подтверждённых меток (unknown)"),
+        )]
+        metrics.append(("Уникальные пары переход–причина", row["transition_code_pairs"]))
+        parts.append(_spec_feedback_table(("Метрика", "Число"), metrics))
+        parts.append("<h4>Причины решений</h4>")
+        parts.append(_spec_feedback_table(
+            ("Класс", "Код", "Решения", "Возвраты", "Разные задачи",
+             "Повтор между задачами", "ID: возвраты", "Повторы внутри задачи сверх первого"),
+            [(r["class"], r["code"], r["decisions"], r["returns"], len(r["task_returns"]),
+              "да" if len(r["task_returns"]) > 1 else "нет",
+              ", ".join(f"{t}: {n}" for t, n in sorted(r["task_returns"].items())),
+              ", ".join(f"{t}: {n - 1}" for t, n in sorted(r["task_returns"].items()) if n > 1) or "нет")
+             for r in row["reasons"]]) if row["reasons"] else "<p>Нет подтверждённых причин.</p>")
+        early = row["early"]
+        parts.append("<h4>Ранние отказы A2/D2 — отдельно от возвратов</h4>")
+        parts.append(_spec_feedback_table(("Метрика", "Число"), [
+            ("Сырые совместимые события", early["raw"]),
+            ("Подтверждённые находки по редакциям", early["unique"]),
+            ("События с неизвестной редакцией", early["unknown_revision"]),
+        ]))
+        parts.append(_spec_feedback_table(
+            ("Семейство", "Код", "Стадия", "ID задачи", "Сырые события",
+             "Находки по редакциям", "Неизвестная редакция"),
+            [(r["family"], r["code"], r["stage"], r["task_id"], r["raw"],
+              r["unique"], r["unknown_revision"]) for r in early["reasons"]])
+            if early["reasons"] else "<p>Нет совместимых ранних отказов.</p>")
+    return "".join(parts)
 
 
 # ------------------------------------ наблюдатель роста карты (AC-1..AC-12)
@@ -1444,6 +1733,8 @@ def _render(tasks: list, steps: list, alerts: list, total_spent: float,
         f"{_closed_tasks_html(tasks, steps)}</section>\n"
         '<section class="panel"><h2>Метрики гейтовой нагрузки</h2>'
         f"{_metrics_html(steps, tasks, total_spent, total_estimate, divergence)}</section>\n"
+        '<section class="panel"><h2>Причины ранних отказов и возвратов SPEC</h2>'
+        f"{spec_feedback_html(spec_feedback(tasks, steps))}</section>\n"
         '<section class="panel"><h2>Токены и стоимость</h2>'
         f"{_token_cost_html(tasks, steps)}</section>\n"
         '<section class="panel"><h2>Метрика «трение»</h2>'
