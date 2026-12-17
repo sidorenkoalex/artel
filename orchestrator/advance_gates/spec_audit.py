@@ -143,19 +143,21 @@ def signals(spec_text: str, meta: dict, tz_text: str,
     return found
 
 
-def record_entry(conn, task_id: str) -> dict:
+def record_entry(conn, task_id: str, *, spec_text: str | None = None) -> dict:
     """Запись журнала входа в `spec_audit` (требования 7, 13): sha
-    содержимого SPEC.md в ссылке документов на момент входа, сработавшие
+    содержимого проверенного SPEC.md на момент входа, сработавшие
     сигналы и глубина разбора. Зовётся сразу после перехода в
-    `spec_audit` — любым из путей входа."""
+    `spec_audit` — любым из путей входа. Без переданного текста сохраняет
+    чтение ссылки документов для прежних вызывающих."""
     branch, _ = artifact_source.resolve(conn, task_id)
-    spec_text, _ = artifact_branch.show(task_id, branch, _rel(task_id, "SPEC.md"))
+    if spec_text is None:
+        spec_text, _ = artifact_branch.show(task_id, branch, _rel(task_id, "SPEC.md"))
+    sha = blob_sha(spec_text) if spec_text is not None else ""
     tz_text, _ = artifact_branch.show(task_id, branch, _rel(task_id, "TZ.md"))
     spec_text = spec_text or ""
     meta = yamlmini.frontmatter(spec_text) or {}
     answers = [text for _, text in _answer_texts(task_id, branch)]
     found = signals(spec_text, meta, tz_text or "", answers)
-    sha = content_sha(task_id, branch)
     depth = "полный" if found else "краткий"
     listed = "; ".join(found) if found else NO_SIGNALS
     detail = f"SPEC.md {sha or '(не прочитан)'} — сигналы: {listed}; разбор: {depth}"
