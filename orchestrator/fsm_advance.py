@@ -219,6 +219,17 @@ def spec_writing(conn, task_id: str, t, tdir, target: str, state: str) -> bool:
     role = runner.step_role(t)
     stage = "analyst_submit" if role == "analyst" else "operator_submit"
     if spec_text is None:
+        # До первого документа advance ещё не сдаёт SPEC. Сбой чтения
+        # существующего источника или потеря уже зафиксированного текста
+        # остаются отказом, а не разрешением перейти либо взять иную копию.
+        if (not (tdir / "SPEC.md").exists()
+                and not t["fixed_sha"]
+                and not artifact_branch.rev_sha(task_id, branch)):
+            print(f"[{task_id}] SPEC.md ещё не ready — нечего продвигать")
+            return False
+        if foreign:
+            print(f"[{task_id}] дерево не на ветке задачи {branch} — "
+                  "SPEC.md ветки не прочитан")
         fsm._spec_entry_refuses(conn, task_id, t, stage, spec_text,
                                 branch, foreign, role)
         return False
@@ -243,7 +254,7 @@ def spec_writing(conn, task_id: str, t, tdir, target: str, state: str) -> bool:
                             expected_state=state,
                             detail="SPEC готов — независимый аудит до гейта"
                                    + suffix)
-            spec_audit_gate.record_entry(conn, task_id)
+            spec_audit_gate.record_entry(conn, task_id, spec_text=spec_text)
         else:
             store.set_state(conn, task_id, "spec_gate", "fsm",
                             expected_state=state,

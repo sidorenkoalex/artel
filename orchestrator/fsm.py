@@ -1426,6 +1426,32 @@ def _replaced_tests_declaration(conn, task_id: str, t, spec_text: str) -> tuple:
     return "\n".join(item.line for item in items), ""
 
 
+def _spec_zone_profile(conn, task_id: str, canary: bool = False) -> dict | None:
+    target = store.task_target(conn, task_id)
+    ctx = repo_context.resolve(target)
+    if ctx is None:
+        return None
+    return dict(target=target, canary=canary,
+                protected_paths=list(repo_context.protected_paths(ctx)),
+                route_available=False)
+
+
+def _spec_protected_zones_refusal(conn, task_id: str, meta: dict) -> str:
+    """Совместимый вход проверки зон по meta через общее решение A2."""
+    from . import plan_route
+
+    zones = guard.zone_items(meta.get("zones"))
+    if not zones:
+        return ""
+    profile = _spec_zone_profile(conn, task_id)
+    text = "---\nzones: " + ", ".join(sorted(zones)) + "\n---\n"
+    decision = plan_route.spec_zone_decision(text, profile, {})
+    if profile is None:
+        target = store.task_target(conn, task_id)
+        return f"{repo_context.unresolved_reason(target)} — {decision['refusal']}"
+    return decision["refusal"] or ""
+
+
 def _spec_source_text(task_id: str, branch: str, foreign: bool,
                       name: str = "SPEC.md") -> str | None:
     """Один выбранный источник, без fallback и самостоятельного отказа."""
@@ -1449,11 +1475,7 @@ def _spec_entry_refuses(conn, task_id: str, t, stage: str,
     """
     from . import plan_route
 
-    target = store.task_target(conn, task_id)
-    ctx = repo_context.resolve(target)
-    profile = (dict(target=target, canary=bool(t["is_canary"]),
-                    protected_paths=list(repo_context.protected_paths(ctx)),
-                    route_available=False) if ctx is not None else None)
+    profile = _spec_zone_profile(conn, task_id, bool(t["is_canary"]))
     command = ("advance" if stage in ("analyst_submit", "operator_submit")
                else "spec-audit" if stage == "manual_audit" else "approve")
     meta = yamlmini.frontmatter(spec_text or "") or {}
@@ -1509,6 +1531,8 @@ def _approve_spec_gate(conn, task_id: str, t, state: str, sid: str,
     from .advance_gates import spec_audit
     audit_fail = spec_audit.last_verdict(conn, task_id) == "fail"
     if audit_fail and not accept_audit_fail:
+        if legitimize_sha:
+            fixation.legitimize(conn, task_id)
         reason = (f"последний вердикт аудита SPEC — fail; принять его "
                   f"решением Оператора: artel.py approve {task_id} "
                   f'{spec_audit.ACCEPT_FAIL_FLAG} "<основание>"')
@@ -1543,6 +1567,8 @@ def _approve_spec_gate(conn, task_id: str, t, state: str, sid: str,
     # `_read_branch_text_or_refuse` выше в этой же функции.
     unclassified = guard.spec_unclassified_paths(spec_text, meta)
     if unclassified:
+        if legitimize_sha:
+            fixation.legitimize(conn, task_id)
         reason = guard.unclassified_paths_refusal(unclassified)
         store.journal(conn, task_id, "operator", "approve отклонён", reason)
         print(f"[{task_id}] approve отклонён: {reason}")
@@ -1914,6 +1940,8 @@ def _approve_escalated(conn, task_id: str, t, state: str, sid: str,
         tdir = config.TASKS / task_id
         count = _answer_file_count(conn, task_id, tdir)
         if count is None or count <= baseline:
+            if legitimize_sha:
+                fixation.legitimize(conn, task_id)
             expected = f"tasks/{task_id}/ANSWER-{baseline + 1}.md"
             detail = (f"approve отклонён: не хватает {expected} — "
                       f"ответь Оператором (artel.py answer {task_id} "
@@ -1931,6 +1959,8 @@ def _approve_escalated(conn, task_id: str, t, state: str, sid: str,
     escalation = unanswered_role_step_escalation(conn, task_id)
     if escalation is not None:
         if not no_answer:
+            if legitimize_sha:
+                fixation.legitimize(conn, task_id)
             detail = (f"approve отклонён: ANSWER после эскалации нет — "
                       f"ответь роли: artel.py answer {task_id} "
                       f"<файл-с-ответом>; снять эскалацию без ответа: "
@@ -1978,7 +2008,7 @@ def _approve_escalated(conn, task_id: str, t, state: str, sid: str,
         # Возврат в аудит — новый вход: SPEC мог поменяться за эскалацию, и
         # вердикт сверяется с версией, взятой на аудит сейчас.
         from .advance_gates import spec_audit
-        spec_audit.record_entry(conn, task_id)
+        spec_audit.record_entry(conn, task_id, spec_text=spec_text)
     print("  дальше: " + cycle_hint.launch_text(conn, task_id, "run"))
 
 
@@ -2327,7 +2357,7 @@ def _cmd_spec_audit(conn, task_id: str) -> None:
     store.set_state(conn, task_id, spec_audit.STATE, "operator",
                     expected_state=state,
                     detail="повторный аудит SPEC командой Оператора")
-    spec_audit.record_entry(conn, task_id)
+    spec_audit.record_entry(conn, task_id, spec_text=spec_text)
     print("  дальше: " + cycle_hint.launch_text(
         conn, task_id, "auto", "(аудитор проверит SPEC)"))
 

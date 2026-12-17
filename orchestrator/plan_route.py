@@ -70,21 +70,20 @@ def spec_zone_decision(spec_text: str | None, project_profile: dict | None,
                        project_profile["route_available"])
     tz_conflict = bool(guard.protected_zones(tz_zones, protected)
                        or tz_form["refusal"])
-    version = meta.get("schema_version", 1)
-    current_schema = isinstance(version, int) and version >= 5
+    current_schema = guard.requires_zones(meta)
     # У старых SPEC отсутствие зон не означает форму новой задачи
     # «только приложением»: поле ещё не было обязательным.
-    if current_schema and form["refusal"]:
+    repairable = bool(tz_zones) and not tz_conflict
+    if current_schema and form["refusal"] and not repairable:
         return refuse("route_unavailable", "форма SPEC «только приложением» — маршрут пока не поддержан")
     if current_schema and not zones:
-        return refuse("empty_zones", "SPEC schema_version 5 обязан нести непустые zones",
-                      bool(tz_zones) and not tz_conflict)
+        return refuse("empty_zones", f"SPEC schema_version {meta['schema_version']} "
+                      "обязан нести непустые zones", repairable)
     forbidden = guard.protected_zones(zones, protected)
     if forbidden:
         # При разрешённых прямых зонах ТЗ аналитик может убрать ошибочную
         # прямую запись. Конфликт самого ТЗ и отсутствие сведений о правах
         # не превращаются в такое исправление оформления.
-        repairable = bool(tz_zones) and not tz_conflict
         return refuse("protected_direct", f"в zones SPEC {', '.join(forbidden)} — "
                       f"{guard.PROTECTED_ZONE_REFUSAL}", repairable)
     return result
