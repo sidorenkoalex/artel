@@ -914,7 +914,8 @@ class SignalDepthTest(SpecAuditSandbox):
         `config.PROTECTED_PATHS` без `*` (в). Вход в аудит даёт полный разбор
         и называет сигнал в журнале.
 
-        Ловит мутацию: защищённый путь сверяется не `config.is_protected_path`.
+        Ловит мутацию: FSM пропускает защищённую прямую зону либо журнал
+        полного аудита теряет конкретный выбранный защищённый путь.
         """
         label = "защищённый путь"
         constants = path_signal_categories()
@@ -923,7 +924,9 @@ class SignalDepthTest(SpecAuditSandbox):
             f"одна: {sorted(constants)}"))
         cases = []
         protected = self.rng.choice([p for p in config.PROTECTED_PATHS
-                                     if "*" not in p])
+                                     if "*" not in p and not any(
+                                         config.is_protected_path(p, paths)
+                                         for paths in next(iter(constants.values())).values())])
         self.assertTrue(config.is_protected_path(protected), protected)
         cases.append(("защищённый путь",
                       {"zones": f"{NEUTRAL_ZONE}, {protected}"}, None, None,
@@ -950,8 +953,26 @@ class SignalDepthTest(SpecAuditSandbox):
                 task = self.new_task(tz=tz or "")
                 if answer_body:
                     self.add_answer(task, 1, answer_body)
-                self.enter_audit(task, self.spec(task, **spec_kwargs))
-                self.assert_depth(task, True, names, case)
+                from orchestrator.advance_gates import spec_audit
+
+                text = self.spec(task, **spec_kwargs)
+                self.role_step(task, {"SPEC.md": text})
+                before = [r["id"] for r in self.steps(task)
+                          if r["action"] == spec_audit.ENTRY_ACTION]
+                prompts = len(self.prompts)
+                self.advance(task)
+                self.assertEqual(self.state(task), "spec_writing")
+                self.assertEqual(len(self.prompts), prompts)
+                self.assertEqual([r["id"] for r in self.steps(task)
+                                  if r["action"] == spec_audit.ENTRY_ACTION], before)
+                # Отдельный вход аудитора держит его прежнюю гарантию даже
+                # для SPEC, который теперь отклоняет ранний рубеж FSM.
+                store.set_state(store.db(), task, AUDIT, "test",
+                                expected_state="spec_writing")
+                spec_audit.record_entry(store.db(), task)
+                entry = self.assert_depth(task, True, names, case)
+                self.assertIn(protected, entry)
+                self.assertIn("защищённые пути", entry)
 
     def test_ac9_answer_mandate_switches_to_full_review(self):
         """Мандат Оператора в ANSWER — полный разбор, сигнал в журнале.
@@ -1063,7 +1084,9 @@ class SignalDepthTest(SpecAuditSandbox):
         разбор и называет сигнал в журнале; `budget_usd: 44` — краткий
         разбор.
 
-        Ловит мутацию: признак одной из категорий не проверяется (пустая
+        Ловит мутацию: FSM разрешает gates.yaml или журнал теряет категорию
+        гейтов; также сохраняет прежние проверки:
+        признак одной из категорий не проверяется (пустая
         категория, путь гейтов без `orchestrator/advance_gates/`); порог
         бюджета сравнивается строго (`> 45`) — 45 даёт краткий разбор; или
         нестрого не на том пороге — 44 даёт полный; ADR ищется в SPEC, а
@@ -1080,7 +1103,12 @@ class SignalDepthTest(SpecAuditSandbox):
         self.assertEqual(len(constants), 1, self.msg(
             f"константа путей-признаков сигнала 7в в config не найдена или не "
             f"одна: {sorted(constants)}"))
-        share = self.category_cases(next(iter(constants.values())), 0)
+        from orchestrator.advance_gates import spec_audit
+
+        categories = dict(next(iter(constants.values())))
+        categories["гейты"] = tuple(p for p in categories["гейты"]
+                                    if p != "gates.yaml")
+        share = self.category_cases(categories, 0)
         self.assertTrue(share)
         for case, spec_kwargs, tz, answer_body, names in share:
             with self.subTest(признак=case):
@@ -1089,6 +1117,24 @@ class SignalDepthTest(SpecAuditSandbox):
                     self.add_answer(task, 1, answer_body)
                 self.enter_audit(task, self.spec(task, **spec_kwargs))
                 self.assert_depth(task, True, names, case)
+
+        with self.subTest(признак="gates.yaml"):
+            task = self.new_task(tz="")
+            text = self.spec(task, zones=f"{NEUTRAL_ZONE}, gates.yaml")
+            self.role_step(task, {"SPEC.md": text})
+            before = [r["id"] for r in self.steps(task)
+                      if r["action"] == spec_audit.ENTRY_ACTION]
+            prompts = len(self.prompts)
+            self.advance(task)
+            self.assertEqual(self.state(task), "spec_writing")
+            self.assertEqual(len(self.prompts), prompts)
+            self.assertEqual([r["id"] for r in self.steps(task)
+                              if r["action"] == spec_audit.ENTRY_ACTION], before)
+            store.set_state(store.db(), task, AUDIT, "test",
+                            expected_state="spec_writing")
+            spec_audit.record_entry(store.db(), task)
+            entry = self.assert_depth(task, True, ("gates.yaml", "гейты"), "gates.yaml")
+            self.assertIn("гейты", entry)
 
     def test_ac9_path_category_share1_switches_to_full_review(self):
         """Каждый признак сигнала по отдельности переключает бриф на полный разбор и называется в журнале; бюджет 44 — нет.

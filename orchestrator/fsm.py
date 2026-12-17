@@ -1426,25 +1426,53 @@ def _replaced_tests_declaration(conn, task_id: str, t, spec_text: str) -> tuple:
     return "\n".join(item.line for item in items), ""
 
 
-def _spec_protected_zones_refusal(conn, task_id: str, meta: dict) -> str:
-    """Причина отказа `approve` на гейте SPEC по защищённым зонам либо
-    пустая строка (SPEC 01M45FK56DWMNBRKA1VWM12H19, требования 2-3, AC-10):
-    элемент `zones:` под перечнем защищённых путей проекта задачи
-    (`repo_context.protected_paths`) правится только приложением к PLAN —
-    тот же текст `guard.PROTECTED_ZONE_REFUSAL`, что у «Зоны:» ТЗ на `new`.
-    Контекст проекта не разрешён — отказ, называющий проект."""
-    zones = guard.zone_items(meta.get("zones"))
-    if not zones:
-        return ""
+def _spec_source_text(task_id: str, branch: str, foreign: bool,
+                      name: str = "SPEC.md") -> str | None:
+    """Один выбранный источник, без fallback и самостоятельного отказа."""
+    if foreign:
+        text, _reason = artifact_branch.show(task_id, branch,
+                                             f"tasks/{task_id}/{name}")
+        return text
+    try:
+        return (config.TASKS / task_id / name).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+
+
+def _spec_entry_refuses(conn, task_id: str, t, stage: str,
+                        spec_text: str | None, branch: str, foreign: bool,
+                        role: str | None = None) -> bool:
+    """Общий рубеж новых входов и одобрения SPEC перед эффектами команды.
+
+    Здесь собираются входы чистого решения и пишется единственное событие.
+    Соседнюю проверку D2 можно подключить на этом же рубеже.
+    """
+    from . import plan_route
+
     target = store.task_target(conn, task_id)
     ctx = repo_context.resolve(target)
-    if ctx is None:
-        return (f"{repo_context.unresolved_reason(target)} — зоны SPEC не "
-                f"сверить с защищёнными путями проекта")
-    protected = guard.protected_zones(zones, repo_context.protected_paths(ctx))
-    if not protected:
-        return ""
-    return f"в zones SPEC {', '.join(protected)} — {guard.PROTECTED_ZONE_REFUSAL}"
+    profile = (dict(target=target, canary=bool(t["is_canary"]),
+                    protected_paths=list(repo_context.protected_paths(ctx)),
+                    route_available=False) if ctx is not None else None)
+    command = ("advance" if stage in ("analyst_submit", "operator_submit")
+               else "spec-audit" if stage == "manual_audit" else "approve")
+    meta = yamlmini.frontmatter(spec_text or "") or {}
+    next_state = "spec_audit"
+    if stage == "operator_submit":
+        next_state = "spec_gate"
+    elif stage == "spec_approve":
+        next_state = ("in_dev" if meta.get("skip_tests") or not guard.requires_ac_markup(meta)
+                      else "tests_writing")
+    context = dict(command=command, state=t["state"], next_state=next_state,
+                   role=role, tz_text=_spec_source_text(task_id, branch, foreign, "TZ.md"))
+    decision = plan_route.spec_zone_decision(spec_text, profile, context)
+    if decision["refusal"] is None:
+        return False
+    event = plan_route.spec_zone_refusal_event(decision, stage, spec_text)
+    store.journal(conn, task_id, event["actor"], event["action"],
+                  json.dumps(event["detail"], ensure_ascii=False))
+    print(f"[{task_id}] {event['action']}: {decision['refusal']}")
+    return True
 
 
 def _scenarios_declaration(conn, task_id: str, t, spec_text: str
@@ -1472,7 +1500,8 @@ def _scenarios_declaration(conn, task_id: str, t, spec_text: str
 def _approve_spec_gate(conn, task_id: str, t, state: str, sid: str,
                        accept_audit_fail: str | None = None,
                        as_epic_goal: str | None = None,
-                       note_text: str | None = None) -> None:
+                       note_text: str | None = None,
+                       legitimize_sha: bool = False) -> None:
     # Последний вердикт аудита SPEC `fail` (SPEC 01M4MQAGRWMWR0GFDM9086P3TD,
     # требование 16) проходит гейт только явным флагом Оператора — раньше
     # всех прочих сверок: без флага решать здесь нечего. Вердикт — из
@@ -1497,21 +1526,14 @@ def _approve_spec_gate(conn, task_id: str, t, state: str, sid: str,
     # resolve`) — SPEC.md читается с НЕЁ (не молчаливый дефолт
     # «schema_version 1 без AC-разметки», журнал T030 ~17:35
     # 25.08.2026); иначе прежний путь через диск, не тронутый T031.
-    # Чтение — общий узел `_read_branch_text_or_refuse` (T047, SPEC
-    # T071): узел сам журналирует и печатает именованный отказ,
-    # дублировать его текст отдельным `sys.exit` не нужно — `return`
-    # останавливает попытку approve без смены состояния тем же
-    # способом, что и остальные вызовы узла в `_cmd_advance`.
+    # Ошибка чтения становится отказом общего рубежа A2 ниже: отдельная
+    # запись старого отказа дала бы два события для одной попытки.
     branch, foreign = artifact_source.resolve(conn, task_id)
-    if foreign:
-        spec_text = _read_branch_text_or_refuse(conn, task_id, branch,
-                                                 "SPEC.md")
-        if spec_text is None:
-            return
-        meta = yamlmini.frontmatter(spec_text) or {}
-    else:
-        meta = artifacts.frontmatter(config.TASKS / task_id / "SPEC.md")
-        spec_text = ""
+    actual_spec_text = _spec_source_text(task_id, branch, foreign)
+    meta = yamlmini.frontmatter(actual_spec_text or "") or {}
+    # Дисковый текст нужен A2 целиком. Остальные гейты сохраняют прежнюю
+    # область применения: проверки путей/деления включены для ветки.
+    spec_text = (actual_spec_text or "") if foreign else ""
     # Сверка путей SPEC с зонами (01M2XJKQNFTWHYAY4KBBQ1NVY7, требования
     # 5-6) — ДО записи `tasks.zones` ниже: путь из «## Контекст»/
     # «## Требования»/«## Критерии приёмки», не покрытый `zones:` и не
@@ -1525,11 +1547,11 @@ def _approve_spec_gate(conn, task_id: str, t, state: str, sid: str,
         store.journal(conn, task_id, "operator", "approve отклонён", reason)
         print(f"[{task_id}] approve отклонён: {reason}")
         return
-    reason = _spec_protected_zones_refusal(conn, task_id, meta)
-    if reason:
-        store.journal(conn, task_id, "operator", "approve отклонён", reason)
-        print(f"[{task_id}] approve отклонён: {reason}")
+    if _spec_entry_refuses(conn, task_id, t, "spec_approve",
+                           actual_spec_text, branch, foreign):
         return
+    if legitimize_sha:
+        fixation.legitimize(conn, task_id)
     # Зависимости мержа (SPEC 01M44EP0D47F498TEE08MNGBYT, требование 2) —
     # проверка по БД тем же мягким отказом, что сверка путей выше: задача
     # остаётся на spec_gate, ни zones, ни merge_after не пишутся.
@@ -1876,7 +1898,8 @@ def _is_answer_created(row) -> bool:
 
 
 def _approve_escalated(conn, task_id: str, t, state: str, sid: str,
-                       no_answer: str | None = None) -> None:
+                       no_answer: str | None = None,
+                       legitimize_sha: bool = False) -> None:
     # Ответ Оператора (SPEC T075, AC-3): эскалация со структурированным
     # вопросом роли (QUESTIONS.md/spec_writing, `AC-n: escalate`/
     # tests_writing, REVIEW.md `status: escalate`/review) зафиксировала
@@ -1917,6 +1940,15 @@ def _approve_escalated(conn, task_id: str, t, state: str, sid: str,
                           APPROVE_NO_ANSWER_REFUSED_ACTION, detail)
             print(f"[{task_id}] {detail}")
             return
+    if t["escalated_from"] == "spec_audit":
+        branch, foreign = artifact_source.resolve(conn, task_id)
+        spec_text = _spec_source_text(task_id, branch, foreign)
+        if _spec_entry_refuses(conn, task_id, t, "audit_return",
+                               spec_text, branch, foreign):
+            return
+    if legitimize_sha:
+        fixation.legitimize(conn, task_id)
+    if escalation is not None:
         store.journal(conn, task_id, "operator",
                       ESCALATION_CLEARED_WITHOUT_ANSWER_ACTION,
                       f"{escalation}\nоснование: {no_answer}")
@@ -2000,7 +2032,9 @@ def _cmd_approve(conn, task_id: str, sha: str | None, sid: str,
     # Явный sha, совпавший с живой головой, — решение Оператора: голову,
     # ушедшую мимо пульта, переход ниже фиксирует, а не объявляет
     # инцидентом (SPEC 01M41AB597B330P2RCXCMVRZPE, требование 6).
-    if state in APPROVE_NEEDS_SHA and sha is not None:
+    postpone_fixation = (state == "spec_gate" or
+                         (state == "escalated" and t["escalated_from"] == "spec_audit"))
+    if state in APPROVE_NEEDS_SHA and sha is not None and not postpone_fixation:
         fixation.legitimize(conn, task_id)
     # Таблица «состояние -> обработчик» (SPEC требование 3): каждый
     # обработчик — прежнее тело своей ветки `if state == ...` (переход
@@ -2019,6 +2053,13 @@ def _cmd_approve(conn, task_id: str, sha: str | None, sid: str,
     # и только при флаге: без него `partial` прежний.
     spec_gate_kwargs = ({} if note_text is None
                         else {"note_text": note_text})
+    escalated_kwargs = {}
+    if sha is not None:
+        # Сверка SHA уже прошла; принятие новой головы ждёт разрешения A2,
+        # чтобы отказ зон не оставлял изменения фиксации и второго события.
+        spec_gate_kwargs["legitimize_sha"] = True
+        if postpone_fixation and state == "escalated":
+            escalated_kwargs["legitimize_sha"] = True
     handler = {
         "spec_gate": partial(_approve_spec_gate,
                              accept_audit_fail=accept_audit_fail,
@@ -2028,7 +2069,8 @@ def _cmd_approve(conn, task_id: str, sha: str | None, sid: str,
         "merge_gate": partial(_approve_merge_gate, fixes_main=fixes_main,
                               fresh_suite=fresh_suite,
                               during_canary=during_canary),
-        "escalated": partial(_approve_escalated, no_answer=no_answer),
+        "escalated": partial(_approve_escalated, no_answer=no_answer,
+                             **escalated_kwargs),
     }.get(state)
     if handler is None:
         print(f"[{task_id}] в состоянии {state} нечего подтверждать")
@@ -2276,9 +2318,10 @@ def _cmd_spec_audit(conn, task_id: str) -> None:
     if state != "spec_gate":
         sys.exit(f"[{task_id}] spec-audit применим только на spec_gate "
                  f"(сейчас {state})")
-    branch, _foreign = artifact_source.resolve(conn, task_id)
-    spec_text = _read_branch_text_or_refuse(conn, task_id, branch, "SPEC.md")
-    if spec_text is None:
+    branch, foreign = artifact_source.resolve(conn, task_id)
+    spec_text = _spec_source_text(task_id, branch, foreign)
+    if _spec_entry_refuses(conn, task_id, t, "manual_audit",
+                           spec_text, branch, foreign):
         return
     budget.apply_spec_budget(conn, t, yamlmini.frontmatter(spec_text) or {})
     store.set_state(conn, task_id, spec_audit.STATE, "operator",

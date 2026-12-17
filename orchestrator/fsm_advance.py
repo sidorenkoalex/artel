@@ -190,11 +190,8 @@ def spec_writing(conn, task_id: str, t, tdir, target: str, state: str) -> bool:
             print(f"[{task_id}] эскалация analyst: см. ветку {branch}, "
                   f"{q_rel}")
             return False
-        spec_text = fsm._read_branch_text_or_refuse(conn, task_id, branch,
-                                                     "SPEC.md")
-        if spec_text is None:
-            return False
-        meta = yamlmini.frontmatter(spec_text) or {}
+        spec_text = fsm._spec_source_text(task_id, branch, foreign)
+        meta = yamlmini.frontmatter(spec_text or "") or {}
     else:
         questions = tdir / "QUESTIONS.md"
         if questions.exists():
@@ -216,9 +213,20 @@ def spec_writing(conn, task_id: str, t, tdir, target: str, state: str) -> bool:
             _mark_artifact_escalation(conn, task_id, detail)
             print(f"[{task_id}] эскалация analyst: см. {questions}")
             return False
-        meta = artifacts.frontmatter(tdir / "SPEC.md")
+        spec_text = fsm._spec_source_text(task_id, branch, foreign)
+        meta = yamlmini.frontmatter(spec_text or "") or {}
+    from . import runner
+    role = runner.step_role(t)
+    stage = "analyst_submit" if role == "analyst" else "operator_submit"
+    if spec_text is None:
+        fsm._spec_entry_refuses(conn, task_id, t, stage, spec_text,
+                                branch, foreign, role)
+        return False
     if meta.get("status") == "ready":
         if fsm._dirty_refuses(conn, task_id, target, "SPEC.md"):
+            return False
+        if fsm._spec_entry_refuses(conn, task_id, t, stage, spec_text,
+                                   branch, foreign, role):
             return False
         if fsm.guard_refuses(conn, task_id, tdir / "SPEC.md", text=spec_text):
             return True
@@ -229,9 +237,8 @@ def spec_writing(conn, task_id: str, t, tdir, target: str, state: str) -> bool:
         # SPEC аналитика (задача с ТЗ — роль шага `analyst`) идёт на гейт
         # только через аудит (ADR-0022 п.2, SPEC 01M4MQAGRWMWR0GFDM9086P3TD,
         # требование 2); SPEC Оператора — как прежде, прямо на гейт.
-        from . import runner
         suffix = f"; {skipped}" if skipped else ""
-        if runner.step_role(t) == "analyst":
+        if role == "analyst":
             store.set_state(conn, task_id, spec_audit_gate.STATE, "fsm",
                             expected_state=state,
                             detail="SPEC готов — независимый аудит до гейта"

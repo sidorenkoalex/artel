@@ -97,22 +97,46 @@ class EscalationReturnEntryTest(_AuditJournalTest):
         задачу в аудит и пишет новую запись входа (sha SPEC и сигналы на
         момент возврата).
 
-        Ловит мутацию: возврат из эскалации не пишет запись входа — вердикт
+        Ловит мутацию: отсутствующий SPEC разрешает возврат; возврат с
+        доступным SPEC не пишет запись входа — вердикт
         сверяется с sha SPEC до эскалации, и правка SPEC Оператором за
         эскалацию дала бы вечный отказ «SPEC сменился за визит аудита».
         """
+        from unittest import mock
+        from orchestrator import artifact_source
+
+        spec_path = config.TASKS / TASK / "SPEC.md"
+        spec_path.parent.mkdir(parents=True, exist_ok=True)
+        spec_path.write_text(
+            "---\ntype: spec\nstatus: ready\nschema_version: 5\n"
+            "zones: app/core.py\nbudget_usd: 30\n---\n# SPEC\n",
+            encoding="utf-8")
+        self.journal(spec_audit.ENTRY_ACTION, "прежний визит")
         store.update_task(self.conn, TASK, state="escalated",
                           escalated_from=spec_audit.STATE)
         before = [r["id"] for r in store.task_steps(self.conn, TASK)
                   if r["action"] == spec_audit.ENTRY_ACTION]
 
-        capture(fsm.cmd_approve, TASK)
+        with mock.patch.object(artifact_source, "resolve",
+                               return_value=(f"refs/artifacts/{TASK}", False)):
+            capture(fsm.cmd_approve, TASK)
 
         self.assertEqual(store.get_task(self.conn, TASK)["state"],
                          spec_audit.STATE)
         after = [r["id"] for r in store.task_steps(self.conn, TASK)
                  if r["action"] == spec_audit.ENTRY_ACTION]
         self.assertEqual(len(after), len(before) + 1)
+
+        spec_path.unlink()
+        store.update_task(self.conn, TASK, state="escalated",
+                          escalated_from=spec_audit.STATE)
+        with mock.patch.object(artifact_source, "resolve",
+                               return_value=(f"refs/artifacts/{TASK}", False)):
+            capture(fsm.cmd_approve, TASK)
+        self.assertEqual(store.get_task(self.conn, TASK)["state"], "escalated")
+        self.assertEqual(store.get_task(self.conn, TASK)["escalated_from"], spec_audit.STATE)
+        self.assertEqual([r["id"] for r in store.task_steps(self.conn, TASK)
+                          if r["action"] == spec_audit.ENTRY_ACTION], after)
 
 
 if __name__ == "__main__":
