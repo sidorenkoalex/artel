@@ -1,0 +1,135 @@
+"""Воспроизводимый опыт AC-7 на временных текстовых дублёрах в памяти.
+
+Запуск из рабочего каталога: python3 <каталог документов>/acceptance_tests/validation_stub.txt
+Это НЕ реализация поставки и не автоматически загружаемая часть планки.
+Вызывает неизменённые тестовые функции на копиях текстов, как разрешено AC-7;
+pytest не запускает. Обычный прогон планки выполняется только через plank-run.
+Подменяются два источника _pult; парсер приложений, разбор хунков и утверждения
+остаются настоящими. Стабы живут только в памяти и не меняют файлы поставки.
+"""
+
+import itertools
+
+import pytest
+
+
+PATHS = (
+    "skills/coding-standards.md",
+    "skills/test-authoring.md",
+    "skills/review-checklist.md",
+)
+REGULATION = "docs/operator-session.md"
+
+
+def diff(path, mode="replace"):
+    header = f"diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n"
+    bodies = {
+        "replace": "@@ -1 +1 @@\n-старый порядок\n+новый порядок\n",
+        "add": "@@ -0,0 +1 @@\n+новый порядок\n",
+        "delete": "@@ -1 +0,0 @@\n-старый порядок\n",
+        "header": "",
+        "context": "@@ -1 +1 @@\n неизменённый порядок\n",
+        "outside": "+строка вне хунка\n",
+        "truncated": "@@ -1,2 +1,2 @@\n-старый порядок\n+новый порядок\n",
+    }
+    return header + bodies[mode]
+
+
+def plan(blocks, separate=False):
+    return "## Приложение: инструкции\n" + "\n".join(
+        ("## Приложение: следующая инструкция\n" if separate and i else "")
+        + f"```diff\n{block}```\n" for i, block in enumerate(blocks)
+    )
+
+
+def check(module, direct, document, missing=(), expected_exception=None, diagnostic_path=None):
+    functions = [
+        (REGULATION, module.test_ac7_saved_regulation_has_nonempty_change, ()),
+        *((p, module.test_ac7_saved_plan_changes_each_instruction, (p,)) for p in PATHS),
+    ]
+    def artifact(name):
+        assert name == "PLAN.md", name
+        if isinstance(document, Exception):
+            raise document
+        return document
+    def branch():
+        if isinstance(direct, Exception):
+            raise direct
+        return direct
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(module._pult, "branch_diff", branch)
+        patch.setattr(module._pult, "artifact_text", artifact)
+        for path, function, args in functions:
+            if expected_exception is not None and path in missing:
+                with pytest.raises(type(expected_exception)) as caught:
+                    function(*args)
+                assert caught.value is expected_exception
+            elif path in missing:
+                with pytest.raises(AssertionError) as caught:
+                    function(*args)
+                assert (diagnostic_path or path) in str(caught.value), str(caught.value)
+            else:
+                function(*args)
+
+
+def validate(module):
+    positive = negative = 0
+    for order in itertools.permutations(PATHS):
+        for mode in ("replace", "add", "delete"):
+            blocks = [diff(p, mode) for p in order]
+            for document in (plan(["".join(blocks)]), plan(blocks), plan(blocks, True)):
+                check(module, diff(REGULATION, mode), document)
+                positive += 1
+    full = plan(["".join(diff(p) for p in PATHS)])
+    for mode in ("missing", "header", "context", "outside", "truncated"):
+        direct = "" if mode == "missing" else diff(REGULATION, mode)
+        check(module, direct, full, (REGULATION,))
+        negative += 1
+        for missing in PATHS:
+            blocks = [diff(p) for p in PATHS if p != missing]
+            if mode != "missing":
+                blocks.append(diff(missing, mode))
+            document = f"Имя только в прозе: {missing}\n" + plan(blocks, True)
+            # Оборванный хунк делает весь разбор недостоверным: все три отказа.
+            failures = PATHS if mode == "truncated" else (missing,)
+            check(module, diff(REGULATION), document, failures, diagnostic_path=missing)
+            negative += 1
+    for document in (
+        None,
+        "",
+        "Только упоминания: " + ", ".join(PATHS),
+        "## Приложение\nБез диффов\n",
+        full + "\n## Приложение: неверное\n```diff\n+нет заголовка\n```\n",
+        full + "\n## Приложение: неогороженное\n" + diff(PATHS[0]),
+    ):
+        check(module, diff(REGULATION), document, PATHS)
+        negative += 1
+    # Первая ошибка источника не заменяется None или общим AssertionError.
+    error = module._pult.ArtifactReadError("искусственный сбой чтения PLAN")
+    check(module, diff(REGULATION), error, PATHS, error)
+    error = module._pult.GitError("искусственный сбой чтения диффа")
+    check(module, error, full, (REGULATION,), error)
+    print(f"AC-7: {positive} полных комплектов приняты; {negative} неполных/неверных отклонены; 2 сбоя источников сохранены")
+
+
+if __name__ == "__main__":
+    import hashlib
+    from pathlib import Path
+    import sys
+    import types
+
+    sys.path.insert(0, str(Path.cwd()))
+    root = Path(__file__).resolve().parent
+    path = root / "test_ac7_saved_composition.py"
+    source = path.read_bytes()
+    helper = types.ModuleType("_pult")
+    helper_path = Path("orchestrator/plank_helper.py")
+    exec(compile(helper_path.read_text(), str(helper_path), "exec"), helper.__dict__)
+    sys.modules["_pult"] = helper
+    module = types.ModuleType("composition_under_validation")
+    module.__file__ = str(path)
+    exec(compile(source, str(path), "exec"), module.__dict__)
+    validate(module)
+    assert path.read_bytes() == source
+    print("SHA-256 неизменённого теста:", hashlib.sha256(source).hexdigest())
+    print("4 тестовых узла проверены прямыми вызовами; стабы только в памяти процесса.")
