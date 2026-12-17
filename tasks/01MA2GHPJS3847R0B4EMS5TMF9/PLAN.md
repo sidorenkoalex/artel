@@ -121,3 +121,35 @@ schema_version: 5
 В этом шаге изменены только PLAN.md и NOTE-developer.md в каталоге документов задачи. Код и тесты сохранены, регенерация карты не требуется. Активных вопросов эскалации нет; PLAN возвращён в status: ready.
 
 Заключительная проверка текущего PLAN: `python3 scripts/guard.py /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA2GHPJS3847R0B4EMS5TMF9/PLAN.md` — **GUARD: ок (1 файлов)**, exit 0. `git diff --check` — exit 0.
+
+## Доработка по ревью R1-F1
+
+План текущей итерации: сохранить проверку действующей формы через parse, извлекать поле «Текст» с исходными комментариями и границами токенов; проверить оба контрпримера и соседние случаи образования меток удалением комментариев. Затем прогнать tests/test_report.py штатным plank-run, регенерировать карту и проверить артефакты guard. Зафиксированные тесты не меняются. Проверки контрпримеров — разовые малые проверки чистых функций, их входы и результаты будут сохранены здесь: добавление нового метода общего файла уже требовало amend-tests (ANSWER-1).
+
+### Результат исправления R1-F1, 18.12.2026
+
+В orchestrator/report.py:181 добавлен _spec_source_text_fields: после успешного parse структура полей определяется по тексту без комментариев, а значения извлекаются из оригинала по карте позиций. Комментарии не склеивают токены, не создают допустимые причины и не скрывают обычный текст перед меткой. spec_decision_labels читает эти исходные значения. Действующий spec_gate_decision.py не менялся. Изменения текущего шага: report.py и регенерированная docs/codebase-map.md; tests/test_report.py без изменений.
+
+Разовый малый unittest через `python3 -` (без БД, файлов и процессов) проверил девять вариантов. Во всех случаях проверены labels, complete, coverage, transition_code_pairs, decisions и набор reasons. В форме каждого примера также был комментарий с фиктивными «### Решение 99» и «Текст: [spec:hidden]»: они не создают решения. Результат: **1 test OK**, девять subTest, exit 0.
+
+| Значение «Текст» (завершается обычным текстом) | Метки | complete | Полнота возврата |
+|---|---|---|---|
+| `[spec:counter<!--note-->example]` | нет | False | unknown |
+| `[spec:counter<!--note-->example] [spec:green-list]` | spec:green-list | False | partial |
+| `[sp<!--note-->ec:counterexample] [spec:green-list]` | spec:green-list | False | partial |
+| `[spec:counterexample<!--note-->]` | нет | False | unknown |
+| `[spec:counterexample]<!--note--> [spec:green-list]` | spec:green-list | False | partial |
+| `[spec:counterexample] <!-- [spec:hidden] --> [spec:late]` | spec:counterexample | True | full |
+| `<!-- [spec:hidden] --> [spec:late]` | нет | False | unknown |
+| `[spec:counterexample]` и `[spec:green-list]` на соседних строках | обе | True | full |
+| `[spec:counter<!-- multi` + перевод строки + `line -->example] [spec:green-list]` | нет: пробельный разделитель завершает первый токен, затем начинается обычный текст | False | unknown |
+
+Первые два ряда — ровно контрпримеры ревью: соответственно 0 и 1 пар переход–причина; в обоих known=1, labelled соответственно 0 и 1. Ни один не получает full. Многострочное значение без комментария сохраняет две допустимые метки. Действие возврата во всех случаях — operator/state -> spec_writing после fsm/state -> spec_gate.
+
+Дополнительная мутационная проверка в памяти: временный patch.object возвращал из _spec_source_text_fields поля после spec_gate_decision.parse, воспроизводя прежнюю ошибку. Два subTest с контрпримерами R1-F1 дали **2 failures**: лишняя counterexample. После выхода из patch те же проверки дали **1 test OK**. Файлы при мутации не менялись. Это разовые проверки исправления; закреплённые методы и их суммы сохранены. Нового долгоживущего теста без amend-tests не добавлено.
+
+`python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py plank-run 01MA2GHPJS3847R0B4EMS5TMF9 tests/test_report.py`: **74 passed**, pytest 1.12 s, exit 0, timeout 120 секунд. Полный набор не запускался. `python3 scripts/codebase_map.py` и `git diff --check`: exit 0. R1-F1 размечено fixed в реестре REVIEW; окончательное принятие остаётся ревьюверу.
+
+Риск: помощник повторяет распознавание структурных границ действующей формы, поэтому при изменении формата spec_gate_decision.parse его нужно сверять вместе с читателем отчёта. Поведение валидатора, схема БД, FSM и защищённые тесты не менялись. Откат текущей доработки — revert её коммита.
+
+Заключительная проверка текущей итерации: `python3 scripts/guard.py <каталог документов>/PLAN.md <каталог документов>/REVIEW.md` — **GUARD: ок (2 файлов)**, exit 0. PLAN status: ready; REVIEW status: changes_requested сохранён, разработчик изменил только запись R1-F1 на fixed. Код оставлен для автокоммита пульта, merge не выполнялся.
