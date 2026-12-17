@@ -2,21 +2,22 @@
 task: 01MA10226J2WDFM8F9STPYKBC5
 type: plan
 author_role: developer
-status: ready
+status: escalate
 schema_version: 5
+question: "Нужна сводка всех частей CI 49983830509 и решение о выносе существующего цикла импортов фиксации в отдельную задачу."
 ---
 
 # PLAN: Согласованная проверка зон SPEC
 
 ## Подход
 
-Добавить чистое решение spec_zone_decision и построитель события spec_zone_refusal_event в orchestrator/plan_route.py. Общий узел orchestrator/fsm.py:1442 (_spec_entry_refuses) собирает актуальные текст, ТЗ и профиль из штатного источника, вызывает единую проверку перед побочными эффектами и единожды журналирует отказ. A1 использует фактические зоны SPEC и доступные объявления приложений; готовый PLAN не требуется. Для деклараций ТЗ используется тот же разбор, что у new.
+Добавить чистое решение spec_zone_decision и построитель события spec_zone_refusal_event в orchestrator/plan_route.py. Общий узел orchestrator/fsm.py (_spec_entry_refuses) собирает актуальные текст, ТЗ и профиль из штатного источника, вызывает единую проверку перед побочными эффектами и единожды журналирует отказ. A1 использует фактические зоны SPEC и доступные объявления приложений; готовый PLAN не требуется. Для деклараций ТЗ используется тот же разбор, что у new.
 
 Распознавание события: соответствующее входу действие и JSON-объект steps.detail с version=1, содержащий stage, reason_code, spec_sha и explanation. spec_sha — SHA-256 точного UTF-8 текста либо null при недоступности. Чтение — json.loads (ANSWER-5). Автоматические стадии analyst_submit и operator_submit: actor=fsm, действия «переход отклонён: зоны SPEC — оформление» и «переход отклонён: зоны SPEC — решение Оператора» по классу. Ручные manual_audit, audit_return, spec_approve: actor=operator; действия соответственно «spec-audit отклонён», «approve возврата в аудит отклонён», «approve отклонён». Текст пояснения и путь не меняют действие класса. --note не входит в событие.
 
-Приоритет A2: spec_unavailable (недоступный текст), profile_unavailable (недоступный профиль), route_unavailable (недоступный маршрут на схеме >=5), empty_zones (пустые зоны схемы 5), protected_direct (защищённые прямые зоны). Конфликт явных деклараций ТЗ определяет владельца отказа, не подменяя фактическую причину SPEC. Прежние предусловия команд (QUESTIONS, фиксация/SHA, непринятый fail, обязательный ANSWER) сохраняют приоритет. Общая обвязка проверки — место будущего подключения D2; D2/D4 здесь не реализуются.
+Приоритет A2: spec_unavailable (недоступный текст), profile_unavailable (недоступный профиль), route_unavailable (действительно недоступный маршрут на схеме, требующей зоны), empty_zones (пустые зоны схемы >=4), protected_direct (защищённые прямые зоны). Наличие допустимых прямых зон ТЗ делает их пропуск исправимым empty_zones даже при объявленном приложении; только недоступный маршрут самого ТЗ или конфликт его прямых зон остаются решением Оператора. Обязательность зон берётся из guard.requires_zones: схемы 1–3 сохраняют прежнее разрешение, 4–5 без зон отклоняются на всех пяти входах. Прежние предусловия команд (QUESTIONS, фиксация/SHA, непринятый fail, обязательный ANSWER) сохраняют приоритет. Общая обвязка проверки — место будущего подключения D2; D2/D4 здесь не реализуются.
 
-Фактическая очередность для D2: сдача проходит QUESTIONS, чтение/статус SPEC и проверку грязной копии, затем A2, структурный guard, бюджет и переход. Ручной аудит: допустимость состояния, A2, бюджет и новый вход. Возврат: сверка SHA и условия ANSWER/снятия без ответа, A2, записи решений и снятие эскалации. Гейт SPEC: сверка SHA, непринятый fail, классификация упомянутых путей, A2, прежние проверки зависимостей/объявлений/деления и эффекты. Внутри каждой команды относительная очередность прежних проверок сохранена. resume и снятие бюджетной остановки общий рубеж не вызывают.
+Фактическая очередность для D2: сдача проходит QUESTIONS, чтение/статус SPEC и проверку грязной копии, затем A2, структурный guard, бюджет и переход. Если SPEC ещё никогда не создан (нет файла, фиксации и головы источника), advance остаётся в spec_writing без отказа A2 и позволяет прежним гейтам старта роли назвать свою причину. Недоступность существующего/зафиксированного источника остаётся отказом A2; для ветки вывод сохраняет имя SPEC.md и источник. Отсутствие текста ни в одном случае не разрешает переход. Ручной аудит: допустимость состояния, A2, бюджет и новый вход. Возврат: сверка SHA и условия ANSWER/снятия без ответа, A2, записи решений и снятие эскалации. Гейт SPEC: сверка SHA, непринятый fail, классификация упомянутых путей, A2, прежние проверки зависимостей/объявлений/деления и эффекты. Внутри каждой команды относительная очередность прежних проверок сохранена. resume и снятие бюджетной остановки общий рубеж не вызывают.
 
 ## Шаги
 
@@ -41,7 +42,7 @@ schema_version: 5
 
 ## Влияние на систему
 
-Отказ до бюджета, зон, нового визита и снятия эскалации. Подтверждение SHA остаётся прежде A2; запись legitimize явного SHA и запись снятия без ANSWER отложены за A2, чтобы отказ сохранял фиксацию и оставлял единственное событие. Защита путей, фиксация, существующие лимиты и счётчик возвратов не ослабляются. Старые схемы и техническое продолжение аудита сохраняются. Новые постоянные тесты AC-1–3 уже закреплены автором тестов; разработчик их не меняет и не дублирует. Именной мандат и матрица ANSWER-3 проверены; остальные тесты неизменны. Откат — revert итогового коммита задачи вместе с тремя адаптациями.
+Отказ до бюджета, зон, нового визита и снятия эскалации. Подтверждение SHA остаётся прежде A2. При отказе A2 запись legitimize явного SHA и запись снятия без ANSWER не выполняются, поэтому фиксация сохранена и событие единственное. Если раньше A2 отказывает прежний гейт (fail, неклассифицированные пути, ANSWER), явное решение о SHA фиксируется как прежде; отказ A2 новых полномочий на такие гейты не получает. Защита путей, фиксация, существующие лимиты и счётчик возвратов не ослабляются. Старые схемы и техническое продолжение аудита сохраняются. Новые постоянные тесты AC-1–3 уже закреплены автором тестов; разработчик их не меняет и не дублирует. Именной мандат и матрица ANSWER-3 проверены; остальные тесты неизменны. Откат — revert итогового коммита задачи вместе с тремя адаптациями.
 
 ## Риски
 
@@ -52,6 +53,9 @@ schema_version: 5
 - plank-run / _pult.artifact_text: разовая проверка AC-12 читает PLAN только из ссылки документов, а первый PLAN разработчика сохраняется туда лишь после шага. Первый прогон: 25 passed, один отказ «PLAN … ещё не создан» при существующем локальном PLAN. Нужна штатная проверка новых артефактов текущего шага без ручного коммита ссылки; тест и ссылку роль не меняет.
 
 - Песочница запрещает создание repo/.git/worktrees/<id>/index.lock: git add завершился Operation not permitted. Это штатный путь автокоммита пульта, но _pult.branch_diff читает только HEAD и не видит адаптации до конца шага. Нужна согласованная проверка диффа текущего worktree штатной командой, без обхода песочницы.
+
+- Изолированный сбор tests/test_refusal_classes.py зависит от порядка импортов: fixation → workspace → lease → artifact_branch обращается к FIXATION_AUTHOR_NAME до определения. Предложение отдельной диагностики: проверить самостоятельный импорт fixation и убрать цикл без изменения гейтов.
+- У роли нет авторизованного read-only входа для сводки всех jobs CI: gh run view отказал до запроса, публичный API через веб-инструмент также недоступен. Нужна штатная команда чтения сводки CI или её доставка в бриф возврата.
 
 ## Реализация и сохранность
 
@@ -68,7 +72,7 @@ schema_version: 5
 | Старые маршруты и продолжение прежнего визита | test_legacy — 1 passed, сравнительная матрица с чистой базой |
 | Ограниченный auto, сохранность лимитов и счётчика возвратов | test_auto — 6 passed, без правок auto.py и лимитов |
 
-## Проверки
+## Проверки первого шага (до возврата из verifying)
 
 Все команды выполнялись в worktree задачи. Полный tests/ не запускался. Малые тесты и три существующих адаптации составляют постоянное покрытие; новых сценариев и дубликатов закреплённых тестов нет.
 
@@ -82,3 +86,248 @@ schema_version: 5
 Четыре локальных отказа проверок поставки не объявляются зелёными: помощник читает только сохранённую ревизию и HEAD. После штатного автокоммита пультом нужны повторные `plank-run ... test_fresh_inputs.py` и `plank-run ... test_adaptations.py`. Ручной коммит ссылки, обход песочницы, подмена _pult и правка закреплённых проверок не выполнялись.
 
 Дополнительная проверка после переноса записи legitimize за A2: `python3 -m pytest tests/test_git_fixation.py tests/test_fsm_spec_gate_path_check.py -q -p no:cacheprovider -p timeout -o timeout=120 --tb=short` — 28 passed (63.25 с). Код оставлен незакоммиченным для штатного автокоммита пульта; git-ссылки роли не менялись, мерж не выполнялся.
+
+## Исправление возврата из verifying
+
+1. Восстановить совместимый вход проверки защищённых зон и прежние приоритеты диагностики до готовности SPEC.
+2. Согласовать обязательность зон схем 3/4/5 с guard и исправимость пропуска прямых зон смешанного ТЗ.
+3. Передать проверенный текст в record_entry на трёх входах по ANSWER-6; сохранить SHA содержания, сигналы и глубину.
+4. Проверить указанные регрессии CI, закреплённую планку, раздельные источники и фиксацию SHA на ранних отказах; тесты не менять.
+
+### Наблюдение текущего шага
+
+gh run view 49983830509 --repo sidorenkoalex/artel --json jobs,headSha,conclusion: код 4, gh не авторизован в окружении роли. Все части удалённого CI пока не прочитаны; вход и окружение не менялись. Указанные в возврате регрессии проверяются адресно. Предложение системе: доставлять сводку всех jobs и падений CI в бриф возврата, чтобы роль могла проверить её без личной авторизации Оператора.
+
+### Воспроизводимый разовый стенд возврата
+
+Штатная планка неизменна. Дополнительный опыт причин возврата использует SpecAuditSandbox и публичные команды, без вызовов ролей. Скрипт сохранён ниже для повторения; временный исполняемый файл — /private/tmp/artel-a2-return-probe.py. Параметры запуска: sources, schemas, fixation, repair.
+
+```python
+"""Разовый опыт возврата A2; запускается из worktree, без платных ролей."""
+import contextlib
+import hashlib
+import io
+import json
+import sys
+from pathlib import Path
+from unittest import mock
+sys.path.insert(0, str(Path.cwd()))
+from orchestrator import artifact_source, auto, config, fixation, fsm, gitcmd, plan_route, runner, store, yamlmini
+from tests.sandbox import patch_pult_sleep
+from orchestrator.advance_gates import spec_audit
+from tests.test_01m4mqagrwmwr0gfdm9086p3td_spec_audit_flow import SpecAuditSandbox
+
+STAGES = {
+    "analyst_submit": (fsm.cmd_advance, "spec_writing", "spec_audit"),
+    "operator_submit": (fsm.cmd_advance, "spec_writing", "spec_gate"),
+    "manual_audit": (fsm.cmd_spec_audit, "spec_gate", "spec_audit"),
+    "audit_return": (fsm.cmd_approve, "escalated", "spec_audit"),
+    "spec_approve": (fsm.cmd_approve, "spec_gate", "tests_writing"),
+}
+
+@contextlib.contextmanager
+def stand():
+    s = SpecAuditSandbox()
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            s.setUp()
+        yield s
+    finally:
+        s.doCleanups()
+
+
+def setup(s, stage):
+    task = s.new_task(tz=None if stage == "operator_submit" else "Зоны: app/core.py")
+    s.set_state(task, STAGES[stage][1])
+    if stage == "audit_return":
+        store.update_task(store.db(), task, escalated_from="spec_audit", answer_baseline=0)
+        s.add_answer(task, 1, "Продолжение согласовано.")
+    return task
+
+
+def invoke(s, task, stage, **kwargs):
+    with mock.patch.object(runner, "cmd_run", side_effect=AssertionError("платный запуск")):
+        return s.run_cmd(STAGES[stage][0], task, **kwargs)
+
+
+def entries(s, task):
+    return [r for r in s.steps(task) if r["action"] == spec_audit.ENTRY_ACTION]
+
+
+def source_matrix():
+    for stage in ("analyst_submit", "manual_audit", "audit_return"):
+        for foreign in (False, True):
+            for full in (False, True):
+                with stand() as s:
+                    task = setup(s, stage)
+                    good = s.spec(task, zones="tests/unit.py" if full else "app/core.py", budget=30)
+                    bad = s.spec(task, zones="skills/spec-authoring.md", budget=49)
+                    s.commit_docs(task, {"SPEC.md": good if foreign else bad}, "редакция ссылки")
+                    disk = s.root / "tasks" / task
+                    disk.mkdir(parents=True, exist_ok=True)
+                    (disk / "SPEC.md").write_text(bad if foreign else good)
+                    for name in ("TZ.md", "ANSWER-1.md"):
+                        text = s.ref_text(task, name)
+                        if text is not None:
+                            (disk / name).write_text(text)
+                    with mock.patch.object(artifact_source, "resolve", return_value=(s.ref(task), foreign)), mock.patch.object(gitcmd, "on_foreign_branch", return_value=foreign):
+                        store.record_fixation(store.db(), task)
+                        n = len(entries(s, task))
+                        out = invoke(s, task, stage)
+                        assert s.state(task) == "spec_audit", out
+                        assert len(entries(s, task)) == n + 1
+                        entry = spec_audit.entry(store.db(), task)
+                        signals = spec_audit.signals(good, yamlmini.frontmatter(good), "", [])
+                        assert entry == dict(sha=spec_audit.blob_sha(good), signals="; ".join(signals) if signals else "нет", full=full), entry
+                        assert entry["sha"] != spec_audit.blob_sha(bad)
+                        assert "skills/spec-authoring.md" not in entry["signals"]
+                        print("SOURCE", stage, "ref" if foreign else "disk", "full" if full else "short", "PASS", entry["sha"])
+
+
+def schema_matrix():
+    for version in (3, 4, 5):
+        for stage in STAGES:
+            with stand() as s:
+                task = setup(s, stage)
+                text = s.spec(task).replace("schema_version: 5", f"schema_version: {version}").replace("zones: app/core.py\n", "")
+                s.commit_docs(task, {"SPEC.md": text}, "схема без зон")
+                before = dict(s.row(task))
+                count = len(s.steps(task))
+                out = invoke(s, task, stage)
+                if version == 3:
+                    assert s.state(task) == STAGES[stage][2], out
+                else:
+                    assert dict(s.row(task)) == before, out
+                    new = [r for r in s.steps(task)[count:] if r["actor"] != "lease"]
+                    assert len(new) == 1, new
+                    assert json.loads(new[0]["detail"])["reason_code"] == "empty_zones", out
+                print("SCHEMA", version, stage, "PASS")
+
+
+def fixation_matrix():
+    for obstacle in ("fail", "paths", "answer", "unanswered", "a2_gate", "a2_return"):
+        if len(sys.argv) > 2 and obstacle not in sys.argv[2:]:
+            continue
+        for explicit in (False, True):
+            with stand() as s:
+                stage = "audit_return" if obstacle in ("answer", "unanswered", "a2_return") else "spec_approve"
+                task = setup(s, stage)
+                if obstacle == "answer":
+                    store.update_task(store.db(), task, answer_baseline=1)
+                if obstacle == "unanswered":
+                    store.update_task(store.db(), task, answer_baseline=None)
+                    store.journal(store.db(), task, "operator", fsm.ANSWER_CREATED_ACTION_PREFIX, "старый ответ")
+                    store.journal(store.db(), task, "fsm", "state -> escalated", "нужен ответ роли")
+                    store.journal(store.db(), task, "fsm", fsm.ARTIFACT_ESCALATION_ROLE_STEP_MARKER, "вопрос роли")
+                if obstacle == "fail":
+                    store.journal(store.db(), task, "fsm", spec_audit.VERDICT_ACTION, "вердикт fail")
+                old = s.row(task)["fixed_sha"]
+                text = s.spec(task, zones="skills/spec-authoring.md")
+                if obstacle == "paths":
+                    path = s.root / "app" / "unlisted.py"
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text("# fixture\n")
+                    text = text.replace("Требование фикстуры", "Другой путь app/unlisted.py. Требование фикстуры")
+                s.commit_docs(task, {"SPEC.md": text}, "новая непринятая голова")
+                current = s.ref_head(task)
+                assert current != old
+                store.update_task(store.db(), task, fixed_sha=old)
+                before = dict(s.row(task))
+                count = len(s.steps(task))
+                out = invoke(s, task, stage, **({"sha": current} if explicit else {}))
+                expected = dict(before)
+                if explicit and not obstacle.startswith("a2"):
+                    expected["fixed_sha"] = current
+                assert dict(s.row(task)) == expected, (obstacle, explicit, out)
+                new = [r for r in s.steps(task)[count:] if r["actor"] != "lease"]
+                accepted = [r for r in new if r["action"] == fixation.LEGITIMIZED_ACTION]
+                assert len(accepted) == int(explicit and not obstacle.startswith("a2")), [dict(r) for r in new]
+                if explicit and obstacle.startswith("a2"):
+                    assert len(new) == 1
+                    assert json.loads(new[0]["detail"])["reason_code"] == "protected_direct"
+                if explicit and obstacle == "unanswered":
+                    assert any(r["action"] == fsm.APPROVE_NO_ANSWER_REFUSED_ACTION for r in new), out
+                print("FIXATION", obstacle, "explicit" if explicit else "implicit", "PASS")
+
+
+def repair_matrix():
+    profile = dict(target="artel", canary=False, route_available=False, protected_paths=["skills/"])
+    spec = "---\nschema_version: 5\n---\n"
+    base = dict(command="advance", state="spec_writing", next_state="spec_audit", role="analyst")
+    for tz, code, owner in (
+        ("Зоны: app/core.py\nПриложением: skills/spec-authoring.md", "empty_zones", "чинит роль"),
+        ("Приложением: skills/spec-authoring.md", "route_unavailable", "чинит Оператор"),
+        ("Зоны: skills/spec-authoring.md\nПриложением: skills/spec-authoring.md", "route_unavailable", "чинит Оператор"),
+    ):
+        result = plan_route.spec_zone_decision(spec, profile, dict(base, tz_text=tz))
+        assert (result["reason_code"], result["owner"]) == (code, owner), result
+        print("REPAIR", code, owner, "PASS")
+
+def auto_matrix():
+    for repair in (True, False):
+        with stand() as s:
+            task = s.new_task(tz="Зоны: app/core.py\nПриложением: skills/spec-authoring.md")
+            text = s.spec(task).replace("zones: app/core.py\n", "")
+            s.commit_docs(task, {"SPEC.md": text}, "прямые зоны пропущены")
+            calls = []
+            limits = (config.AUTO_MAX_STEPS, config.AUTO_STALL_STEPS_LIMIT, config.SPEC_AUDIT_FAIL_RETURNS)
+            def role_step(tid, session_id=None):
+                role = runner.step_role(s.row(tid))
+                calls.append(role)
+                assert calls.count("analyst") <= 1
+                if role == "analyst" and repair:
+                    fixed = text.replace("schema_version: 5", "schema_version: 5\nzones: app/core.py")
+                    s.commit_docs(task, {"SPEC.md": fixed}, "зоны восстановлены")
+                elif role == "spec_auditor":
+                    s.set_state(task, "spec_gate")
+                store.journal(store.db(), task, role, "agent run finished", "rc=0")
+            with mock.patch.object(runner, "cmd_run", side_effect=role_step), patch_pult_sleep(lambda *_: None):
+                out = s.run_cmd(auto.cmd_auto, task)
+            assert calls == (["analyst", "spec_auditor"] if repair else ["analyst"]), (calls, out)
+            assert s.state(task) == ("spec_gate" if repair else "spec_writing"), out
+            assert spec_audit.return_count(store.db(), task) == 0
+            assert limits == (config.AUTO_MAX_STEPS, config.AUTO_STALL_STEPS_LIMIT, config.SPEC_AUDIT_FAIL_RETURNS)
+            print("AUTO", "repaired" if repair else "unchanged", "PASS", calls)
+
+{"sources": source_matrix, "schemas": schema_matrix, "fixation": fixation_matrix, "repair": repair_matrix, "auto": auto_matrix}[sys.argv[1]]()
+```
+
+### Промежуточные результаты возврата
+
+- Три модуля регрессий и tests/test_spec_zone_decision.py: 155 passed, одно падение начальной остановки auto; после уточнения отсутствия первой фиксации/источника повтор единственного упавшего метода — 1 passed. Все 144 закреплённые малые проверки прошли, тесты не менялись.
+- Полная закреплённая планка: `python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py plank-run 01MA10226J2WDFM8F9STPYKBC5` — 47 passed, код 0 (94.51 с). Все пять файлов: adaptations 3, auto 6, commands 11, fresh_inputs 26, legacy 1. Прежние четыре ограничения первого шага сняты автокоммитом пульта; в этом шаге они зелёные.
+- Разовый стенд `sources`: 12/12. Раздельно analyst_submit/manual_audit/audit_return × диск/ссылка × краткий/полный. Выбранный разрешённый текст определяет точный blob SHA, полный список сигналов и глубину; запрещённая другая копия не влияет. Число входов растёт ровно на один. Обратные стороны (выбран запрещённый источник, другая копия разрешена) и недоступность обеих ветвей источника проверены неизменённым test_fresh_inputs.py планки.
+- `schemas`: 15/15. Схема 3 без зон допускается на всех пяти входах, схемы 4 и 5 получают один отказ A2 empty_zones до изменения строки задачи на каждом входе. Guard не изменён.
+- `repair`: 3/3. Две строки ТЗ «Зоны: app/core.py» и «Приложением: skills/spec-authoring.md» дают при пропуске зон empty_zones/«чинит роль»; только приложение либо защищённая прямая зона ТЗ дают route_unavailable/«чинит Оператор».
+- Первый вариант опыта fixation/paths не создавал упомянутый файл в песочнице: прежний guard классифицирует только существующие пути, поэтому он не сработал и команда корректно дошла до A2. Подготовка самостоятельного опыта исправлена созданием app/unlisted.py в изолированной песочнице; код guard и тесты не менялись.
+
+- Разовый `auto`: 2/2. Пропуск app/core.py при явном приложении: исправляющая подмена получает один шаг analyst, затем spec_auditor; неизменяющая — ровно один analyst и остановка spec_writing. Лимиты и счётчик возвратов сохранены.
+- `fixation`: 12/12 контрольных исходов (6 причин × явный/неявный SHA). Для fail, неклассифицированного существующего пути, нехватки обязательного ANSWER и отсутствия ответа на требование шага роли явный SHA сохраняется с одной записью legitimize. Для A2 на spec_gate и возврате SHA остаётся прежним, событие A2 единственное. Без явного SHA первым отказывает прежняя сверка SHA. Подготовка unanswered сначала несла неверное имя события создания ANSWER; исправлена на штатный ANSWER_CREATED_ACTION_PREFIX, код продукта не менялся.
+- Прямой запуск tests/test_refusal_classes.py отдельно дал ошибку сбора: цикл imports fixation → workspace → lease → artifact_branch, обращение к ещё не объявленному FIXATION_AUTHOR_NAME. Новый код проверки зон в стеке ошибки отсутствует; штатная для задачи команда проверяет этот файл вместе со spec_zone_decision, как в предыдущем шаге. Это наблюдение о зависимости сбора от порядка импортов, а не разрешение менять фиксацию или тесты.
+- Запуск прежнего --note по ошибочно названному классу SpecGateNoteTest дал «not found», тесты не исполнялись; повтор использует прежний отбор метода через -k.
+
+- Дополнительно: `python3 -m pytest tests/test_spec_zone_decision.py tests/test_refusal_classes.py -q -p no:cacheprovider -p timeout -o timeout=120 --tb=short` — 147 passed, 16 subtests passed (0.23 с); прежний --note через -k — 1 passed, 24 deselected (2.80 с).
+- Проверка неизменности базового дефекта: из `git archive 82eb81e orchestrator scripts` во временном каталоге выполнен только `python3 -c "from orchestrator import fixation"`, без tests/. Код 1, тот же AttributeError FIXATION_AUTHOR_NAME на artifact_branch.py:413. Это существовавший до A2 цикл импортов, правки его файлов вне зоны задачи не выполнялись.
+- `python3 scripts/codebase_map.py` — успешно; `python3 scripts/plan_appendix_ci.py --check-workflow .github/workflows/ci.yml` — шаг приложений на месте в обоих jobs; `git diff --check` и guard текущего PLAN — успешно.
+
+
+### Итог проверок текущего шага
+
+`python3 -m pytest tests/test_spec_audit_gate.py tests/test_01m4mqagrwmwr0gfdm9086p3td_spec_audit_flow.py tests/test_git_fixation.py tests/test_fsm_spec_gate_path_check.py -q -p no:cacheprovider -p timeout -o timeout=120 --tb=short` — **63 passed, 15 subtests passed**, 378.31 с, код 0. Прогон завершён в переднем плане, менее 10 минут. Незавершённых прогонов нет.
+
+Все запланированные локальные проверки A2 завершены: закреплённая планка 47 passed; малые проверки и классы 147 passed/16 subtests; указанные регрессии трёх модулей прошли с повтором единственного исправленного падения; прежний --note прошёл; дополнительные матрицы 44/44 исхода (12 источников + 15 схем + 12 фиксаций + 3 ответственности + 2 auto). Новых правок tests/ и acceptance_tests/ нет. Мутации уже адаптированных методов повторно исполнила неизменённая планка test_adaptations.py; новых постоянных тестов не добавлено по прямому ограничению возврата.
+
+Фактические места исправлений: orchestrator/fsm.py:1429,1439,1468 (общий профиль и совместимый вход); orchestrator/plan_route.py:73 (обязательность зон и исправимость); orchestrator/fsm_advance.py:222 (отсутствие первого документа); orchestrator/advance_gates/spec_audit.py:146 (проверенный текст входа). Явный SHA на четырёх ранних отказах сохраняется в обработчиках approve, все три вызова record_entry получают тот же проверенный spec_text.
+
+Карта пересоздана, `git diff --check` чист; `python3 scripts/guard.py <каталог документов>/PLAN.md` проходит со статусом escalate. Изменены только четыре файла реализации и docs/codebase-map.md. Мерж, пуш, изменение ссылок задачи и коммит роли не выполнялись; незакоммиченный код оставлен штатному checkpoint пульта. Итоговый статус escalate обусловлен только двумя вопросами ниже, а не красными локальными проверками A2.
+
+## Эскалация
+
+**Вопросы** — одним батчем, в порядке блокирующести:
+
+1. Как завершить обязательную проверку всех частей CI 49983830509? Вариант A: передать в документы задачи сводку всех jobs и точные падения каждой из четырёх частей, чтобы роль сверила их с исправлениями. Вариант B: Оператор сам проверяет все части и фиксирует полный перечень/результат ответом. Дефолт: A; до получения данных не объявлять весь CI проверенным и не ставить ready. Перечисленные в возврате регрессии исправлены и проверены адресно.
+2. Подтвердить вынос существующего цикла импорта fixation в отдельную задачу? Вариант A: отдельная задача, A2 сохраняет текущие границы и тесты. Вариант B: отдельным решением расширить область работ, если самостоятельный импорт является блокером этой поставки. Дефолт: A, в этом шаге чужие файлы и тесты не менять. Отказ воспроизведён на исходном SHA 82eb81e, поэтому A2 его не вводит.
+
+**Контекст** — все конкретные исправления возврата реализованы, включая разрешённый ANSWER-6 перенос проверенной редакции в record_entry. Планка целиком зелёная, разовые матрицы источников, схем, auto и SHA завершены; подробные команды и результаты выше. Прямой gh run view отказал из-за отсутствия авторизации, подключённого GitHub-инструмента нет, публичный API также недоступен. Журнал команды log содержит ход CI и текст возврата, но не итоговую сводку всех jobs. Чтение кодовой базы выявило независимый старый дефект: orchestrator/artifact_branch.py:413 обращается к fixation.FIXATION_AUTHOR_NAME во время цикла fixation → workspace → lease → artifact_branch; та же ошибка на базе. Полный набор tests/ не запускался.
+
+**Блокирует** — только окончательную сдачу ready: обязательная проверка всех частей CI не подтверждена; существующий дефект за пределами A2 требует решения согласно escalation-rules из брифа («обнаружил проблему вне зоны задачи»). Код сохранён, тесты и мандаты не изменены. Самостоятельной авторизации, переноса секретов или изменения окружения для обхода ограничения не выполнялось.
