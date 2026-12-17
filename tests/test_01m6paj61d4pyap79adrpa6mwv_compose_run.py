@@ -32,6 +32,7 @@
 import json
 import os
 import random
+import select
 import shutil
 import signal
 import socket
@@ -135,6 +136,13 @@ def main():
     with open(os.path.join(STATE, "calls.jsonl"), "a", encoding="utf-8") as fh:
         fh.write(json.dumps(record) + "\n")
     act = sc.get("acts", {}).get(sub if kind == "compose" else kind, {})
+    ready_fd = os.environ.pop("ARTEL_TEST_DOCKER_READY_FD", None)
+    if ready_fd is not None:
+        fd = int(ready_fd)
+        try:
+            os.write(fd, b"R")
+        finally:
+            os.close(fd)
     if act.get("hang"):
         os.execv(SLEEP, [SLEEP, "600"])
     if act.get("sleep"):
@@ -254,6 +262,56 @@ def task_id(rng) -> str:
     return "01" + "".join(rng.choices(CROCKFORD, k=24))
 
 
+def await_docker_ready(proc, read_fd):
+    """Подготовка имитатора имеет собственный предел и не является отказом Docker."""
+    deadline = REAL_MONOTONIC() + 5.0
+    own_group = None
+    try:
+        # start_new_session выделил группу этому Popen; PID не служит её именем.
+        if proc.poll() is None:
+            try:
+                own_group = os.getpgid(proc.pid)
+            except (ProcessLookupError, PermissionError):
+                if proc.poll() is None:
+                    raise
+        while True:
+            remaining = deadline - REAL_MONOTONIC()
+            if remaining <= 0:
+                raise RuntimeError("подготовка Docker: нет готовности за 5 с")
+            # Родитель уже закрыл пишущий конец: выход без R даст EOF.
+            # poll после пустого select мог бы обогнать чтение последнего R.
+            readable, _, _ = select.select([read_fd], [], [], remaining)
+            if readable:
+                if os.read(read_fd, 1) == b"R":
+                    return
+                raise RuntimeError("подготовка Docker: выход без готовности")
+    except BaseException:
+        # Конструктор ещё не вернулся продукту: его finally процесс не знает.
+        try:
+            try:
+                if proc.poll() is None:
+                    group = os.getpgid(proc.pid)
+                    if group != own_group or group <= 0 or group == os.getpgrp():
+                        raise RuntimeError("подготовка Docker: процесс вне собственной группы")
+                    if proc.poll() is None:
+                        if os.getpgid(proc.pid) != own_group:
+                            raise RuntimeError("подготовка Docker: группа процесса изменилась")
+                    if proc.poll() is None:
+                        os.killpg(group, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                # Выход между poll и сигналом допустим; отказ живому — ошибка.
+                if proc.poll() is None:
+                    raise
+        finally:
+            try:
+                REAL_POPEN.wait(proc, timeout=5)
+            finally:
+                for stream in (proc.stdin, proc.stdout, proc.stderr):
+                    if stream is not None:
+                        stream.close()
+        raise
+
+
 class Stand:
     """Учебный проект `compose` в дереве песочницы и подменённый `docker`."""
 
@@ -277,6 +335,7 @@ class Stand:
         self.template_text = f"PROBE_{word(rng).upper()}={word(rng)}\n"
         self.up_down = None
         self.procs = []
+        self.prepare_docker = False
         self.raise_in = None
         self.jump_after = None
         self.offset = 0.0
@@ -464,7 +523,26 @@ class Stand:
 
         class SpyPopen(REAL_POPEN):
             def __init__(self, *args, **kwargs):
-                super().__init__(*args, **kwargs)
+                argv = args[0] if args else kwargs.get("args")
+                own = (isinstance(argv, (list, tuple)) and bool(argv)
+                       and Path(argv[0]).resolve() == (stand.bindir / "docker").resolve())
+                if stand.prepare_docker and own:
+                    read_fd, write_fd = os.pipe()
+                    try:
+                        try:
+                            kwargs["env"] = dict(
+                                os.environ if kwargs.get("env") is None else kwargs["env"],
+                                ARTEL_TEST_DOCKER_READY_FD=str(write_fd))
+                            kwargs["pass_fds"] = (*kwargs.get("pass_fds", ()), write_fd)
+                            kwargs["start_new_session"] = True
+                            super().__init__(*args, **kwargs)
+                        finally:
+                            os.close(write_fd)
+                        await_docker_ready(self, read_fd)
+                    finally:
+                        os.close(read_fd)
+                else:
+                    super().__init__(*args, **kwargs)
                 self.spy_timeouts = []
                 argv = args[0] if args else kwargs.get("args")
                 self.spy_argv = [str(a) for a in argv] \
@@ -893,10 +971,13 @@ def test_ac5_config_failure_refused_without_stand(stand, mode):
     ненулевой код принят за пустую конфигурацию, вывод не JSON проглочен —
     стенд поднимается; после провала `config` зовётся `down` (стенда не
     было).
+    Ловит мутацию: ранний отказ или другая причина config засчитаны вместо заданной.
     """
     st = stand
     profile = st.profile()
-    st.mp.setattr(config, "COMPOSE_CONFIG_TIMEOUT_SEC", 1)
+    st.prepare_docker = True
+    if mode == "hang":
+        st.mp.setattr(config, "COMPOSE_CONFIG_TIMEOUT_SEC", 1)
     act = {"code": {"code": 3, "stderr": f"bad {word(st.rng)}"},
            "not_json": {"stdout": f"services: {word(st.rng)}"},
            "hang": {"hang": True}}[mode]
@@ -909,6 +990,21 @@ def test_ac5_config_failure_refused_without_stand(stand, mode):
     assert "config" in run.refusal, where
     assert not {"up", "run", "down"} & set(st.subs()), f"{where}: {st.subs()}"
     assert elapsed < 30, where
+    calls = st.compose("config")
+    assert len(calls) == 1 and "--no-interpolate" not in calls[0]["argv"], where
+    assert " ".join(calls[0]["argv"]) in run.refusal, where
+    procs = [p for p in st.procs if p.spy_docker and p.spy_argv[1:] == calls[0]["argv"]]
+    assert len(procs) == 1, where
+    limit = procs[0].spy_timeouts[0]
+    if mode == "hang":
+        assert limit == 1, where
+        assert "превысил предел 1 с" in run.refusal, where
+    elif mode == "code":
+        assert limit != 1, where
+        assert "вернул код 3:" in run.refusal and act["stderr"] in run.refusal, where
+    else:
+        assert limit != 1, where
+        assert "не JSON" in run.refusal and act["stdout"] in run.refusal, where
 
 
 def test_ac5_remote_docker_host_refused_before_config(stand):
@@ -1221,6 +1317,7 @@ def test_ac8_hanging_context_inspect_bounded(stand):
     """
     st = stand
     profile = st.profile()
+    st.prepare_docker = True
     st.mp.setattr(config, "COMPOSE_CONFIG_TIMEOUT_SEC", 1)
     st.scenario(acts={"context": {"hang": True}})
     start = REAL_MONOTONIC()
@@ -1230,6 +1327,12 @@ def test_ac8_hanging_context_inspect_bounded(stand):
     assert "context" in st.subs(), f"{where}: {st.subs()}"
     assert run.refusal, where
     assert elapsed < 30, where
+    calls = [c for c in st.calls() if c["kind"] == "context" and c["sub"] == "inspect"]
+    assert len(calls) == 1, where
+    assert " ".join(calls[0]["argv"]) in run.refusal, where
+    assert "превысил предел 1 с" in run.refusal, where
+    procs = [p for p in st.procs if p.spy_docker and p.spy_argv[1:] == calls[0]["argv"]]
+    assert len(procs) == 1 and procs[0].spy_timeouts[0] == 1, where
     assert not {"up", "run"} & set(st.subs()), f"{where}: {st.subs()}"
 
 
