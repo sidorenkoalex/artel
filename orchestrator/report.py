@@ -229,7 +229,14 @@ def spec_decision_labels(text: str) -> dict:
     for decision in parsed:
         labels = []
         valid = True
-        for token in source_fields[decision["number"]].split():
+        # Маска сохраняет пробельные границы и портит затронутый токен:
+        # комментарий не склеивает метку и не отдаёт метки из своего тела.
+        source = re.sub(
+            r"<!--.*?(?:-->|$)",
+            lambda comment: re.sub(r"\S", "\x00", comment.group()),
+            source_fields[decision["number"]], flags=re.DOTALL,
+        )
+        for token in source.split():
             if not token.startswith("["):
                 break
             match = _SPEC_LABEL.fullmatch(token)
