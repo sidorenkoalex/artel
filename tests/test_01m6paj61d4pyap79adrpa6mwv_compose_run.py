@@ -270,25 +270,34 @@ def await_docker_ready(proc, read_fd):
             remaining = deadline - REAL_MONOTONIC()
             if remaining <= 0:
                 raise RuntimeError("подготовка Docker: нет готовности за 5 с")
-            readable, _, _ = select.select([read_fd], [], [], min(remaining, 0.05))
+            # Родитель уже закрыл пишущий конец: выход без R даст EOF.
+            # poll после пустого select мог бы обогнать чтение последнего R.
+            readable, _, _ = select.select([read_fd], [], [], remaining)
             if readable:
                 if os.read(read_fd, 1) == b"R":
                     return
                 raise RuntimeError("подготовка Docker: выход без готовности")
-            if proc.poll() is not None:
-                raise RuntimeError("подготовка Docker: ранний выход без готовности")
     except BaseException:
         # Конструктор ещё не вернулся продукту: его finally процесс не знает.
         try:
-            os.killpg(proc.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-        try:
-            REAL_POPEN.wait(proc, timeout=5)
+            try:
+                if proc.poll() is None:
+                    group = os.getpgid(proc.pid)
+                    if group != proc.pid:
+                        raise RuntimeError("подготовка Docker: процесс вне собственной группы")
+                    if proc.poll() is None:
+                        os.killpg(group, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                # Выход между poll и сигналом допустим; отказ живому — ошибка.
+                if proc.poll() is None:
+                    raise
         finally:
-            for stream in (proc.stdin, proc.stdout, proc.stderr):
-                if stream is not None:
-                    stream.close()
+            try:
+                REAL_POPEN.wait(proc, timeout=5)
+            finally:
+                for stream in (proc.stdin, proc.stdout, proc.stderr):
+                    if stream is not None:
+                        stream.close()
         raise
 
 
