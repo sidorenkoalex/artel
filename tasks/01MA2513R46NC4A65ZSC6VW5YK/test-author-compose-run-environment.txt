@@ -1,0 +1,16 @@
+COMMAND: /Users/al.sidorenko/projects/artel/.artel/venv/bin/python3 -m pytest tests/test_01m6paj61d4pyap79adrpa6mwv_compose_run.py::test_ac8_hanging_context_inspect_bounded -p no:cacheprovider -p timeout -o timeout=120 --tb=short -q
+ELAPSED: 0.722
+EXIT: 1
+E                                                                        [100%]
+==================================== ERRORS ====================================
+__________ ERROR at setup of test_ac8_hanging_context_inspect_bounded __________
+tests/test_01m6paj61d4pyap79adrpa6mwv_compose_run.py:556: in stand
+    st.install_docker()
+tests/test_01m6paj61d4pyap79adrpa6mwv_compose_run.py:395: in install_docker
+    self.sock.bind(str(self.socket_path))
+E   PermissionError: [Errno 1] Operation not permitted
+---------------------------- Captured stdout setup -----------------------------
+зерно: 778315987
+=========================== short test summary info ============================
+ERROR tests/test_01m6paj61d4pyap79adrpa6mwv_compose_run.py::test_ac8_hanging_context_inspect_bounded
+1 error in 0.56s
