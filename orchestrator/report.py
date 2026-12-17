@@ -178,17 +178,58 @@ _SPEC_OPERATOR_STAGES = {
 }
 
 
+def _spec_source_text_fields(text: str) -> dict:
+    """Поля проверенной формы с исходными комментариями и границами токенов."""
+    # Структура совпадает с parse после удаления комментариев, но значения
+    # берём из оригинала: склейка вокруг комментария не создаёт метку.
+    positions = []
+    previous = 0
+    for comment in re.finditer(r"<!--.*?-->", text, re.DOTALL):
+        positions.extend(range(previous, comment.start()))
+        previous = comment.end()
+    positions.extend(range(previous, len(text)))
+    clean = "".join(text[pos] for pos in positions)
+    fields = {}
+    number = None
+    start = None
+    in_section = False
+    offset = 0
+    for line in clean.splitlines(keepends=True):
+        stripped = line.strip()
+        subsection = (stripped == spec_gate_decision.SUBSECTION
+                      or stripped.startswith(spec_gate_decision.SUBSECTION + " "))
+        field = next((name for name in spec_gate_decision.FIELDS
+                      if line.lstrip().startswith(name + ":")), None)
+        boundary = line.startswith("## ") or subsection or field is not None
+        if start is not None and boundary:
+            fields[number] = text[start:positions[offset]]
+            start = None
+        if not in_section:
+            in_section = stripped == spec_gate_decision.SECTION
+        elif line.startswith("## "):
+            break
+        elif subsection:
+            number = int(stripped[len(spec_gate_decision.SUBSECTION):].strip())
+        elif number is not None and field == spec_gate_decision.FIELD_TEXT:
+            start = positions[offset + line.index(":")] + 1
+        offset += len(line)
+    if start is not None:
+        fields[number] = text[start:]
+    return fields
+
+
 def spec_decision_labels(text: str) -> dict:
     """Добровольные причины действующей формы; свободные поля не выходят наружу."""
     try:
         parsed = spec_gate_decision.parse(text)
     except spec_gate_decision.DecisionError:
         return {"known": False, "decisions": []}
+    source_fields = _spec_source_text_fields(text)
     decisions = []
     for decision in parsed:
         labels = []
         valid = True
-        for token in decision["fields"][spec_gate_decision.FIELD_TEXT].split():
+        for token in source_fields[decision["number"]].split():
             if not token.startswith("["):
                 break
             match = _SPEC_LABEL.fullmatch(token)
