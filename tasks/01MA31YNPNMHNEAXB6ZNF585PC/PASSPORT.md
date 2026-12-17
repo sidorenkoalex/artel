@@ -10,3 +10,4 @@
 2026-12-17 22:56:56Z  verifying  actor=fsm
 2026-12-17 23:07:58Z  review  actor=fsm
 2026-12-17 23:10:54Z  acceptance  actor=fsm
+2026-12-17 23:11:25Z  merge_gate  actor=operator
