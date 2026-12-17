@@ -77,3 +77,5 @@ def test_ac7_approve_refuses_before_effects(real_git, monkeypatch, source, stage
         assert_d2_refusal(stand, before, count, with_note, expected)
         assert with_note == output
         assert not any(r["action"] == "указание Оператора на гейте SPEC" for r in stand.rows())
+
+# AC-10: manual — содержательное соответствие свободного текста PLAN контракту, примерам, реальным исходам и границам D3/D4 требует человеческого вердикта; SPEC не задаёт машинно читаемой формы примеров, а проверка слов/заголовков не проверяет их смысл.
