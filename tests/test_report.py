@@ -628,6 +628,26 @@ class MetricsHtmlTest(unittest.TestCase):
         self.assertIn(escape(task), rendered)
 
 
+    def test_early_revision_hex_case_is_same_digest(self):
+        """Регистр шестнадцатеричной записи не меняет SHA текста SPEC.
+
+        Ловит мутацию: сохранение регистра spec_sha вместо нормализации
+        считает одну редакцию двумя подтверждёнными находками.
+        """
+        events = [dict(
+            id=i, task_id="T901", actor="operator", action="approve отклонён",
+            detail=json.dumps(dict(version=1, stage="spec_approve",
+                                   reason_code="green_syntax", spec_sha=sha)),
+        ) for i, sha in enumerate(("ab" * 32, "AB" * 32), 1)]
+        result = report.spec_feedback([dict(id="T901", target="alpha")], events)
+        early = result["projects"]["alpha"]["early"]
+        self.assertEqual(early["raw"], 2)
+        self.assertEqual(early["unique"], 1)
+        self.assertEqual(early["unknown_revision"], 0)
+        self.assertEqual(len(early["reasons"]), 1)
+        self.assertEqual(early["reasons"][0]["unique"], 1)
+
+
 class TileHtmlTest(unittest.TestCase):
 
     def test_non_escalated_task_has_no_escalation_marker(self):
