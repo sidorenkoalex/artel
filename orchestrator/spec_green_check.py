@@ -22,11 +22,16 @@ def _expectation(spec_text: str) -> tuple[set[int] | None, str | None]:
     if match:
         if match.group(1) == "нет":
             return set(), None
-        numbers = [int(n) for n in match.group(1).split(",")]
-        criteria = {int(n) for n in guard.AC_ITEM.findall(
-            guard.section_body(spec_text, "Критерии приёмки"))}
-        if len(numbers) == len(set(numbers)) and set(numbers) <= criteria:
-            return set(numbers), None
+        try:
+            numbers = [int(n) for n in match.group(1).split(",")]
+            criteria = {int(n) for n in guard.AC_ITEM.findall(
+                guard.section_body(spec_text, "Критерии приёмки"))}
+        except ValueError:
+            # Предел преобразования int не должен прерывать диагностику D2.
+            pass
+        else:
+            if len(numbers) == len(set(numbers)) and set(numbers) <= criteria:
+                return set(numbers), None
     return None, (
         "Неверное ожидание зелёных AC: " + " / ".join(lines) + ". "
         "Исправьте единственную строку «Ожидаемые зелёные AC: нет» либо "
