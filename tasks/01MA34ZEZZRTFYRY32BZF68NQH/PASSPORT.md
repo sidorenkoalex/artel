@@ -6,3 +6,4 @@
 2026-12-17 23:31:56Z  spec_audit  actor=fsm
 2026-12-17 23:36:51Z  spec_gate  actor=fsm
 2026-12-17 23:37:00Z  tests_writing  actor=operator
+2026-12-17 23:42:34Z  in_dev  actor=fsm
