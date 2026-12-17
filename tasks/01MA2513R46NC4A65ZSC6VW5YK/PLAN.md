@@ -4,12 +4,16 @@ type: plan
 author_role: developer
 status: escalate
 schema_version: 5
-question: Выполнить внешний прогон исправлений ANSWER-4 на новом автокоммите пульта и вернуть SHA и EXPERIMENT.
+question: Выполнить внешний прогон исправления ANSWER-5 на новом автокоммите пульта и вернуть SHA, полные протоколы и EXPERIMENT.
 ---
 
 # PLAN: Docker Compose — подготовка процесса отдельно от таймаута команды
 
 ## Подход
+
+Текущий результат шага — раздел «Исправление по ANSWER-5» ниже. Результаты
+прежних шагов сохранены как история и не заменяют прогон новой версии.
+
 
 В двух существующих стендах включить для восьми случаев SPEC отдельный pipe
 на каждый запуск собственного Docker. Имитатор пишет подтверждение после
@@ -18,13 +22,22 @@ question: Выполнить внешний прогон исправлений 
 уборки процесса при ошибке — 5 секунд; ошибка подготовки — RuntimeError,
 а не ожидаемый продуктом TimeoutExpired. Свежий pipe исключает повторное
 использование подтверждения, включая совпадение PID. Канал закрывается
-на всех путях, при сбое снимается собственная группа процесса.
+на всех путях, при сбое снимается собственная группа процесса. Её фактический
+PGID сохраняется до ожидания и сверяется перед сигналом; равенство с видимым
+PID не требуется, группа родителя исключается.
 
 Существующие четыре функции усиливаются проверками журнала, точной команды,
 причины отказа и первого переданного communicate таймаута. Для code/not_json
 секундная подстановка снимается; исходные утверждения остаются.
 
 ## Шаги
+
+Возврат ANSWER-5: сохранить фактическую выделенную группу конкретного
+Popen перед ожиданием готовности. При уборке сверить её повторно, исключить
+группу родителя и проверить жизнь перед сигналом. Проверить оба помощника
+малыми моделями PID/PGID, выхода и смены группы, сохранить проверки ANSWER-4.
+Обновить карту и суммы; передать исправленную версию Оператору по ANSWER-5.
+
 
 Возврат ANSWER-4: исправить ожидание R/EOF до абсолютного срока без poll
 между select и чтением; при ошибке проверять живой процесс и принадлежность
@@ -64,7 +77,7 @@ question: Выполнить внешний прогон исправлений 
 
 ## Риски
 
-Ответ ANSWER-4 требует нового внешнего прогона исправленной версии.
+Ответ ANSWER-5 требует нового внешнего прогона исправленной версии.
 Локальные малые проверки расписания и ветвей уборки не удостоверяют
 отсутствие сирот реального опыта; эти свидетельства даст планка Оператора.
 
@@ -274,7 +287,7 @@ python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py plank-run 01MA2
 `python3 scripts/guard.py /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA2513R46NC4A65ZSC6VW5YK/PLAN.md`
 — `GUARD: ок (1 файлов)`, exit 0.
 
-### Актуальная матрица свидетельств
+### Матрица свидетельств шага ANSWER-4
 
 | Свойство | После ANSWER-4 | Что ещё нужно |
 |---|---|---|
@@ -286,7 +299,7 @@ python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py plank-run 01MA2
 | Отрицательные AC-1–AC-3 | Малые проверки не засчитываются как реальные опыты | no_ready, early_exit, old_ready/old_pid, control_foreign/control_plain, unbounded_prepare/wait_completion, earlier/first_for_second/wrong_argv, wrong_cause/code_to_json/json_to_code, limit_two/limit_none |
 | Пределы независимой страховки | Прежние 48 с опыт, 45 с отсечка, 8 с неисправность, 8 с уборка | Фактические elapsed/cleanup_elapsed и emergency, раздельно штатная и аварийная уборка |
 
-### Идентификация исправленной поставки
+### Идентификация поставки шага ANSWER-4
 
 Родительский HEAD — `51a932fd7c5a12190043431a01399eb6c6df5139`.
 Новые изменения оставлены в worktree для штатного автокоммита пульта после
@@ -438,29 +451,289 @@ if __name__ == "__main__":
     unittest.main()
 ```
 
+
+## Исправление по ANSWER-5
+
+Исходный HEAD `8612895a1e1a492c8ca11461ae42254d2bbd9321`; БД перед записью
+артефактов сверена командой `artel.py show`: `in_dev`, ветка задачи верна.
+REVIEW отсутствует. Исходное дерево чистое. Этот шаг меняет только
+`await_docker_ready` в двух файлах зон (paths:223, run:265) и производную карту.
+Существующие тестовые функции, assert и параметры, планка не изменялись.
+
+### Причина возврата и внешние свидетельства прежней версии
+
+ANSWER-5: штатная планка на исходном HEAD — **54 passed, 2 failed / 236.66 с**,
+код pytest 1; оба early_exit прошли. Обычный прогон двух модулей не проводился.
+Прочитан полный `dev2.log` по адресу
+`/Users/al.sidorenko/projects/artel/.artel/docker-ready-20261217/dev2.log`;
+SHA256 `1b1e164bcd095eff526af57521355ef9f25b25ac6bbc0c61eafa45bf38c567e5`.
+Протокол содержит только две строки EXPERIMENT упавших случаев; индивидуальные
+длительности успешных опытов из общей длительности не выводятся.
+
+| Опыт прежней версии | elapsed, с | emergency | before_cleanup | resources_before_cleanup | cleanup_elapsed, с | processes_absent / resources_absent |
+|---|---:|---|---|---|---:|---|
+| paths_config / old_pid | 11.913327958 | false | [32673] | [] | 0.051667834 | true / true |
+| run_hang / old_pid | 11.572162458 | false | [32982] | [] | 0.050314916 | true / true |
+
+`emergency=false` означает возврат проверяемого вызова до watchdog, а не
+исправную уборку стенда: в каждом случае остался один процесс, снятый
+независимой уборкой. Ошибка «процесс вне собственной группы» была перекрыта
+`TimeoutExpired` от wait(5). Эти два опыта не засчитываются зелёными.
+Они имели прежние независимые границы: опыт 48 с, отсечка 45 с,
+намеренная неисправность 8 с, уборка 8 с.
+
+### Изменение и сохранность
+
+1. До ожидания готовности сохраняется реальный `own_group = os.getpgid(proc.pid)`
+   живого конкретного Popen. Его вызов конструктора уже имеет
+   `start_new_session=True`; создание нового сеанса завершено до возврата
+   конструктора. Получение группы не основывается на равенстве PID/PGID.
+2. После ошибки подготовки сигнал разрешён лишь живому Popen, чья текущая
+   группа совпала с сохранённой, положительна и отличается от группы родителя.
+   Непосредственно перед сигналом повторяются getpgid и poll; сменившаяся
+   группа не получает сигнал. Между системными вызовами нет атомарной гарантии,
+   поэтому прежняя обработка выхода между проверкой и сигналом сохраняется.
+3. ProcessLookupError/PermissionError при получении исходной группы допустимы
+   только после подтверждённого выхода. При уборке прежнее правило ошибок
+   живого процесса сохранено. wait(timeout=5) и закрытие потоков остаются во
+   вложенных finally; конструктор закрывает pipe. Ожидание R/EOF до абсолютного
+   срока 5 с и отсутствие poll между select и чтением не изменены.
+4. Защита не зависит от названия опыта, алиаса PID, содержимого планки или
+   конкретных чисел из неё. Новых постоянных тестов и задержек нет. Боевой
+   код, секундный предел исполнения, часы, лимиты CI не менялись.
+
+Матрица сохранности выше действует: весь diff этого шага — только помощники
+и карта, ни одна прежняя тестовая функция не затронута. К двум её строкам
+добавляются свидетельства:
+
+| Свойство | Проверка исправления ANSWER-5 | Ограничение свидетельства |
+|---|---|---|
+| Уборка своего запуска при PID ≠ PGID | Малые проверки обоих помощников проходят; прежние помощники красные | Реальные old_pid требуют внешней планки |
+| Запрет сигнала родителю и другой группе | parent_group, invalid_group, changed_group, changed_before_signal | Модель системных вызовов |
+| early_exit и finally | exited, exit_at_capture, exit_at_cleanup, exit_before_signal; ошибки сигнала и wait | Реальный early_exit предстоит повторить новой версии |
+| Готовность и предел | ready, ready_after_empty, deadline | Проверка помощника без дочерних процессов |
+| Прежние assert, argv, секунды и уборка paths | 22 существующих варианта зелёные; AC-5 зелёный | Не заменяет задержанные копии и compose_run |
+
+### Проверки этого шага
+
+Разовые малые проверки не запускают процессы, Docker, bind или ps.
+Полный воспроизводимый текст сохранён ниже; постоянный набор не расширяется.
+
+```sh
+python3 /tmp/artel-docker-ready-answer5-check.py -v
+python3 /tmp/artel-docker-ready-answer5-check.py --baseline ReadyChecks.test_aliased_pid_cleanup -v
+```
+
+Первая команда: **3 tests, OK / 0.012 с**, exit 0: 18 режимов каждого из
+двух стендов, всего 36 случаев. Вторая подставляет в память отдельного
+интерпретатора прежний помощник из исходного HEAD: **1 test, failures=2 /
+0.002 с**, exit 1. В обоих стендах диагностируется запрет собственной группы
+при отличающемся видимом PID. Worktree при красной фазе не менялся.
+
+```sh
+python3 -m pytest tests/test_01m70s13qh8bae8jet84dpza7b_compose_paths.py -k 'env_copy_removed_on_every_exit or second_config_failure_refused_with_argv' -p no:cacheprovider -p timeout -o timeout=120 -q
+python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py plank-run 01MA2513R46NC4A65ZSC6VW5YK test_delivery.py
+```
+
+Первая команда: **22 passed, 123 deselected / 55.69 с**, exit 0.
+Вторая: **1 passed / 0.06 с**, exit 0 по итогу пульта (pytest session 0.08 с).
+`python3 scripts/codebase_map.py` и `git diff --check` — exit 0.
+Недоступные bind/ps и полный набор tests/ не запускались. Новая реальная
+планка и обычный прогон обоих модулей остаются Оператору по ANSWER-5.
+
+Проверка итогового PLAN со статусом escalate:
+`python3 scripts/guard.py /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA2513R46NC4A65ZSC6VW5YK/PLAN.md`
+— `GUARD: ок (1 файлов)`, exit 0.
+
+### Идентификация поставки ANSWER-5
+
+Исходный HEAD выше — родитель будущего автокоммита. Незакоммиченный код
+оставлен пульту; SHA исправленной версии нужно взять после его автокоммита.
+Суммы проверенного рабочего дерева:
+
+| Файл | SHA256 |
+|---|---|
+| `tests/test_01m70s13qh8bae8jet84dpza7b_compose_paths.py` | `3c8f1d8ba882e6d6483caf542b88d8093b2b77d5ee7ea9f28bd47ebfc15ec5e5` |
+| `tests/test_01m6paj61d4pyap79adrpa6mwv_compose_run.py` | `b349f31199cdf6fe5c19b25c86ade52270c9b40b60882354a500c064a377ac0b` |
+| `docs/codebase-map.md` | `bf668e11579d846f7a4e673d7dbd5a1c15ff5c0f64e00126682950b70b72431c` |
+
+### Код разовых малых проверок ANSWER-5
+
+Сохранить следующий блок как `/tmp/artel-docker-ready-answer5-check.py`,
+исполнять из рабочего каталога задачи командами выше. Это документное
+свидетельство, не дополнение зафиксированной планки или постоянного набора.
+
+```python
+"""Разовые малые проверки ANSWER-5: без процессов, bind и ps."""
+import ast
+import importlib
+import io
+import subprocess
+import sys
+import unittest
+from contextlib import ExitStack
+from pathlib import Path
+from unittest.mock import patch
+from types import SimpleNamespace
+
+sys.path.insert(0, str(Path.cwd()))
+MODULES = [importlib.import_module("tests." + name) for name in (
+    "test_01m70s13qh8bae8jet84dpza7b_compose_paths",
+    "test_01m6paj61d4pyap79adrpa6mwv_compose_run",
+)]
+if "--baseline" in sys.argv:
+    sys.argv.remove("--baseline")
+    for module in MODULES:
+        rel = "tests/" + module.__name__.split(".")[-1] + ".py"
+        source = subprocess.check_output([
+            "git", "show", "8612895a1e1a492c8ca11461ae42254d2bbd9321:" + rel
+        ], text=True)
+        node = next(n for n in ast.parse(source).body
+                    if isinstance(n, ast.FunctionDef) and n.name == "await_docker_ready")
+        exec(compile(ast.Module(body=[node], type_ignores=[]), rel, "exec"), module.__dict__)
+
+
+class ReadyChecks(unittest.TestCase):
+    def check_case(self, mode):
+        for module in MODULES:
+            with self.subTest(module=module.__name__, mode=mode), ExitStack() as stack:
+                proc = SimpleNamespace(pid=31415, stdin=io.BytesIO(),
+                                       stdout=io.BytesIO(), stderr=io.BytesIO())
+                state = dict(exited=False, groups=0, selected=0)
+                group_id = 27182 if mode == "alias" else proc.pid
+                if mode == "parent_group":
+                    group_id = 999
+                if mode == "invalid_group":
+                    group_id = 0
+                if mode == "exited":
+                    state["exited"] = True
+                events = []
+
+                def poll():
+                    events.append("poll")
+                    return 3 if state["exited"] else None
+
+                def getgroup(pid):
+                    self.assertEqual(pid, proc.pid)
+                    state["groups"] += 1
+                    events.append("group")
+                    n = state["groups"]
+                    if mode == "exit_at_capture" and n == 1:
+                        state["exited"] = True
+                        raise ProcessLookupError()
+                    if mode == "exit_at_cleanup" and n == 2:
+                        state["exited"] = True
+                        raise ProcessLookupError()
+                    if mode == "exit_before_signal" and n == 3:
+                        state["exited"] = True
+                    if mode == "changed_group" and n >= 2:
+                        return 55555
+                    if mode == "changed_before_signal" and n >= 3:
+                        return 55555
+                    return group_id
+
+                def select_ready(*args):
+                    state["selected"] += 1
+                    if mode == "ready_after_empty" and state["selected"] == 1:
+                        state["exited"] = True
+                        return ([], [], [])
+                    return ([], [], []) if mode == "deadline" else ([7], [], [])
+
+                def kill(group, sig):
+                    events.append("kill")
+                    self.assertEqual(group, group_id)
+                    self.assertEqual(sig, module.signal.SIGKILL)
+                    self.assertFalse(state["exited"])
+                    if mode in ("permission_exit", "lookup_exit"):
+                        state["exited"] = True
+                    if mode.startswith("permission"):
+                        raise PermissionError("signal refused")
+                    if mode.startswith("lookup"):
+                        raise ProcessLookupError("signal refused")
+
+                proc.poll = poll
+                stack.enter_context(patch.object(module.os, "getpgid", side_effect=getgroup))
+                stack.enter_context(patch.object(module.os, "getpgrp", return_value=999))
+                signal_mock = stack.enter_context(patch.object(module.os, "killpg", side_effect=kill))
+                wait = stack.enter_context(patch.object(module.REAL_POPEN, "wait", return_value=0))
+                stack.enter_context(patch.object(module.select, "select", side_effect=select_ready))
+                ready = mode in ("ready", "ready_after_empty")
+                stack.enter_context(patch.object(module.os, "read", return_value=b"R" if ready else b""))
+                stack.enter_context(patch.object(module, "REAL_MONOTONIC",
+                    side_effect=[0, 0, 5.01] if mode == "deadline" else [0, 0, 0]))
+                error, message = RuntimeError, "выход без готовности"
+                if mode in ("parent_group", "invalid_group", "changed_group"):
+                    message = "вне собственной группы"
+                elif mode == "changed_before_signal":
+                    message = "группа процесса изменилась"
+                elif mode == "permission_alive":
+                    error, message = PermissionError, "signal refused"
+                elif mode == "lookup_alive":
+                    error, message = ProcessLookupError, "signal refused"
+                elif mode == "wait_error":
+                    wait.side_effect = subprocess.TimeoutExpired("docker", 5)
+                    error, message = subprocess.TimeoutExpired, "5 seconds"
+                elif mode == "deadline":
+                    message = "нет готовности за 5 с"
+                if ready:
+                    module.await_docker_ready(proc, 7)
+                    wait.assert_not_called()
+                    signal_mock.assert_not_called()
+                    self.assertTrue(all(not s.closed for s in (proc.stdin, proc.stdout, proc.stderr)))
+                    continue
+                with self.assertRaisesRegex(error, message):
+                    module.await_docker_ready(proc, 7)
+                wait.assert_called_once_with(proc, timeout=5)
+                self.assertTrue(all(s.closed for s in (proc.stdin, proc.stdout, proc.stderr)))
+                no_signal = ("exited", "exit_at_capture", "exit_at_cleanup", "exit_before_signal",
+                             "parent_group", "invalid_group", "changed_group", "changed_before_signal")
+                if mode in no_signal:
+                    signal_mock.assert_not_called()
+                else:
+                    signal_mock.assert_called_once_with(group_id, module.signal.SIGKILL)
+                    self.assertEqual(events[events.index("kill") - 1], "poll")
+                if mode == "exited":
+                    self.assertEqual(state["groups"], 0)
+
+    def test_aliased_pid_cleanup(self):
+        """Ловит мутацию: сравнение PGID с видимым PID оставляет своего ребёнка."""
+        self.check_case("alias")
+
+    def test_cleanup_safety(self):
+        """Ловит мутацию: сигнал родительской или сменившейся группе либо вышедшему."""
+        for mode in ("live", "parent_group", "invalid_group", "changed_group",
+                     "changed_before_signal", "exited", "exit_at_capture",
+                     "exit_at_cleanup", "exit_before_signal", "permission_alive",
+                     "lookup_alive", "permission_exit", "lookup_exit", "wait_error"):
+            self.check_case(mode)
+
+    def test_readiness_and_deadline(self):
+        """Ловит мутацию: poll опережает R или снимается предел подготовки."""
+        for mode in ("ready", "ready_after_empty", "deadline"):
+            self.check_case(mode)
+
+
+if __name__ == "__main__":
+    unittest.main()
+```
+
 ## Эскалация
 
-- **Вопросы** — выполнить ли предусмотренный ANSWER-4 внешний прогон
-  исправленной версии на новом автокоммите пульта с суммами из раздела
-  «Идентификация исправленной поставки»? Рекомендуемый ответ: выполнить
-  обе команды ниже, вернуть SHA коммита, коды завершения, полные протоколы
-  и все EXPERIMENT для завершения AC-4. Альтернатива: оставить задачу
-  остановленной до доступной среды. Дефолт при молчании: остановка;
-  локальные малые проверки не заменяют реальную планку и проверку сирот.
-- **Контекст** — обе причины ANSWER-4 исправлены в двух стендах: ожидание
-  R/EOF без гонки poll и уборка с проверкой живой собственной группы,
-  обязательными wait/close. 24 малых случая зелёные; две проверки возврата
-  красные на прежних помощниках. 22 варианта paths зелёные, AC-5 зелёный,
-  карта обновлена. Ограничения bind/ps не обходились; по ANSWER-4 их
-  недоступные прогоны не повторялись. Код оставлен пульту для автокоммита;
-  исходный HEAD не является SHA исправленной версии.
-- **Блокирует** — обычный прогон обоих модулей исправленной версии,
-  все реальные различающие и отрицательные опыты AC-1–AC-3, отдельная
-  проверка штатной/аварийной уборки и отсутствие сирот/ресурсов, завершение
-  свидетельств AC-4 и статус ready. Старые 54 passed / 2 failed не
-  засчитываются как прогон исправленной версии.
+- **Вопросы** — выполнить ли предусмотренный ANSWER-5 внешний прогон новой
+  версии после автокоммита пульта? Рекомендуемый ответ: выполнить обе команды
+  ниже на коммите с указанными суммами, вернуть SHA, коды завершения, полные
+  протоколы и все EXPERIMENT. Альтернатива: остановить задачу до доступной
+  среды. Дефолт при молчании — остановка, локальные модели не заменяют AC-4.
+- **Контекст** — устранено равенство видимого PID и PGID; собственная группа
+  сохраняется до ожидания и сверяется перед сигналом, группа родителя
+  исключается. Защита early_exit, пределы, finally сохранены. 36 малых случаев
+  зелёные, прежний помощник красный для PID/PGID в обоих стендах. 22 варианта
+  paths и AC-5 зелёные. Планка не менялась, ограничения среды не обходились.
+- **Блокирует** — обычный прогон обоих модулей исправленной версии, реальные
+  AC-1–AC-3 с отдельной проверкой штатной/аварийной уборки и завершение AC-4.
+  Нельзя поставить ready по результатам отклонённого HEAD или малых моделей.
 
-Команды Оператору, cwd — тот же worktree после автокоммита пульта:
+Команды Оператору из worktree после автокоммита:
 
 ```sh
 git rev-parse HEAD
@@ -468,10 +741,10 @@ python3 -m pytest tests/test_01m70s13qh8bae8jet84dpza7b_compose_paths.py tests/t
 PYTEST_ADDOPTS=-s python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py plank-run 01MA2513R46NC4A65ZSC6VW5YK
 ```
 
-В протоколе нужны каждый исход восьми случаев с задержкой/без неё,
-отрицательные опыты, source_sha256/copy, elapsed, emergency,
+Нужны результаты всех восьми случаев × 0/1.25 с и отрицательных опытов,
+включая оба old_pid и оба early_exit, source_sha256/copy, elapsed, emergency,
 before_cleanup, resources_before_cleanup, cleanup_elapsed,
-processes_absent/resources_absent. Особое внимание обоим early_exit;
-гонка R/выхода разобрана и воспроизведена малой проверкой выше.
-Пределы независимой страховки 48/45/8/8 с не меняются. Ручную оценку
-полноты AC-4 выполняет Оператор после получения свидетельств.
+processes_absent/resources_absent. Пределы независимой страховки 48/45/8/8 с
+не меняются. Сигнал страховки либо остатки до независимой уборки нельзя
+выдать за исправную уборку стендом. Полноту свидетельств AC-4 оценивает
+Оператор после получения протоколов.
