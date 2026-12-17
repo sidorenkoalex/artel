@@ -81,7 +81,22 @@ def test_ac2_paths_existing_assertions_reject_wrong_stage_and_limit(case, fault)
     Ловит мутацию: существующему тесту хватает любого отказа/уборки либо
     предел 2 с принят за требуемую секунду.
     """
-    rejected(experiment(CODE_ROOT, case, fault=fault))
+    result = experiment(CODE_ROOT, case, fault=fault)
+    rejected(result)
+    if fault == "wrong_argv":
+        mutations = [e for e in result["events"] if e.get("event") == "fault_applied"
+                     and e.get("fault") == "wrong_argv"]
+        assert len(mutations) == 1, ("подмена argv не подтверждена", result)
+        mutation = mutations[0]
+        assert mutation["before"] != mutation["after"], result
+        assert mutation["second_argv"] not in mutation["after"], result
+        assert mutation["first_argv"] in mutation["after"], result
+        failures = [e for e in result["events"] if e.get("event") == "report"
+                    and e["when"] == "call" and e["outcome"] == "failed"]
+        assert any(e.get("assertion") and "argv" in e.get("source", "")
+                   and "refusal" in e.get("source", "")
+                   and mutation["second_argv"] in e["message"]
+                   for e in failures), ("ожидался assertion именно по argv отказа", result)
     preparation_is_separate(CODE_ROOT, "run_context" if case.startswith("run_") else "paths_context")
 
 

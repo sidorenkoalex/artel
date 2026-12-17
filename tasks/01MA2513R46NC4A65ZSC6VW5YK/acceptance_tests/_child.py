@@ -5,7 +5,6 @@
 составляет предмет опыта, а не способ ожидания события тестом.
 """
 import ast
-import dataclasses
 import functools
 import json
 import hashlib
@@ -182,6 +181,33 @@ def pytest_collection_modifyitems(items):
             module.REAL_POPEN = ObservedPopen
 
 
+def wrong_argv(result, calls):
+    """Меняет только refusal реального ReportRun и подтверждает мутацию.
+
+    Ошибка постановки опыта — RuntimeError, чтобы её нельзя было принять
+    за ожидаемый assertion существующего теста о неправильном argv.
+    """
+    from orchestrator.acceptance import ReportRun
+    if not isinstance(result, ReportRun):
+        raise RuntimeError(f"wrong_argv: неожиданный тип {type(result)!r}")
+    first = next((c for c in calls if c.get("key") == "config"), None)
+    second = next((c for c in calls if c.get("key") == "config_ni"), None)
+    if first is None or second is None:
+        raise RuntimeError("wrong_argv: не достигнуты оба config")
+    first_argv, second_argv = " ".join(first["argv"]), " ".join(second["argv"])
+    before = result.refusal
+    if first_argv == second_argv or second_argv not in before:
+        raise RuntimeError("wrong_argv: нет различимого argv второго config в отказе")
+    after = before.replace(second_argv, first_argv)
+    mutated = result._replace(refusal=after)
+    if after == before or second_argv in after or first_argv not in after:
+        raise RuntimeError("wrong_argv: текст отказа не изменился ожидаемым образом")
+    emit("fault_applied", fault="wrong_argv", result_type=type(result).__name__,
+         before=before, after=mutated.refusal, first_argv=first_argv,
+         second_argv=second_argv)
+    return mutated
+
+
 def pytest_runtest_call(item):
     obj = item.funcargs.get("bench") or item.funcargs.get("stand")
     if obj is None:
@@ -220,11 +246,7 @@ def pytest_runtest_call(item):
             emit("run_error", kind=type(exc).__name__, message=str(exc), calls=[{k: v for k, v in c.items() if k not in ("env", "files")} for c in obj.calls()])
             raise
         if CFG["fault"] == "wrong_argv":
-            first = next((c for c in obj.calls() if c.get("key") == "config"), None)
-            second = next((c for c in obj.calls() if c.get("key") == "config_ni"), None)
-            if first is not None and second is not None:
-                result = dataclasses.replace(result, refusal=result.refusal.replace(
-                    " ".join(second["argv"]), " ".join(first["argv"])))
+            result = wrong_argv(result, obj.calls())
         emit("run_result", refusal=result.refusal, calls=[{k: v for k, v in c.items() if k not in ("env", "files")} for c in obj.calls()])
         return result
     setattr(obj, name, observed)
@@ -243,7 +265,8 @@ def pytest_runtest_makereport(item, call):
     if call.excinfo:
         emit("report", when=call.when, outcome="failed",
              assertion=call.excinfo.errisinstance(AssertionError),
-             kind=call.excinfo.typename, message=str(call.excinfo.value))
+             kind=call.excinfo.typename, message=str(call.excinfo.value),
+             source=str(call.excinfo.traceback[-1].statement))
     else:
         emit("report", when=call.when, outcome="passed", assertion=False)
 
@@ -284,7 +307,15 @@ def main():
     threading.Thread(target=parent_lifeline, daemon=True).start()
     original_temp = tempfile.mkdtemp
     def temporary(suffix=None, prefix=None, dir=None):
-        path = original_temp(suffix=suffix, prefix=prefix, dir=CFG["temp"])
+        # Шаблоны sandbox принадлежат его каталогу atexit. Перенос их в
+        # общий temp теряет штатную уборку и создаёт ложный отказ планки.
+        parent = Path(CFG["temp"] if dir is None else os.fsdecode(dir)).resolve()
+        perimeter = Path(CFG["temp"]).resolve()
+        if not parent.is_relative_to(perimeter):
+            # Например, короткий /tmp для Unix-сокета compose_run: как и
+            # раньше, такой внешний запрос остаётся внутри дерева опыта.
+            parent = perimeter
+        path = original_temp(suffix=suffix, prefix=prefix, dir=parent)
         emit("temp", path=str(path))
         return path
     tempfile.mkdtemp = temporary
