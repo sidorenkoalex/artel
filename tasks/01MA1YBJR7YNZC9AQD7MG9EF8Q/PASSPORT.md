@@ -3,3 +3,4 @@
 2026-12-17 12:11:30Z  spec_audit  actor=fsm
 2026-12-17 12:16:38Z  spec_gate  actor=fsm
 2026-12-17 12:17:04Z  tests_writing  actor=operator
+2026-12-17 12:21:10Z  escalated  actor=fsm
