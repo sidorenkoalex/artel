@@ -155,3 +155,21 @@ def test_ac4_range_priority(dash, prefix, context, expected):
     assert isinstance(refusal, str) and refusal.strip()
     assert line in refusal
     assert re.search(r"спис|перечис|пояснен", refusal, re.I), refusal
+
+
+@pytest.mark.parametrize("ending", [".", ";", "!"])
+def test_range_before_punctuation(ending):
+    """Ловит мутацию: конец диапазона требует разделителя green_list и пропускает точку.
+
+    Ограничение позиции относится к первому номеру, который читает
+    green_list; пунктуация после последнего номера диапазон не отменяет.
+    """
+    from orchestrator import spec_green_check
+
+    line = "AC-1–AC-5" + ending
+    text = spec_text("Ожидаемые зелёные AC: 1", line, 6)
+    result = spec_green_check.check(text)
+    assert result["reason_code"] == "green_range"
+    assert result["expected"] == {1}
+    assert result["actual"] == {1} == tests_writing.green_list(text)
+    assert line in result["refusal"]
