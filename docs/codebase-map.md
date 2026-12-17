@@ -1,5 +1,5 @@
 ---
-built_at_sha: 0e9d60d50ff75bf1a3ec6462708b9bc83dc85364
+built_at_sha: bc02be1c1f17c7f317982fd63747c068310b50ca
 ---
 
 # Codebase-map пульта
@@ -10025,6 +10025,7 @@ built_at_sha: 0e9d60d50ff75bf1a3ec6462708b9bc83dc85364
 - `altered`
 - `assert_refused_naming`
 - `assert_teardown`
+- `await_docker_ready`
 - `container_target`
 - `docker_sub`
 - `exclude_lines`
@@ -11197,6 +11198,7 @@ built_at_sha: 0e9d60d50ff75bf1a3ec6462708b9bc83dc85364
 - `assert_proceeds`
 - `assert_refused_before_up`
 - `assert_refused_quiet`
+- `await_docker_ready`
 - `bench`
 - `bypass`
 - `cleanup_case`

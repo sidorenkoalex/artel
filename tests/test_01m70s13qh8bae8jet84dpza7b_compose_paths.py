@@ -38,6 +38,7 @@ import dataclasses
 import json
 import os
 import random
+import select
 import shlex
 import shutil
 import signal
@@ -140,6 +141,13 @@ def main():
     with open(os.path.join(STATE, "calls.jsonl"), "a", encoding="utf-8") as fh:
         fh.write(json.dumps(record) + "\n")
     act = sc.get("acts", {}).get(key, {})
+    ready_fd = os.environ.pop("ARTEL_TEST_DOCKER_READY_FD", None)
+    if ready_fd is not None:
+        fd = int(ready_fd)
+        try:
+            os.write(fd, b"R")
+        finally:
+            os.close(fd)
     if act.get("hang"):
         os.execv(SLEEP, [SLEEP, "600"])
     project = option(opts, "--project-name", "-p")
@@ -212,6 +220,36 @@ def docker_sub(argv) -> str:
     return args[i] if i < len(args) else ""
 
 
+def await_docker_ready(proc, read_fd):
+    """Подготовка имитатора имеет собственный предел и не является отказом Docker."""
+    deadline = REAL_MONOTONIC() + 5.0
+    try:
+        while True:
+            remaining = deadline - REAL_MONOTONIC()
+            if remaining <= 0:
+                raise RuntimeError("подготовка Docker: нет готовности за 5 с")
+            readable, _, _ = select.select([read_fd], [], [], min(remaining, 0.05))
+            if readable:
+                if os.read(read_fd, 1) == b"R":
+                    return
+                raise RuntimeError("подготовка Docker: выход без готовности")
+            if proc.poll() is not None:
+                raise RuntimeError("подготовка Docker: ранний выход без готовности")
+    except BaseException:
+        # Конструктор ещё не вернулся продукту: его finally процесс не знает.
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        try:
+            REAL_POPEN.wait(proc, timeout=5)
+        finally:
+            for stream in (proc.stdin, proc.stdout, proc.stderr):
+                if stream is not None:
+                    stream.close()
+        raise
+
+
 class Bench:
     """Проект `compose` на настоящем git: запись, клон с `origin`, задача и её рабочая копия, подменённый `docker`."""
 
@@ -237,6 +275,7 @@ class Bench:
         self.fields = {}
         self.up_down = None
         self.procs = []
+        self.prepare_docker = False
         self.jump_after = None
         self.offset = 0.0
         self.temp = Path(tempfile.mkdtemp(prefix="artel-cmp-test-")).resolve()
@@ -397,8 +436,28 @@ class Bench:
 
         class SpyPopen(REAL_POPEN):
             def __init__(self, *args, **kwargs):
-                super().__init__(*args, **kwargs)
                 argv = args[0] if args else kwargs.get("args")
+                own = (isinstance(argv, (list, tuple)) and bool(argv)
+                       and Path(argv[0]).resolve() == (bench.bindir / "docker").resolve())
+                if bench.prepare_docker and own:
+                    read_fd, write_fd = os.pipe()
+                    try:
+                        try:
+                            kwargs["env"] = dict(
+                                os.environ if kwargs.get("env") is None else kwargs["env"],
+                                ARTEL_TEST_DOCKER_READY_FD=str(write_fd))
+                            kwargs["pass_fds"] = (*kwargs.get("pass_fds", ()), write_fd)
+                            kwargs["start_new_session"] = True
+                            super().__init__(*args, **kwargs)
+                        finally:
+                            os.close(write_fd)
+                        await_docker_ready(self, read_fd)
+                    finally:
+                        os.close(read_fd)
+                else:
+                    super().__init__(*args, **kwargs)
+                argv = args[0] if args else kwargs.get("args")
+                self.spy_timeouts = []
                 self.spy_argv = [str(a) for a in argv] \
                     if isinstance(argv, (list, tuple)) else [str(argv)]
                 self.spy_docker = bool(self.spy_argv) and \
@@ -406,6 +465,7 @@ class Bench:
                 bench.procs.append(self)
 
             def communicate(self, input=None, timeout=None):
+                self.spy_timeouts.append(timeout)
                 out = super().communicate(input, timeout)
                 self.spy_jump()
                 return out
@@ -992,16 +1052,32 @@ def test_ac4_env_copy_removed_on_every_exit(bench, case):
 
     Ловит мутацию: уборка вписана в ветки возврата по отдельности и
     пропущена у одной из перечисленных.
+    Ловит мутацию: ранний отказ принят за нужный этап либо потерян секундный предел.
     Ловит мутацию: удаление только внутри `try` — отказы между копией и
     подъёмом стенда оставляют копию.
     """
     b = bench
+    b.prepare_docker = case in {"socket_refusal", "config_timeout", "ni_timeout"}
     timeout = cleanup_case(b, case)
     profile = b.profile()
     run = b.run(profile, b.worktree, timeout=timeout)
     where = b.where(case, b.keys(), run.text()[-300:])
     assert b.calls(), f"{where}: прогон не дошёл до docker — копии не было"
     assert not b.env_copy_exists(b.worktree), f"{where}: копия шаблона осталась"
+    stage = {"socket_refusal": "context", "config_timeout": "config",
+             "ni_timeout": "config_ni"}.get(case)
+    if stage is not None:
+        calls = [c for c in b.calls() if c["key"] == stage]
+        assert len(calls) == 1, where
+        call = calls[0]
+        assert call["kind"] == ("context" if stage == "context" else "compose"), where
+        assert call["sub"] == ("inspect" if stage == "context" else "config"), where
+        assert ("--no-interpolate" in call["argv"]) == (stage == "config_ni"), where
+        assert " ".join(call["argv"]) in run.refusal, where
+        assert "превысил предел 1 с" in run.refusal, where
+        procs = [p for p in b.procs if p.spy_docker and p.spy_argv[1:] == call["argv"]]
+        assert len(procs) == 1 and procs[0].spy_timeouts[0] == 1, where
+        assert not {"up", "run", "down"} & set(b.keys()), where
 
 
 # --------------------------------------------------------------- AC-5
@@ -1326,9 +1402,11 @@ def test_ac8_second_config_failure_refused_with_argv(bench, mode):
 
     Ловит мутацию: сбой второго вызова `config` проглочен, прогон идёт
     дальше.
+    Ловит мутацию: таймаут первого config принят за второй, предел увеличен.
     """
     b = bench
     if mode == "timeout":
+        b.prepare_docker = True
         b.mp.setattr(config, "COMPOSE_CONFIG_TIMEOUT_SEC", 1)
     act = {"timeout": {"hang": True}, "code": {"code": 1, "stderr": "boom"},
            "not_json": {"stdout": "not json"}}[mode]
@@ -1341,6 +1419,17 @@ def test_ac8_second_config_failure_refused_with_argv(bench, mode):
     assert_refused_before_up(b, run, where)
     argv = " ".join(second[0]["argv"])
     assert argv in run.refusal, f"{where}: argv {argv!r} не назван"
+    assert len(second) == 1 and "--no-interpolate" in second[0]["argv"], where
+    first = [c for c in b.calls() if c["key"] == "config"]
+    assert len(first) == 1 and "--no-interpolate" not in first[0]["argv"], where
+    if mode == "timeout":
+        assert "превысил предел 1 с" in run.refusal, where
+        procs = [p for p in b.procs if p.spy_docker and p.spy_argv[1:] == second[0]["argv"]]
+        assert len(procs) == 1 and procs[0].spy_timeouts[0] == 1, where
+    elif mode == "code":
+        assert "вернул код 1:" in run.refusal and act["stderr"] in run.refusal, where
+    else:
+        assert "не JSON" in run.refusal and act["stdout"] in run.refusal, where
 
 
 def env_variant(b: Bench, tree: Path, case: str) -> tuple:
