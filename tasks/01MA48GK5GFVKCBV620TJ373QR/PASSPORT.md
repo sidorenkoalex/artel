@@ -2,3 +2,4 @@
 
 2026-12-18 09:45:38Z  escalated  actor=fsm
 2026-12-18 09:46:24Z  spec_writing  actor=operator
+2026-12-18 09:50:43Z  spec_audit  actor=fsm
