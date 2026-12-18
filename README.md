@@ -61,7 +61,7 @@ orchestrator/  модульный пакет FSM-оркестратора + arte
 tests/         инварианты и юнит-тесты оркестратора
 templates/     шаблоны документов ролей и Оператора (назначения ниже)
 skills/        скилы ролей (процедурные знания, подключаются к промптам)
-tasks/<id>/    оставшиеся исторические документы; новые — в refs/artifacts/<id> проекта
+tasks/         в main только .gitkeep; документы — в refs/artifacts/<id> проекта
 docs/          design, roadmap, invariants, adr/, audits/, deferred/, triggers,
                operator-gates, operator-session, retention, reference/, research/, retro/
 scripts/       guard.py — валидатор структуры артефактов; codebase_map.py — карта кода
@@ -71,6 +71,10 @@ roles.yaml     карта исполнителей и слоты токенов
 targets.yaml   целевые проекты: forge, база, токен, no_paths, гейт мержа
 .artel/        локальная БД, логи, области проектов, слой ролей, ТЗ Оператора (tz/)
 ```
+
+Хранение `tasks/<id>/` в main — исторический формат. После уборки этапа 4
+[ADR-0021](docs/adr/0021-project-area-and-immutable-pult.md) документов задач
+там нет; действующие адреса ссылки и дисковой выкладки приведены выше.
 
 Назначения [шаблонов](templates/): SPEC и QUESTIONS (батч вопросов) —
 `analyst`, SPEC-AUDIT — `spec_auditor`, PLAN — `developer`, REVIEW —
