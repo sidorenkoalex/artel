@@ -97,7 +97,7 @@ from pathlib import Path
 from .. import (acceptance, alerts, artifact_branch, brief, canary, ci, coldstart,
                 config, conventions,
                 cycle_hint,
-                fixation, forge, gitcmd, keychain, liveness, merge_lock, models,
+                fixation, forge, gitcmd, keychain, lease, liveness, merge_lock, models,
                 notes, parallel_limit, pool_seal, project_profile,
                 projects, providers, reference_cache,
                 repo_context, roles,
@@ -179,6 +179,7 @@ from .leases import (_STEP_TERMINAL_ACTIONS, _ORPHAN_ACTION_MARKER,
                      _orphaned_start_step, _reconcile_orphaned_step,
                      _last_start_step, _lease_fail_detail, check_leases,
                      check_merge_lock, check_merge_queue)
+from .idle_after_zone import check_idle_after_zone
 from .hung_test_watchdog import (_HUNG_TEST_CMD_RE, _ETIME_RE,
                                  _etime_to_seconds, _running_processes,
                                  _process_cwd, _hung_test_run_task_id,

@@ -243,6 +243,8 @@ def all_checks(conn) -> list[doctor.Check]:
     # 01M4FYTB8QWJNHYCP35K8QC4E3, требование 6) — рядом с сиротами: тот же
     # предмет «в области проектов лежит то, чего там быть не должно».
     checks.append(doctor.check_worktree_db_files())
+    # Наблюдаем журнал до возможного рекона незавершённого шага в check_leases.
+    checks.extend(doctor.check_idle_after_zone(conn))
     checks.extend(doctor.check_leases(conn))
     checks.extend(doctor.check_merge_lock(conn))
     checks.extend(doctor.check_merge_queue(conn))
