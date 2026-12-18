@@ -125,7 +125,8 @@ def test_ac2_unexpected_fields_and_message_address(event, expected):
     ("401", "вход отклонён"),
     ("connection lost", "соединение прервано"),
 ])
-def test_ac2_secrets_never_enter_diagnostic(kind, signal, category):
+@pytest.mark.parametrize("url", ["https://localhost/private", "https://127.0.0.1/private"])
+def test_ac2_secrets_never_enter_diagnostic(kind, signal, category, url):
     """Сообщение и дополнительные поля несут все виды опасного содержимого.
 
     Ловит мутацию: к безопасной категории приписывают исходное сообщение,
@@ -133,7 +134,7 @@ def test_ac2_secrets_never_enter_diagnostic(kind, signal, category):
     """
     assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
     # Маркеры и управляющие символы заданы в AC-2; они не являются признаками.
-    poison = "secret_MARKER_X\nrm marker_file\rhttps://example.invalid/private\x00request_MARKER_Y\x1b[31m"
+    poison = f"secret_MARKER_X\nrm marker_file\r{url}\x00request_MARKER_Y\x1b[31m"
     message = signal + "\n" + poison
     event = {"type": kind, "extra": poison, "metadata": {"secret": poison}}
     if kind == "error":
@@ -145,7 +146,8 @@ def test_ac2_secrets_never_enter_diagnostic(kind, signal, category):
     assert codex.error_diagnostic(event) == f"Codex [{kind}]: {category}\n"
 
 
-def test_ac3_real_parser_stream_reaches_console_and_file():
+@pytest.mark.parametrize("url", ["https://localhost/private", "https://127.0.0.1/private"])
+def test_ac3_real_parser_stream_reaches_console_and_file(url):
     """Две строки JSON проходят настоящий разбор, консоль и временный лог.
 
     Ловит мутацию: подключают лишь error, теряют запись в файл,
@@ -154,7 +156,7 @@ def test_ac3_real_parser_stream_reaches_console_and_file():
     assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
     provider = codex.CodexProvider()
     # Фиксированная пара из AC-3 различает частоту и исчерпанную квоту.
-    poison = "\nsecret_MARKER_X rm marker_file https://example.invalid/private request_MARKER_Y\x00\x1b"
+    poison = f"\nsecret_MARKER_X rm marker_file {url} request_MARKER_Y\x00\x1b"
     events = [
         {"type": "error", "message": "429" + poison, "extra": poison},
         {"type": "turn.failed", "error": {"message": "You've hit your usage limit" + poison}, "extra": poison},
