@@ -1,0 +1,68 @@
+"""Временный pytest-плагин для валидации планки, не реализация задачи.
+
+Для опыта скопирован во временный каталог как idle_validation_plugin.py,
+подключён -p idle_validation_plugin. Вся подмена живёт только в памяти
+процесса pytest. Сам код репозитория не изменяется.
+"""
+import importlib.machinery
+import inspect
+import sys
+import types
+
+
+RULE = '''
+from orchestrator import doctor, lease
+
+def warnings(tasks, steps, live_lease_task_ids):
+    result = []
+    for task in tasks:
+        if task["target"] not in (None, "artel") or task["state"] != "in_dev" or task["paused"]:
+            continue
+        if task["id"] in live_lease_task_ids:
+            continue
+        history = sorted((s for s in steps if s["task_id"] == task["id"]), key=lambda s: s["id"])
+        pending = False
+        candidate = None
+        for step in history:
+            action = step["action"]
+            if action == "agent run started":
+                pending = True
+            elif action in ("agent run finished", "agent run FAILED", "agent run TIMEOUT", "agent run SKIPPED") or "шаг оборван" in action:
+                pending = False
+            if action == "auto остановлен":
+                candidate = step if step["detail"] == "in_dev: потолок ожидания зоны исчерпан" else None
+            elif action in ("auto старт", "agent run started", "цикл оборван") or action.startswith("state -> "):
+                candidate = None
+        if candidate is not None and not pending:
+            detail = (f"{task['id']} (in_dev): auto остановлен — потолок ожидания зоны исчерпан; "
+                      "по журналу и арендам на момент проверки продолжение не обнаружено. "
+                      "Проверьте занятость зоны и примите решение о возобновлении")
+            result.append(dict(task_id=task["id"], status="warn", detail=detail))
+    return result
+
+def check_idle_after_zone(conn):
+    tasks = [dict(row) for row in doctor.store.project_tasks(conn, "artel")]
+    steps = [dict(step) for row in tasks for step in doctor.store.task_steps(conn, row["id"])]
+    live = [row["id"] for row in tasks if lease.is_live(conn, row["id"])]
+    return [doctor.Check("idle-after-zone", item["status"], item["detail"])
+            for item in warnings(tasks, steps, live)]
+'''
+
+
+def pytest_configure(config):
+    from orchestrator import doctor
+    from orchestrator.doctor import cli
+    module_name = "orchestrator.doctor.idle_after_zone"
+    module = types.ModuleType(module_name)
+    module.__spec__ = importlib.machinery.ModuleSpec(module_name, loader=None)
+    exec(compile(RULE, "<validation-rule>", "exec"), module.__dict__)
+    sys.modules[module_name] = module
+    doctor.idle_after_zone = module
+    doctor.check_idle_after_zone = module.check_idle_after_zone
+    # Существующее тело сборки остаётся целиком, добавляется только новая строка.
+    source = inspect.getsource(cli.all_checks)
+    needle = "    checks.extend(doctor.check_zone_waits(conn))"
+    assert needle in source
+    source = source.replace(needle, needle + "\n    checks.extend(doctor.check_idle_after_zone(conn))")
+    exec(compile(source, "<validation-all-checks>", "exec"), cli.__dict__)
+    doctor.all_checks = cli.all_checks
