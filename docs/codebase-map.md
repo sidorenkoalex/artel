@@ -1,5 +1,5 @@
 ---
-built_at_sha: 63f8ce3c13ce03359ccf1e177716b6bad08b005a
+built_at_sha: d9a8ce60946365fe7e786a0641eefe7dde97b29e
 ---
 
 # Codebase-map пульта
