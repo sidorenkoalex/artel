@@ -29,7 +29,9 @@ SPEC.md — документа другой роли — с ветки, имен
 `fsm.py` реэкспортирует его отсюда (AC-5).
 """
 import contextlib
+import json
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -783,6 +785,45 @@ def _doc_only_main_advance(branch: str, base: str, repo_path) -> list | None:
     return main_files
 
 
+def _record_acceptance_pull(conn, task_id, branch, wt, before, base, automatic):
+    """Свидетельство собственной операции, а не доверие произвольной HEAD.
+
+    Кроме родителей проверяется ровно один новый переход reflog своей
+    ветки от снятой до merge головы. Авторазрешение завершает тот же merge
+    командой commit; его результат проходит эту же проверку.
+    """
+    from . import github_adapter, targets
+    ref = "refs/heads/" + branch
+    log = gitcmd.in_repo(wt, "reflog", "show", "-2", "--format=%H%x00%gs", ref)
+    if log is None or log.returncode:
+        return False
+    lines = [line.split("\0", 1) for line in log.stdout.splitlines()]
+    if len(lines) != 2 or any(len(line) != 2 for line in lines):
+        return False
+    head, operation = lines[0]
+    prefix = "commit (merge): " if automatic else f"merge {base}: "
+    if not before or head == before or lines[1][0] != before or not operation.startswith(prefix):
+        return False
+    parents = gitcmd.in_repo(wt, "rev-list", "--parents", "-n", "1", head)
+    current = gitcmd.in_repo(wt, "symbolic-ref", "-q", "HEAD")
+    if (parents is None or parents.returncode or parents.stdout.strip() != f"{head} {before} {base}"
+            or current is None or current.returncode or current.stdout.strip() != ref
+            or gitcmd.head_sha(wt) != head):
+        return False
+    published_before = ""
+    entry = targets.target(config.DEFAULT_TARGET)
+    if github_adapter._publication_destination(wt, entry):
+        observed, error = gitcmd.remote_ref_state(ref, repo=wt)
+        if not error and observed and gitcmd.is_ancestor(observed, before, repo=wt):
+            published_before = observed
+    store.journal(conn, task_id, "orchestrator", github_adapter.ACCEPTANCE_PULL_CREATED,
+                  json.dumps(dict(task=task_id, branch=branch, before=before,
+                                  base=base, head=head,
+                                  repository=gitcmd.url_key(entry.get("url") or ""),
+                                  published_before=published_before), sort_keys=True))
+    return True
+
+
 def evaluate(conn, task_id: str, t, state: str, *, origin_main_source,
             origin_main_sha, read_branch_text_or_refuse,
             repo_path=None, run_plank=True, operator_pull=False,
@@ -882,6 +923,9 @@ def evaluate(conn, task_id: str, t, state: str, *, origin_main_source,
     if not merge_main:
         return Pulled(base)
     project = store.task_target(conn, task_id)
+    witness_required = (state == "acceptance"
+                        and acceptance.acceptance_publication_applies(conn, task_id, "operator"))
+    before = gitcmd.head_sha(wt_path) if witness_required else ""
     merge = _run_merge(conn, wt_path, base, task_id, source_branch, project)
     if merge is None or merge.returncode != 0:
         outcome = _handle_merge_failure(conn, task_id, state, branch,
@@ -891,6 +935,29 @@ def evaluate(conn, task_id: str, t, state: str, *, origin_main_source,
     else:
         gitcmd.journal_pult_commit(conn, task_id, project,
                                    gitcmd.head_sha(wt_path), "подтяжка")
+
+    witness_error = ""
+    if witness_required:
+        from . import targets
+        try:
+            witnessed = _record_acceptance_pull(
+                conn, task_id, branch, wt_path, before, base,
+                automatic=merge is None or merge.returncode != 0)
+        except (OSError, ValueError, subprocess.TimeoutExpired, targets.TargetsError,
+                sqlite3.Error) as exc:
+            witnessed, witness_error = False, f": {exc}"
+    if witness_required and not witnessed:
+        detail = acceptance.acceptance_retry_hint(
+            task_id, gitcmd.head_sha(wt_path), "publication_refused",
+            f"происхождение созданной головы подтяжки не подтверждено{witness_error}; "
+            "нужно восстановить проверяемое свидетельство создания этой версии "
+            "либо штатно подготовить подтверждённую версию ветки")
+        try:
+            store.journal(conn, task_id, "fsm", "подтяжка: свидетельство не получено", detail)
+        except sqlite3.Error as exc:
+            detail += f"; диагностическая запись журнала недоступна: {exc}"
+        print(detail)
+        return Refused(detail)
 
     if not run_plank:
         return Pulled(base)
