@@ -1,0 +1,134 @@
+diff --git a/docs/codebase-map.md b/docs/codebase-map.md
+index 472a1d62b..f8dd557a9 100644
+--- a/docs/codebase-map.md
++++ b/docs/codebase-map.md
+@@ -1,5 +1,5 @@
+ ---
+-built_at_sha: b2b7b398bfad12aca7b60999569b799690653fa8
++built_at_sha: 8ebf7e42ddf35abadf8d6782416a00a2a432e53c
+ ---
+ 
+ # Codebase-map пульта
+diff --git a/orchestrator/canary.py b/orchestrator/canary.py
+index 9a25f0897..001700c25 100644
+--- a/orchestrator/canary.py
++++ b/orchestrator/canary.py
+@@ -1129,6 +1129,22 @@ _CLEANUP_RUN = ContextVar("canary_cleanup_run", default=None)
+ _CLEANUP_SPAWN = ContextVar("canary_cleanup_spawn", default=None)
+ 
+ 
++def _cleanup_registration_path(candidate: Path) -> Path:
++    # Слот адресуется без обхода реестра и вне дерева кандидата. Все Пульты,
++    # убирающие этот временный корень, видят одну и ту же регистрацию.
++    candidate = candidate.resolve()
++    return candidate.with_name(".artel-cleanup-" + candidate.name + ".json")
++
++
++def _cleanup_json_object(pairs):
++    result = {}
++    for key, value in pairs:
++        if key in result:
++            raise ValueError("duplicate cleanup field")
++        result[key] = value
++    return result
++
++
+ def _cleanup_spawn_audit(event, args):
+     # subprocess сообщает событие ДО системного создания. Исключение после
+     # него уже не доказывает отсутствие ребёнка, даже если proc не возвращён.
+@@ -1158,10 +1174,24 @@ class _CleanupRun:
+         identity = {key: self.run[key] for key in ("run_id", "clone", "origin")}
+         data = {"registered_run": identity,
+                 "retained_pair": {**identity, "unconfirmed": True}}
++        encoded = json.dumps(data, ensure_ascii=False)
+         self.record.parent.mkdir(parents=True, exist_ok=True)
+         temporary = self.record.with_suffix(".tmp")
+-        temporary.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
++        temporary.write_text(encoded, encoding="utf-8")
+         temporary.replace(self.record)
++        # Две внешние адресные регистрации остаются доступны даже при
++        # недоступности каталога диагностического реестра outer_root.
++        # Создание обоих слотов обязательно ДО возможного запуска процесса.
++        for key in ("clone", "origin"):
++            slot = _cleanup_registration_path(Path(self.run[key]))
++            try:
++                fd = os.open(slot, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
++            except FileExistsError:
++                if slot.read_text(encoding="utf-8") != encoded:
++                    raise ValueError(f"cleanup registration already exists: {slot}")
++            else:
++                with os.fdopen(fd, "w", encoding="utf-8") as stream:
++                    stream.write(encoded)
+ 
+     @contextmanager
+     def channel(self, env):
+@@ -1201,7 +1231,8 @@ class _CleanupRun:
+         if len(data) > 4096 or not data.endswith(b"\n"):
+             return None
+         try:
+-            message = json.loads(data.decode("utf-8"))
++            message = json.loads(data.decode("utf-8"),
++                                 object_pairs_hook=_cleanup_json_object)
+         except (ValueError, UnicodeError):
+             return None
+         if (not isinstance(message, dict)
+@@ -1215,7 +1246,12 @@ class _CleanupRun:
+         if decision["remove"]:
+             for key in ("clone", "origin"):
+                 shutil.rmtree(self.run[key], ignore_errors=True)
+-            self.record.unlink(missing_ok=True)
++                # Не теряем адресную регистрацию, если rmtree не смог убрать
++                # каталог: ignore_errors не является свидетельством удаления.
++                if not os.path.lexists(self.run[key]):
++                    _cleanup_registration_path(Path(self.run[key])).unlink(missing_ok=True)
++            if not any(os.path.lexists(self.run[key]) for key in ("clone", "origin")):
++                self.record.unlink(missing_ok=True)
+         else:
+             print(f"[canary] безопасная уборка неизвестна (unconfirmed); "
+                   f"удаление запрещено: {self.run['clone']}; {self.run['origin']}; "
+diff --git a/orchestrator/doctor/orphans.py b/orchestrator/doctor/orphans.py
+index 5b75daeac..615bfcaad 100644
+--- a/orchestrator/doctor/orphans.py
++++ b/orchestrator/doctor/orphans.py
+@@ -154,19 +154,33 @@ def cleanup_protected(candidate, registered_run, retained_pair) -> bool:
+ 
+ 
+ def _retained_cleanup_pair(path: Path) -> bool:
+-    # Источник — собственный реестр внешнего пульта. Маркеры внутри
+-    # кандидата никогда не становятся регистрацией запуска.
+-    registry = doctor.config.ROOT / ".artel" / "canary-cleanup"
+-    for entry in registry.glob("*.json"):
++    # Отсутствие адресного слота отличается от недостоверности его чтения.
++    # Слоты публикует запуск вне пары, в том же временном корне; ROOT другого
++    # Пульта и файлы внутри кандидата не участвуют в поиске регистрации.
++    entry = canary._cleanup_registration_path(path)
++    try:
++        record = json.loads(entry.read_text(encoding="utf-8"),
++                            object_pairs_hook=canary._cleanup_json_object)
++    except FileNotFoundError:
++        # Висячая ссылка — повреждённая регистрация, а не отсутствие слота.
+         try:
+-            record = json.loads(entry.read_text(encoding="utf-8"))
+-        except (OSError, ValueError):
+-            continue
++            entry.lstat()
++        except FileNotFoundError:
++            return False
++        except OSError:
++            pass
++    except (OSError, ValueError):
++        pass
++    else:
+         if isinstance(record, dict) and cleanup_protected(
+                 str(path.resolve()), record.get("registered_run"),
+                 record.get("retained_pair")):
+             return True
+-    return False
++    # Повреждение уже опубликованного адресного слота не снимает резерв.
++    # Оно не защищает весь префикс: у обычной сироты своего слота нет.
++    print(f"  [WARN] регистрация безопасной уборки недостоверна: {entry}; "
++          f"удаление запрещено: {path}")
++    return True
+ 
+ 
+ def orphan_temp_dirs() -> list[Path]:

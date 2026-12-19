@@ -1,0 +1,108 @@
+"""Разовый опыт ANSWER-12; не закреплённый тест. Только временные данные."""
+import json
+import os
+from pathlib import Path
+import signal
+import sys
+import tempfile
+from unittest.mock import patch
+sys.path.insert(0, str(Path.cwd()))
+from orchestrator import canary, config, liveness
+from orchestrator.doctor import orphans
+
+signal.alarm(30)
+with tempfile.TemporaryDirectory(prefix="developer-review-") as directory:
+    root = Path(directory).resolve()
+    a, b, tmp = root / "pult-A", root / "pult-B", root / "tmp"
+    for path in (a, b, tmp):
+        path.mkdir()
+    clone, origin, ordinary = (tmp / name for name in
+                              ("artel-canary-A", "artel-canary-origin-A", "artel-canary-C"))
+    for path in (clone, origin, ordinary):
+        path.mkdir()
+        (path / liveness.CANARY_OWNER_MARKER).write_text("0")
+    fake = {"run_id": "foreign", "clone": str(ordinary), "origin": str(ordinary)}
+    (ordinary / "canary-cleanup.json").write_text(json.dumps({
+        "registered_run": fake, "retained_pair": {**fake, "unconfirmed": True}}))
+    attempt = canary._CleanupRun(clone, origin, a)
+    with patch.object(tempfile, "gettempdir", return_value=str(tmp)), patch.object(config, "ROOT", a):
+        before = orphans.orphan_temp_dirs()
+        assert set(before) == {clone, origin, ordinary}
+        attempt.retain()
+        def observe(label):
+            found = orphans.orphan_temp_dirs()
+            selected = []
+            with patch.object(orphans, "_orphan_temp_dirs", return_value=before), patch.object(
+                    orphans.doctor.shutil, "rmtree", side_effect=lambda path, **kw: selected.append(path)):
+                orphans._fix_orphan_temp_dirs()
+            assert set(found) == {ordinary}, (label, found)
+            assert set(selected) == {ordinary}, (label, selected)
+            print(json.dumps({"case": label, "run_id": attempt.run["run_id"],
+                              "search": [str(p) for p in found], "delete": [str(p) for p in selected]}))
+        observe("registered")
+        with patch.object(config, "ROOT", b):
+            observe("other_ROOT")
+        def deny_read(path, operation):
+            mode = path.stat().st_mode & 0o777
+            path.chmod(0)
+            try:
+                try:
+                    operation()
+                except PermissionError:
+                    pass
+                else:
+                    raise AssertionError("chmod did not deny actual operation")
+                observe("chmod:" + str(path.relative_to(root)))
+            finally:
+                path.chmod(mode)
+        deny_read(attempt.record, attempt.record.read_bytes)
+        deny_read(attempt.record.parent, lambda: list(os.scandir(attempt.record.parent)))
+        slots = [canary._cleanup_registration_path(p) for p in (clone, origin)]
+        for slot in slots:
+            deny_read(slot, slot.read_bytes)
+            original = slot.read_bytes()
+            try:
+                for bad in (b"{", b"{}", b'{"registered_run":null,"registered_run":{}}'):
+                    slot.write_bytes(bad)
+                    observe("malformed:" + slot.name + ":" + bad.decode())
+            finally:
+                slot.write_bytes(original)
+        observe("restored")
+        # Реальная уборка C, а не только наблюдение списка rmtree.
+        with patch.object(orphans, "_orphan_temp_dirs", return_value=before):
+            orphans._fix_orphan_temp_dirs()
+        assert clone.is_dir() and origin.is_dir() and not ordinary.exists()
+        print("real cleanup: A/origin retained; C removed")
+    # Все сообщения идут по настоящему своему pipe; повтор составлен в байтах.
+    for field in (None, "final", "role_state", "source_run_id", "run_id", "clone", "origin", "same_final"):
+        run = canary._CleanupRun(clone, origin, a)
+        payload = {"source_run_id": run.run["run_id"],
+                   **{key: run.run[key] for key in ("run_id", "clone", "origin")},
+                   "final": True, "role_state": "never_started"}
+        raw = json.dumps(payload)
+        if field:
+            key = "final" if field == "same_final" else field
+            bad = True if field == "same_final" else False if key == "final" else "foreign"
+            raw = "{" + json.dumps(key) + ":" + json.dumps(bad) + "," + raw[1:]
+        # Освобождение слотов предыдущей подтверждённой модельной попытки
+        # не выполняет doctor и не касается каталогов рабочего Пульта.
+        for path in (clone, origin):
+            canary._cleanup_registration_path(path).unlink(missing_ok=True)
+        env = {}
+        with run.channel(env):
+            run.run["process_state"] = "started"
+            os.write(int(env["ARTEL_CANARY_CLEANUP_FD"]), (raw + "\n").encode())
+        decision = canary.cleanup_decision(run.run, run.confirmation)
+        assert decision["remove"] is (field is None), (field, decision)
+        print(json.dumps({"case": "pipe:" + str(field), "decision": decision}))
+    for path in (clone, origin):
+        canary._cleanup_registration_path(path).unlink(missing_ok=True)
+    # Сохранение ранней уборки: без создания процесса снимаются и слоты.
+    early = canary._CleanupRun(clone, origin, a)
+    early.retain()
+    early.cleanup()
+    assert not clone.exists() and not origin.exists() and not early.record.exists()
+    assert all(not canary._cleanup_registration_path(p).exists() for p in (clone, origin))
+    print("not_started: pair, diagnostic record and address slots removed")
+signal.alarm(0)
+print("PASS: isolated review probes; temporary data removed; no processes created")
