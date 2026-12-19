@@ -1,13 +1,12 @@
 ## Выяснено
-REVIEW iteration 1: changes_requested, одно блокирующее R1-F1. Код 19baa7aab795f20174591eaa80fe5d725e01d8af. Обе фазы выполнены. ANSWER-2 разрешает pull.py; старые тесты не изменены, новый файл test_author 575d8d1b7.
-Настоящий acceptance_suite на real_git/publication_stand: receivepack перенаправляет push из разрешённого A в B; get-url даёт разрешение. A остаётся H0, B становится H1, отказ возникает лишь после отправки. При добавочном uploadpack чтения тоже идут в B, проверка возвращает GREEN и запрашивает job H1 при H0 в A. Временные HOME/origin, только file transport, поверхности и сборщик настоящие; CI и вложенный раннер — штатные дублёры фикстуры. Оба контекста убраны, код не менялся.
-Логи: .artel/logs/suite-run/01MA77JZ0GBENMPP6R9GHVJHM2-review-{receivepack,transport-both,plank,unit}.log в корне Пульта. SHA и карты refs в REVIEW/логах.
+Итерация 2, код 53dba9b7d529139e332c5e875070bf1d3fe1e874, чистое дерево. Пакет прочитан полностью, show подтвердил review. R1-F1 закрыт частично: receivepack, uploadpack, сочетание и ошибка config теперь отказывают до удалённых чтений/отправок/CI. Обычный контроль GREEN, ровно одна отправка H1 и только изменение своей ветки A; B неизменен.
+Независимый опыт GIT_SSH_COMMAND воспроизвёл оставшийся дефект того же класса: запись проекта и origin указывают ssh://fixture.invalid/<путь A>, переменная задаёт локальный SSH-дублёр, исполняющий git-upload-pack/git-receive-pack только B. _publication_destination=True; A остался H0=9618faf09ba1b4972507e0a0f3e0c47b4f528b64, B стал H1=eb4ee0434d7a246bb58b19ad0a72bcc33fbff5f6; один push, job(H1) при A=H0, suite GREEN. Строка задачи acceptance неизменна; переход FSM не исполнялся. Настоящие Git, сборщик и поверхности, CI/раннер — штатные дублёры. Сокеты/сеть не использовались, все контексты убраны, exit 0. gitcmd.git сохраняет GIT_*; новый допуск читает только config/URL.
 
 ## Не сработало
-Штатные зелёные проверки не различают receivepack/uploadpack. Сбоев исполнения или уборки нет.
+Проверка config --list не охватывает команду транспорта из окружения. Адресные тесты зелёные, но этот вход не различают. Ошибок подготовки и уборки опытов нет.
 
 ## Где остановился
-Планка: 38 passed, exit 0. Адресные тесты: 149 passed, 6 subtests passed, exit 0. Полный набор не запускался. REVIEW записан; guard: «GUARD: ок (1 файлов)», exit 0. Рабочее дерево чистое, закреплённые тесты не менялись, дополнительные постоянные тесты не предлагаются.
+97 passed (test_acceptance_branch_publication.py, test_github_adapter.py), exit 0. Пять контрольных опытов и опыт окружения завершились, логи в .artel/logs/suite-run/*review2-{unit,examples,env-transport}.log. Штатный plank-run: 38 passed, exit 0, итог Пульта 73.34 s; выкладка убрана, дерево чистое. REVIEW записан: changes_requested, iteration 2, R1-F1 needs_work; код и тесты не менялись. Guard REVIEW: «GUARD: ок (1 файлов)», exit 0.
 
 ## Чего не хватило
-Точный контракт транспортной конфигурации Git не раскрывается get-url. Для опыта адресно прочитаны gitcmd и setup/cleanup real_git; причина в R1-F1.
+Для проверки транспорта потребовались точечные github_adapter.py, gitcmd.git/in_repo, real_git/publication_stand и их уборка. Список ключей Git не описывает всё окружение запуска транспорта.
