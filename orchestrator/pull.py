@@ -791,7 +791,7 @@ def _record_acceptance_pull(conn, task_id, branch, wt, before, base, automatic):
     ветки от снятой до merge головы. Авторазрешение завершает тот же merge
     командой commit; его результат проходит эту же проверку.
     """
-    from . import github_adapter
+    from . import github_adapter, targets
     ref = "refs/heads/" + branch
     log = gitcmd.in_repo(wt, "reflog", "show", "-2", "--format=%H%x00%gs", ref)
     if log is None or log.returncode:
@@ -809,9 +809,17 @@ def _record_acceptance_pull(conn, task_id, branch, wt, before, base, automatic):
             or current is None or current.returncode or current.stdout.strip() != ref
             or gitcmd.head_sha(wt) != head):
         return False
+    published_before = ""
+    entry = targets.target(config.DEFAULT_TARGET)
+    if github_adapter._publication_destination(wt, entry):
+        observed, error = gitcmd.remote_ref_state(ref, repo=wt)
+        if not error and observed and gitcmd.is_ancestor(observed, before, repo=wt):
+            published_before = observed
     store.journal(conn, task_id, "orchestrator", github_adapter.ACCEPTANCE_PULL_CREATED,
                   json.dumps(dict(task=task_id, branch=branch, before=before,
-                                  base=base, head=head), sort_keys=True))
+                                  base=base, head=head,
+                                  repository=gitcmd.url_key(entry.get("url") or ""),
+                                  published_before=published_before), sort_keys=True))
     return True
 
 
@@ -927,11 +935,23 @@ def evaluate(conn, task_id: str, t, state: str, *, origin_main_source,
         gitcmd.journal_pult_commit(conn, task_id, project,
                                    gitcmd.head_sha(wt_path), "подтяжка")
 
-    if witness_required and not _record_acceptance_pull(
-            conn, task_id, branch, wt_path, before, base,
-            automatic=merge is None or merge.returncode != 0):
-        detail = "происхождение созданной головы подтяжки не подтверждено"
+    witness_error = ""
+    if witness_required:
+        from . import targets
+        try:
+            witnessed = _record_acceptance_pull(
+                conn, task_id, branch, wt_path, before, base,
+                automatic=merge is None or merge.returncode != 0)
+        except (OSError, ValueError, subprocess.TimeoutExpired, targets.TargetsError) as exc:
+            witnessed, witness_error = False, f": {exc}"
+    if witness_required and not witnessed:
+        detail = acceptance.acceptance_retry_hint(
+            task_id, gitcmd.head_sha(wt_path), "publication_refused",
+            f"происхождение созданной головы подтяжки не подтверждено{witness_error}; "
+            "нужно восстановить проверяемое свидетельство создания этой версии "
+            "либо штатно подготовить подтверждённую версию ветки")
         store.journal(conn, task_id, "fsm", "подтяжка: свидетельство не получено", detail)
+        print(detail)
         return Refused(detail)
 
     if not run_plank:

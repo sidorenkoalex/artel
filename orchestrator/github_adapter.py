@@ -102,19 +102,22 @@ def _publication_source(repo, wt, branch: str, sha: str) -> bool:
 
 
 def _publication_changes(conn, task_id: str, branch: str, sha: str, repo,
-                         remote: str, base: str) -> bool:
+                         remote: str, base: str, destination: str) -> bool:
     """Проверяется каждый исходящий коммит, включая родителей фиксированной вершины.
 
     Автор, сообщение, WIP и одно лишь наличие родителей не дают доверия.
     У каждого перехода проверяются сохранённые родители и точный объект.
     """
-    anchors, merges, unchecked = set(), {}, set()
+    created, merges, published, unchecked = set(), {}, set(), set()
     for row in store.task_steps(conn, task_id):
-        if row["action"] == "sha зафиксирован" and row["actor"] == "fsm":
-            detail = row["detail"] or ""
-            match = re.search(r"(?:^|, )код=([0-9a-f]{40,64})(?:,|$)", detail)
-            if match and "target=artel," in detail and "чисто=True," in detail:
-                anchors.add(match[1])
+        if row["actor"] == "orchestrator" and row["action"] in (
+                "код закоммичен пультом за роль",
+                "долгоживущие тесты закоммичены пультом за роль"):
+            # Эти записи появляются только после создания коммита. Фиксация
+            # документов лишь наблюдает HEAD и не свидетельствует о создании.
+            match = re.search(r"\(sha ([0-9a-f]{40,64})\)", row["detail"] or "")
+            if match:
+                created.add(match[1])
         elif row["action"] == "WIP-чекпоинт перед подтяжкой main":
             match = re.search(r"\(sha ([0-9a-f]{40,64})\)", row["detail"] or "")
             if match:
@@ -130,10 +133,17 @@ def _publication_changes(conn, task_id: str, branch: str, sha: str, repo,
                             and re.fullmatch(r"[0-9a-f]{40,64}", record[key])
                             for key in ("head", "before", "base"))):
                 merges[record.get("head")] = record
+                observed = record.get("published_before")
+                if (isinstance(observed, str)
+                        and re.fullmatch(r"[0-9a-f]{40,64}", observed)
+                        and record.get("repository") == gitcmd.url_key(destination)):
+                    published.add(observed)
     remote_base, error = gitcmd.remote_ref_state("refs/heads/" + base, repo=repo)
     if error or not remote_base:
         return False
-    excluded = [remote_base] + ([remote] if remote else [])
+    # Ранее наблюдавшаяся на допустимом origin граница нужна и после
+    # удаления удалённой ветки. Она не подтверждает ни merge, ни U над ней.
+    excluded = [remote_base, *sorted(published)] + ([remote] if remote else [])
     outgoing = _publication_read(repo, "rev-list", "--parents", sha, "--not", *excluded)
     if outgoing is None:
         return False
@@ -141,7 +151,7 @@ def _publication_changes(conn, task_id: str, branch: str, sha: str, repo,
         commit, *parents = line.split()
         if commit in unchecked:
             return False
-        if commit in anchors:
+        if commit in created and len(parents) == 1:
             continue
         record = merges.get(commit)
         if record is None or parents != [record["before"], record["base"]]:
@@ -193,7 +203,8 @@ def publish_acceptance_head(conn, task_id: str, branch: str, expected: str,
                  allowed_source=_publication_source(repo, wt, branch, expected),
                  allowed_destination=allowed,
                  confirmed_changes=(remote == expected or (allowed and not error and _publication_changes(
-                     conn, task_id, branch, expected, repo, remote, entry.get("base") or config.MAIN_BRANCH))),
+                     conn, task_id, branch, expected, repo, remote,
+                     entry.get("base") or config.MAIN_BRANCH, entry["url"]))),
                  fast_forward=bool(remote and gitcmd.is_ancestor(remote, expected, repo=repo)),
                  precheck_reason="")
     decision = acceptance_publication_decision(facts)

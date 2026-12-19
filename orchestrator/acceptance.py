@@ -5360,16 +5360,43 @@ def _publication_plank(conn, task_id, root, branch, repo, expected) -> str:
     from . import yamlmini
     meta = yamlmini.frontmatter(spec) or {}
     try:
+        revision = _docs_revision(task_id, source)
+        if not revision:
+            return "планка текущей головы не подтверждена: ревизия документов не прочитана"
+        prefix = f"tasks/{task_id}/acceptance_tests/"
+        paths = artifact_branch.ls_tree(task_id, revision, prefix.rstrip("/"))
+        if paths is None:
+            return "планка текущей головы не подтверждена: перечень файлов не прочитан"
+        texts = artifact_branch.read_files(task_id, revision, paths)
+        if (set(texts) != set(paths) or any(
+                not rel.startswith(prefix) or not isinstance(texts[rel], str)
+                for rel in paths)):
+            return "планка текущей головы не подтверждена: комплект файлов прочитан не полностью"
+        files = {rel[len(prefix):]: texts[rel] for rel in paths}
         own = task_own_profile(conn, task_id)
         kwargs = {"command": own} if own is not None else {}
-        with plank_in_code_copy(task_id, source, root) as tdir:
-            if not (tdir / "acceptance_tests").is_dir() and not selected:
-                if meta.get("skip_tests") or not guard.requires_ac_markup(meta):
-                    return ""
-                return "планка текущей головы не найдена"
-            green, tail = run(tdir, cwd=root, extra=selected, **kwargs)
+        # Общая материализация допускает сохранение старой выкладки при сбое.
+        # Для публикации передаём только полностью прочитанный комплект одной
+        # ревизии; отсутствие каталога на диске ничего не доказывает.
+        with plank_in_code_copy(task_id, revision, root, files=files) as tdir:
+            tests_dir = tdir / "acceptance_tests"
+            present = plank_present(tests_dir)
+            plan = _plank_plan(tests_dir, own)
+            if plan.refusal or (present and plan.absent):
+                return "планка текущей головы не подтверждена: " + (
+                    plan.refusal or "обязательная планка не включена в запуск")
+            if not present and not selected:
+                if not (meta.get("skip_tests") or not guard.requires_ac_markup(meta)):
+                    return "планка текущей головы не найдена"
+                green, tail = True, ""
+            else:
+                green, tail = run(tdir, cwd=root, extra=selected, **kwargs)
+                if tail == PLANK_ABSENT_NOTE:
+                    return "планка текущей головы не подтверждена: раннер не исполнил проверки"
         if not green:
             return "планка текущей головы не подтверждена: " + tail
+        if _docs_revision(task_id, source) != revision:
+            return "документы изменились во время проверки планки"
     except (OSError, ValueError, subprocess.TimeoutExpired, targets.TargetsError) as exc:
         return f"планка текущей головы не подтверждена: {exc}"
     ref = "refs/heads/" + branch
@@ -5377,6 +5404,25 @@ def _publication_plank(conn, task_id, root, branch, repo, expected) -> str:
         return "проверяемая голова изменилась во время планки"
     store.journal(conn, task_id, "operator", "приёмка: планка головы подтверждена", expected)
     return ""
+
+
+def _publication_ci_condition(reason: str) -> str:
+    """Ожидание только для узнаваемого отсутствия/исполнения нового CI.
+
+    Сбой доступа старше сообщения «нет задания», которым его оборачивает
+    job_full_suite. Неизвестный отчёт и неоднозначное доказательство PLAN
+    не становятся ожиданием первого прогона.
+    """
+    text = reason.lower()
+    unavailable = any(word in text for word in (
+        "недоступ", "доступ", "api", "ошиб", "не прочитан", "не разобран", "не ответил"))
+    pending = re.search(
+        r"(?:задание ci|проверки|ci) (?:ожида|ещ[её] не появ|не заверш)|нет check runs|"
+        r"задания ci «[^»]+» нет в конвейере коммита [0-9a-f]+$|"
+        r"исполненных проверок «[^»]+» у коммита 0, ждётся одна|"
+        r"в статусе (?:created|pending|running|queued|in_progress|preparing|scheduled)\b",
+        text)
+    return "ci_pending" if pending and not unavailable else "ci_unavailable"
 
 
 def _acceptance_publication_guard(conn, task_id, root, branch, repo, profile):
@@ -5723,17 +5769,9 @@ def _ci_job_run(conn, root: Path, task_id: str, branch: str, repo: Path,
             if changed:
                 reason = changed
             elif reason:
-                # Неизвестный/неполный отчёт сам не станет годным от ожидания.
-                pending = re.search(
-                    r"ожида|ещ[её] не появ|не найден|не заверш|в статусе "
-                    r"(?:created|pending|running|queued|in_progress|preparing|scheduled)\b",
-                    reason.lower())
-                unavailable = any(word in reason.lower() for word in (
-                    "недоступ", "доступ", "api", "ошиб", "не прочитан", "не разобран"))
-                condition = "ci_pending" if pending and not unavailable else "ci_unavailable"
-                reason = acceptance_retry_hint(task_id, sha, condition, reason)
+                reason = acceptance_retry_hint(task_id, sha, _publication_ci_condition(reason), reason)
     if reason and publication and "artel.py approve" not in reason:
-        reason = acceptance_retry_hint(task_id, sha, "ci_unavailable", reason)
+        reason = acceptance_retry_hint(task_id, sha, _publication_ci_condition(reason), reason)
     if reason:
         reason = " ".join(f"итог задания CI {job} не принят: {reason}".split())
         detail = f"{UNKNOWN_PREFIX}{reason}"
