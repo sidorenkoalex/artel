@@ -10,7 +10,7 @@ schema_version: 5
 
 ## Подход
 
-Добавить строгое распознавание полного ответа CLI и безопасный кэш по инструменту и объявленной команде в `orchestrator/agent_log.py`. Сведения исполнителя форматирует чистая `executor_journal_fields` в `orchestrator/runner.py`; одна подготовленная строка доходит до существующих started и finished. После ANSWER-4 обе фазы получают провайдера уже разрешённой модели; только отсутствие разрешения оставляет однократный выбор провайдера роли. Python/git остаются отдельно помеченными как окружение пульта. Нулеаргументный отпечаток сохраняет контракт и возможность подмены; его ответ Claude можно использовать только с подтверждённой принадлежностью команде и корректным stdout.
+Добавить строгое распознавание полного ответа CLI и безопасный кэш по инструменту и объявленной команде в `orchestrator/agent_log.py`. Сведения исполнителя форматирует чистая `executor_journal_fields` в `orchestrator/runner.py`; одна подготовленная строка доходит до существующих started и finished. Для набора задачи и role_models все фазы получают провайдера готового разрешения; для яруса и отсутствующей модели провайдер роли выбирается однократно. Провайдер модели яруса не заменяет назначенного исполнителя роли (R3-F1). Python/git остаются отдельно помеченными как окружение пульта. Нулеаргументный отпечаток сохраняет контракт и возможность подмены; его ответ Claude можно использовать только с подтверждённой принадлежностью команде и корректным stdout.
 
 ## Шаги
 
@@ -321,3 +321,98 @@ ANSWER-4 уже сохранено пультом. Правка, закрыва�
 за reviewer. Самостоятельного коммита и мержа нет.
 
 Проверка завершения ANSWER-5: `python3 scripts/guard.py <каталог документов задачи>/PLAN.md` — **GUARD: ок (1 файлов)**, rc=0; `git diff --check` — rc=0, `git status --short` пуст.
+
+
+## Доработка R3-F1 (ревью iteration 3)
+
+Исходный HEAD b64d4a14b2d25229f859f0b32b77bfa09bd5f7a2, дерево
+baf90fedc14b0cee4a4d2477f5e7ad1866fc46b0; рабочая копия чистая.
+Команда show подтвердила in_dev и ветку задачи до записи документов.
+
+План исправления: воспроизвести оба назначения Codex при модели через
+ярус Claude на настоящем models.resolve_task_role; ограничить использование
+resolution.provider набором и источником role_models, остальные случаи
+однократно разрешать providers.for_role. Проверить оба входа R3-F1 до/после,
+кратковременный ModelsError после разрешения из ANSWER-4, явный набор
+и обычный Claude. Выполнить тематические проверки и штатный plank-run,
+регенерировать карту, разметить R3-F1 как fixed и проверить артефакты guard.
+
+Влияние: восстанавливается прежний приоритет провайдера роли при ярусе,
+сохраняется единый исполнитель подготовки/запуска/журнала/учёта.
+Меняется только runner и генерируемая карта; тесты, лимиты, предполёт,
+поставщики и models не меняются. Постоянное покрытие принадлежит test_author;
+новые постоянные проверки не добавляются. Контрпример ревью подтверждается
+разовым опытом, как предусмотрено замечанием. Откат — возврат изменения
+runner и регенерация карты.
+
+### Результат R3-F1
+
+`orchestrator/runner.py:1787–1793`: провайдер готового разрешения
+используется только для `step.from_set` либо `source == models.ROLE_MODELS_KEY`.
+Ярус и отсутствие разрешённой модели используют `providers.for_role(role)`
+один раз до подготовки. Этот объект передаётся подготовке, запуску и учёту;
+оба события используют одну подготовленную строку. Комментарий с неверным
+обобщением обо всех разрешениях заменён пояснением разницы источников.
+
+Разовый опыт `PYTHONPATH=. python3 /tmp/artel-r3-f1-probe.py` до правки
+и та же команда с `--fixed` после правки завершились rc=0, каждая менее
+секунды. Исходник сохранён в NOTE-developer.md. По шесть свежих песочниц
+на запуск; неизменённая journal_attempt.__wrapped__ изолирует запуск,
+опрос CLI, учёт и checkpoint. Настоящие roles.provider и providers.for_role;
+для яруса, role_models и Claude также настоящее models.resolve_task_role
+с литеральными входами roles.load, models.load_local и catalog_model.
+Для transient и набора сохранён дублёр готового разрешения фикстуры,
+как в опыте ANSWER-4.
+
+| Вход | До исправления | После исправления |
+|---|---|---|
+| Ярус Claude, role_providers.developer=codex | запуск/опрос/оба события Claude | запуск/опрос/оба события Codex |
+| Ярус Claude, roles.yaml provider=codex | запуск/опрос/оба события Claude | запуск/опрос/оба события Codex |
+| role_models=gpt-6-astra, роль Codex | Codex | Codex |
+| Готовое разрешение Codex, ловушка первого ModelsError после него | Codex, повторного чтения нет | Codex, повторного чтения нет |
+| Явный набор Codex при обычном Claude | Codex | Codex |
+| Обычный Claude с role_models | Claude | Claude |
+
+Все 12 попыток завершились `ok`; проверены модель в argv, ровно один
+started до запуска, один finished после, точные поля исполнителя и версии,
+один опрос собственного CLI и отсутствие чужого. В событиях и stdout нет
+секретных маркеров. Подмены, генератор фикстуры, БД и песочницы закрыты
+ExitStack (tearDown/doCleanups). Реальные CLI провайдеров, сеть и платные
+запуски не использовались. До правки rc=0 подтверждает воспроизведение
+дефекта, а не корректность старой реализации.
+
+Проверки developer на исправленном дереве:
+
+- `python3 -m pytest tests/test_runner_cli_journal.py tests/test_agent_log.py::EnvironmentFingerprintTest tests/test_agent_log.py::CmdRunLoggingTest::test_environment_fingerprint_is_journaled_on_start_and_finish tests/test_agent_log.py::CmdRunLoggingTest::test_missing_git_during_fingerprint_does_not_change_the_step_outcome tests/test_agent_failure.py tests/test_agent_failure_cli_isolation.py tests/test_runner_role_model.py -p no:cacheprovider -p timeout -o timeout=120 -q` — **82 passed, 4 subtests passed in 10.73s**, rc=0.
+- `python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py plank-run 01MA71W2DY0QB6AX8F1D654HT0` — **9 passed in 4.91s**, rc=0; внешний pytest 5.52s. Штатная выкладка после завершения отсутствует.
+- `python3 scripts/codebase_map.py` и `git diff --check` — rc=0.
+
+Среда: darwin, Python 3.13.12, pytest 9.1.1; тесты выполнены в переднем
+плане, timeout=120. Полный набор не запускался. Известный отказ sysctl
+повторно не воспроизводился согласно REVIEW iteration 3; ANSWER-5
+остаётся свидетельством версии b64d4a14, не объявляется новым опытом
+на изменённом runner. Место печати пути, чтение sysctl и лимиты не менялись.
+
+Закреплённые и исторические тесты, планка и помощники не менялись;
+дополнительных постоянных тестов нет, сверка лока для их правки не нужна.
+Действующий лок по ANSWER-4/5: 89e35ae443c2fb2b37b31ecf2c54f35b27b9b36d.
+Хеши тематического теста и планки совпали с ANSWER-5. Регистр REVIEW:
+R3-F1 переведён из open в fixed с описанием исправления; accepted и
+вердикт остаются полномочием reviewer.
+
+Сдаваемая версия — HEAD b64d4a14b2d25229f859f0b32b77bfa09bd5f7a2
+плюс незакоммиченные runner и карта. База полного diff из ревью —
+6165c4ca26ff8d28f2ab20e8557caf2a646b0d25. Приложений PLAN нет.
+
+| Файл | SHA256 сдаваемого содержимого |
+|---|---|
+| orchestrator/runner.py | 3551bc3f35b8fb5468d3735d8e120f66473893ec1d5ce1846e196f48d27d979c |
+| orchestrator/agent_log.py | bb4ce72e089f2ec6685196253bd1d3d74b08664c47b9ac134b6fba77c0862c81 |
+| docs/codebase-map.md | 47c986699f63776841ef4f0dfa593525e1bfe54ed81a343177abb6e4d29704fe |
+| tests/test_runner_cli_journal.py | 305c3021c3ac0b3add286c87ba7bf4ba009c61e4e4c852d82eb0be5383694324 |
+| acceptance_tests/test_ac5_legacy_journal.py | b37f2ce244895d83a822478d9f80dcf6a8868ba0fe74e562900b677459cbf209 |
+
+PLAN сдаётся со status: ready. Код оставлен для автокоммита пульта;
+самостоятельного коммита и мержа нет.
+
+Проверка артефактов R3-F1: `python3 scripts/guard.py <каталог документов>/PLAN.md <каталог документов>/REVIEW.md` — **GUARD: ок (2 файлов)**, rc=0.
