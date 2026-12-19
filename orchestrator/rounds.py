@@ -116,6 +116,8 @@ def _snapshot(task_id: str, steps: list[dict], cutoff_id: int) -> list[dict]:
 
 
 def _completion_cost(rows: list[dict]) -> str:
+    import re
+
     from . import retro
 
     total = Decimal(0)
@@ -125,10 +127,14 @@ def _completion_cost(rows: list[dict]) -> str:
             continue
         finished += 1
         detail = row["detail"] or ""
-        match = retro.COST_RE.search(detail)
-        # Не принимать числовой префикс повреждённой суммы ($2oops/$2.3.4).
-        if (match is None or (match.end() < len(detail)
-                              and detail[match.end()] not in ", \t\r\n")):
+        # runner пишет сумму сразу после rc и номера попытки. Дальше
+        # идёт окружение: его произвольные значения не являются ценой.
+        prefix = re.match(r"rc=-?[0-9]+, попытка [0-9]+/[0-9]+, ", detail)
+        if prefix is None:
+            continue
+        cost_field = detail[prefix.end():].partition(", ")[0]
+        match = retro.COST_RE.fullmatch(cost_field)
+        if match is None:
             continue
         total += Decimal(match[1])
         known += 1
@@ -150,6 +156,7 @@ def _event_explanations(rows: list[dict]):
         action, detail = row["action"], row["detail"] or ""
         event = f"Событие {row['id']}: "
         if (action == SPEC_WRITING_ACTION
+                and row["actor"] == "operator"
                 and detail.startswith(brief.SPEC_GATE_RETURN_PREFIX)):
             parsed = report.spec_decision_labels(
                 detail.removeprefix(brief.SPEC_GATE_RETURN_PREFIX))
