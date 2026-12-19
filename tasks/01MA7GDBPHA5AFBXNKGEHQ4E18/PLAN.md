@@ -58,3 +58,149 @@ AC-8 (живые окна, конкуренция и SIGTERM) по SPEC выпо
 
 ## Предложения системе
 `scripts/guard.py --help` трактуется как имя артефакта и возвращает «файл не найден». Добавить штатную краткую справку CLI; повтор отказа не выполнялся.
+
+## Возврат ANSWER-10: план исправления
+1. Ленивое получение только копий make_copies после открытия окна очередью; готовая очередь не создаёт ресурсов.
+2. Разделение записей попыток по start, завершённость по teardown, приоритет окончательных tests очереди.
+3. Проекция others только непойманных мутаций для итогового passport без изменения сохранённого плана.
+4. Сначала временный план, затем сохранённая сумма, затем публикация; продолжение проверяет сумму временного плана.
+5. Отдельный список остановленных групп и причины неисполненных мутаций.
+Проверки: безопасные одноразовые опыты ANSWER-10, существующие модульные тесты и штатный plank-run. Закреплённые тесты не правятся.
+
+## Выполнение ANSWER-10
+Все пять пунктов исправлены в слое команды orchestrator/measure.py. Исходный HEAD шага: 792b270b78d49cc1a0eb25600a1e4480cfcc199f. Код сдаётся незакоммиченным для штатного checkpoint. Блок правил и исполнителя до разделителя «команда» побайтно совпадает с HEAD; закреплённые тесты, гейты и лимиты не изменены. REVIEW approved предыдущей итерации не редактировался.
+
+- P0: run_queue получает ленивую последовательность Copies. Получение настоящих копий происходит при разворачивании очередью свободных копий после settle и открытия окна. Готовое состояние не открывает окно и не вызывает make_copies/run_job. Каталог результатов больше не может выступить рабочей копией. Для первого запуска окно берётся до создания каталога состояния очередью.
+- P1 исходов: окончательные tests исполнителя имеют приоритет; записи без итогов читаются только после teardown. start отделяет попытки; цена и карта берутся из последней завершённой попытки, без примеси снятой.
+- P1 прочих: итоговый паспорт получает поверхностную проекцию плана с others только для not_caught_by_file; кандидаты сохраняются до фильтра контроля, исходный plan.json не меняется.
+- P1 записи: plan.pending.json записывается полностью, его сумма сохраняется в parameters.json, затем он переименовывается в plan.json. До сохранения суммы временный план не принимается и допускается пересчёт. После сохранения суммы продолжение читает и проверяет временный план, если публикация не успела завершиться. Опубликованный план без суммы и любая порча подтверждённых байтов отклоняются до замка.
+- Отчёт: отдельная таблица остановленных групп и колонка причины у каждой неисполненной мутации; остальные таблицы и JSON заданий сохранены.
+
+Изменяется только внутренняя реализация уже предписанного SPEC поведения команды Оператора. CLI, маршрут роли (отказ), порядок сверки входов, владельцы проверок и публикация через печатаемые doc-commit остаются прежними. Инструкции ролей менять не требуется; это подтверждают модульные проверки диспетчера/границ и штатная планка. Откат правок шага — revert штатного checkpoint; новый формат промежуточного плана предназначен для продолжения этой версией команды.
+
+### Проверки возврата
+31 passed, 1.57 с: python3 -m pytest tests/test_measure.py tests/test_measure_executor.py tests/test_measure_plug.py tests/test_01m5m0kqpv0fj9nsmdcq3xb76w_help_registry.py -p no:cacheprovider -p timeout -o timeout=120.
+Первый plank-run: 16 passed, 1 failed (43.43 с); обнаружен каталог jobs без parameters после отказа занятого замка. Исправлен порядок первого создания каталога. Повтор test_ac7_busy_lock_is_not_released: 1 passed, 21.19 с. Итоговый повтор всей планки записан ниже.
+
+Безопасный одноразовый опыт ниже выполнен через PYTHONPATH=. python3 /tmp/measure-answer10-probe.py, exit 0. Это свидетельство по прямому мандату ANSWER-10, не добавление/правка закреплённых тестов или планки. Исходник сохранён здесь для воспроизводимости; постоянных тестовых функций не добавлено. В опыте очереди run_job полностью подменён, reset_copy и публичные Git-входы запрещены; реальный сброс не выполнялся. Состояние — TemporaryDirectory. Проверены: обрыв до сохранения retry, новый экземпляр, только retry/rest, готовый повтор без ресурсов; две снятые попытки и завершённый повтор, ошибка сбора; кандидат только пойманной мутации; отдельная группа и причина; обрывы после pending, parameters, публикации и отказ на подмену. Первые попытки сценария исправляли только данные дублёров (обязательные поля карты и закрываемый итератор окон); они не выдаются за результат реализации.
+
+Генерация scripts/codebase_map.py выполнена; git diff --check чист. Полный набор tests/ не запускался. Новый живой AC-8 по ANSWER-10 остаётся сессии Оператора на приёмке.
+
+### Воспроизводимый безопасный опыт ANSWER-10
+```python
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest.mock import patch
+from contextlib import ExitStack
+from orchestrator import measure as m
+A,B='tests/test_a.py::a','tests/test_a.py::b'
+def rows(t,done=True,out='passed'):
+ return [dict(kind='start',id=t),dict(kind='stage',id=t,stage='call',outcome=out,duration=2)]+([dict(kind='stage',id=t,stage='teardown',outcome='passed',duration=1)] if done else [])
+def forbidden(*a,**k): raise AssertionError('real Git/reset forbidden')
+class Window:
+ taken_at=0; deadline=10000
+ def clock(self): return 0
+ def close(self): pass
+def measurement(out):
+ args=SimpleNamespace(test_file='tests/test_a.py',wait_lock=0,procs=1,seeds=['s1','s2','s3'],sample_seed=1,no_declared=True)
+ obj=m._Measurement(args,Path('/unused'),'rev',['tests/test_a.py'],out,{},[])
+ obj.mapping=dict(general_order_files=[],tests={A:dict(cost=3,functions=[],python_processes=0,processes=0,outcome=m.PASSED)},outside_tests={},outside_files={})
+ return obj
+with TemporaryDirectory() as temp, ExitStack() as stack:
+ root=Path(temp); calls=[]; copies=[]; windows=[]
+ def window_iter(*a):
+  while True:
+   windows.append(1); yield Window()
+ stack.enter_context(patch.object(m,'lock_windows',window_iter))
+ stack.enter_context(patch.object(m,'make_copies',lambda *a:copies.append(1) or [root/'copy']))
+ for name in ('read','read_env','in_repo','git'): stack.enter_context(patch.object(m.gitcmd,name,forbidden))
+ stack.enter_context(patch.object(m,'reset_copy',forbidden))
+ def run(copy,rev,job,window):
+  assert copy==root/'copy'; calls.append(job.key)
+  if len(calls)==2: raise m.Interrupted(15)
+  records=rows(A,False) if len(calls)==1 else sum((rows(t) for t in job.ids),[])
+  return dict(m.job_status(job.ids,records,len(calls)==1),records=records)
+ stack.enter_context(patch.object(m,'run_job',run))
+ request=([A,B],1,m.SCOPE_FILE,'s1',1,{A:3,B:3},None,False)
+ first=measurement(root/'out')
+ try: first.execute_batch([request])
+ except m.Interrupted: pass
+ else: raise AssertionError('no interruption')
+ assert len(list(first.state.glob('*.status.json')))==1
+ measurement(root/'out').execute_batch([request])
+ assert len(calls)==4 and '~retry' in calls[2] and '~rest' in calls[3]
+ before=(len(calls),len(copies),len(windows)); measurement(root/'out').execute_batch([request])
+ assert before==(len(calls),len(copies),len(windows))
+ print('P0: only retry/rest on fresh instance; complete repeat zero resources')
+r=rows(A,False)+rows(A,False)
+assert m.mutation_outcomes([A],dict(status=m.JOB_DONE,records=r,tests={A:m.TIMEOUT}),[])=={A:m.TIMEOUT}
+assert m._measure_map_rows(r)=={}
+r=rows(A,False,'failed')+rows(A)
+assert m.mutation_outcomes([A],dict(status=m.JOB_DONE,records=r,tests={A:m.PASSED}),[])=={A:m.PASSED}
+assert m._measure_map_rows(r)[A]['cost']==3
+assert m.mutation_outcomes([A],dict(status=m.JOB_COLLECT_ERROR,records=[dict(kind='collect-error',path='tests/test_a.py')],tests={A:m.NOT_RUN}),['tests/test_a.py'])=={A:m.FAILED}
+print('P1: timeout retained; incomplete map excluded; completed retry cost=3; collect-error failed')
+with TemporaryDirectory() as temp,patch.object(m,'lock_windows',lambda *a:(x for x in ())):
+ obj=measurement(Path(temp)); O1,O2='tests/test_o.py::caught','tests/test_o.py::missing'
+ plan=dict(seeds=obj.args.seeds,tests={A:dict(cost=3,functions=[])},mutations={n:dict(tests=[A],kind='mechanical',functions=[],patch='',overlay={}) for n in (1,2)},others={1:[O1],2:[O2]},functions=[],skipped=[])
+ def batch(requests):
+  for ids,num,scope,seed,run,*_ in requests: obj.records.extend(dict(mutation=num,scope=scope,seed=seed,run=run,id=t,outcome=m.PASSED) for t in ids)
+  return [{} for _ in requests]
+ def mutations(plan,numbers,scope,seeds,fit=None):
+  for n in numbers:
+   for seed in seeds:
+    for run in (1,2): obj.records.append(dict(mutation=n,scope=scope,seed=seed,run=run,id=A if scope==m.SCOPE_FILE else O2,outcome=m.FAILED if n==1 else m.PASSED))
+ obj.execute_batch=batch; obj.mutations=mutations
+ _,report=obj.full(plan)
+ assert report['not_caught_by_file']==[2] and report['unfit_others']==[]
+ assert plan['others']=={1:[O1],2:[O2]}
+ report['not_executed']=[2]; obj.details=[dict(mutation=2,scope=m.SCOPE_FILE,seed='s1',run=1,status=m.JOB_STOPPED,group='group-2')]
+ text=m._measure_report(obj,plan,report)
+ assert '| group-2 | остановлено по пределу времени |' in text
+ assert '| 2 |  | mechanical | остановлено по пределу времени |' in text
+ print('P1/report: correct others projection; plan unchanged; explicit group and reason')
+for boundary in ('pending','parameters','published'):
+ with TemporaryDirectory() as temp,ExitStack() as stack:
+  root=Path(temp); out=root/'out'; out.mkdir()
+  stack.enter_context(patch.object(m,'lock_windows',lambda *a:(x for x in ())))
+  stack.enter_context(patch.object(m.runner,'in_role_environment',lambda:False))
+  stack.enter_context(patch.object(m.workspace,'repo',lambda *a:root))
+  stack.enter_context(patch.object(m,'_measure_read',lambda clone,*a,**k:'tests/test_a.py\n' if a[0]=='ls-tree' else 'rev\n'))
+  stack.enter_context(patch.object(m,'_measure_declared',lambda *a:[]))
+  obj=measurement(out)
+  obj.parameters=dict(revision='rev',test_file=obj.args.test_file,seeds=obj.args.seeds,sample_seed=1,per_function=4,declared={},no_declared=True,map_only=False)
+  m._measure_write(out/'map.json',dict(obj.mapping,revision='rev',seed='s1'))
+  obj.parameters['map_sha256']=m._measure_digest(out/'map.json');obj.save_parameters()
+  obj.execute_batch=lambda requests:[{} for _ in requests]
+  plan=dict(tests={A:dict(cost=3,functions=[])},mutations={},others={},seeds=obj.args.seeds); obj.build_plan=lambda *a:plan
+  write=m._measure_write; replace=Path.replace
+  def interrupted_write(path,value):
+   write(path,value)
+   if (boundary=='pending' and Path(path).name=='plan.pending.json') or (boundary=='parameters' and Path(path).name=='parameters.json'): raise m.Interrupted(15)
+  def interrupted_replace(path,target):
+   value=replace(path,target)
+   if boundary=='published' and Path(target).name=='plan.json': raise m.Interrupted(15)
+   return value
+  with patch.object(m,'_measure_write',interrupted_write),patch.object(Path,'replace',interrupted_replace):
+   try: obj.full(None)
+   except m.Interrupted: pass
+   else: raise AssertionError('no interruption')
+  seen=[]
+  class Reached(Exception): pass
+  def full(self,recovered): seen.append(recovered); raise Reached
+  stack.enter_context(patch.object(m._Measurement,'full',full))
+  argv=['tests/test_a.py','--no-declared','--rev','rev','--sample-seed','1','--per-function','4','--out',str(out)]
+  try: m.cmd_measure(argv)
+  except Reached: pass
+  assert len(seen)==1 and (seen[0] is None)==(boundary=='pending')
+  (out/'plan.json').write_text('{}')
+  assert m.cmd_measure(argv)==m.EXIT_REFUSAL and len(seen)==1
+  print('atomic:',boundary,'resumes; altered/unconfirmed plan refused')
+
+```
+
+Наблюдение окружения: `cat` снова отсутствует в PATH (exit 127); доступен `/bin/cat`. Предложение: явно назвать абсолютный путь в описании окружения роли.
+
+### Итог сдачи ANSWER-10
+Штатный итоговый plank-run: **17 passed, 42.26 с**, код 0 (сводка раннера 41.76 с). PLAN ready. Guard: ок. SHA-256 сдаваемого orchestrator/measure.py: `8da504e530989e9a5600ec32f9d5c519c8742bbfed913f5a59b7e4c05aec961d`.
