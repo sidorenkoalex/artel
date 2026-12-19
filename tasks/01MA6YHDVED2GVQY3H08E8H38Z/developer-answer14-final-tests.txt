@@ -1,0 +1,6 @@
+COMMAND ['/Users/al.sidorenko/projects/artel/.artel/venv/bin/python3', '-m', 'pytest', 'tests/test_01m4axpy1py4ps1yafamd47vby_canary_lifecycle.py', 'tests/test_01m3v4zpb6hfdj36mtdaqg5vnt_canary_profile.py', 'tests/test_canary_drive.py', 'tests/test_canary_parallel.py', 'tests/test_01m4beg0003ch0qa1gy0pxat03_clone_marker.py', '-p', 'no:cacheprovider', '-p', 'timeout', '-o', 'timeout=120', '-q', '--tb=short']
+LIMIT 600s
+.....................................................         [100%]
+53 passed, 11 subtests passed in 63.02s (0:01:03)
+
+RC 0

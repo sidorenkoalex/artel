@@ -1,0 +1,29 @@
+COMMAND ['/Users/al.sidorenko/projects/artel/.artel/venv/bin/python3', '-m', 'pytest', 'tests/test_canary_cleanup_contract.py', 'tests/test_01m4axpy1py4ps1yafamd47vby_canary_lifecycle.py', 'tests/test_01m3v4zpb6hfdj36mtdaqg5vnt_canary_profile.py', 'tests/test_canary_drive.py', 'tests/test_canary_parallel.py', 'tests/test_01m4beg0003ch0qa1gy0pxat03_clone_marker.py', '-p', 'no:cacheprovider', '-p', 'timeout', '-o', 'timeout=120', '-q', '--tb=short']
+LIMIT 600s
+........................................................................ [ 56%]
+..F.....................F...............................      [100%]
+=================================== FAILURES ===================================
+___ test_ac3_timeout_retains_pair_across_owner_death_and_stale_doctor_search ___
+tests/test_canary_cleanup_contract.py:511: in test_ac3_timeout_retains_pair_across_owner_death_and_stale_doctor_search
+    searched = _receive(fix_parent)
+               ^^^^^^^^^^^^^^^^^^^^
+tests/test_canary_cleanup_contract.py:200: in _receive
+    raise RuntimeError(event["traceback"])
+E   RuntimeError: Traceback (most recent call last):
+E     File "/Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01MA6YHDVED2GVQY3H08E8H38Z/tests/test_canary_cleanup_contract.py", line 265, in _doctor_process
+E       (tools / name).symlink_to(shutil.which(name))
+E       ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^
+E     File "/Users/al.sidorenko/.pyenv/versions/3.13.12/lib/python3.13/pathlib/_local.py", line 789, in symlink_to
+E       os.symlink(target, self, target_is_directory)
+E       ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   TypeError: symlink: src should be string, bytes or os.PathLike, not NoneType
+_ InterruptedPultTest.test_interrupt_while_waiting_kills_the_clone_process_group _
+tests/test_canary_drive.py:311: in test_interrupt_while_waiting_kills_the_clone_process_group
+    self.assertEqual(len(procs), 1)
+E   AssertionError: 2 != 1
+=========================== short test summary info ============================
+FAILED tests/test_canary_cleanup_contract.py::test_ac3_timeout_retains_pair_across_owner_death_and_stale_doctor_search
+FAILED tests/test_canary_drive.py::InterruptedPultTest::test_interrupt_while_waiting_kills_the_clone_process_group
+2 failed, 126 passed, 11 subtests passed in 64.55s (0:01:04)
+
+RC 1

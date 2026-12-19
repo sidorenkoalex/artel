@@ -1,0 +1,18 @@
+COMMAND ['/Users/al.sidorenko/projects/artel/.artel/venv/bin/python3', '/Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA6YHDVED2GVQY3H08E8H38Z/developer-answer14-wait-probe.txt']
+LIMIT 180s
+Python 3.13.12 (main, Apr  8 2026, 16:40:13) [Clang 16.0.0 (clang-1600.0.26.6)]
+sha256 72313ae2f48acc5a24da32e882acc2e0e9530c97b8982e33f286bf8ac04c2440 orchestrator/canary.py
+sha256 2760c26a73ed1ca6e5b985eb106dd49bbbe5fdd3ed09b6c3a6a58c75d136d390 tests/test_01m4axpy1py4ps1yafamd47vby_canary_lifecycle.py
+зерно: 301428943
+sending 15 94014
+line 2075 ok True errors 0 failures 0 drive_pids [94038] suite_pids [94035]
+signal point 2075 locked False pid 94014 drive 94038 timeout 0.1
+
+зерно: 758810421
+sending 15 94114
+line 2065 ok True errors 0 failures 0 drive_pids [94138] suite_pids [94135]
+signal point 2065 locked True pid 94114 drive 94138 timeout 0.1
+
+PASS: both delivery points; historical cleanup assertions passed; trace directory removed
+
+RC 0

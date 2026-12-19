@@ -1,0 +1,105 @@
+"""Разовые границы ожидания; без файлов, песочницы и дочерних процессов."""
+from pathlib import Path
+import signal
+import subprocess
+import sys
+from types import SimpleNamespace
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path.cwd()))
+from orchestrator import canary
+
+signal.alarm(30)
+class Clock:
+    now = 0.0
+    def monotonic(self):
+        return self.now
+
+clock = Clock()
+class Expiring:
+    def __init__(self):
+        self.waits = []
+    def wait(self, timeout=None):
+        self.waits.append(timeout)
+        clock.now += timeout + 0.02
+        raise subprocess.TimeoutExpired('local', timeout)
+
+with patch.object(canary, 'time', clock):
+    for budget in (0, 0.04, 0.35):
+        clock.now = 0.0
+        proc = Expiring()
+        try:
+            canary._wait_for_drive(proc, budget)
+        except subprocess.TimeoutExpired:
+            pass
+        else:
+            raise AssertionError('timeout lost')
+        assert 1 <= len(proc.waits) <= 4
+        assert all(0 <= v <= 0.1 for v in proc.waits)
+        assert budget <= clock.now <= budget + 0.020001
+        if budget == 0:
+            assert proc.waits == [0]
+        print('deadline', budget, 'calls', proc.waits, 'elapsed', clock.now)
+    class Finished:
+        def wait(self, timeout=None):
+            assert timeout == 0
+            return 7
+    assert canary._wait_for_drive(Finished(), 0) == 7
+    print('Finished without pid: wait(0) result preserved')
+
+for signum in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+    for outcome in ('timeout', 'return', 'error'):
+        state = {'inside': False, 'delivered': False}
+        def interrupt(received, frame):
+            assert not state['inside'], 'handler escaped inside wait'
+            state['delivered'] = True
+            raise canary.CanaryInterrupted(received)
+        previous = signal.signal(signum, interrupt)
+        try:
+            class Signalled:
+                def wait(self, timeout=None):
+                    state['inside'] = True
+                    try:
+                        signal.raise_signal(signum)
+                        assert not state['delivered']
+                        if outcome == 'timeout':
+                            raise subprocess.TimeoutExpired('local', timeout)
+                        if outcome == 'error':
+                            raise RuntimeError('wait error')
+                        return 0
+                    finally:
+                        state['inside'] = False
+            try:
+                canary._wait_for_drive(Signalled(), 1)
+            except canary.CanaryInterrupted as exc:
+                assert exc.signum == signum
+            else:
+                raise AssertionError('signal lost')
+            assert state['delivered'] and signal.getsignal(signum) is interrupt
+            print('signal outside wait', signal.Signals(signum).name, outcome)
+        finally:
+            signal.signal(signum, previous)
+
+previous = signal.signal(signal.SIGINT, signal.SIG_IGN)
+try:
+    class Ignored:
+        def wait(self, timeout=None):
+            assert signal.getsignal(signal.SIGINT) == signal.SIG_IGN
+            signal.raise_signal(signal.SIGINT)
+            return 0
+    assert canary._wait_for_drive(Ignored(), 1) == 0
+    assert signal.getsignal(signal.SIGINT) == signal.SIG_IGN
+finally:
+    signal.signal(signal.SIGINT, previous)
+print('SIG_IGN preserved')
+class Failed:
+    def wait(self, timeout=None):
+        raise RuntimeError('unchanged')
+try:
+    canary._wait_for_drive(Failed(), 1)
+except RuntimeError as exc:
+    assert str(exc) == 'unchanged'
+else:
+    raise AssertionError('exception lost')
+signal.alarm(0)
+print('PASS: deadline, zero, pid-free result, three signals, SIG_IGN and exception')

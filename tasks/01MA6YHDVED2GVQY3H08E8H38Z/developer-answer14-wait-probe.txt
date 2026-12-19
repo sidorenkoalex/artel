@@ -1,0 +1,81 @@
+"""Разовый опыт ANSWER-14 на Python 3.13.12; исходники тестов не меняются.
+
+Запуск из корня проверяемого кода: python3 <этот файл>.
+Внешний предел 180 с; прежний communicate(20), пауза опыта 3 с.
+Полная независимая проверка групп настоящим ps остаётся частью С2.1.
+"""
+import hashlib
+import inspect
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from unittest import mock
+
+sys.path.insert(0, str(Path.cwd()))
+from tests import test_01m4axpy1py4ps1yafamd47vby_canary_lifecycle as history
+
+assert sys.version_info[:3] == (3, 13, 12), sys.version
+source, start = inspect.getsourcelines(subprocess.Popen._wait)
+assert source[2065 - start].strip() == "try:"
+assert source[2075 - start].strip() == "remaining = self._remaining_time(endtime)"
+print("Python", sys.version, flush=True)
+for name in ("orchestrator/canary.py", "tests/test_01m4axpy1py4ps1yafamd47vby_canary_lifecycle.py"):
+    print("sha256", hashlib.sha256(Path(name).read_bytes()).hexdigest(), name, flush=True)
+
+injection = '''
+import faulthandler, time
+_probe_file = open(os.environ['TRACE_FILE'], 'w')
+faulthandler.dump_traceback_later(12, file=_probe_file)
+def _probe(frame, event, value):
+    if frame.f_code.co_filename != subprocess.__file__ or frame.f_code.co_name != '_wait':
+        return None
+    caller = frame.f_back.f_back
+    if (event == 'line' and frame.f_lineno == int(os.environ['PROBE_LINE'])
+            and caller.f_code.co_name in ('_wait_for_drive', '_drive_in_clone')):
+        sys.settrace(None)
+        proc = frame.f_locals['self']
+        print('signal point', frame.f_lineno, 'locked', proc._waitpid_lock.locked(),
+              'pid', os.getpid(), 'drive', proc.pid, 'timeout', frame.f_locals['timeout'],
+              file=_probe_file, flush=True)
+        Path(os.environ['TRACE_READY']).write_text(str(os.getpid()))
+        time.sleep(3)
+    return _probe
+sys.settrace(_probe)
+'''
+assert history._CHILD.count('    artel.main()') == 1
+child = history._CHILD.replace('    artel.main()', injection.replace('\n', '\n    ') + 'artel.main()')
+original_kill = os.kill
+with tempfile.TemporaryDirectory(prefix="developer-answer14-wait-") as directory:
+    for line in (2075, 2065):
+        stem = Path(directory) / str(line)
+        ready, record = stem.with_suffix('.ready'), stem.with_suffix('.txt')
+        def deliver(pid, signum):
+            if signum == signal.SIGTERM:
+                end = time.monotonic() + 5
+                while not ready.exists() and time.monotonic() < end:
+                    time.sleep(.005)
+                assert ready.read_text() == str(pid)
+                print('sending', signum, pid, flush=True)
+            return original_kill(pid, signum)
+        result = unittest.TestResult()
+        with mock.patch.object(history, '_CHILD', child), \
+             mock.patch.dict(os.environ, PROBE_LINE=str(line), TRACE_READY=str(ready), TRACE_FILE=str(record)), \
+             mock.patch.object(os, 'kill', deliver):
+            case = history.CanaryLifecycleTest('test_ac1_sigterm_cleans_clone_origin_and_both_process_groups')
+            case.run(result)
+        print('line', line, 'ok', result.wasSuccessful(), 'errors', len(result.errors),
+              'failures', len(result.failures), 'drive_pids', case.drive_pids,
+              'suite_pids', case.suite_pids, flush=True)
+        for _, detail in result.errors + result.failures:
+            print(detail, flush=True)
+        print(record.read_text() if record.exists() else 'no trace', flush=True)
+        assert ready.exists()
+        assert result.wasSuccessful()
+    trace_root = Path(directory)
+assert not trace_root.exists()
+print('PASS: both delivery points; historical cleanup assertions passed; trace directory removed', flush=True)

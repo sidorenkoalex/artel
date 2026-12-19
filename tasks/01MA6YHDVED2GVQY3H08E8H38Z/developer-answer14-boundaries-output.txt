@@ -1,0 +1,19 @@
+COMMAND ['/Users/al.sidorenko/projects/artel/.artel/venv/bin/python3', '/Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA6YHDVED2GVQY3H08E8H38Z/developer-answer14-boundaries.txt']
+LIMIT 40s
+deadline 0 calls [0.0] elapsed 0.02
+deadline 0.04 calls [0.04] elapsed 0.06
+deadline 0.35 calls [0.1, 0.1, 0.1] elapsed 0.36000000000000004
+Finished without pid: wait(0) result preserved
+signal outside wait SIGTERM timeout
+signal outside wait SIGTERM return
+signal outside wait SIGTERM error
+signal outside wait SIGHUP timeout
+signal outside wait SIGHUP return
+signal outside wait SIGHUP error
+signal outside wait SIGINT timeout
+signal outside wait SIGINT return
+signal outside wait SIGINT error
+SIG_IGN preserved
+PASS: deadline, zero, pid-free result, three signals, SIG_IGN and exception
+
+RC 0
