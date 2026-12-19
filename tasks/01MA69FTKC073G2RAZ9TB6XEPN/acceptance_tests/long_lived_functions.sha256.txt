@@ -1,0 +1,2 @@
+15f9014243fef0ab8103904e1b7e284346b200df2f6e6bdbc315e5449180ade8  tests/test_auto.py::test_ac2_rounds_explanation_precedes_next_role
+613a8dcc996ad940ddb8d0223df6a75f44e42e568408f11007fa749b5a8bbcbe  tests/test_rounds.py::RoundsRaiseOnceTest::test_ac1_return_explanation_snapshot
