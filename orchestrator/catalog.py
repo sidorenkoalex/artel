@@ -253,19 +253,19 @@ _TZ_CANDIDATE_BOUNDARY = re.compile(
     re.M)
 
 
-def _tz_content_check(tz_raw: str, target: str, strict: bool) -> str | None:
+def _tz_content_check(tz_raw: str, target: str, strict: bool) -> tuple[str | None, str | None]:
     """Проверка содержания ТЗ по дереву проекта (SPEC
     01M598KY8V2P2GRD5Q67DRAZNA, требования 3, 6): отказ либо, под
     `strict`, любое предупреждение — `sys.exit` с находками; иначе находки
-    печатаются, а возвращается текст для записи журнала задачи (`None` —
-    находок нет, журнал не пишется)."""
+    печатаются. Возвращает (текст журнала, SHA дерева): пустая сводка
+    не теряет наблюдённый SHA, но в журнал не попадает."""
     boundary = _TZ_CANDIDATE_BOUNDARY.search(tz_raw)
     candidate_text = tz_raw[:boundary.start()] if boundary else tz_raw
     declared_text, _ = _tz_sections(tz_raw, _TZ_DECLARING_LABELS)
     report = tz_check.check(tz_raw, candidate_text, target,
                             _tz_zone_items(tz_raw), declared_text)
     if report is None or report.empty():
-        return None
+        return None, report.sha if report is not None else None
     text = "\n".join(report.lines())
     if report.refusals:
         sys.exit(f"{text}\nnew: ссылки ТЗ не сходятся с деревом проекта — "
@@ -274,7 +274,20 @@ def _tz_content_check(tz_raw: str, target: str, strict: bool) -> str | None:
         sys.exit(f"{text}\nnew: --strict-tz — предупреждения проверки ТЗ "
                  f"отказывают, задача не заведена")
     print(text)
-    return text
+    return text, report.sha
+
+
+def _execution_pin_sha() -> str | None:
+    """HEAD исполняемого кода, независимо от дерева проверки в config.ROOT."""
+    try:
+        result = gitcmd.read(Path(__file__).resolve().parent.parent,
+                             "rev-parse", "--verify", "HEAD^{commit}", timeout=5)
+    except (OSError, gitcmd.Timeout):
+        return None
+    if result.returncode != 0:
+        return None
+    sha = result.stdout.decode("ascii", "replace").strip()
+    return sha if re.fullmatch(r"[0-9a-fA-F]{40}", sha) else None
 
 
 def _tz_calibration_inputs(tz_raw: str) -> tuple[float, int, int] | None:
@@ -976,8 +989,10 @@ def cmd_new(title: str, tz_path: str | None = None, *,
     # требование 1) — после клона, которым оно читается, и до id: отказ не
     # оставляет следов. Канарейка не проверяется — её ТЗ учебный шаблон.
     tz_check_detail = None
+    tz_tree_sha = None
+    decision = None
     if tz_raw is not None and not canary:
-        tz_check_detail = _tz_content_check(tz_raw, target, strict_tz)
+        tz_check_detail, tz_tree_sha = _tz_content_check(tz_raw, target, strict_tz)
     if tz_raw is not None:
         direct_zones, appendices = plan_route_input(tz_raw)
         decision = plan_route.evaluate(
@@ -985,6 +1000,15 @@ def cmd_new(title: str, tz_path: str | None = None, *,
             route_available=False)
         if decision["refusal"] is not None:
             sys.exit(decision["refusal"])
+    if tz_raw is not None and not canary and repo_context.is_artel(target):
+        facts = tz_check.feasibility_facts(tz_raw)
+        if tz_check_detail or facts["requested"]:
+            context = dict(target=target, canary=canary, has_tz=True,
+                           summary_present=bool(tz_check_detail), strict=strict_tz,
+                           refusal=None, tree_sha=tz_tree_sha,
+                           pin_sha=_execution_pin_sha(), route=decision)
+            for line in tz_check.feasibility_lines(facts, context):
+                print(line)
     task_id = idgen.new_task_id()
     # Имя ветки по шаблону — до ссылки документов и строки БД (SPEC
     # 01M5WDB7F14SQ30QVWJY2XYBG2, требование 2): отказ не оставляет следов.
