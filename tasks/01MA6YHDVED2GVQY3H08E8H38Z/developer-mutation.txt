@@ -1,0 +1,10 @@
+.                                                                     [100%]
+=================================== FAILURES ===================================
+_ CanaryLifecycleTest.test_ac4_suite_run_stops_on_normal_timeout_and_exception (outcome='timeout') _
+tests/test_01m4axpy1py4ps1yafamd47vby_canary_lifecycle.py:262: in test_ac4_suite_run_stops_on_normal_timeout_and_exception
+    with self.assertRaises(SystemExit) as raised:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: SystemExit not raised
+=========================== short test summary info ============================
+SUBFAILED(outcome='timeout') tests/test_01m4axpy1py4ps1yafamd47vby_canary_lifecycle.py::CanaryLifecycleTest::test_ac4_suite_run_stops_on_normal_timeout_and_exception
+1 failed, 1 passed, 2 subtests passed in 14.41s

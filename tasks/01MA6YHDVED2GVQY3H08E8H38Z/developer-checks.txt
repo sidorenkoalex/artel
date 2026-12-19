@@ -1,0 +1,48 @@
+{
+  "head": "b3ee6d6e947c062c9b28cc2194f361c5876d24e5",
+  "base": "42774f087d2fa0af742163643918e105f92cbd0e",
+  "python": "3.13.12 (main, Apr  8 2026, 16:40:13) [Clang 16.0.0 (clang-1600.0.26.6)]",
+  "executable": "/Users/al.sidorenko/projects/artel/.artel/venv/bin/python3",
+  "changes": {
+    "tests/test_01m583rm59dhdrdh877aeravmd_early_signal.py": {
+      "added": [],
+      "removed": [],
+      "changed": []
+    },
+    "tests/test_01m4axpy1py4ps1yafamd47vby_canary_lifecycle.py": {
+      "added": [],
+      "removed": [],
+      "changed": [
+        "CanaryLifecycleTest::test_ac4_suite_run_stops_on_normal_timeout_and_exception"
+      ]
+    },
+    "tests/test_01m3v4zpb6hfdj36mtdaqg5vnt_canary_profile.py": {
+      "added": [],
+      "removed": [],
+      "changed": [
+        "CanaryProfileTest::setUp"
+      ],
+      "setUp_outside_launch_unchanged": true
+    }
+  },
+  "form_findings": [
+    "tests/test_01m3v4zpb6hfdj36mtdaqg5vnt_canary_profile.py::CanaryProfileTest::setUp: строка 56: путь к живому файлу репозитория Path(__file__).resolve().parents[1] / 'docs' / 'reference' / 'role-home' / 'codex'",
+    "tests/test_01m3v4zpb6hfdj36mtdaqg5vnt_canary_profile.py::CanaryProfileTest::setUp: строка 56: путь к живому файлу репозитория Path(__file__).resolve().parents[1] / 'docs' / 'reference' / 'role-home'",
+    "tests/test_01m3v4zpb6hfdj36mtdaqg5vnt_canary_profile.py::CanaryProfileTest::setUp: строка 56: путь к живому файлу репозитория Path(__file__).resolve().parents[1] / 'docs' / 'reference'",
+    "tests/test_01m3v4zpb6hfdj36mtdaqg5vnt_canary_profile.py::CanaryProfileTest::setUp: строка 56: путь к живому файлу репозитория Path(__file__).resolve().parents[1] / 'docs'",
+    "tests/test_01m3v4zpb6hfdj36mtdaqg5vnt_canary_profile.py::CanaryProfileTest::setUp: строка 28: случайный вход без закреплённого зерна — random.randrange(1 << 30); входы перечисли литералами `parametrize` либо возьми `random.Random(<литерал>)`",
+    "tests/test_01m3v4zpb6hfdj36mtdaqg5vnt_canary_profile.py::CanaryProfileTest::setUp: строка 30: случайный вход без закреплённого зерна — random.Random(self.seed); входы перечисли литералами `parametrize` либо возьми `random.Random(<литерал>)`"
+  ],
+  "locked_functions": [
+    {
+      "tests/test_canary_cleanup_contract.py::test_ac1_cleanup_requires_complete_final_confirmation": "d7ac98f562d5c110658068f7c3b0a18e2d97789781ee4b882b59151d233e9f51",
+      "tests/test_canary_cleanup_contract.py::test_ac2_only_registered_retained_pair_is_protected": "63400ee8f75efac95953cf9902096785180f123f7064f406f39445a064767b94",
+      "tests/test_canary_cleanup_contract.py::test_ac3_timeout_retains_pair_across_owner_death_and_stale_doctor_search": "f8b01cd22fc28221d3a57b42ac68c0aba34dd62a39af8a247c63e8ecfed78ff8"
+    },
+    ""
+  ],
+  "locked_module": [
+    "965417416cea2103ed03d9bb17921f9558fe934e574e254cbe4bf8e4d42b8313",
+    ""
+  ]
+}

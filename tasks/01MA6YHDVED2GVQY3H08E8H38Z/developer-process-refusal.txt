@@ -1,0 +1,10 @@
+Выписка из вывода целевого прогона; не полный лог.
+Команда и состав — PLAN, проверка 2.
+7 failed, 91 passed, 5 errors, 9 subtests passed in 71.05s (0:01:11), exit 1.
+Все отказы:
+tests/test_01m583rm59dhdrdh877aeravmd_early_signal.py:138 living_processes -> subprocess.run
+PermissionError: [Errno 1] Operation not permitted: '/bin/ps'
+Команда наблюдения: /bin/ps -A -o pid=,pgid=,stat=, timeout=30, check=True.
+Ошибка teardown: reap_observed:202 -> tests/sandbox.py:615 wait_processes_gone -> group_alive -> living_processes:138.
+Затронуты test_ac11_ignored_sigint_does_not_interrupt_run, test_ac1_sigterm_sighup_in_early_window_stop_drive_and_record_signal (оба сигнала), test_ac2_sigint_in_early_window_stops_drive_without_run_row, test_ac3_signal_before_drive_creation_does_not_leave_ignored_signals, test_ac8_test_cleanup_leaves_no_living_recorded_groups.
+Контрактный модуль, lifecycle и profile прошли. Отсутствие оставшихся групп раннего стенда этим опытом не подтверждено.
