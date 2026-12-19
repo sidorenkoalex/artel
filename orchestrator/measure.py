@@ -1435,9 +1435,10 @@ def mutation_outcomes(ids, result: dict, collected_files) -> dict:
               if r.get("kind") == "collect-error"} & set(collected_files)
     outcomes = {}
     for tid in ids:
-        value = test_outcome([r for r in records if r.get("id") == tid])
-        if value is None:
-            value = result.get("tests", {}).get(tid)
+        rows = _measure_attempts(records).get(tid, [])
+        value = result.get("tests", {}).get(tid)
+        if tid not in result.get("tests", {}):
+            value = test_outcome(rows) if _measure_finished(rows) else None
         if value not in (PASSED, FAILED, TIMEOUT, SKIPPED):
             value = (FAILED if _test_path(tid) in errors else
                      TIMEOUT if result["status"] == JOB_STOPPED else None)
@@ -1639,14 +1640,28 @@ def _measure_declared(clone, revision, directory):
     return patches
 
 
-def _measure_map_rows(records):
+def _measure_attempts(records):
     by_id = {}
     for record in records:
-        if "id" in record:
-            by_id.setdefault(record["id"], []).append(record)
+        if "id" not in record:
+            continue
+        tid = record["id"]
+        if record.get("kind") == "start":
+            by_id[tid] = []
+        by_id.setdefault(tid, []).append(record)
+    return by_id
+
+
+def _measure_finished(rows):
+    return any(r.get("kind") == "stage" and r.get("stage") == "teardown"
+               for r in rows)
+
+
+def _measure_map_rows(records):
+    by_id = _measure_attempts(records)
     tests = {}
     for tid, rows in by_id.items():
-        outcome = test_outcome(rows)
+        outcome = test_outcome(rows) if _measure_finished(rows) else None
         if outcome is None:
             continue
         maps = [r for r in rows if r.get("kind") == "map"]
@@ -1783,15 +1798,26 @@ class _Measurement:
             for window in self.windows:
                 self.save_parameters()
                 yield window
+        measurement = self
+
+        class Copies:
+            # run_queue разворачивает копии только после settle и взятия окна.
+            def __len__(self):
+                return measurement.args.procs
+
+            def __iter__(self):
+                return iter(measurement.copies_for_jobs())
+
+            def index(self, copy):
+                return measurement.copies.index(copy)
+
         active_windows = windows()
-        if any(_saved(self.state, self.revision, part) is None for part in jobs):
+        if not self.state.exists():
+            # Очередь создаёт state_dir до запроса окна; первый каталог
+            # замера должен появиться только после успешного взятия замка.
             first = next(active_windows)
-            copies = self.copies_for_jobs()
-            self.lock_seconds += first.clock() - first.taken_at
             active_windows = itertools.chain([first], active_windows)
-        else:
-            copies = self.copies or [self.out]
-        batch = run_queue(jobs, copies, self.revision, self.state, active_windows)
+        batch = run_queue(jobs, Copies(), self.revision, self.state, active_windows)
         self.window_count += batch["windows"]
         self.lock_seconds += batch["lock_seconds"]
         for part in jobs:
@@ -1799,7 +1825,8 @@ class _Measurement:
             ids, mutation, scope, seed, run, *_ = requests[index]
             result = batch["results"][part.key]
             self.details.append(dict(mutation=mutation, scope=scope, seed=seed,
-                                     run=run, status=result["status"]))
+                                     run=run, group=part.group, key=part.key,
+                                     status=result["status"], tests=result.get("tests", {})))
             values = mutation_outcomes(part.ids, result, {_test_path(t) for t in ids})
             rows[index].update(_measure_map_rows(result["records"]))
             self.records.extend(dict(mutation=mutation, scope=scope, seed=seed,
@@ -1893,9 +1920,11 @@ class _Measurement:
             for seed in self.args.seeds for run in (1, 2)])
         if plan is None:
             plan = self.build_plan(own, controls)
-            _measure_write(self.out / "plan.json", plan)
-            self.parameters["plan_sha256"] = _measure_digest(self.out / "plan.json")
+            pending = self.out / "plan.pending.json"
+            _measure_write(pending, plan)
+            self.parameters["plan_sha256"] = _measure_digest(pending)
             self.save_parameters()
+            pending.replace(self.out / "plan.json")
         patches = self.out / "patches"
         patches.mkdir(exist_ok=True)
         for number, mutation in plan["mutations"].items():
@@ -1908,7 +1937,8 @@ class _Measurement:
         self.execute(others, CONTROL, SCOPE_OTHERS, self.args.seeds[0], 1, costs)
         fit = {r["id"] for r in self.records[first:] if r["outcome"] == PASSED}
         self.mutations(plan, missing, SCOPE_OTHERS, self.args.seeds[:1], fit)
-        return plan, passport(plan, self.records)
+        final_plan = dict(plan, others={n: plan["others"].get(n, []) for n in missing})
+        return plan, passport(final_plan, self.records)
 
 
 
@@ -1947,11 +1977,24 @@ def _measure_report(measurement, plan, result):
         if key == "unfit_others":
             lines.extend(result[key] or ["Нет."])
         else:
-            lines += ["| Мутация | Файл и функции | Вид |", "|---|---|---|"]
+            reason_column = key == "not_executed"
+            lines += ["| Мутация | Файл и функции | Вид |" + (" Причина |" if reason_column else ""),
+                      "|---|---|---|" + ("---|" if reason_column else "")]
             for number in result[key]:
                 mutation = plan["mutations"][number]
                 functions = ", ".join(f"{p}::{n}" for p, n in mutation["functions"])
-                lines.append(f"| {number} | {functions} | {mutation['kind']} |")
+                reason = ""
+                if reason_column:
+                    details = [d for d in measurement.details if d["mutation"] == number]
+                    reasons = sorted({d["status"] for d in details if d["status"] != JOB_DONE})
+                    if not mutation["tests"]:
+                        reasons.append("нет пригодных тестов после контроля")
+                    reason = " " + "; ".join(reasons or ["неполные исходы необходимых прогонов"]) + " |"
+                lines.append(f"| {number} | {functions} | {mutation['kind']} |" + reason)
+    lines += ["", "## Группы, остановленные по пределу", "| Группа | Причина |", "|---|---|"]
+    stopped = sorted({d.get("group", f"{d['scope']}-{d['mutation']}-{d['seed']}-{d['run']}")
+                      for d in measurement.details if d["status"] == JOB_STOPPED})
+    lines.extend([f"| {group} | {JOB_STOPPED} |" for group in stopped] or ["Нет."])
     lines += ["", "## Причины исполнения и остановки групп", json.dumps(measurement.details, ensure_ascii=False),
               "", "## Вне карты", json.dumps(dict(tests=measurement.mapping["outside_tests"],
               files=measurement.mapping["outside_files"]), ensure_ascii=False),
@@ -1991,22 +2034,26 @@ def cmd_measure(argv):
                           no_declared=args.no_declared, map_only=args.map_only)
         saved_path = out / "parameters.json"
         plan = None
+        plan_path = out / "plan.json"
+        pending_plan = out / "plan.pending.json"
         if saved_path.exists():
             saved = _measure_json(saved_path)
             for key, value in parameters.items():
                 if saved.get(key) != value:
                     label = "--per-function" if key == "per_function" else key
                     raise ValueError(f"расхождение параметра {label}")
+            if not plan_path.exists() and "plan_sha256" in saved:
+                plan_path = pending_plan
             for key, path, name in [("map_sha256", map_path, "карта"),
-                                    ("plan_sha256", out / "plan.json", "plan.json")]:
+                                    ("plan_sha256", plan_path, "plan.json")]:
                 if key in saved:
                     if not path.exists() or _measure_digest(path) != saved[key]:
                         raise ValueError(f"расхождение суммы {name}")
                     parameters[key] = saved[key]
-            if (out / "plan.json").exists():
+            if plan_path.exists() and (plan_path != pending_plan or "plan_sha256" in saved):
                 if "plan_sha256" not in saved:
                     raise ValueError("plan.json без сохранённой суммы")
-                plan = _measure_json(out / "plan.json")
+                plan = _measure_json(plan_path)
                 for key in ("mutations", "others"):
                     plan[key] = {int(k): v for k, v in plan[key].items()}
                 for test in plan["tests"].values():
@@ -2016,6 +2063,8 @@ def cmd_measure(argv):
         measurement = _Measurement(args, clone, revision, paths, out, parameters, declared)
         print(f"measure: процесс {os.getpid()}")
         with guarded():
+            if plan is not None and plan_path == pending_plan:
+                pending_plan.replace(out / "plan.json")
             if mapping is None:
                 mapping = measurement.collect_map()
                 _measure_write(map_path, mapping)
