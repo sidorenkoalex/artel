@@ -1,1 +1,1 @@
-965417416cea2103ed03d9bb17921f9558fe934e574e254cbe4bf8e4d42b8313 -  tests/test_canary_cleanup_contract.py
+95af48d67605ecada54a4935d6316c21d01cd69bf5d938a8f085d5a74772aded -  tests/test_canary_cleanup_contract.py
