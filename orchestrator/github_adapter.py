@@ -86,6 +86,11 @@ def _publication_destination(repo, entry: dict) -> bool:
     allowed = entry.get("url")
     if not isinstance(allowed, str) or not allowed:
         return False
+    # Эти переопределения наследуются дочерним Git, но не видны в config.
+    # Исполняемая команда/помощник может игнорировать проверенный URL.
+    if set(gitcmd.pult_env()) & {
+            "GIT_SSH_COMMAND", "GIT_SSH", "GIT_PROXY_COMMAND", "GIT_EXEC_PATH"}:
+        return False
     # get-url не раскрывает команды, способные игнорировать переданный URL.
     # Полный успешный список отличает отсутствие ключа от ошибки чтения;
     # значения команд не исполняются и не попадают в диагностику.
