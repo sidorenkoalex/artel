@@ -1,0 +1,189 @@
+"""Разовые входы ANSWER-13; реальные временные файлы, без процессов."""
+import json
+import os
+from pathlib import Path
+import signal
+import sys
+import tempfile
+from unittest.mock import patch
+sys.path.insert(0, str(Path.cwd()))
+from orchestrator import canary, config, liveness
+from orchestrator.doctor import orphans
+
+signal.alarm(30)
+with tempfile.TemporaryDirectory(prefix="developer-answer13-") as directory:
+    root = Path(directory).resolve()
+    a, b, tmp = (root / name for name in ("pult-A", "pult-B", "tmp"))
+    for p in (a, b, tmp):
+        p.mkdir()
+    clone, origin, ordinary = (tmp / name for name in
+        ("artel-canary-A", "artel-canary-origin-A", "artel-canary-C"))
+    for p in (clone, origin, ordinary):
+        p.mkdir()
+        (p / liveness.CANARY_OWNER_MARKER).write_text("0")
+    attempt = canary._CleanupRun(clone, origin, a)
+    slots = [canary._cleanup_registration_path(p) for p in (clone, origin)]
+    with patch.object(tempfile, "gettempdir", return_value=str(tmp)):
+        before = orphans.orphan_temp_dirs()
+        assert set(before) == {clone, origin, ordinary}
+        attempt.retain()
+        def observe(label):
+            for ctrl in (a, b):
+                with patch.object(config, "ROOT", ctrl):
+                    found = orphans.orphan_temp_dirs()
+                    selected = []
+                    with patch.object(orphans, "_orphan_temp_dirs", return_value=before), patch.object(
+                            orphans.doctor.shutil, "rmtree", side_effect=lambda p, **kw: selected.append(p)):
+                        orphans._fix_orphan_temp_dirs()
+                    assert set(found) == {ordinary}, (label, ctrl, found)
+                    assert set(selected) == {ordinary}, (label, ctrl, selected)
+                    print(json.dumps({"case": label, "ROOT": str(ctrl),
+                        "run_id": attempt.run["run_id"], "search": [str(p) for p in found],
+                        "delete": [str(p) for p in selected]}))
+        observe("registered")
+        for slot in slots:
+            saved = root / "moved-registration"
+            slot.rename(saved)
+            try:
+                observe("missing:" + slot.name)
+            finally:
+                saved.rename(slot)
+        foreign = canary._cleanup_registration_path(ordinary)
+        foreign.write_bytes(slots[0].read_bytes())
+        try:
+            observe("copied-A-at-C")
+            # Чужая копия не становится источником при потере ОБОИХ настоящих.
+            moved = [root / ("saved-" + str(i)) for i in range(2)]
+            for slot, saved in zip(slots, moved):
+                slot.rename(saved)
+            try:
+                assert set(orphans.orphan_temp_dirs()) == {clone, origin, ordinary}
+                print("copied-A-at-C is not a source of registration")
+            finally:
+                for slot, saved in zip(slots, moved):
+                    saved.rename(slot)
+            # Собственная неизвестность C не стала разрешением удаления.
+            for bad in (b"{", b"{}", b'{"registered_run":null}'):
+                foreign.write_bytes(bad)
+                assert orphans._retained_cleanup_pair(ordinary)
+            foreign.write_bytes(slots[0].read_bytes())
+            with patch.object(config, "ROOT", b), patch.object(
+                    orphans, "_orphan_temp_dirs", return_value=before):
+                orphans._fix_orphan_temp_dirs()
+            assert clone.is_dir() and origin.is_dir() and not ordinary.exists()
+            print("real cleanup ROOT B: A/origin retained; C with copied record removed")
+        finally:
+            foreign.unlink()
+    attempt.cleanup()
+    assert not clone.exists() and not origin.exists() and not attempt.record.exists()
+    assert all(not p.exists() for p in slots)
+
+    # Коллизия первого, второго, обоих слотов; частичный успех до отказа.
+    for collision in ((0,), (1,), (0, 1)):
+        pair = [tmp / ("artel-canary-X" + str(i)) for i in range(2)]
+        for p in pair:
+            p.mkdir()
+        run = canary._CleanupRun(*pair, a)
+        entries = [canary._cleanup_registration_path(p) for p in pair]
+        foreign_data = {}
+        for index in collision:
+            entries[index].write_text("foreign-" + str(index))
+            foreign_data[index] = (entries[index].stat().st_ino, entries[index].read_bytes())
+        try:
+            run.retain()
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("collision accepted")
+        run.cleanup()
+        assert all(not p.exists() for p in pair)
+        assert not run.record.exists()
+        for i, entry in enumerate(entries):
+            if i in collision:
+                assert (entry.stat().st_ino, entry.read_bytes()) == foreign_data[i]
+                entry.unlink()
+            else:
+                assert not entry.exists()
+        print(json.dumps({"case": "collision", "foreign_slots": collision,
+                          "foreign_unchanged": True, "own_data_removed": True}))
+
+    # Диагностический файл тоже нельзя перезаписать/снять при коллизии.
+    pair = [tmp / ("artel-canary-D" + str(i)) for i in range(2)]
+    for p in pair:
+        p.mkdir()
+    run = canary._CleanupRun(*pair, a)
+    run.record.write_text("foreign-diagnostic")
+    try:
+        run.retain()
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("diagnostic collision accepted")
+    run.cleanup()
+    assert run.record.read_text() == "foreign-diagnostic"
+    assert all(not p.exists() for p in pair)
+    run.record.unlink()
+    print("diagnostic collision: foreign record unchanged; own pair removed")
+
+    # Идентичный уже существовавший слот допускает retain, но не присваивается.
+    pair = [tmp / ("artel-canary-I" + str(i)) for i in range(2)]
+    for p in pair:
+        p.mkdir()
+    run = canary._CleanupRun(*pair, a)
+    identity = {k: run.run[k] for k in ("run_id", "clone", "origin")}
+    encoded = json.dumps({"registered_run": identity,
+        "retained_pair": {**identity, "unconfirmed": True}}, ensure_ascii=False)
+    entries = [canary._cleanup_registration_path(p) for p in pair]
+    for entry in entries:
+        entry.write_text(encoded)
+    run.retain()
+    run.cleanup()
+    assert not run.record.exists() and all(not p.exists() for p in pair)
+    for entry in entries:
+        assert entry.read_text() == encoded
+        entry.unlink()
+    print("identical preexisting slots not acquired or removed")
+
+    # После успешной регистрации сторонняя замена и правка того же inode.
+    for replace in (False, True):
+        pair = [tmp / ("artel-canary-Y" + str(i)) for i in range(2)]
+        for p in pair:
+            p.mkdir()
+        run = canary._CleanupRun(*pair, a)
+        run.retain()
+        run.retain()
+        slot = canary._cleanup_registration_path(pair[0])
+        if replace:
+            saved = root / "original-inode"
+            slot.rename(saved)
+            # Даже побайтно совпавший новый файл не создан этим запуском.
+            slot.write_bytes(saved.read_bytes())
+        else:
+            slot.write_text("foreign-content-in-same-inode")
+        expected = (slot.stat().st_ino, slot.read_bytes())
+        run.cleanup()
+        assert (slot.stat().st_ino, slot.read_bytes()) == expected
+        assert all(not p.exists() for p in pair) and not run.record.exists()
+        assert not canary._cleanup_registration_path(pair[1]).exists()
+        slot.unlink()
+        if replace:
+            saved.unlink()
+        print(json.dumps({"case": "replaced-registration", "new_inode": replace,
+                          "foreign_unchanged": True}))
+    # Неудачное удаление каталогов сохраняет собственные регистрации.
+    pair = [tmp / ("artel-canary-Z" + str(i)) for i in range(2)]
+    for p in pair:
+        p.mkdir()
+    run = canary._CleanupRun(*pair, a)
+    run.retain()
+    with patch.object(canary.shutil, "rmtree", return_value=None):
+        run.cleanup()
+    assert all(canary._cleanup_registration_path(p).exists() for p in pair)
+    assert run.record.exists()
+    run.cleanup()
+    assert all(not p.exists() and not canary._cleanup_registration_path(p).exists() for p in pair)
+    assert not run.record.exists()
+    print("failed rmtree retained registrations; subsequent own cleanup removed them")
+signal.alarm(0)
+assert not root.exists()
+print("PASS: ANSWER-13 probes; temporary data removed; no processes created")

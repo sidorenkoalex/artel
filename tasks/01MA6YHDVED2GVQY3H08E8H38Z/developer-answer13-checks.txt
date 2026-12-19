@@ -1,0 +1,29 @@
+Исполнитель developer. Darwin, Python 3.13.12, pytest 9.1.1, pytest-timeout 2.4.0.
+Код: 6f0f70914037608e6159abc1a5074303c2bcad5e + developer-answer13-code.diff.
+Без сети, моделей, рабочих данных и настоящей канарейки. Полный набор не запускался.
+
+python3 -m pytest tests/test_canary_cleanup_contract.py tests/test_01m4axpy1py4ps1yafamd47vby_canary_lifecycle.py tests/test_01m3v4zpb6hfdj36mtdaqg5vnt_canary_profile.py tests/test_canary_doctor_owner.py tests/test_01m4axpy1py4ps1yafamd47vby_canary_doctor.py tests/test_01m4g8mnepecnx1tcedw4t4rpx_origin_sweep.py -p no:cacheprovider -p timeout -o timeout=120 -q --tb=short
+98 passed, 9 subtests passed in 59.73s; rc 0.
+
+python3 -m pytest tests/test_canary_drive.py tests/test_canary_parallel.py tests/test_01m4beg0003ch0qa1gy0pxat03_clone_marker.py -p no:cacheprovider -p timeout -o timeout=120 -q --tb=short
+39 passed, 6 subtests passed in 25.53s; rc 0.
+
+python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py plank-run 01MA6YHDVED2GVQY3H08E8H38Z test_legacy_compatibility.py
+1 passed in 1.73s (pytest), штатный итог 1 passed in 1.13s; rc команды и pytest 0.
+
+python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py plank-run 01MA6YHDVED2GVQY3H08E8H38Z test_timeout_expectation.py
+1 passed in 13.74s (pytest), штатный итог 1 passed in 13.15s; rc команды и pytest 0.
+
+python3 <документы>/developer-answer13-probes.txt
+rc 0; signal.alarm(30); полный вывод developer-answer13-probes-output.txt.
+Повтор выполнен после добавления проверок диагностической коллизии и одинаковых чужих слотов; рабочий код не менялся.
+python3 <документы>/developer-review-probes.txt
+rc 0; signal.alarm(30); полный новый вывод developer-answer13-regression-output.txt.
+Оба опыта не создают процессы, TemporaryDirectory удалены.
+
+python3 scripts/codebase_map.py: rc 0. Изменён только built_at_sha, публичные функции/импорты прежние.
+git diff --check: rc 0.
+Закрепление: developer-answer13-lock-check.txt; три функции и код вне функций совпали.
+Manifest ANSWER-13: все 43/43 прежних суммы совпали с HEAD и документами; новый diff проверяется отдельно.
+Успешный stdout AC-6 раннер не вывел: значения argv/ID не реконструировались.
+Доступные команды завершены. Системное наблюдение ps и полные печатные AC-5/6/7 нового дерева передаются С2.1, его исход не заявлен.
