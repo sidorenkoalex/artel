@@ -1693,6 +1693,13 @@ def _model_journal_label(model_id: str | None) -> str:
     return model_id if model_id is not None else "дефолт CLI"
 
 
+def executor_journal_fields(provider_name: str, model_id: str | None,
+                            cli_name: str, cli_version: str) -> str:
+    """Выбранный исполнитель; эти сведения не подтверждают запуск процесса."""
+    return (f"provider={provider_name}, model={_model_journal_label(model_id)}, "
+            f"cli={cli_name}, cli_version={cli_version}")
+
+
 def _numbered_with_model(numbered: str, role: str,
                          model_id: str | None, provider=None) -> str:
     """`numbered`, дополненный `model=` и `provider=` — источник для
@@ -1787,7 +1794,7 @@ def run_agent_once(conn, task_id: str, role: str, prompt: str,
                               project, source, provider)
     if skip is not None:
         return skip
-    log_path, prompt_path, env, cwd, numbered = ctx
+    log_path, prompt_path, env, cwd, numbered, journal_fields = ctx
     # Снимок главной копии пульта до запуска агента — сверка после шага
     # назовёт только появившееся за шаг (SPEC 01M4G8KPP8DVNBCPGCAPSVMAKZ).
     watch = checkpoint.main_copy_watch_start(conn, task_id)
@@ -1827,7 +1834,8 @@ def run_agent_once(conn, task_id: str, role: str, prompt: str,
                                         missing_artifact, cwd, numbered,
                                         spent, watch)
 
-    return _finish_ok(conn, task_id, role, pump, rc, numbered, spent, watch)
+    return _finish_ok(conn, task_id, role, pump, rc, numbered, spent, watch,
+                      journal_fields=journal_fields)
 
 
 def _prepare_step(conn, task_id: str, role: str, prompt: str, attempt: int,
@@ -1839,8 +1847,8 @@ def _prepare_step(conn, task_id: str, role: str, prompt: str, attempt: int,
     рабочий каталог роли не создан), с прежними текстами возврата и
     записями журнала. Возвращает `(skip, ctx)`: `skip` — то, что
     `run_agent_once` обязан вернуть немедленно (`None` при успехе); `ctx`
-    — `(log_path, prompt_path, env, cwd, numbered)` для
-    `_spawn_and_wait`.
+    — `(log_path, prompt_path, env, cwd, numbered, journal_fields)` для
+    запуска и записи завершения с теми же сведениями исполнителя.
 
     `source` — источник модели шага (набор задачи, `role_models` либо
     ярус) для записи старта шага; `provider` — провайдер модели набора,
@@ -1910,12 +1918,18 @@ def _prepare_step(conn, task_id: str, role: str, prompt: str, attempt: int,
     print(f"[{task_id}] лог шага: {log_path}  (наблюдать: tail -f {log_path})")
     source_text = (f", роль {role}, источник модели: {source}"
                    if source is not None else "")
+    executor = provider if provider is not None else providers.for_role(role)
+    fingerprint, cli_version = agent_log.executor_fingerprint(executor.name)
+    executor_fields = executor_journal_fields(
+        executor.name, model_id, executor.cli_tool().name, cli_version)
+    journal_fields = (f"исполнитель: {executor_fields}, "
+                      f"окружение: {fingerprint}")
     store.journal(conn, task_id, role, "agent run started",
                   f"{numbered}, model={_model_journal_label(model_id)}"
                   f"{source_text}, "
                   f"лог: {log_path}, промпт: {prompt_path}, "
-                  f"окружение: {agent_log.environment_fingerprint()}")
-    return None, (log_path, prompt_path, env, cwd, numbered)
+                  f"{journal_fields}")
+    return None, (log_path, prompt_path, env, cwd, numbered, journal_fields)
 
 
 def _reports_vitest(project: str, task_id: str, conn=None) -> bool:
@@ -2223,7 +2237,8 @@ def _finish_missing_artifact(conn, task_id: str, role: str,
 
 
 def _finish_ok(conn, task_id: str, role: str, pump, rc: int,
-              numbered: str, spent: str, watch=None):
+              numbered: str, spent: str, watch=None, *,
+              journal_fields: str | None = None):
     """Исход «шаг завершён» (rc=0, обязательный артефакт на месте) (SPEC
     01M2CN3ZCSZ54TFJGTDCXTDHXD, AC-1) — перенесённая без изменений ветка
     `run_agent_once`."""
@@ -2247,9 +2262,10 @@ def _finish_ok(conn, task_id: str, role: str, pump, rc: int,
         # артефакт, а `advance` уже проверяет чистоту рабочей копии.
         checkpoint.commit_step_artifacts(conn, task_id, role)
     checkpoint.watch_main_copy(conn, task_id, role, watch)
+    if journal_fields is None:
+        journal_fields = f"окружение: {agent_log.environment_fingerprint()}"
     store.journal(conn, task_id, role, "agent run finished",
-                  f"rc={rc}, {numbered}{spent}, "
-                  f"окружение: {agent_log.environment_fingerprint()}")
+                  f"rc={rc}, {numbered}{spent}, {journal_fields}")
     print(f"[{task_id}] {role} завершил (rc={rc}{spent}); "
           f"дальше: artel.py advance {task_id}")
     return "ok", "", None

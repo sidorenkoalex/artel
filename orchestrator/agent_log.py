@@ -38,6 +38,53 @@ ENV_FINGERPRINT_TIMEOUT_SEC = 5
 ENV_FINGERPRINT_SUBJECT = "окружение пульта (оркестратора), не команд шага"
 
 _environment_fingerprint_cache: str | None = None
+_cli_version_cache: dict[tuple[str, tuple[str, ...]], str] = {}
+_pult_fingerprint_cache: str | None = None
+CLI_VERSION_UNAVAILABLE = "недоступно: версия CLI"
+_CLI_VERSION_PATTERNS = {
+    "codex": re.compile(r"codex-cli ([0-9]+\.[0-9]+\.[0-9]+)"),
+    "claude": re.compile(r"([0-9]+\.[0-9]+\.[0-9]+) \(Claude Code\)"),
+}
+
+
+def cli_version_label(returncode: int | None, stdout: str,
+                      error: str | None) -> str:
+    """Только полный успешный ответ CLI; диагностика не попадает в журнал."""
+    if error is None and returncode == 0:
+        for pattern in _CLI_VERSION_PATTERNS.values():
+            match = pattern.fullmatch(stdout.strip())
+            if match is not None:
+                return match.group(1)
+    return CLI_VERSION_UNAVAILABLE
+
+
+def _own_cli_version(tool_name: str, returncode: int | None,
+                     stdout: str, error: str | None = None) -> str:
+    pattern = _CLI_VERSION_PATTERNS.get(tool_name)
+    if pattern is None or pattern.fullmatch(stdout.strip()) is None:
+        return CLI_VERSION_UNAVAILABLE
+    return cli_version_label(returncode, stdout, error)
+
+
+def provider_cli_version(provider_name: str) -> str:
+    """Версия собственного инструмента; неудачный опрос также кэшируется."""
+    try:
+        tool = providers.get(provider_name).cli_tool()
+    except (providers.UnknownProviderError, OSError):
+        return CLI_VERSION_UNAVAILABLE
+    key = (tool.name, tuple(tool.command))
+    if key not in _cli_version_cache:
+        try:
+            result = subprocess.run(list(tool.command), capture_output=True,
+                                    text=True,
+                                    timeout=ENV_FINGERPRINT_TIMEOUT_SEC)
+        except (OSError, subprocess.TimeoutExpired, UnicodeError):
+            label = CLI_VERSION_UNAVAILABLE
+        else:
+            label = _own_cli_version(tool.name, result.returncode,
+                                     result.stdout or "")
+        _cli_version_cache[key] = label
+    return _cli_version_cache[key]
 
 
 def _tool_version_text(cmd: list) -> str:
@@ -48,7 +95,14 @@ def _tool_version_text(cmd: list) -> str:
         res = subprocess.run(cmd, capture_output=True, text=True,
                              timeout=ENV_FINGERPRINT_TIMEOUT_SEC)
     except (OSError, subprocess.TimeoutExpired) as exc:
+        if cmd == ["claude", "--version"]:
+            _cli_version_cache[("claude", tuple(cmd))] = CLI_VERSION_UNAVAILABLE
         return f"недоступно: {exc}"
+    if cmd == ["claude", "--version"]:
+        # Legacy-ответ годится для нового журнала только по stdout и rc,
+        # до старого fallback на stderr и до форматирования диагностики.
+        _cli_version_cache[("claude", tuple(cmd))] = _own_cli_version(
+            "claude", res.returncode, res.stdout or "")
     if res.returncode != 0:
         return f"недоступно: rc={res.returncode}"
     text = (res.stdout or res.stderr or "").strip()
@@ -84,6 +138,32 @@ def environment_fingerprint() -> str:
                                       f"{claude_part}, "
                                       f"{ENV_FINGERPRINT_SUBJECT}")
     return _environment_fingerprint_cache
+
+
+def executor_fingerprint(provider_name: str) -> tuple[str, str]:
+    """Окружение пульта и безопасная версия выбранного исполнителя.
+
+    Обычный Claude сохраняет нулеаргументную границу legacy-сборщика,
+    включая её подмены. При подмене без данных опроса версия недоступна:
+    дополнительный внешний вызов нарушил бы изоляцию этого контракта.
+    """
+    global _pult_fingerprint_cache
+    tool = providers.get(provider_name).cli_tool()
+    key = (tool.name, tuple(tool.command))
+    if key == ("claude", ("claude", "--version")):
+        fingerprint = environment_fingerprint()
+        # Сырой legacy-ответ Claude остаётся в старом API, а в журнал
+        # исполнителя идёт только нормализованная версия собственного CLI.
+        pult, separator, _ = fingerprint.partition(", claude=")
+        if separator:
+            fingerprint = f"{pult}, {ENV_FINGERPRINT_SUBJECT}"
+        return fingerprint, _cli_version_cache.get(key, CLI_VERSION_UNAVAILABLE)
+    if _pult_fingerprint_cache is None:
+        _pult_fingerprint_cache = (
+            f"python={platform.python_version()} ({sys.executable}), "
+            f"git={_tool_version_text(['git', '--version'])}, "
+            f"{ENV_FINGERPRINT_SUBJECT}")
+    return _pult_fingerprint_cache, provider_cli_version(provider_name)
 
 
 def new_agent_log(task_id: str, role: str) -> Path:
