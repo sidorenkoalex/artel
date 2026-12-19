@@ -3,3 +3,4 @@
 2026-12-19 00:15:58Z  spec_audit  actor=fsm
 2026-12-19 00:21:49Z  escalated  actor=fsm
 2026-12-19 00:23:13Z  spec_audit  actor=operator
+2026-12-19 00:26:50Z  spec_gate  actor=fsm
