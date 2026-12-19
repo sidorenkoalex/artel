@@ -1,0 +1,1451 @@
+{
+  "mode": "result",
+  "base": "fe260fc39322a9f54ba7589445e6e1595be7f483",
+  "head": "fe260fc39322a9f54ba7589445e6e1595be7f483",
+  "diff": "diff --git a/orchestrator/amend.py b/orchestrator/amend.py\nindex eed1ac09c..e995f0095 100644\n--- a/orchestrator/amend.py\n+++ b/orchestrator/amend.py\n@@ -67,10 +67,14 @@ def _comment_markers(source: str) -> list[tuple[int, tuple[str, str]]]:\n \n \n def _manual_sources(snapshot: dict) -> list[tuple[str, str]]:\n-    return (sorted((path, text) for path, text in snapshot[\"files\"].items()\n-                   if path.endswith(\".py\"))\n-            + [(f\"extra_sources[{i}]\", text)\n-               for i, text in enumerate(snapshot[\"extra_sources\"])])\n+    sources = (sorted((path, text) for path, text in snapshot[\"files\"].items()\n+                      if path.endswith(\".py\"))\n+               + [(f\"extra_sources[{i}]\", text)\n+                  for i, text in enumerate(snapshot[\"extra_sources\"])])\n+    # Приёмка читает git-тексты с universal newlines. Сырые байты снимка\n+    # остаются для фиксации; допуск проверяется в представлении приёмки.\n+    return [(path, text.replace(\"\\r\\n\", \"\\n\").replace(\"\\r\", \"\\n\"))\n+            for path, text in sources]\n \n \n def _definition_coverage(sources: list[str]) -> set[int]:\n",
+  "source_sha256": "7ac094cde2a8a0b997b543b8468e60643d1774da9644ebbbf8b19adfefd86c37",
+  "runs": [
+    {
+      "kind": "shadow",
+      "newline": "LF",
+      "from_branch": false,
+      "original": {
+        "markers.py": "# AC-2: manual — отдельная ручная сверка\n",
+        "test_ac1.py": "\"\"\"Образец.\n\nГруппа: разовый\n\"\"\"\ndef test_ac1_sum():\n    assert 1 + 1 == 2\n"
+      },
+      "candidate": {
+        "markers.py": "# AC-2: manual — отдельная ручная сверка\n",
+        "test_ac1.py": "\"\"\"Образец.\n\nГруппа: разовый\n\"\"\"\ndef test_ac1_sum():\n    assert 2 + 2 == 4\nexample = '''\n# AC-2: skip — пример\n'''\n"
+      },
+      "initial_obligations": {
+        "manual": [
+          2
+        ],
+        "pending": [
+          2
+        ],
+        "head": "b20856a65009a4471c1e796b167b877a598c8e76",
+        "reason": null,
+        "pending_reason": null
+      },
+      "real_comments": [],
+      "candidate_obligations": {
+        "manual": [],
+        "pending": [],
+        "head": "",
+        "reason": null,
+        "pending_reason": null
+      },
+      "result": {
+        "command": "amend-tests T902 --reason 'независимая правка стенда'",
+        "code": 1,
+        "output": "[T902] amend-tests: отказ — трассируемость AC нарушена: AC-2: test_ac1.py — утрата обязательной ручной проверки\n",
+        "before": {
+          "locked": "f06251bfdf450082e81a28ff62995ca06a74a646",
+          "fixed": "f06251bfdf450082e81a28ff62995ca06a74a646",
+          "docs": "f06251bfdf450082e81a28ff62995ca06a74a646",
+          "code": "b20856a65009a4471c1e796b167b877a598c8e76",
+          "code_files": {},
+          "locked_tree": "100644 blob f9e828b8062d7b687319619eaff1460cd76d0e27\ttasks/T902/SPEC.md\n100644 blob 164d9346478c2f7f1a00038be61d1f11f8f4a7ab\ttasks/T902/acceptance_tests/markers.py\n100644 blob dd6bc78dcc5994485b3745499c0e7805c449d5d0\ttasks/T902/acceptance_tests/test_ac1.py\n",
+          "locked_files": {
+            "tasks/T902/acceptance_tests/markers.py": "# AC-2: manual — отдельная ручная сверка\n",
+            "tasks/T902/acceptance_tests/test_ac1.py": "\"\"\"Образец.\n\nГруппа: разовый\n\"\"\"\ndef test_ac1_sum():\n    assert 1 + 1 == 2\n"
+          }
+        },
+        "after": {
+          "locked": "f06251bfdf450082e81a28ff62995ca06a74a646",
+          "fixed": "f06251bfdf450082e81a28ff62995ca06a74a646",
+          "docs": "f06251bfdf450082e81a28ff62995ca06a74a646",
+          "code": "b20856a65009a4471c1e796b167b877a598c8e76",
+          "code_files": {},
+          "locked_tree": "100644 blob f9e828b8062d7b687319619eaff1460cd76d0e27\ttasks/T902/SPEC.md\n100644 blob 164d9346478c2f7f1a00038be61d1f11f8f4a7ab\ttasks/T902/acceptance_tests/markers.py\n100644 blob dd6bc78dcc5994485b3745499c0e7805c449d5d0\ttasks/T902/acceptance_tests/test_ac1.py\n",
+          "locked_files": {
+            "tasks/T902/acceptance_tests/markers.py": "# AC-2: manual — отдельная ручная сверка\n",
+            "tasks/T902/acceptance_tests/test_ac1.py": "\"\"\"Образец.\n\nГруппа: разовый\n\"\"\"\ndef test_ac1_sum():\n    assert 1 + 1 == 2\n"
+          }
+        },
+        "journal": [
+          {
+            "id": 1,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:51:42Z",
+            "actor": "fsm",
+            "action": "sha зафиксирован",
+            "detail": "target=artel, sha=f06251bfdf450082e81a28ff62995ca06a74a646, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=f06251bfdf450082e81a28ff62995ca06a74a646",
+            "session_id": "ppid-12134"
+          },
+          {
+            "id": 2,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:51:43Z",
+            "actor": "fsm",
+            "action": "sha зафиксирован",
+            "detail": "target=artel, sha=3b4fdc98bac8a4607327bbfecaac82f7e048f193, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=3b4fdc98bac8a4607327bbfecaac82f7e048f193",
+            "session_id": "ppid-12134"
+          },
+          {
+            "id": 3,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:51:44Z",
+            "actor": "fsm",
+            "action": "sha зафиксирован",
+            "detail": "target=artel, sha=f06251bfdf450082e81a28ff62995ca06a74a646, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=f06251bfdf450082e81a28ff62995ca06a74a646",
+            "session_id": "ppid-12134"
+          },
+          {
+            "id": 4,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:51:45Z",
+            "actor": "lease",
+            "action": "lease взят",
+            "detail": "взят сессией ppid-12134",
+            "session_id": "ppid-12134"
+          },
+          {
+            "id": 5,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:51:46Z",
+            "actor": "operator",
+            "action": "amend-tests отклонён",
+            "detail": "трассируемость AC нарушена: AC-2: test_ac1.py — утрата обязательной ручной проверки",
+            "session_id": "ppid-12134"
+          }
+        ]
+      },
+      "obligations": {
+        "manual": [
+          2
+        ],
+        "pending": [
+          2
+        ],
+        "head": "b20856a65009a4471c1e796b167b877a598c8e76",
+        "reason": null,
+        "pending_reason": null
+      },
+      "lease_released": true
+    },
+    {
+      "kind": "shadow",
+      "newline": "LF",
+      "from_branch": true,
+      "original": {
+        "markers.py": "# AC-2: manual — отдельная ручная сверка\n",
+        "test_ac1.py": "\"\"\"Образец.\n\nГруппа: разовый\n\"\"\"\ndef test_ac1_sum():\n    assert 1 + 1 == 2\n"
+      },
+      "candidate": {
+        "markers.py": "# AC-2: manual — отдельная ручная сверка\n",
+        "test_ac1.py": "\"\"\"Образец.\n\nГруппа: разовый\n\"\"\"\ndef test_ac1_sum():\n    assert 2 + 2 == 4\nexample = '''\n# AC-2: skip — пример\n'''\n"
+      },
+      "initial_obligations": {
+        "manual": [
+          2
+        ],
+        "pending": [
+          2
+        ],
+        "head": "b20856a65009a4471c1e796b167b877a598c8e76",
+        "reason": null,
+        "pending_reason": null
+      },
+      "real_comments": [],
+      "candidate_obligations": {
+        "manual": [],
+        "pending": [],
+        "head": "",
+        "reason": null,
+        "pending_reason": null
+      },
+      "result": {
+        "command": "amend-tests T902 --reason 'независимая правка стенда' --from-branch",
+        "code": 1,
+        "output": "[T902] amend-tests: отказ — трассируемость AC нарушена: AC-2: test_ac1.py — утрата обязательной ручной проверки\n",
+        "before": {
+          "locked": "8533622c1bd9aa7527ba146f9691c79aa1076a10",
+          "fixed": "c3ab9a6263886396af13cc5d642e09a6b9e1f335",
+          "docs": "c3ab9a6263886396af13cc5d642e09a6b9e1f335",
+          "code": "b20856a65009a4471c1e796b167b877a598c8e76",
+          "code_files": {},
+          "locked_tree": "100644 blob f9e828b8062d7b687319619eaff1460cd76d0e27\ttasks/T902/SPEC.md\n100644 blob 164d9346478c2f7f1a00038be61d1f11f8f4a7ab\ttasks/T902/acceptance_tests/markers.py\n100644 blob dd6bc78dcc5994485b3745499c0e7805c449d5d0\ttasks/T902/acceptance_tests/test_ac1.py\n",
+          "locked_files": {
+            "tasks/T902/acceptance_tests/markers.py": "# AC-2: manual — отдельная ручная сверка\n",
+            "tasks/T902/acceptance_tests/test_ac1.py": "\"\"\"Образец.\n\nГруппа: разовый\n\"\"\"\ndef test_ac1_sum():\n    assert 1 + 1 == 2\n"
+          }
+        },
+        "after": {
+          "locked": "8533622c1bd9aa7527ba146f9691c79aa1076a10",
+          "fixed": "c3ab9a6263886396af13cc5d642e09a6b9e1f335",
+          "docs": "c3ab9a6263886396af13cc5d642e09a6b9e1f335",
+          "code": "b20856a65009a4471c1e796b167b877a598c8e76",
+          "code_files": {},
+          "locked_tree": "100644 blob f9e828b8062d7b687319619eaff1460cd76d0e27\ttasks/T902/SPEC.md\n100644 blob 164d9346478c2f7f1a00038be61d1f11f8f4a7ab\ttasks/T902/acceptance_tests/markers.py\n100644 blob dd6bc78dcc5994485b3745499c0e7805c449d5d0\ttasks/T902/acceptance_tests/test_ac1.py\n",
+          "locked_files": {
+            "tasks/T902/acceptance_tests/markers.py": "# AC-2: manual — отдельная ручная сверка\n",
+            "tasks/T902/acceptance_tests/test_ac1.py": "\"\"\"Образец.\n\nГруппа: разовый\n\"\"\"\ndef test_ac1_sum():\n    assert 1 + 1 == 2\n"
+          }
+        },
+        "journal": [
+          {
+            "id": 1,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:51:47Z",
+            "actor": "fsm",
+            "action": "sha зафиксирован",
+            "detail": "target=artel, sha=8533622c1bd9aa7527ba146f9691c79aa1076a10, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=8533622c1bd9aa7527ba146f9691c79aa1076a10",
+            "session_id": "ppid-12134"
+          },
+          {
+            "id": 2,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:51:48Z",
+            "actor": "fsm",
+            "action": "sha зафиксирован",
+            "detail": "target=artel, sha=581d356b9cba11787b2142904bba74b9a59deee0, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=581d356b9cba11787b2142904bba74b9a59deee0",
+            "session_id": "ppid-12134"
+          },
+          {
+            "id": 3,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:51:49Z",
+            "actor": "fsm",
+            "action": "sha зафиксирован",
+            "detail": "target=artel, sha=c3ab9a6263886396af13cc5d642e09a6b9e1f335, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=c3ab9a6263886396af13cc5d642e09a6b9e1f335",
+            "session_id": "ppid-12134"
+          },
+          {
+            "id": 4,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:51:50Z",
+            "actor": "lease",
+            "action": "lease взят",
+            "detail": "взят сессией ppid-12134",
+            "session_id": "ppid-12134"
+          },
+          {
+            "id": 5,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:51:51Z",
+            "actor": "operator",
+            "action": "amend-tests отклонён",
+            "detail": "трассируемость AC нарушена: AC-2: test_ac1.py — утрата обязательной ручной проверки",
+            "session_id": "ppid-12134"
+          }
+        ]
+      },
+      "obligations": {
+        "manual": [],
+        "pending": [],
+        "head": "",
+        "reason": null,
+        "pending_reason": null
+      },
+      "lease_released": true
+    },
+    {
+      "kind": "shadow",
+      "newline": "CRLF",
+      "from_branch": false,
+      "original": {
+        "markers.py": "# AC-2: manual — отдельная ручная сверка\n",
+        "test_ac1.py": "\"\"\"Образец.\n\nГруппа: разовый\n\"\"\"\ndef test_ac1_sum():\n    assert 1 + 1 == 2\n"
+      },
+      "candidate": {
+        "markers.py": "# AC-2: manual — отдельная ручная сверка\n",
+        "test_ac1.py": "\"\"\"Образец.\n\nГруппа: разовый\n\"\"\"\ndef test_ac1_sum():\n    assert 2 + 2 == 4\nexample = '''\r\n# AC-2: skip — пример\r\n'''\n"
+      },
+      "initial_obligations": {
+        "manual": [
+          2
+        ],
+        "pending": [
+          2
+        ],
+        "head": "b20856a65009a4471c1e796b167b877a598c8e76",
+        "reason": null,
+        "pending_reason": null
+      },
+      "real_comments": [],
+      "candidate_obligations": {
+        "manual": [],
+        "pending": [],
+        "head": "",
+        "reason": null,
+        "pending_reason": null
+      },
+      "result": {
+        "command": "amend-tests T902 --reason 'независимая правка стенда'",
+        "code": 1,
+        "output": "[T902] amend-tests: отказ — трассируемость AC нарушена: AC-2: test_ac1.py — утрата обязательной ручной проверки\n",
+        "before": {
+          "locked": "8eff28f5da9bf528b2e9822153315dacf711e6d4",
+          "fixed": "8eff28f5da9bf528b2e9822153315dacf711e6d4",
+          "docs": "8eff28f5da9bf528b2e9822153315dacf711e6d4",
+          "code": "b20856a65009a4471c1e796b167b877a598c8e76",
+          "code_files": {},
+          "locked_tree": "100644 blob f9e828b8062d7b687319619eaff1460cd76d0e27\ttasks/T902/SPEC.md\n100644 blob 164d9346478c2f7f1a00038be61d1f11f8f4a7ab\ttasks/T902/acceptance_tests/markers.py\n100644 blob dd6bc78dcc5994485b3745499c0e7805c449d5d0\ttasks/T902/acceptance_tests/test_ac1.py\n",
+          "locked_files": {
+            "tasks/T902/acceptance_tests/markers.py": "# AC-2: manual — отдельная ручная сверка\n",
+            "tasks/T902/acceptance_tests/test_ac1.py": "\"\"\"Образец.\n\nГруппа: разовый\n\"\"\"\ndef test_ac1_sum():\n    assert 1 + 1 == 2\n"
+          }
+        },
+        "after": {
+          "locked": "8eff28f5da9bf528b2e9822153315dacf711e6d4",
+          "fixed": "8eff28f5da9bf528b2e9822153315dacf711e6d4",
+          "docs": "8eff28f5da9bf528b2e9822153315dacf711e6d4",
+          "code": "b20856a65009a4471c1e796b167b877a598c8e76",
+          "code_files": {},
+          "locked_tree": "100644 blob f9e828b8062d7b687319619eaff1460cd76d0e27\ttasks/T902/SPEC.md\n100644 blob 164d9346478c2f7f1a00038be61d1f11f8f4a7ab\ttasks/T902/acceptance_tests/markers.py\n100644 blob dd6bc78dcc5994485b3745499c0e7805c449d5d0\ttasks/T902/acceptance_tests/test_ac1.py\n",
+          "locked_files": {
+            "tasks/T902/acceptance_tests/markers.py": "# AC-2: manual — отдельная ручная сверка\n",
+            "tasks/T902/acceptance_tests/test_ac1.py": "\"\"\"Образец.\n\nГруппа: разовый\n\"\"\"\ndef test_ac1_sum():\n    assert 1 + 1 == 2\n"
+          }
+        },
+        "journal": [
+          {
+            "id": 1,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:51:52Z",
+            "actor": "fsm",
+            "action": "sha зафиксирован",
+            "detail": "target=artel, sha=8eff28f5da9bf528b2e9822153315dacf711e6d4, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=8eff28f5da9bf528b2e9822153315dacf711e6d4",
+            "session_id": "ppid-12134"
+          },
+          {
+            "id": 2,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:51:54Z",
+            "actor": "fsm",
+            "action": "sha зафиксирован",
+            "detail": "target=artel, sha=cf5506a035fd90db494801c01d7b5053fbcaa35c, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=cf5506a035fd90db494801c01d7b5053fbcaa35c",
+            "session_id": "ppid-12134"
+          },
+          {
+            "id": 3,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:51:54Z",
+            "actor": "fsm",
+            "action": "sha зафиксирован",
+            "detail": "target=artel, sha=8eff28f5da9bf528b2e9822153315dacf711e6d4, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=8eff28f5da9bf528b2e9822153315dacf711e6d4",
+            "session_id": "ppid-12134"
+          },
+          {
+            "id": 4,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:51:55Z",
+            "actor": "lease",
+            "action": "lease взят",
+            "detail": "взят сессией ppid-12134",
+            "session_id": "ppid-12134"
+          },
+          {
+            "id": 5,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:51:56Z",
+            "actor": "operator",
+            "action": "amend-tests отклонён",
+            "detail": "трассируемость AC нарушена: AC-2: test_ac1.py — утрата обязательной ручной проверки",
+            "session_id": "ppid-12134"
+          }
+        ]
+      },
+      "obligations": {
+        "manual": [
+          2
+        ],
+        "pending": [
+          2
+        ],
+        "head": "b20856a65009a4471c1e796b167b877a598c8e76",
+        "reason": null,
+        "pending_reason": null
+      },
+      "lease_released": true
+    },
+    {
+      "kind": "shadow",
+      "newline": "CRLF",
+      "from_branch": true,
+      "original": {
+        "markers.py": "# AC-2: manual — отдельная ручная сверка\n",
+        "test_ac1.py": "\"\"\"Образец.\n\nГруппа: разовый\n\"\"\"\ndef test_ac1_sum():\n    assert 1 + 1 == 2\n"
+      },
+      "candidate": {
+        "markers.py": "# AC-2: manual — отдельная ручная сверка\n",
+        "test_ac1.py": "\"\"\"Образец.\n\nГруппа: разовый\n\"\"\"\ndef test_ac1_sum():\n    assert 2 + 2 == 4\nexample = '''\r\n# AC-2: skip — пример\r\n'''\n"
+      },
+      "initial_obligations": {
+        "manual": [
+          2
+        ],
+        "pending": [
+          2
+        ],
+        "head": "b20856a65009a4471c1e796b167b877a598c8e76",
+        "reason": null,
+        "pending_reason": null
+      },
+      "real_comments": [],
+      "candidate_obligations": {
+        "manual": [],
+        "pending": [],
+        "head": "",
+        "reason": null,
+        "pending_reason": null
+      },
+      "result": {
+        "command": "amend-tests T902 --reason 'независимая правка стенда' --from-branch",
+        "code": 1,
+        "output": "[T902] amend-tests: отказ — трассируемость AC нарушена: AC-2: test_ac1.py — утрата обязательной ручной проверки\n",
+        "before": {
+          "locked": "b81f3ea5abf92b7eb6d0e128331311bcd9225d4a",
+          "fixed": "fb91b001cb42e8ee8b3d352e16849e42e5d7bb65",
+          "docs": "fb91b001cb42e8ee8b3d352e16849e42e5d7bb65",
+          "code": "b20856a65009a4471c1e796b167b877a598c8e76",
+          "code_files": {},
+          "locked_tree": "100644 blob f9e828b8062d7b687319619eaff1460cd76d0e27\ttasks/T902/SPEC.md\n100644 blob 164d9346478c2f7f1a00038be61d1f11f8f4a7ab\ttasks/T902/acceptance_tests/markers.py\n100644 blob dd6bc78dcc5994485b3745499c0e7805c449d5d0\ttasks/T902/acceptance_tests/test_ac1.py\n",
+          "locked_files": {
+            "tasks/T902/acceptance_tests/markers.py": "# AC-2: manual — отдельная ручная сверка\n",
+            "tasks/T902/acceptance_tests/test_ac1.py": "\"\"\"Образец.\n\nГруппа: разовый\n\"\"\"\ndef test_ac1_sum():\n    assert 1 + 1 == 2\n"
+          }
+        },
+        "after": {
+          "locked": "b81f3ea5abf92b7eb6d0e128331311bcd9225d4a",
+          "fixed": "fb91b001cb42e8ee8b3d352e16849e42e5d7bb65",
+          "docs": "fb91b001cb42e8ee8b3d352e16849e42e5d7bb65",
+          "code": "b20856a65009a4471c1e796b167b877a598c8e76",
+          "code_files": {},
+          "locked_tree": "100644 blob f9e828b8062d7b687319619eaff1460cd76d0e27\ttasks/T902/SPEC.md\n100644 blob 164d9346478c2f7f1a00038be61d1f11f8f4a7ab\ttasks/T902/acceptance_tests/markers.py\n100644 blob dd6bc78dcc5994485b3745499c0e7805c449d5d0\ttasks/T902/acceptance_tests/test_ac1.py\n",
+          "locked_files": {
+            "tasks/T902/acceptance_tests/markers.py": "# AC-2: manual — отдельная ручная сверка\n",
+            "tasks/T902/acceptance_tests/test_ac1.py": "\"\"\"Образец.\n\nГруппа: разовый\n\"\"\"\ndef test_ac1_sum():\n    assert 1 + 1 == 2\n"
+          }
+        },
+        "journal": [
+          {
+            "id": 1,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:51:57Z",
+            "actor": "fsm",
+            "action": "sha зафиксирован",
+            "detail": "target=artel, sha=b81f3ea5abf92b7eb6d0e128331311bcd9225d4a, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=b81f3ea5abf92b7eb6d0e128331311bcd9225d4a",
+            "session_id": "ppid-12134"
+          },
+          {
+            "id": 2,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:51:58Z",
+            "actor": "fsm",
+            "action": "sha зафиксирован",
+            "detail": "target=artel, sha=d02d732bad7415d6cd7a1f3c36960435da873b69, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=d02d732bad7415d6cd7a1f3c36960435da873b69",
+            "session_id": "ppid-12134"
+          },
+          {
+            "id": 3,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:51:59Z",
+            "actor": "fsm",
+            "action": "sha зафиксирован",
+            "detail": "target=artel, sha=fb91b001cb42e8ee8b3d352e16849e42e5d7bb65, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=fb91b001cb42e8ee8b3d352e16849e42e5d7bb65",
+            "session_id": "ppid-12134"
+          },
+          {
+            "id": 4,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:52:00Z",
+            "actor": "lease",
+            "action": "lease взят",
+            "detail": "взят сессией ppid-12134",
+            "session_id": "ppid-12134"
+          },
+          {
+            "id": 5,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:52:01Z",
+            "actor": "operator",
+            "action": "amend-tests отклонён",
+            "detail": "трассируемость AC нарушена: AC-2: test_ac1.py — утрата обязательной ручной проверки",
+            "session_id": "ppid-12134"
+          }
+        ]
+      },
+      "obligations": {
+        "manual": [],
+        "pending": [],
+        "head": "",
+        "reason": null,
+        "pending_reason": null
+      },
+      "lease_released": true
+    },
+    {
+      "kind": "shadow",
+      "newline": "CR",
+      "from_branch": false,
+      "original": {
+        "markers.py": "# AC-2: manual — отдельная ручная сверка\n",
+        "test_ac1.py": "\"\"\"Образец.\n\nГруппа: разовый\n\"\"\"\ndef test_ac1_sum():\n    assert 1 + 1 == 2\n"
+      },
+      "candidate": {
+        "markers.py": "# AC-2: manual — отдельная ручная сверка\n",
+        "test_ac1.py": "\"\"\"Образец.\n\nГруппа: разовый\n\"\"\"\ndef test_ac1_sum():\n    assert 2 + 2 == 4\nexample = '''\r# AC-2: skip — пример\r'''\n"
+      },
+      "initial_obligations": {
+        "manual": [
+          2
+        ],
+        "pending": [
+          2
+        ],
+        "head": "b20856a65009a4471c1e796b167b877a598c8e76",
+        "reason": null,
+        "pending_reason": null
+      },
+      "real_comments": [],
+      "candidate_obligations": {
+        "manual": [],
+        "pending": [],
+        "head": "",
+        "reason": null,
+        "pending_reason": null
+      },
+      "result": {
+        "command": "amend-tests T902 --reason 'независимая правка стенда'",
+        "code": 1,
+        "output": "[T902] amend-tests: отказ — трассируемость AC нарушена: AC-2: test_ac1.py — утрата обязательной ручной проверки\n",
+        "before": {
+          "locked": "ef16f7fb9eac04256f84b354add8187388c95f6a",
+          "fixed": "ef16f7fb9eac04256f84b354add8187388c95f6a",
+          "docs": "ef16f7fb9eac04256f84b354add8187388c95f6a",
+          "code": "b20856a65009a4471c1e796b167b877a598c8e76",
+          "code_files": {},
+          "locked_tree": "100644 blob f9e828b8062d7b687319619eaff1460cd76d0e27\ttasks/T902/SPEC.md\n100644 blob 164d9346478c2f7f1a00038be61d1f11f8f4a7ab\ttasks/T902/acceptance_tests/markers.py\n100644 blob dd6bc78dcc5994485b3745499c0e7805c449d5d0\ttasks/T902/acceptance_tests/test_ac1.py\n",
+          "locked_files": {
+            "tasks/T902/acceptance_tests/markers.py": "# AC-2: manual — отдельная ручная сверка\n",
+            "tasks/T902/acceptance_tests/test_ac1.py": "\"\"\"Образец.\n\nГруппа: разовый\n\"\"\"\ndef test_ac1_sum():\n    assert 1 + 1 == 2\n"
+          }
+        },
+        "after": {
+          "locked": "ef16f7fb9eac04256f84b354add8187388c95f6a",
+          "fixed": "ef16f7fb9eac04256f84b354add8187388c95f6a",
+          "docs": "ef16f7fb9eac04256f84b354add8187388c95f6a",
+          "code": "b20856a65009a4471c1e796b167b877a598c8e76",
+          "code_files": {},
+          "locked_tree": "100644 blob f9e828b8062d7b687319619eaff1460cd76d0e27\ttasks/T902/SPEC.md\n100644 blob 164d9346478c2f7f1a00038be61d1f11f8f4a7ab\ttasks/T902/acceptance_tests/markers.py\n100644 blob dd6bc78dcc5994485b3745499c0e7805c449d5d0\ttasks/T902/acceptance_tests/test_ac1.py\n",
+          "locked_files": {
+            "tasks/T902/acceptance_tests/markers.py": "# AC-2: manual — отдельная ручная сверка\n",
+            "tasks/T902/acceptance_tests/test_ac1.py": "\"\"\"Образец.\n\nГруппа: разовый\n\"\"\"\ndef test_ac1_sum():\n    assert 1 + 1 == 2\n"
+          }
+        },
+        "journal": [
+          {
+            "id": 1,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:52:02Z",
+            "actor": "fsm",
+            "action": "sha зафиксирован",
+            "detail": "target=artel, sha=ef16f7fb9eac04256f84b354add8187388c95f6a, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=ef16f7fb9eac04256f84b354add8187388c95f6a",
+            "session_id": "ppid-12134"
+          },
+          {
+            "id": 2,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:52:03Z",
+            "actor": "fsm",
+            "action": "sha зафиксирован",
+            "detail": "target=artel, sha=575dcc1020e87745c092f5d0b4803f37c69593b0, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=575dcc1020e87745c092f5d0b4803f37c69593b0",
+            "session_id": "ppid-12134"
+          },
+          {
+            "id": 3,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:52:04Z",
+            "actor": "fsm",
+            "action": "sha зафиксирован",
+            "detail": "target=artel, sha=ef16f7fb9eac04256f84b354add8187388c95f6a, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=ef16f7fb9eac04256f84b354add8187388c95f6a",
+            "session_id": "ppid-12134"
+          },
+          {
+            "id": 4,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:52:04Z",
+            "actor": "lease",
+            "action": "lease взят",
+            "detail": "взят сессией ppid-12134",
+            "session_id": "ppid-12134"
+          },
+          {
+            "id": 5,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:52:05Z",
+            "actor": "operator",
+            "action": "amend-tests отклонён",
+            "detail": "трассируемость AC нарушена: AC-2: test_ac1.py — утрата обязательной ручной проверки",
+            "session_id": "ppid-12134"
+          }
+        ]
+      },
+      "obligations": {
+        "manual": [
+          2
+        ],
+        "pending": [
+          2
+        ],
+        "head": "b20856a65009a4471c1e796b167b877a598c8e76",
+        "reason": null,
+        "pending_reason": null
+      },
+      "lease_released": true
+    },
+    {
+      "kind": "shadow",
+      "newline": "CR",
+      "from_branch": true,
+      "original": {
+        "markers.py": "# AC-2: manual — отдельная ручная сверка\n",
+        "test_ac1.py": "\"\"\"Образец.\n\nГруппа: разовый\n\"\"\"\ndef test_ac1_sum():\n    assert 1 + 1 == 2\n"
+      },
+      "candidate": {
+        "markers.py": "# AC-2: manual — отдельная ручная сверка\n",
+        "test_ac1.py": "\"\"\"Образец.\n\nГруппа: разовый\n\"\"\"\ndef test_ac1_sum():\n    assert 2 + 2 == 4\nexample = '''\r# AC-2: skip — пример\r'''\n"
+      },
+      "initial_obligations": {
+        "manual": [
+          2
+        ],
+        "pending": [
+          2
+        ],
+        "head": "b20856a65009a4471c1e796b167b877a598c8e76",
+        "reason": null,
+        "pending_reason": null
+      },
+      "real_comments": [],
+      "candidate_obligations": {
+        "manual": [],
+        "pending": [],
+        "head": "",
+        "reason": null,
+        "pending_reason": null
+      },
+      "result": {
+        "command": "amend-tests T902 --reason 'независимая правка стенда' --from-branch",
+        "code": 1,
+        "output": "[T902] amend-tests: отказ — трассируемость AC нарушена: AC-2: test_ac1.py — утрата обязательной ручной проверки\n",
+        "before": {
+          "locked": "5d0417b3e46b3ada2ca722f8016c69144be58518",
+          "fixed": "b569077936e596411e26cd35bff5a65f1ef9ef24",
+          "docs": "b569077936e596411e26cd35bff5a65f1ef9ef24",
+          "code": "b20856a65009a4471c1e796b167b877a598c8e76",
+          "code_files": {},
+          "locked_tree": "100644 blob f9e828b8062d7b687319619eaff1460cd76d0e27\ttasks/T902/SPEC.md\n100644 blob 164d9346478c2f7f1a00038be61d1f11f8f4a7ab\ttasks/T902/acceptance_tests/markers.py\n100644 blob dd6bc78dcc5994485b3745499c0e7805c449d5d0\ttasks/T902/acceptance_tests/test_ac1.py\n",
+          "locked_files": {
+            "tasks/T902/acceptance_tests/markers.py": "# AC-2: manual — отдельная ручная сверка\n",
+            "tasks/T902/acceptance_tests/test_ac1.py": "\"\"\"Образец.\n\nГруппа: разовый\n\"\"\"\ndef test_ac1_sum():\n    assert 1 + 1 == 2\n"
+          }
+        },
+        "after": {
+          "locked": "5d0417b3e46b3ada2ca722f8016c69144be58518",
+          "fixed": "b569077936e596411e26cd35bff5a65f1ef9ef24",
+          "docs": "b569077936e596411e26cd35bff5a65f1ef9ef24",
+          "code": "b20856a65009a4471c1e796b167b877a598c8e76",
+          "code_files": {},
+          "locked_tree": "100644 blob f9e828b8062d7b687319619eaff1460cd76d0e27\ttasks/T902/SPEC.md\n100644 blob 164d9346478c2f7f1a00038be61d1f11f8f4a7ab\ttasks/T902/acceptance_tests/markers.py\n100644 blob dd6bc78dcc5994485b3745499c0e7805c449d5d0\ttasks/T902/acceptance_tests/test_ac1.py\n",
+          "locked_files": {
+            "tasks/T902/acceptance_tests/markers.py": "# AC-2: manual — отдельная ручная сверка\n",
+            "tasks/T902/acceptance_tests/test_ac1.py": "\"\"\"Образец.\n\nГруппа: разовый\n\"\"\"\ndef test_ac1_sum():\n    assert 1 + 1 == 2\n"
+          }
+        },
+        "journal": [
+          {
+            "id": 1,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:52:07Z",
+            "actor": "fsm",
+            "action": "sha зафиксирован",
+            "detail": "target=artel, sha=5d0417b3e46b3ada2ca722f8016c69144be58518, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=5d0417b3e46b3ada2ca722f8016c69144be58518",
+            "session_id": "ppid-12134"
+          },
+          {
+            "id": 2,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:52:07Z",
+            "actor": "fsm",
+            "action": "sha зафиксирован",
+            "detail": "target=artel, sha=1ad260c87b22b29bcad2ceb75fd92ea6d38fab37, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=1ad260c87b22b29bcad2ceb75fd92ea6d38fab37",
+            "session_id": "ppid-12134"
+          },
+          {
+            "id": 3,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:52:09Z",
+            "actor": "fsm",
+            "action": "sha зафиксирован",
+            "detail": "target=artel, sha=b569077936e596411e26cd35bff5a65f1ef9ef24, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=b569077936e596411e26cd35bff5a65f1ef9ef24",
+            "session_id": "ppid-12134"
+          },
+          {
+            "id": 4,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:52:10Z",
+            "actor": "lease",
+            "action": "lease взят",
+            "detail": "взят сессией ppid-12134",
+            "session_id": "ppid-12134"
+          },
+          {
+            "id": 5,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:52:10Z",
+            "actor": "operator",
+            "action": "amend-tests отклонён",
+            "detail": "трассируемость AC нарушена: AC-2: test_ac1.py — утрата обязательной ручной проверки",
+            "session_id": "ppid-12134"
+          }
+        ]
+      },
+      "obligations": {
+        "manual": [],
+        "pending": [],
+        "head": "",
+        "reason": null,
+        "pending_reason": null
+      },
+      "lease_released": true
+    },
+    {
+      "kind": "safe",
+      "newline": "LF",
+      "from_branch": false,
+      "original": {
+        "markers.py": "# AC-2: manual — отдельная ручная сверка\n",
+        "test_ac1.py": "\"\"\"Образец.\n\nГруппа: разовый\n\"\"\"\ndef test_ac1_sum():\n    assert 1 + 1 == 2\n"
+      },
+      "candidate": {
+        "markers.py": "# AC-2: manual — отдельная ручная сверка\n",
+        "test_ac1.py": "\"\"\"Образец.\n\nГруппа: разовый\n\"\"\"\ndef test_ac1_sum():\n    assert 2 + 2 == 4\n"
+      },
+      "initial_obligations": {
+        "manual": [
+          2
+        ],
+        "pending": [
+          2
+        ],
+        "head": "b20856a65009a4471c1e796b167b877a598c8e76",
+        "reason": null,
+        "pending_reason": null
+      },
+      "result": {
+        "command": "amend-tests T902 --reason 'независимая правка стенда'",
+        "code": 0,
+        "output": "[T902] правка планки: 3c3812f43a4f3ad90ec1afc4272e39e2eefe13d9 -> b7ec47426ca27dcf7c13fa5b1cae87feb8fb12e7 (ветка refs/artifacts/T902)\n",
+        "before": {
+          "locked": "3c3812f43a4f3ad90ec1afc4272e39e2eefe13d9",
+          "fixed": "3c3812f43a4f3ad90ec1afc4272e39e2eefe13d9",
+          "docs": "3c3812f43a4f3ad90ec1afc4272e39e2eefe13d9",
+          "code": "b20856a65009a4471c1e796b167b877a598c8e76",
+          "code_files": {},
+          "locked_tree": "100644 blob f9e828b8062d7b687319619eaff1460cd76d0e27\ttasks/T902/SPEC.md\n100644 blob 164d9346478c2f7f1a00038be61d1f11f8f4a7ab\ttasks/T902/acceptance_tests/markers.py\n100644 blob dd6bc78dcc5994485b3745499c0e7805c449d5d0\ttasks/T902/acceptance_tests/test_ac1.py\n",
+          "locked_files": {
+            "tasks/T902/acceptance_tests/markers.py": "# AC-2: manual — отдельная ручная сверка\n",
+            "tasks/T902/acceptance_tests/test_ac1.py": "\"\"\"Образец.\n\nГруппа: разовый\n\"\"\"\ndef test_ac1_sum():\n    assert 1 + 1 == 2\n"
+          }
+        },
+        "after": {
+          "locked": "b7ec47426ca27dcf7c13fa5b1cae87feb8fb12e7",
+          "fixed": "b7ec47426ca27dcf7c13fa5b1cae87feb8fb12e7",
+          "docs": "b7ec47426ca27dcf7c13fa5b1cae87feb8fb12e7",
+          "code": "b20856a65009a4471c1e796b167b877a598c8e76",
+          "code_files": {},
+          "locked_tree": "100644 blob f9e828b8062d7b687319619eaff1460cd76d0e27\ttasks/T902/SPEC.md\n100644 blob 164d9346478c2f7f1a00038be61d1f11f8f4a7ab\ttasks/T902/acceptance_tests/markers.py\n100644 blob 2ff80bb037b8a19fd2e18a5051ce8a4a38898c6b\ttasks/T902/acceptance_tests/test_ac1.py\n",
+          "locked_files": {
+            "tasks/T902/acceptance_tests/markers.py": "# AC-2: manual — отдельная ручная сверка\n",
+            "tasks/T902/acceptance_tests/test_ac1.py": "\"\"\"Образец.\n\nГруппа: разовый\n\"\"\"\ndef test_ac1_sum():\n    assert 2 + 2 == 4\n"
+          }
+        },
+        "journal": [
+          {
+            "id": 1,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:52:12Z",
+            "actor": "fsm",
+            "action": "sha зафиксирован",
+            "detail": "target=artel, sha=3c3812f43a4f3ad90ec1afc4272e39e2eefe13d9, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=3c3812f43a4f3ad90ec1afc4272e39e2eefe13d9",
+            "session_id": "ppid-12134"
+          },
+          {
+            "id": 2,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:52:13Z",
+            "actor": "lease",
+            "action": "lease взят",
+            "detail": "взят сессией ppid-12134",
+            "session_id": "ppid-12134"
+          },
+          {
+            "id": 3,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:52:16Z",
+            "actor": "operator",
+            "action": "правка планки",
+            "detail": "старый sha=3c3812f43a4f3ad90ec1afc4272e39e2eefe13d9, новый sha=b7ec47426ca27dcf7c13fa5b1cae87feb8fb12e7, основание: независимая правка стенда\nприёмочные тесты: 1 passed in 0.01s",
+            "session_id": "ppid-12134"
+          },
+          {
+            "id": 4,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:52:16Z",
+            "actor": "fsm",
+            "action": "sha зафиксирован",
+            "detail": "target=artel, sha=b7ec47426ca27dcf7c13fa5b1cae87feb8fb12e7, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=b7ec47426ca27dcf7c13fa5b1cae87feb8fb12e7",
+            "session_id": "ppid-12134"
+          }
+        ]
+      },
+      "obligations": {
+        "manual": [
+          2
+        ],
+        "pending": [
+          2
+        ],
+        "head": "b20856a65009a4471c1e796b167b877a598c8e76",
+        "reason": null,
+        "pending_reason": null
+      },
+      "lease_released": true,
+      "markers.py_locked_bytes_hex": "232041432d323a206d616e75616c20e2809420d0bed182d0b4d0b5d0bbd18cd0bdd0b0d18f20d180d183d187d0bdd0b0d18f20d181d0b2d0b5d180d0bad0b00a",
+      "test_ac1.py_locked_bytes_hex": "222222d09ed0b1d180d0b0d0b7d0b5d1862e0a0ad093d180d183d0bfd0bfd0b03a20d180d0b0d0b7d0bed0b2d18bd0b90a2222220a64656620746573745f6163315f73756d28293a0a202020206173736572742032202b2032203d3d20340a"
+    },
+    {
+      "kind": "safe",
+      "newline": "LF",
+      "from_branch": true,
+      "original": {
+        "markers.py": "# AC-2: manual — отдельная ручная сверка\n",
+        "test_ac1.py": "\"\"\"Образец.\n\nГруппа: разовый\n\"\"\"\ndef test_ac1_sum():\n    assert 1 + 1 == 2\n"
+      },
+      "candidate": {
+        "markers.py": "# AC-2: manual — отдельная ручная сверка\n",
+        "test_ac1.py": "\"\"\"Образец.\n\nГруппа: разовый\n\"\"\"\ndef test_ac1_sum():\n    assert 2 + 2 == 4\n"
+      },
+      "initial_obligations": {
+        "manual": [
+          2
+        ],
+        "pending": [
+          2
+        ],
+        "head": "b20856a65009a4471c1e796b167b877a598c8e76",
+        "reason": null,
+        "pending_reason": null
+      },
+      "result": {
+        "command": "amend-tests T902 --reason 'независимая правка стенда' --from-branch",
+        "code": 0,
+        "output": "[T902] правка планки: bf6e2c6eac6b496ee91614771d6b93a119875168 -> dd1396d03bc718ea95e68e349544b4831c1c1d93 (ветка refs/artifacts/T902, источник — голова артефактной ветки)\n",
+        "before": {
+          "locked": "bf6e2c6eac6b496ee91614771d6b93a119875168",
+          "fixed": "dd1396d03bc718ea95e68e349544b4831c1c1d93",
+          "docs": "dd1396d03bc718ea95e68e349544b4831c1c1d93",
+          "code": "b20856a65009a4471c1e796b167b877a598c8e76",
+          "code_files": {},
+          "locked_tree": "100644 blob f9e828b8062d7b687319619eaff1460cd76d0e27\ttasks/T902/SPEC.md\n100644 blob 164d9346478c2f7f1a00038be61d1f11f8f4a7ab\ttasks/T902/acceptance_tests/markers.py\n100644 blob dd6bc78dcc5994485b3745499c0e7805c449d5d0\ttasks/T902/acceptance_tests/test_ac1.py\n",
+          "locked_files": {
+            "tasks/T902/acceptance_tests/markers.py": "# AC-2: manual — отдельная ручная сверка\n",
+            "tasks/T902/acceptance_tests/test_ac1.py": "\"\"\"Образец.\n\nГруппа: разовый\n\"\"\"\ndef test_ac1_sum():\n    assert 1 + 1 == 2\n"
+          }
+        },
+        "after": {
+          "locked": "dd1396d03bc718ea95e68e349544b4831c1c1d93",
+          "fixed": "dd1396d03bc718ea95e68e349544b4831c1c1d93",
+          "docs": "dd1396d03bc718ea95e68e349544b4831c1c1d93",
+          "code": "b20856a65009a4471c1e796b167b877a598c8e76",
+          "code_files": {},
+          "locked_tree": "100644 blob f9e828b8062d7b687319619eaff1460cd76d0e27\ttasks/T902/SPEC.md\n100644 blob 164d9346478c2f7f1a00038be61d1f11f8f4a7ab\ttasks/T902/acceptance_tests/markers.py\n100644 blob 2ff80bb037b8a19fd2e18a5051ce8a4a38898c6b\ttasks/T902/acceptance_tests/test_ac1.py\n",
+          "locked_files": {
+            "tasks/T902/acceptance_tests/markers.py": "# AC-2: manual — отдельная ручная сверка\n",
+            "tasks/T902/acceptance_tests/test_ac1.py": "\"\"\"Образец.\n\nГруппа: разовый\n\"\"\"\ndef test_ac1_sum():\n    assert 2 + 2 == 4\n"
+          }
+        },
+        "journal": [
+          {
+            "id": 1,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:52:18Z",
+            "actor": "fsm",
+            "action": "sha зафиксирован",
+            "detail": "target=artel, sha=bf6e2c6eac6b496ee91614771d6b93a119875168, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=bf6e2c6eac6b496ee91614771d6b93a119875168",
+            "session_id": "ppid-12134"
+          },
+          {
+            "id": 2,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:52:18Z",
+            "actor": "fsm",
+            "action": "sha зафиксирован",
+            "detail": "target=artel, sha=dd1396d03bc718ea95e68e349544b4831c1c1d93, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=dd1396d03bc718ea95e68e349544b4831c1c1d93",
+            "session_id": "ppid-12134"
+          },
+          {
+            "id": 3,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:52:19Z",
+            "actor": "lease",
+            "action": "lease взят",
+            "detail": "взят сессией ppid-12134",
+            "session_id": "ppid-12134"
+          },
+          {
+            "id": 4,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:52:20Z",
+            "actor": "operator",
+            "action": "правка планки",
+            "detail": "старый sha=bf6e2c6eac6b496ee91614771d6b93a119875168, новый sha=dd1396d03bc718ea95e68e349544b4831c1c1d93, основание: независимая правка стенда\nотличаются файлы: tasks/T902/acceptance_tests/test_ac1.py",
+            "session_id": "ppid-12134"
+          },
+          {
+            "id": 5,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:52:20Z",
+            "actor": "fsm",
+            "action": "sha зафиксирован",
+            "detail": "target=artel, sha=dd1396d03bc718ea95e68e349544b4831c1c1d93, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=dd1396d03bc718ea95e68e349544b4831c1c1d93",
+            "session_id": "ppid-12134"
+          }
+        ]
+      },
+      "obligations": {
+        "manual": [
+          2
+        ],
+        "pending": [
+          2
+        ],
+        "head": "b20856a65009a4471c1e796b167b877a598c8e76",
+        "reason": null,
+        "pending_reason": null
+      },
+      "lease_released": true,
+      "markers.py_locked_bytes_hex": "232041432d323a206d616e75616c20e2809420d0bed182d0b4d0b5d0bbd18cd0bdd0b0d18f20d180d183d187d0bdd0b0d18f20d181d0b2d0b5d180d0bad0b00a",
+      "test_ac1.py_locked_bytes_hex": "222222d09ed0b1d180d0b0d0b7d0b5d1862e0a0ad093d180d183d0bfd0bfd0b03a20d180d0b0d0b7d0bed0b2d18bd0b90a2222220a64656620746573745f6163315f73756d28293a0a202020206173736572742032202b2032203d3d20340a"
+    },
+    {
+      "kind": "safe",
+      "newline": "CRLF",
+      "from_branch": false,
+      "original": {
+        "markers.py": "# AC-2: manual — отдельная ручная сверка\r\n",
+        "test_ac1.py": "\"\"\"Образец.\n\nГруппа: разовый\n\"\"\"\ndef test_ac1_sum():\n    assert 1 + 1 == 2\n"
+      },
+      "candidate": {
+        "markers.py": "# AC-2: manual — отдельная ручная сверка\r\n",
+        "test_ac1.py": "\"\"\"Образец.\r\n\r\nГруппа: разовый\r\n\"\"\"\r\ndef test_ac1_sum():\r\n    assert 2 + 2 == 4\r\n"
+      },
+      "initial_obligations": {
+        "manual": [
+          2
+        ],
+        "pending": [
+          2
+        ],
+        "head": "b20856a65009a4471c1e796b167b877a598c8e76",
+        "reason": null,
+        "pending_reason": null
+      },
+      "result": {
+        "command": "amend-tests T902 --reason 'независимая правка стенда'",
+        "code": 0,
+        "output": "[T902] правка планки: c70936d13b3b2ba49a6bfb81592e55ff5d24c4ba -> 966fa0e2380e1d6b17404923ae792926139d647e (ветка refs/artifacts/T902)\n",
+        "before": {
+          "locked": "c70936d13b3b2ba49a6bfb81592e55ff5d24c4ba",
+          "fixed": "c70936d13b3b2ba49a6bfb81592e55ff5d24c4ba",
+          "docs": "c70936d13b3b2ba49a6bfb81592e55ff5d24c4ba",
+          "code": "b20856a65009a4471c1e796b167b877a598c8e76",
+          "code_files": {},
+          "locked_tree": "100644 blob f9e828b8062d7b687319619eaff1460cd76d0e27\ttasks/T902/SPEC.md\n100644 blob d0c3e4fc68bee392cac1f6d3d08b861a24a1a4f7\ttasks/T902/acceptance_tests/markers.py\n100644 blob dd6bc78dcc5994485b3745499c0e7805c449d5d0\ttasks/T902/acceptance_tests/test_ac1.py\n",
+          "locked_files": {
+            "tasks/T902/acceptance_tests/markers.py": "# AC-2: manual — отдельная ручная сверка\n",
+            "tasks/T902/acceptance_tests/test_ac1.py": "\"\"\"Образец.\n\nГруппа: разовый\n\"\"\"\ndef test_ac1_sum():\n    assert 1 + 1 == 2\n"
+          }
+        },
+        "after": {
+          "locked": "966fa0e2380e1d6b17404923ae792926139d647e",
+          "fixed": "966fa0e2380e1d6b17404923ae792926139d647e",
+          "docs": "966fa0e2380e1d6b17404923ae792926139d647e",
+          "code": "b20856a65009a4471c1e796b167b877a598c8e76",
+          "code_files": {},
+          "locked_tree": "100644 blob f9e828b8062d7b687319619eaff1460cd76d0e27\ttasks/T902/SPEC.md\n100644 blob d0c3e4fc68bee392cac1f6d3d08b861a24a1a4f7\ttasks/T902/acceptance_tests/markers.py\n100644 blob 9d1b4fcb5aa3b45baf13f32a041987e410d3d9fe\ttasks/T902/acceptance_tests/test_ac1.py\n",
+          "locked_files": {
+            "tasks/T902/acceptance_tests/markers.py": "# AC-2: manual — отдельная ручная сверка\n",
+            "tasks/T902/acceptance_tests/test_ac1.py": "\"\"\"Образец.\n\nГруппа: разовый\n\"\"\"\ndef test_ac1_sum():\n    assert 2 + 2 == 4\n"
+          }
+        },
+        "journal": [
+          {
+            "id": 1,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:52:22Z",
+            "actor": "fsm",
+            "action": "sha зафиксирован",
+            "detail": "target=artel, sha=c70936d13b3b2ba49a6bfb81592e55ff5d24c4ba, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=c70936d13b3b2ba49a6bfb81592e55ff5d24c4ba",
+            "session_id": "ppid-12134"
+          },
+          {
+            "id": 2,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:52:23Z",
+            "actor": "lease",
+            "action": "lease взят",
+            "detail": "взят сессией ppid-12134",
+            "session_id": "ppid-12134"
+          },
+          {
+            "id": 3,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:52:25Z",
+            "actor": "operator",
+            "action": "правка планки",
+            "detail": "старый sha=c70936d13b3b2ba49a6bfb81592e55ff5d24c4ba, новый sha=966fa0e2380e1d6b17404923ae792926139d647e, основание: независимая правка стенда\nприёмочные тесты: 1 passed in 0.01s",
+            "session_id": "ppid-12134"
+          },
+          {
+            "id": 4,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:52:25Z",
+            "actor": "fsm",
+            "action": "sha зафиксирован",
+            "detail": "target=artel, sha=966fa0e2380e1d6b17404923ae792926139d647e, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=966fa0e2380e1d6b17404923ae792926139d647e",
+            "session_id": "ppid-12134"
+          }
+        ]
+      },
+      "obligations": {
+        "manual": [
+          2
+        ],
+        "pending": [
+          2
+        ],
+        "head": "b20856a65009a4471c1e796b167b877a598c8e76",
+        "reason": null,
+        "pending_reason": null
+      },
+      "lease_released": true,
+      "markers.py_locked_bytes_hex": "232041432d323a206d616e75616c20e2809420d0bed182d0b4d0b5d0bbd18cd0bdd0b0d18f20d180d183d187d0bdd0b0d18f20d181d0b2d0b5d180d0bad0b00d0a",
+      "test_ac1.py_locked_bytes_hex": "222222d09ed0b1d180d0b0d0b7d0b5d1862e0d0a0d0ad093d180d183d0bfd0bfd0b03a20d180d0b0d0b7d0bed0b2d18bd0b90d0a2222220d0a64656620746573745f6163315f73756d28293a0d0a202020206173736572742032202b2032203d3d20340d0a"
+    },
+    {
+      "kind": "safe",
+      "newline": "CRLF",
+      "from_branch": true,
+      "original": {
+        "markers.py": "# AC-2: manual — отдельная ручная сверка\r\n",
+        "test_ac1.py": "\"\"\"Образец.\n\nГруппа: разовый\n\"\"\"\ndef test_ac1_sum():\n    assert 1 + 1 == 2\n"
+      },
+      "candidate": {
+        "markers.py": "# AC-2: manual — отдельная ручная сверка\r\n",
+        "test_ac1.py": "\"\"\"Образец.\r\n\r\nГруппа: разовый\r\n\"\"\"\r\ndef test_ac1_sum():\r\n    assert 2 + 2 == 4\r\n"
+      },
+      "initial_obligations": {
+        "manual": [
+          2
+        ],
+        "pending": [
+          2
+        ],
+        "head": "b20856a65009a4471c1e796b167b877a598c8e76",
+        "reason": null,
+        "pending_reason": null
+      },
+      "result": {
+        "command": "amend-tests T902 --reason 'независимая правка стенда' --from-branch",
+        "code": 0,
+        "output": "[T902] правка планки: 62cd9184e1f4457c8672137bd81daf3153a1b739 -> ec0cb0b5eabe2d4bfc3fbbe09dfe2fd3512525e0 (ветка refs/artifacts/T902, источник — голова артефактной ветки)\n",
+        "before": {
+          "locked": "62cd9184e1f4457c8672137bd81daf3153a1b739",
+          "fixed": "ec0cb0b5eabe2d4bfc3fbbe09dfe2fd3512525e0",
+          "docs": "ec0cb0b5eabe2d4bfc3fbbe09dfe2fd3512525e0",
+          "code": "b20856a65009a4471c1e796b167b877a598c8e76",
+          "code_files": {},
+          "locked_tree": "100644 blob f9e828b8062d7b687319619eaff1460cd76d0e27\ttasks/T902/SPEC.md\n100644 blob d0c3e4fc68bee392cac1f6d3d08b861a24a1a4f7\ttasks/T902/acceptance_tests/markers.py\n100644 blob dd6bc78dcc5994485b3745499c0e7805c449d5d0\ttasks/T902/acceptance_tests/test_ac1.py\n",
+          "locked_files": {
+            "tasks/T902/acceptance_tests/markers.py": "# AC-2: manual — отдельная ручная сверка\n",
+            "tasks/T902/acceptance_tests/test_ac1.py": "\"\"\"Образец.\n\nГруппа: разовый\n\"\"\"\ndef test_ac1_sum():\n    assert 1 + 1 == 2\n"
+          }
+        },
+        "after": {
+          "locked": "ec0cb0b5eabe2d4bfc3fbbe09dfe2fd3512525e0",
+          "fixed": "ec0cb0b5eabe2d4bfc3fbbe09dfe2fd3512525e0",
+          "docs": "ec0cb0b5eabe2d4bfc3fbbe09dfe2fd3512525e0",
+          "code": "b20856a65009a4471c1e796b167b877a598c8e76",
+          "code_files": {},
+          "locked_tree": "100644 blob f9e828b8062d7b687319619eaff1460cd76d0e27\ttasks/T902/SPEC.md\n100644 blob d0c3e4fc68bee392cac1f6d3d08b861a24a1a4f7\ttasks/T902/acceptance_tests/markers.py\n100644 blob 9d1b4fcb5aa3b45baf13f32a041987e410d3d9fe\ttasks/T902/acceptance_tests/test_ac1.py\n",
+          "locked_files": {
+            "tasks/T902/acceptance_tests/markers.py": "# AC-2: manual — отдельная ручная сверка\n",
+            "tasks/T902/acceptance_tests/test_ac1.py": "\"\"\"Образец.\n\nГруппа: разовый\n\"\"\"\ndef test_ac1_sum():\n    assert 2 + 2 == 4\n"
+          }
+        },
+        "journal": [
+          {
+            "id": 1,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:52:27Z",
+            "actor": "fsm",
+            "action": "sha зафиксирован",
+            "detail": "target=artel, sha=62cd9184e1f4457c8672137bd81daf3153a1b739, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=62cd9184e1f4457c8672137bd81daf3153a1b739",
+            "session_id": "ppid-12134"
+          },
+          {
+            "id": 2,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:52:27Z",
+            "actor": "fsm",
+            "action": "sha зафиксирован",
+            "detail": "target=artel, sha=da3b5d2b6547ded309c3994276d9b2a190664104, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=da3b5d2b6547ded309c3994276d9b2a190664104",
+            "session_id": "ppid-12134"
+          },
+          {
+            "id": 3,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:52:29Z",
+            "actor": "fsm",
+            "action": "sha зафиксирован",
+            "detail": "target=artel, sha=ec0cb0b5eabe2d4bfc3fbbe09dfe2fd3512525e0, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=ec0cb0b5eabe2d4bfc3fbbe09dfe2fd3512525e0",
+            "session_id": "ppid-12134"
+          },
+          {
+            "id": 4,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:52:29Z",
+            "actor": "lease",
+            "action": "lease взят",
+            "detail": "взят сессией ppid-12134",
+            "session_id": "ppid-12134"
+          },
+          {
+            "id": 5,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:52:30Z",
+            "actor": "operator",
+            "action": "правка планки",
+            "detail": "старый sha=62cd9184e1f4457c8672137bd81daf3153a1b739, новый sha=ec0cb0b5eabe2d4bfc3fbbe09dfe2fd3512525e0, основание: независимая правка стенда\nотличаются файлы: tasks/T902/acceptance_tests/test_ac1.py",
+            "session_id": "ppid-12134"
+          },
+          {
+            "id": 6,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:52:30Z",
+            "actor": "fsm",
+            "action": "sha зафиксирован",
+            "detail": "target=artel, sha=ec0cb0b5eabe2d4bfc3fbbe09dfe2fd3512525e0, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=ec0cb0b5eabe2d4bfc3fbbe09dfe2fd3512525e0",
+            "session_id": "ppid-12134"
+          }
+        ]
+      },
+      "obligations": {
+        "manual": [
+          2
+        ],
+        "pending": [
+          2
+        ],
+        "head": "b20856a65009a4471c1e796b167b877a598c8e76",
+        "reason": null,
+        "pending_reason": null
+      },
+      "lease_released": true,
+      "markers.py_locked_bytes_hex": "232041432d323a206d616e75616c20e2809420d0bed182d0b4d0b5d0bbd18cd0bdd0b0d18f20d180d183d187d0bdd0b0d18f20d181d0b2d0b5d180d0bad0b00d0a",
+      "test_ac1.py_locked_bytes_hex": "222222d09ed0b1d180d0b0d0b7d0b5d1862e0d0a0d0ad093d180d183d0bfd0bfd0b03a20d180d0b0d0b7d0bed0b2d18bd0b90d0a2222220d0a64656620746573745f6163315f73756d28293a0d0a202020206173736572742032202b2032203d3d20340d0a"
+    },
+    {
+      "kind": "safe",
+      "newline": "CR",
+      "from_branch": false,
+      "original": {
+        "markers.py": "# AC-2: manual — отдельная ручная сверка\r",
+        "test_ac1.py": "\"\"\"Образец.\n\nГруппа: разовый\n\"\"\"\ndef test_ac1_sum():\n    assert 1 + 1 == 2\n"
+      },
+      "candidate": {
+        "markers.py": "# AC-2: manual — отдельная ручная сверка\r",
+        "test_ac1.py": "\"\"\"Образец.\r\rГруппа: разовый\r\"\"\"\rdef test_ac1_sum():\r    assert 2 + 2 == 4\r"
+      },
+      "initial_obligations": {
+        "manual": [
+          2
+        ],
+        "pending": [
+          2
+        ],
+        "head": "b20856a65009a4471c1e796b167b877a598c8e76",
+        "reason": null,
+        "pending_reason": null
+      },
+      "result": {
+        "command": "amend-tests T902 --reason 'независимая правка стенда'",
+        "code": 0,
+        "output": "[T902] правка планки: 01a4ad7e11794483cd9f9947f56d04200a101875 -> 13afe99ced231368bbdd4edbbcd4ee5d9527add3 (ветка refs/artifacts/T902)\n",
+        "before": {
+          "locked": "01a4ad7e11794483cd9f9947f56d04200a101875",
+          "fixed": "01a4ad7e11794483cd9f9947f56d04200a101875",
+          "docs": "01a4ad7e11794483cd9f9947f56d04200a101875",
+          "code": "b20856a65009a4471c1e796b167b877a598c8e76",
+          "code_files": {},
+          "locked_tree": "100644 blob f9e828b8062d7b687319619eaff1460cd76d0e27\ttasks/T902/SPEC.md\n100644 blob e69b13cfba035dc1aef16a843c84aba088f9826c\ttasks/T902/acceptance_tests/markers.py\n100644 blob dd6bc78dcc5994485b3745499c0e7805c449d5d0\ttasks/T902/acceptance_tests/test_ac1.py\n",
+          "locked_files": {
+            "tasks/T902/acceptance_tests/markers.py": "# AC-2: manual — отдельная ручная сверка\n",
+            "tasks/T902/acceptance_tests/test_ac1.py": "\"\"\"Образец.\n\nГруппа: разовый\n\"\"\"\ndef test_ac1_sum():\n    assert 1 + 1 == 2\n"
+          }
+        },
+        "after": {
+          "locked": "13afe99ced231368bbdd4edbbcd4ee5d9527add3",
+          "fixed": "13afe99ced231368bbdd4edbbcd4ee5d9527add3",
+          "docs": "13afe99ced231368bbdd4edbbcd4ee5d9527add3",
+          "code": "b20856a65009a4471c1e796b167b877a598c8e76",
+          "code_files": {},
+          "locked_tree": "100644 blob f9e828b8062d7b687319619eaff1460cd76d0e27\ttasks/T902/SPEC.md\n100644 blob e69b13cfba035dc1aef16a843c84aba088f9826c\ttasks/T902/acceptance_tests/markers.py\n100644 blob b3923eb4576b91eb40a04d49516334f35a66eda4\ttasks/T902/acceptance_tests/test_ac1.py\n",
+          "locked_files": {
+            "tasks/T902/acceptance_tests/markers.py": "# AC-2: manual — отдельная ручная сверка\n",
+            "tasks/T902/acceptance_tests/test_ac1.py": "\"\"\"Образец.\n\nГруппа: разовый\n\"\"\"\ndef test_ac1_sum():\n    assert 2 + 2 == 4\n"
+          }
+        },
+        "journal": [
+          {
+            "id": 1,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:52:31Z",
+            "actor": "fsm",
+            "action": "sha зафиксирован",
+            "detail": "target=artel, sha=01a4ad7e11794483cd9f9947f56d04200a101875, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=01a4ad7e11794483cd9f9947f56d04200a101875",
+            "session_id": "ppid-12134"
+          },
+          {
+            "id": 2,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:52:32Z",
+            "actor": "lease",
+            "action": "lease взят",
+            "detail": "взят сессией ppid-12134",
+            "session_id": "ppid-12134"
+          },
+          {
+            "id": 3,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:52:34Z",
+            "actor": "operator",
+            "action": "правка планки",
+            "detail": "старый sha=01a4ad7e11794483cd9f9947f56d04200a101875, новый sha=13afe99ced231368bbdd4edbbcd4ee5d9527add3, основание: независимая правка стенда\nприёмочные тесты: 1 passed in 0.01s",
+            "session_id": "ppid-12134"
+          },
+          {
+            "id": 4,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:52:34Z",
+            "actor": "fsm",
+            "action": "sha зафиксирован",
+            "detail": "target=artel, sha=13afe99ced231368bbdd4edbbcd4ee5d9527add3, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=13afe99ced231368bbdd4edbbcd4ee5d9527add3",
+            "session_id": "ppid-12134"
+          }
+        ]
+      },
+      "obligations": {
+        "manual": [
+          2
+        ],
+        "pending": [
+          2
+        ],
+        "head": "b20856a65009a4471c1e796b167b877a598c8e76",
+        "reason": null,
+        "pending_reason": null
+      },
+      "lease_released": true,
+      "markers.py_locked_bytes_hex": "232041432d323a206d616e75616c20e2809420d0bed182d0b4d0b5d0bbd18cd0bdd0b0d18f20d180d183d187d0bdd0b0d18f20d181d0b2d0b5d180d0bad0b00d",
+      "test_ac1.py_locked_bytes_hex": "222222d09ed0b1d180d0b0d0b7d0b5d1862e0d0dd093d180d183d0bfd0bfd0b03a20d180d0b0d0b7d0bed0b2d18bd0b90d2222220d64656620746573745f6163315f73756d28293a0d202020206173736572742032202b2032203d3d20340d"
+    },
+    {
+      "kind": "safe",
+      "newline": "CR",
+      "from_branch": true,
+      "original": {
+        "markers.py": "# AC-2: manual — отдельная ручная сверка\r",
+        "test_ac1.py": "\"\"\"Образец.\n\nГруппа: разовый\n\"\"\"\ndef test_ac1_sum():\n    assert 1 + 1 == 2\n"
+      },
+      "candidate": {
+        "markers.py": "# AC-2: manual — отдельная ручная сверка\r",
+        "test_ac1.py": "\"\"\"Образец.\r\rГруппа: разовый\r\"\"\"\rdef test_ac1_sum():\r    assert 2 + 2 == 4\r"
+      },
+      "initial_obligations": {
+        "manual": [
+          2
+        ],
+        "pending": [
+          2
+        ],
+        "head": "b20856a65009a4471c1e796b167b877a598c8e76",
+        "reason": null,
+        "pending_reason": null
+      },
+      "result": {
+        "command": "amend-tests T902 --reason 'независимая правка стенда' --from-branch",
+        "code": 0,
+        "output": "[T902] правка планки: 06f198191b9eac825cacbca2ad6c4aaf22be7897 -> 8241e41c4639786f4a998bd192a4002d2daf86da (ветка refs/artifacts/T902, источник — голова артефактной ветки)\n",
+        "before": {
+          "locked": "06f198191b9eac825cacbca2ad6c4aaf22be7897",
+          "fixed": "8241e41c4639786f4a998bd192a4002d2daf86da",
+          "docs": "8241e41c4639786f4a998bd192a4002d2daf86da",
+          "code": "b20856a65009a4471c1e796b167b877a598c8e76",
+          "code_files": {},
+          "locked_tree": "100644 blob f9e828b8062d7b687319619eaff1460cd76d0e27\ttasks/T902/SPEC.md\n100644 blob e69b13cfba035dc1aef16a843c84aba088f9826c\ttasks/T902/acceptance_tests/markers.py\n100644 blob dd6bc78dcc5994485b3745499c0e7805c449d5d0\ttasks/T902/acceptance_tests/test_ac1.py\n",
+          "locked_files": {
+            "tasks/T902/acceptance_tests/markers.py": "# AC-2: manual — отдельная ручная сверка\n",
+            "tasks/T902/acceptance_tests/test_ac1.py": "\"\"\"Образец.\n\nГруппа: разовый\n\"\"\"\ndef test_ac1_sum():\n    assert 1 + 1 == 2\n"
+          }
+        },
+        "after": {
+          "locked": "8241e41c4639786f4a998bd192a4002d2daf86da",
+          "fixed": "8241e41c4639786f4a998bd192a4002d2daf86da",
+          "docs": "8241e41c4639786f4a998bd192a4002d2daf86da",
+          "code": "b20856a65009a4471c1e796b167b877a598c8e76",
+          "code_files": {},
+          "locked_tree": "100644 blob f9e828b8062d7b687319619eaff1460cd76d0e27\ttasks/T902/SPEC.md\n100644 blob e69b13cfba035dc1aef16a843c84aba088f9826c\ttasks/T902/acceptance_tests/markers.py\n100644 blob b3923eb4576b91eb40a04d49516334f35a66eda4\ttasks/T902/acceptance_tests/test_ac1.py\n",
+          "locked_files": {
+            "tasks/T902/acceptance_tests/markers.py": "# AC-2: manual — отдельная ручная сверка\n",
+            "tasks/T902/acceptance_tests/test_ac1.py": "\"\"\"Образец.\n\nГруппа: разовый\n\"\"\"\ndef test_ac1_sum():\n    assert 2 + 2 == 4\n"
+          }
+        },
+        "journal": [
+          {
+            "id": 1,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:52:36Z",
+            "actor": "fsm",
+            "action": "sha зафиксирован",
+            "detail": "target=artel, sha=06f198191b9eac825cacbca2ad6c4aaf22be7897, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=06f198191b9eac825cacbca2ad6c4aaf22be7897",
+            "session_id": "ppid-12134"
+          },
+          {
+            "id": 2,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:52:37Z",
+            "actor": "fsm",
+            "action": "sha зафиксирован",
+            "detail": "target=artel, sha=81eefa259dfdbcfdb613a845f5e944e009e59c3c, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=81eefa259dfdbcfdb613a845f5e944e009e59c3c",
+            "session_id": "ppid-12134"
+          },
+          {
+            "id": 3,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:52:38Z",
+            "actor": "fsm",
+            "action": "sha зафиксирован",
+            "detail": "target=artel, sha=8241e41c4639786f4a998bd192a4002d2daf86da, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=8241e41c4639786f4a998bd192a4002d2daf86da",
+            "session_id": "ppid-12134"
+          },
+          {
+            "id": 4,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:52:38Z",
+            "actor": "lease",
+            "action": "lease взят",
+            "detail": "взят сессией ppid-12134",
+            "session_id": "ppid-12134"
+          },
+          {
+            "id": 5,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:52:39Z",
+            "actor": "operator",
+            "action": "правка планки",
+            "detail": "старый sha=06f198191b9eac825cacbca2ad6c4aaf22be7897, новый sha=8241e41c4639786f4a998bd192a4002d2daf86da, основание: независимая правка стенда\nотличаются файлы: tasks/T902/acceptance_tests/test_ac1.py",
+            "session_id": "ppid-12134"
+          },
+          {
+            "id": 6,
+            "task_id": "T902",
+            "target": "artel",
+            "ts": "2026-12-19 16:52:39Z",
+            "actor": "fsm",
+            "action": "sha зафиксирован",
+            "detail": "target=artel, sha=8241e41c4639786f4a998bd192a4002d2daf86da, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=8241e41c4639786f4a998bd192a4002d2daf86da",
+            "session_id": "ppid-12134"
+          }
+        ]
+      },
+      "obligations": {
+        "manual": [
+          2
+        ],
+        "pending": [
+          2
+        ],
+        "head": "b20856a65009a4471c1e796b167b877a598c8e76",
+        "reason": null,
+        "pending_reason": null
+      },
+      "lease_released": true,
+      "markers.py_locked_bytes_hex": "232041432d323a206d616e75616c20e2809420d0bed182d0b4d0b5d0bbd18cd0bdd0b0d18f20d180d183d187d0bdd0b0d18f20d181d0b2d0b5d180d0bad0b00d",
+      "test_ac1.py_locked_bytes_hex": "222222d09ed0b1d180d0b0d0b7d0b5d1862e0d0dd093d180d183d0bfd0bfd0b03a20d180d0b0d0b7d0bed0b2d18bd0b90d2222220d64656620746573745f6163315f73756d28293a0d202020206173736572742032202b2032203d3d20340d"
+    }
+  ]
+}
