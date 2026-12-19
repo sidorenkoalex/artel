@@ -1,0 +1,38 @@
+Текущий шаг test_author после ANSWER-6, 19.12.2026.
+Все команды plank-run выполнены штатно, выкладка убрана командой.
+
+python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py plank-run 01MA6YHDVED2GVQY3H08E8H38Z test_legacy_compatibility.py
+1 failed in 0.64s; итог пульта 1 failed in 0.09s; код 1.
+AssertionError: cleanup_decision ещё нет. Процессы сценария не запущены.
+
+python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py plank-run 01MA6YHDVED2GVQY3H08E8H38Z test_signal_row_matrix.py
+11 failed in 0.63s; итог пульта 11 failed in 0.10s; код 1.
+Все 11 — AssertionError: cleanup_decision ещё нет, до процессов и ps.
+
+python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py plank-run 01MA6YHDVED2GVQY3H08E8H38Z test_historical_adaptation.py
+21 failed; итог пульта 21 failed in 0.00s; код 1.
+Все 21 — AssertionError отсутствующего решения/адаптации.
+Полный вывод — red-ac5.txt.
+
+Попытка валидации test_timeout_expectation.py:
+временный каталог содержал artel_plank_validation.py из validation-stub.txt;
+родителю plank-run переданы PYTHONPATH=<временный каталог>,
+PYTEST_PLUGINS=artel_plank_validation, PYTHONDONTWRITEBYTECODE=1.
+Запущена та же штатная команда plank-run, внешний предел 180 с.
+Плагин не загрузился, выполнялся исходный исторический метод.
+1 failed in 10.26s; итог пульта 1 failed in 9.75s; код 1.
+AssertionError: timeout: неожиданный обычный возврат.
+Полный вывод — validation-ac4.txt. Это обычная краснота, НЕ зелёная валидация.
+Временный каталог плагина убран TemporaryDirectory, дочерний процесс ожидался.
+Повтор через env без изменения условий не выполнялся.
+
+Статическая загрузка validation-stub.txt в отдельном интерпретаторе:
+первая версия выявила неверный отступ строкового шаблона timeout; заменено
+AST-преобразованием только нужной ветки. Вторая загрузка install_core и
+adapt_in_memory успешна. Исторические методы на диске не менялись,
+тесты/дочерние процессы этим опытом не запускались. Это только проверка
+синтаксиса и применимости преобразований к исходникам указанной версии.
+
+AC-1/2/3 — хеш сохранён. Предыдущая зелёная валидация относится к нему;
+её подробности и старое свидетельство ps — validation-evidence.txt и ANSWER-6.
+Полный tests/ не запускался. Новый EPERM ps не провоцировался.

@@ -1,0 +1,104 @@
+[01MA6YHDVED2GVQY3H08E8H38Z] plank-run: черновик /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests, cwd /Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01MA6YHDVED2GVQY3H08E8H38Z
+============================= test session starts ==============================
+platform darwin -- Python 3.13.12, pytest-9.1.1, pluggy-1.6.0
+rootdir: /Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01MA6YHDVED2GVQY3H08E8H38Z
+configfile: pyproject.toml
+plugins: xdist-3.8.0, timeout-2.4.0
+timeout: 120.0s
+timeout method: signal
+timeout func_only: False
+collected 1 item
+
+tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_timeout_expectation.py F [100%]
+
+=================================== FAILURES ===================================
+_ test_ac4_existing_lifecycle_distinguishes_timeout_from_normal_and_exception __
+
+    def test_ac4_existing_lifecycle_distinguishes_timeout_from_normal_and_exception():
+        """Исполняются прежние три ветви и их проверки suite с точным новым исходом.
+    
+        Ловит мутацию: возврат, RuntimeError, SystemExit(0) или SystemExit(2)
+        вместо SystemExit(1) в timeout отвергаются; изменение normal/exception
+        отвергается отдельно. Исторический метод и его утверждения не меняются.
+        """
+        module = importlib.import_module(
+            "tests.test_01m4axpy1py4ps1yafamd47vby_canary_lifecycle")
+        name = "test_ac4_suite_run_stops_on_normal_timeout_and_exception"
+        case = module.CanaryLifecycleTest(name)
+        original = canary.cmd_canary
+        observed = []
+    
+        def checked(*args, **kwargs):
+            index = len(observed)
+            assert index < 3, "исторический метод добавил подслучай вне AC-4"
+            kind = ("normal", "timeout", "exception")[index]
+            try:
+                result = original(*args, **kwargs)
+            except BaseException as exc:
+                observed.append(kind)
+                if kind == "timeout":
+                    assert type(exc) is SystemExit, repr(exc)
+                    assert exc.code == 1, repr(exc)
+                elif kind == "exception":
+                    assert type(exc) is RuntimeError, repr(exc)
+                else:
+                    raise AssertionError("normal обязан вернуться без исключения") from exc
+                raise
+            observed.append(kind)
+            assert kind == "normal", f"{kind}: неожиданный обычный возврат"
+            return result
+    
+        try:
+            case.setUp()
+            with mock.patch.object(canary, "cmd_canary", checked):
+>               getattr(case, name)()
+
+tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_timeout_expectation.py:50: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_01m4axpy1py4ps1yafamd47vby_canary_lifecycle.py:241: in test_ac4_suite_run_stops_on_normal_timeout_and_exception
+    capture(lambda: canary.cmd_canary(k=1, sha=self.sha,
+tests/sandbox.py:460: in capture
+    fn(*args)
+tests/test_01m4axpy1py4ps1yafamd47vby_canary_lifecycle.py:241: in <lambda>
+    capture(lambda: canary.cmd_canary(k=1, sha=self.sha,
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+args = ()
+kwargs = {'k': 1, 'sha': '630be0eab2cf05ece1ca5a1653c8ceca803dfb7f', 'templates': ['fixture']}
+
+    def checked(*args, **kwargs):
+        index = len(observed)
+        assert index < 3, "исторический метод добавил подслучай вне AC-4"
+        kind = ("normal", "timeout", "exception")[index]
+        try:
+            result = original(*args, **kwargs)
+        except BaseException as exc:
+            observed.append(kind)
+            if kind == "timeout":
+                assert type(exc) is SystemExit, repr(exc)
+                assert exc.code == 1, repr(exc)
+            elif kind == "exception":
+                assert type(exc) is RuntimeError, repr(exc)
+            else:
+                raise AssertionError("normal обязан вернуться без исключения") from exc
+            raise
+        observed.append(kind)
+>       assert kind == "normal", f"{kind}: неожиданный обычный возврат"
+E       AssertionError: timeout: неожиданный обычный возврат
+E       assert 'timeout' == 'normal'
+E         
+E         - normal
+E         + timeout
+
+tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_timeout_expectation.py:44: AssertionError
+----------------------------- Captured stdout call -----------------------------
+зерно: 945634556
+- generated xml file: /var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-report-9y1m7rl9/report.xml -
+=========================== short test summary info ============================
+FAILED tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_timeout_expectation.py::test_ac4_existing_lifecycle_distinguishes_timeout_from_normal_and_exception
+============================== 1 failed in 10.26s ==============================
+==================== short test summary info ====================
+FAILED default:tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_timeout_expectation.py::test_ac4_existing_lifecycle_distinguishes_timeout_from_normal_and_exception - AssertionError: timeout: неожиданный обычный возврат
+==================== 1 failed in 9.75s ====================
+
+[01MA6YHDVED2GVQY3H08E8H38Z] plank-run: итог pytest: 1 failed in 9.75s; код выхода pytest: 1

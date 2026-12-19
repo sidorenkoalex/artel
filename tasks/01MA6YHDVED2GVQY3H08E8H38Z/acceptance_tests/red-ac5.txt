@@ -1,0 +1,910 @@
+[01MA6YHDVED2GVQY3H08E8H38Z] plank-run: черновик /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests, cwd /Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01MA6YHDVED2GVQY3H08E8H38Z
+============================= test session starts ==============================
+platform darwin -- Python 3.13.12, pytest-9.1.1, pluggy-1.6.0
+rootdir: /Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01MA6YHDVED2GVQY3H08E8H38Z
+configfile: pyproject.toml
+plugins: xdist-3.8.0, timeout-2.4.0
+timeout: 120.0s
+timeout method: signal
+timeout func_only: False
+collected 21 items
+
+tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py F [  4%]
+FFFFFFFFFFFFFFFFFFFF                                                     [100%]
+
+=================================== FAILURES ===================================
+_ test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[early-test_ac1_sigterm_sighup_in_early_window_stop_drive_and_record_signal-True] _
+
+kind = 'early'
+method = 'test_ac1_sigterm_sighup_in_early_window_stop_drive_and_record_signal'
+confirmed = True
+
+    @pytest.mark.parametrize("kind,method,confirmed", [
+        ("early", "test_ac1_sigterm_sighup_in_early_window_stop_drive_and_record_signal", True),
+        ("early", "test_ac2_sigint_in_early_window_stops_drive_without_run_row", True),
+        ("early", "test_ac3_signal_before_drive_creation_does_not_leave_ignored_signals", True),
+        ("early", "test_ac4_signal_wins_over_exception_from_popen", False),
+        ("early", "test_ac5_popen_exception_without_signal_keeps_old_outcome", False),
+        ("early", "test_ac8_test_cleanup_leaves_no_living_recorded_groups", False),
+        ("early", "test_ac11_ignored_sigint_does_not_interrupt_run", True),
+        ("lifecycle", "test_ac1_sigterm_cleans_clone_origin_and_both_process_groups", True),
+        ("lifecycle", "test_ac2_sighup_cleans_clone_origin_and_both_process_groups", True),
+        ("lifecycle", "test_ac3_signal_records_non_green_existing_verdict", True),
+        ("lifecycle", "test_ac5_live_clone_contains_owner_pid_marker", False),
+        ("profile", "test_ac1_profile_is_dedicated_and_persistent", False),
+        ("profile", "test_ac3_step_uses_subscription_without_other_credentials", False),
+        ("profile", "test_ac4_status_and_step_share_profile_environment", False),
+        ("profile", "test_ac5_expired_login_refuses_before_paid_step", False),
+        ("profile", "test_ac6_tokens_are_not_copied_or_published", False),
+        ("profile", "test_ac7_pult_and_operator_home_remain_untouched", False),
+        ("profile", "test_ac8_profile_resets_between_runs_and_refuses_overlap", False),
+        ("profile", "test_ac10_login_isolation_conflict_fails_before_step", False),
+        ("profile", "test_ac9_clones_are_removed_on_success_and_exception", True),
+    ])
+    def test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation(kind, method, confirmed):
+        """Прежние методы исполняются целиком, приём подтверждения наблюдается прозрачно.
+    
+        Ловит мутацию: имитатор не отправляет сообщение либо получатель всегда
+        игнорирует его — подтверждённой уборки нет; перенос раннего сигнала
+        меняет прежние наблюдения живости и исход. Ветвь ошибки profile не
+        вправе выдать подтверждение до создания процесса.
+        """
+>       assert hasattr(canary, "cleanup_decision"), "cleanup_decision ещё нет"
+E       AssertionError: cleanup_decision ещё нет
+E       assert False
+E        +  where False = hasattr(canary, 'cleanup_decision')
+
+tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py:52: AssertionError
+_ test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[early-test_ac2_sigint_in_early_window_stops_drive_without_run_row-True] _
+
+kind = 'early'
+method = 'test_ac2_sigint_in_early_window_stops_drive_without_run_row'
+confirmed = True
+
+    @pytest.mark.parametrize("kind,method,confirmed", [
+        ("early", "test_ac1_sigterm_sighup_in_early_window_stop_drive_and_record_signal", True),
+        ("early", "test_ac2_sigint_in_early_window_stops_drive_without_run_row", True),
+        ("early", "test_ac3_signal_before_drive_creation_does_not_leave_ignored_signals", True),
+        ("early", "test_ac4_signal_wins_over_exception_from_popen", False),
+        ("early", "test_ac5_popen_exception_without_signal_keeps_old_outcome", False),
+        ("early", "test_ac8_test_cleanup_leaves_no_living_recorded_groups", False),
+        ("early", "test_ac11_ignored_sigint_does_not_interrupt_run", True),
+        ("lifecycle", "test_ac1_sigterm_cleans_clone_origin_and_both_process_groups", True),
+        ("lifecycle", "test_ac2_sighup_cleans_clone_origin_and_both_process_groups", True),
+        ("lifecycle", "test_ac3_signal_records_non_green_existing_verdict", True),
+        ("lifecycle", "test_ac5_live_clone_contains_owner_pid_marker", False),
+        ("profile", "test_ac1_profile_is_dedicated_and_persistent", False),
+        ("profile", "test_ac3_step_uses_subscription_without_other_credentials", False),
+        ("profile", "test_ac4_status_and_step_share_profile_environment", False),
+        ("profile", "test_ac5_expired_login_refuses_before_paid_step", False),
+        ("profile", "test_ac6_tokens_are_not_copied_or_published", False),
+        ("profile", "test_ac7_pult_and_operator_home_remain_untouched", False),
+        ("profile", "test_ac8_profile_resets_between_runs_and_refuses_overlap", False),
+        ("profile", "test_ac10_login_isolation_conflict_fails_before_step", False),
+        ("profile", "test_ac9_clones_are_removed_on_success_and_exception", True),
+    ])
+    def test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation(kind, method, confirmed):
+        """Прежние методы исполняются целиком, приём подтверждения наблюдается прозрачно.
+    
+        Ловит мутацию: имитатор не отправляет сообщение либо получатель всегда
+        игнорирует его — подтверждённой уборки нет; перенос раннего сигнала
+        меняет прежние наблюдения живости и исход. Ветвь ошибки profile не
+        вправе выдать подтверждение до создания процесса.
+        """
+>       assert hasattr(canary, "cleanup_decision"), "cleanup_decision ещё нет"
+E       AssertionError: cleanup_decision ещё нет
+E       assert False
+E        +  where False = hasattr(canary, 'cleanup_decision')
+
+tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py:52: AssertionError
+_ test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[early-test_ac3_signal_before_drive_creation_does_not_leave_ignored_signals-True] _
+
+kind = 'early'
+method = 'test_ac3_signal_before_drive_creation_does_not_leave_ignored_signals'
+confirmed = True
+
+    @pytest.mark.parametrize("kind,method,confirmed", [
+        ("early", "test_ac1_sigterm_sighup_in_early_window_stop_drive_and_record_signal", True),
+        ("early", "test_ac2_sigint_in_early_window_stops_drive_without_run_row", True),
+        ("early", "test_ac3_signal_before_drive_creation_does_not_leave_ignored_signals", True),
+        ("early", "test_ac4_signal_wins_over_exception_from_popen", False),
+        ("early", "test_ac5_popen_exception_without_signal_keeps_old_outcome", False),
+        ("early", "test_ac8_test_cleanup_leaves_no_living_recorded_groups", False),
+        ("early", "test_ac11_ignored_sigint_does_not_interrupt_run", True),
+        ("lifecycle", "test_ac1_sigterm_cleans_clone_origin_and_both_process_groups", True),
+        ("lifecycle", "test_ac2_sighup_cleans_clone_origin_and_both_process_groups", True),
+        ("lifecycle", "test_ac3_signal_records_non_green_existing_verdict", True),
+        ("lifecycle", "test_ac5_live_clone_contains_owner_pid_marker", False),
+        ("profile", "test_ac1_profile_is_dedicated_and_persistent", False),
+        ("profile", "test_ac3_step_uses_subscription_without_other_credentials", False),
+        ("profile", "test_ac4_status_and_step_share_profile_environment", False),
+        ("profile", "test_ac5_expired_login_refuses_before_paid_step", False),
+        ("profile", "test_ac6_tokens_are_not_copied_or_published", False),
+        ("profile", "test_ac7_pult_and_operator_home_remain_untouched", False),
+        ("profile", "test_ac8_profile_resets_between_runs_and_refuses_overlap", False),
+        ("profile", "test_ac10_login_isolation_conflict_fails_before_step", False),
+        ("profile", "test_ac9_clones_are_removed_on_success_and_exception", True),
+    ])
+    def test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation(kind, method, confirmed):
+        """Прежние методы исполняются целиком, приём подтверждения наблюдается прозрачно.
+    
+        Ловит мутацию: имитатор не отправляет сообщение либо получатель всегда
+        игнорирует его — подтверждённой уборки нет; перенос раннего сигнала
+        меняет прежние наблюдения живости и исход. Ветвь ошибки profile не
+        вправе выдать подтверждение до создания процесса.
+        """
+>       assert hasattr(canary, "cleanup_decision"), "cleanup_decision ещё нет"
+E       AssertionError: cleanup_decision ещё нет
+E       assert False
+E        +  where False = hasattr(canary, 'cleanup_decision')
+
+tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py:52: AssertionError
+_ test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[early-test_ac4_signal_wins_over_exception_from_popen-False] _
+
+kind = 'early', method = 'test_ac4_signal_wins_over_exception_from_popen'
+confirmed = False
+
+    @pytest.mark.parametrize("kind,method,confirmed", [
+        ("early", "test_ac1_sigterm_sighup_in_early_window_stop_drive_and_record_signal", True),
+        ("early", "test_ac2_sigint_in_early_window_stops_drive_without_run_row", True),
+        ("early", "test_ac3_signal_before_drive_creation_does_not_leave_ignored_signals", True),
+        ("early", "test_ac4_signal_wins_over_exception_from_popen", False),
+        ("early", "test_ac5_popen_exception_without_signal_keeps_old_outcome", False),
+        ("early", "test_ac8_test_cleanup_leaves_no_living_recorded_groups", False),
+        ("early", "test_ac11_ignored_sigint_does_not_interrupt_run", True),
+        ("lifecycle", "test_ac1_sigterm_cleans_clone_origin_and_both_process_groups", True),
+        ("lifecycle", "test_ac2_sighup_cleans_clone_origin_and_both_process_groups", True),
+        ("lifecycle", "test_ac3_signal_records_non_green_existing_verdict", True),
+        ("lifecycle", "test_ac5_live_clone_contains_owner_pid_marker", False),
+        ("profile", "test_ac1_profile_is_dedicated_and_persistent", False),
+        ("profile", "test_ac3_step_uses_subscription_without_other_credentials", False),
+        ("profile", "test_ac4_status_and_step_share_profile_environment", False),
+        ("profile", "test_ac5_expired_login_refuses_before_paid_step", False),
+        ("profile", "test_ac6_tokens_are_not_copied_or_published", False),
+        ("profile", "test_ac7_pult_and_operator_home_remain_untouched", False),
+        ("profile", "test_ac8_profile_resets_between_runs_and_refuses_overlap", False),
+        ("profile", "test_ac10_login_isolation_conflict_fails_before_step", False),
+        ("profile", "test_ac9_clones_are_removed_on_success_and_exception", True),
+    ])
+    def test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation(kind, method, confirmed):
+        """Прежние методы исполняются целиком, приём подтверждения наблюдается прозрачно.
+    
+        Ловит мутацию: имитатор не отправляет сообщение либо получатель всегда
+        игнорирует его — подтверждённой уборки нет; перенос раннего сигнала
+        меняет прежние наблюдения живости и исход. Ветвь ошибки profile не
+        вправе выдать подтверждение до создания процесса.
+        """
+>       assert hasattr(canary, "cleanup_decision"), "cleanup_decision ещё нет"
+E       AssertionError: cleanup_decision ещё нет
+E       assert False
+E        +  where False = hasattr(canary, 'cleanup_decision')
+
+tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py:52: AssertionError
+_ test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[early-test_ac5_popen_exception_without_signal_keeps_old_outcome-False] _
+
+kind = 'early'
+method = 'test_ac5_popen_exception_without_signal_keeps_old_outcome'
+confirmed = False
+
+    @pytest.mark.parametrize("kind,method,confirmed", [
+        ("early", "test_ac1_sigterm_sighup_in_early_window_stop_drive_and_record_signal", True),
+        ("early", "test_ac2_sigint_in_early_window_stops_drive_without_run_row", True),
+        ("early", "test_ac3_signal_before_drive_creation_does_not_leave_ignored_signals", True),
+        ("early", "test_ac4_signal_wins_over_exception_from_popen", False),
+        ("early", "test_ac5_popen_exception_without_signal_keeps_old_outcome", False),
+        ("early", "test_ac8_test_cleanup_leaves_no_living_recorded_groups", False),
+        ("early", "test_ac11_ignored_sigint_does_not_interrupt_run", True),
+        ("lifecycle", "test_ac1_sigterm_cleans_clone_origin_and_both_process_groups", True),
+        ("lifecycle", "test_ac2_sighup_cleans_clone_origin_and_both_process_groups", True),
+        ("lifecycle", "test_ac3_signal_records_non_green_existing_verdict", True),
+        ("lifecycle", "test_ac5_live_clone_contains_owner_pid_marker", False),
+        ("profile", "test_ac1_profile_is_dedicated_and_persistent", False),
+        ("profile", "test_ac3_step_uses_subscription_without_other_credentials", False),
+        ("profile", "test_ac4_status_and_step_share_profile_environment", False),
+        ("profile", "test_ac5_expired_login_refuses_before_paid_step", False),
+        ("profile", "test_ac6_tokens_are_not_copied_or_published", False),
+        ("profile", "test_ac7_pult_and_operator_home_remain_untouched", False),
+        ("profile", "test_ac8_profile_resets_between_runs_and_refuses_overlap", False),
+        ("profile", "test_ac10_login_isolation_conflict_fails_before_step", False),
+        ("profile", "test_ac9_clones_are_removed_on_success_and_exception", True),
+    ])
+    def test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation(kind, method, confirmed):
+        """Прежние методы исполняются целиком, приём подтверждения наблюдается прозрачно.
+    
+        Ловит мутацию: имитатор не отправляет сообщение либо получатель всегда
+        игнорирует его — подтверждённой уборки нет; перенос раннего сигнала
+        меняет прежние наблюдения живости и исход. Ветвь ошибки profile не
+        вправе выдать подтверждение до создания процесса.
+        """
+>       assert hasattr(canary, "cleanup_decision"), "cleanup_decision ещё нет"
+E       AssertionError: cleanup_decision ещё нет
+E       assert False
+E        +  where False = hasattr(canary, 'cleanup_decision')
+
+tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py:52: AssertionError
+_ test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[early-test_ac8_test_cleanup_leaves_no_living_recorded_groups-False] _
+
+kind = 'early'
+method = 'test_ac8_test_cleanup_leaves_no_living_recorded_groups'
+confirmed = False
+
+    @pytest.mark.parametrize("kind,method,confirmed", [
+        ("early", "test_ac1_sigterm_sighup_in_early_window_stop_drive_and_record_signal", True),
+        ("early", "test_ac2_sigint_in_early_window_stops_drive_without_run_row", True),
+        ("early", "test_ac3_signal_before_drive_creation_does_not_leave_ignored_signals", True),
+        ("early", "test_ac4_signal_wins_over_exception_from_popen", False),
+        ("early", "test_ac5_popen_exception_without_signal_keeps_old_outcome", False),
+        ("early", "test_ac8_test_cleanup_leaves_no_living_recorded_groups", False),
+        ("early", "test_ac11_ignored_sigint_does_not_interrupt_run", True),
+        ("lifecycle", "test_ac1_sigterm_cleans_clone_origin_and_both_process_groups", True),
+        ("lifecycle", "test_ac2_sighup_cleans_clone_origin_and_both_process_groups", True),
+        ("lifecycle", "test_ac3_signal_records_non_green_existing_verdict", True),
+        ("lifecycle", "test_ac5_live_clone_contains_owner_pid_marker", False),
+        ("profile", "test_ac1_profile_is_dedicated_and_persistent", False),
+        ("profile", "test_ac3_step_uses_subscription_without_other_credentials", False),
+        ("profile", "test_ac4_status_and_step_share_profile_environment", False),
+        ("profile", "test_ac5_expired_login_refuses_before_paid_step", False),
+        ("profile", "test_ac6_tokens_are_not_copied_or_published", False),
+        ("profile", "test_ac7_pult_and_operator_home_remain_untouched", False),
+        ("profile", "test_ac8_profile_resets_between_runs_and_refuses_overlap", False),
+        ("profile", "test_ac10_login_isolation_conflict_fails_before_step", False),
+        ("profile", "test_ac9_clones_are_removed_on_success_and_exception", True),
+    ])
+    def test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation(kind, method, confirmed):
+        """Прежние методы исполняются целиком, приём подтверждения наблюдается прозрачно.
+    
+        Ловит мутацию: имитатор не отправляет сообщение либо получатель всегда
+        игнорирует его — подтверждённой уборки нет; перенос раннего сигнала
+        меняет прежние наблюдения живости и исход. Ветвь ошибки profile не
+        вправе выдать подтверждение до создания процесса.
+        """
+>       assert hasattr(canary, "cleanup_decision"), "cleanup_decision ещё нет"
+E       AssertionError: cleanup_decision ещё нет
+E       assert False
+E        +  where False = hasattr(canary, 'cleanup_decision')
+
+tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py:52: AssertionError
+_ test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[early-test_ac11_ignored_sigint_does_not_interrupt_run-True] _
+
+kind = 'early', method = 'test_ac11_ignored_sigint_does_not_interrupt_run'
+confirmed = True
+
+    @pytest.mark.parametrize("kind,method,confirmed", [
+        ("early", "test_ac1_sigterm_sighup_in_early_window_stop_drive_and_record_signal", True),
+        ("early", "test_ac2_sigint_in_early_window_stops_drive_without_run_row", True),
+        ("early", "test_ac3_signal_before_drive_creation_does_not_leave_ignored_signals", True),
+        ("early", "test_ac4_signal_wins_over_exception_from_popen", False),
+        ("early", "test_ac5_popen_exception_without_signal_keeps_old_outcome", False),
+        ("early", "test_ac8_test_cleanup_leaves_no_living_recorded_groups", False),
+        ("early", "test_ac11_ignored_sigint_does_not_interrupt_run", True),
+        ("lifecycle", "test_ac1_sigterm_cleans_clone_origin_and_both_process_groups", True),
+        ("lifecycle", "test_ac2_sighup_cleans_clone_origin_and_both_process_groups", True),
+        ("lifecycle", "test_ac3_signal_records_non_green_existing_verdict", True),
+        ("lifecycle", "test_ac5_live_clone_contains_owner_pid_marker", False),
+        ("profile", "test_ac1_profile_is_dedicated_and_persistent", False),
+        ("profile", "test_ac3_step_uses_subscription_without_other_credentials", False),
+        ("profile", "test_ac4_status_and_step_share_profile_environment", False),
+        ("profile", "test_ac5_expired_login_refuses_before_paid_step", False),
+        ("profile", "test_ac6_tokens_are_not_copied_or_published", False),
+        ("profile", "test_ac7_pult_and_operator_home_remain_untouched", False),
+        ("profile", "test_ac8_profile_resets_between_runs_and_refuses_overlap", False),
+        ("profile", "test_ac10_login_isolation_conflict_fails_before_step", False),
+        ("profile", "test_ac9_clones_are_removed_on_success_and_exception", True),
+    ])
+    def test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation(kind, method, confirmed):
+        """Прежние методы исполняются целиком, приём подтверждения наблюдается прозрачно.
+    
+        Ловит мутацию: имитатор не отправляет сообщение либо получатель всегда
+        игнорирует его — подтверждённой уборки нет; перенос раннего сигнала
+        меняет прежние наблюдения живости и исход. Ветвь ошибки profile не
+        вправе выдать подтверждение до создания процесса.
+        """
+>       assert hasattr(canary, "cleanup_decision"), "cleanup_decision ещё нет"
+E       AssertionError: cleanup_decision ещё нет
+E       assert False
+E        +  where False = hasattr(canary, 'cleanup_decision')
+
+tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py:52: AssertionError
+_ test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[lifecycle-test_ac1_sigterm_cleans_clone_origin_and_both_process_groups-True] _
+
+kind = 'lifecycle'
+method = 'test_ac1_sigterm_cleans_clone_origin_and_both_process_groups'
+confirmed = True
+
+    @pytest.mark.parametrize("kind,method,confirmed", [
+        ("early", "test_ac1_sigterm_sighup_in_early_window_stop_drive_and_record_signal", True),
+        ("early", "test_ac2_sigint_in_early_window_stops_drive_without_run_row", True),
+        ("early", "test_ac3_signal_before_drive_creation_does_not_leave_ignored_signals", True),
+        ("early", "test_ac4_signal_wins_over_exception_from_popen", False),
+        ("early", "test_ac5_popen_exception_without_signal_keeps_old_outcome", False),
+        ("early", "test_ac8_test_cleanup_leaves_no_living_recorded_groups", False),
+        ("early", "test_ac11_ignored_sigint_does_not_interrupt_run", True),
+        ("lifecycle", "test_ac1_sigterm_cleans_clone_origin_and_both_process_groups", True),
+        ("lifecycle", "test_ac2_sighup_cleans_clone_origin_and_both_process_groups", True),
+        ("lifecycle", "test_ac3_signal_records_non_green_existing_verdict", True),
+        ("lifecycle", "test_ac5_live_clone_contains_owner_pid_marker", False),
+        ("profile", "test_ac1_profile_is_dedicated_and_persistent", False),
+        ("profile", "test_ac3_step_uses_subscription_without_other_credentials", False),
+        ("profile", "test_ac4_status_and_step_share_profile_environment", False),
+        ("profile", "test_ac5_expired_login_refuses_before_paid_step", False),
+        ("profile", "test_ac6_tokens_are_not_copied_or_published", False),
+        ("profile", "test_ac7_pult_and_operator_home_remain_untouched", False),
+        ("profile", "test_ac8_profile_resets_between_runs_and_refuses_overlap", False),
+        ("profile", "test_ac10_login_isolation_conflict_fails_before_step", False),
+        ("profile", "test_ac9_clones_are_removed_on_success_and_exception", True),
+    ])
+    def test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation(kind, method, confirmed):
+        """Прежние методы исполняются целиком, приём подтверждения наблюдается прозрачно.
+    
+        Ловит мутацию: имитатор не отправляет сообщение либо получатель всегда
+        игнорирует его — подтверждённой уборки нет; перенос раннего сигнала
+        меняет прежние наблюдения живости и исход. Ветвь ошибки profile не
+        вправе выдать подтверждение до создания процесса.
+        """
+>       assert hasattr(canary, "cleanup_decision"), "cleanup_decision ещё нет"
+E       AssertionError: cleanup_decision ещё нет
+E       assert False
+E        +  where False = hasattr(canary, 'cleanup_decision')
+
+tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py:52: AssertionError
+_ test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[lifecycle-test_ac2_sighup_cleans_clone_origin_and_both_process_groups-True] _
+
+kind = 'lifecycle'
+method = 'test_ac2_sighup_cleans_clone_origin_and_both_process_groups'
+confirmed = True
+
+    @pytest.mark.parametrize("kind,method,confirmed", [
+        ("early", "test_ac1_sigterm_sighup_in_early_window_stop_drive_and_record_signal", True),
+        ("early", "test_ac2_sigint_in_early_window_stops_drive_without_run_row", True),
+        ("early", "test_ac3_signal_before_drive_creation_does_not_leave_ignored_signals", True),
+        ("early", "test_ac4_signal_wins_over_exception_from_popen", False),
+        ("early", "test_ac5_popen_exception_without_signal_keeps_old_outcome", False),
+        ("early", "test_ac8_test_cleanup_leaves_no_living_recorded_groups", False),
+        ("early", "test_ac11_ignored_sigint_does_not_interrupt_run", True),
+        ("lifecycle", "test_ac1_sigterm_cleans_clone_origin_and_both_process_groups", True),
+        ("lifecycle", "test_ac2_sighup_cleans_clone_origin_and_both_process_groups", True),
+        ("lifecycle", "test_ac3_signal_records_non_green_existing_verdict", True),
+        ("lifecycle", "test_ac5_live_clone_contains_owner_pid_marker", False),
+        ("profile", "test_ac1_profile_is_dedicated_and_persistent", False),
+        ("profile", "test_ac3_step_uses_subscription_without_other_credentials", False),
+        ("profile", "test_ac4_status_and_step_share_profile_environment", False),
+        ("profile", "test_ac5_expired_login_refuses_before_paid_step", False),
+        ("profile", "test_ac6_tokens_are_not_copied_or_published", False),
+        ("profile", "test_ac7_pult_and_operator_home_remain_untouched", False),
+        ("profile", "test_ac8_profile_resets_between_runs_and_refuses_overlap", False),
+        ("profile", "test_ac10_login_isolation_conflict_fails_before_step", False),
+        ("profile", "test_ac9_clones_are_removed_on_success_and_exception", True),
+    ])
+    def test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation(kind, method, confirmed):
+        """Прежние методы исполняются целиком, приём подтверждения наблюдается прозрачно.
+    
+        Ловит мутацию: имитатор не отправляет сообщение либо получатель всегда
+        игнорирует его — подтверждённой уборки нет; перенос раннего сигнала
+        меняет прежние наблюдения живости и исход. Ветвь ошибки profile не
+        вправе выдать подтверждение до создания процесса.
+        """
+>       assert hasattr(canary, "cleanup_decision"), "cleanup_decision ещё нет"
+E       AssertionError: cleanup_decision ещё нет
+E       assert False
+E        +  where False = hasattr(canary, 'cleanup_decision')
+
+tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py:52: AssertionError
+_ test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[lifecycle-test_ac3_signal_records_non_green_existing_verdict-True] _
+
+kind = 'lifecycle'
+method = 'test_ac3_signal_records_non_green_existing_verdict', confirmed = True
+
+    @pytest.mark.parametrize("kind,method,confirmed", [
+        ("early", "test_ac1_sigterm_sighup_in_early_window_stop_drive_and_record_signal", True),
+        ("early", "test_ac2_sigint_in_early_window_stops_drive_without_run_row", True),
+        ("early", "test_ac3_signal_before_drive_creation_does_not_leave_ignored_signals", True),
+        ("early", "test_ac4_signal_wins_over_exception_from_popen", False),
+        ("early", "test_ac5_popen_exception_without_signal_keeps_old_outcome", False),
+        ("early", "test_ac8_test_cleanup_leaves_no_living_recorded_groups", False),
+        ("early", "test_ac11_ignored_sigint_does_not_interrupt_run", True),
+        ("lifecycle", "test_ac1_sigterm_cleans_clone_origin_and_both_process_groups", True),
+        ("lifecycle", "test_ac2_sighup_cleans_clone_origin_and_both_process_groups", True),
+        ("lifecycle", "test_ac3_signal_records_non_green_existing_verdict", True),
+        ("lifecycle", "test_ac5_live_clone_contains_owner_pid_marker", False),
+        ("profile", "test_ac1_profile_is_dedicated_and_persistent", False),
+        ("profile", "test_ac3_step_uses_subscription_without_other_credentials", False),
+        ("profile", "test_ac4_status_and_step_share_profile_environment", False),
+        ("profile", "test_ac5_expired_login_refuses_before_paid_step", False),
+        ("profile", "test_ac6_tokens_are_not_copied_or_published", False),
+        ("profile", "test_ac7_pult_and_operator_home_remain_untouched", False),
+        ("profile", "test_ac8_profile_resets_between_runs_and_refuses_overlap", False),
+        ("profile", "test_ac10_login_isolation_conflict_fails_before_step", False),
+        ("profile", "test_ac9_clones_are_removed_on_success_and_exception", True),
+    ])
+    def test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation(kind, method, confirmed):
+        """Прежние методы исполняются целиком, приём подтверждения наблюдается прозрачно.
+    
+        Ловит мутацию: имитатор не отправляет сообщение либо получатель всегда
+        игнорирует его — подтверждённой уборки нет; перенос раннего сигнала
+        меняет прежние наблюдения живости и исход. Ветвь ошибки profile не
+        вправе выдать подтверждение до создания процесса.
+        """
+>       assert hasattr(canary, "cleanup_decision"), "cleanup_decision ещё нет"
+E       AssertionError: cleanup_decision ещё нет
+E       assert False
+E        +  where False = hasattr(canary, 'cleanup_decision')
+
+tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py:52: AssertionError
+_ test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[lifecycle-test_ac5_live_clone_contains_owner_pid_marker-False] _
+
+kind = 'lifecycle', method = 'test_ac5_live_clone_contains_owner_pid_marker'
+confirmed = False
+
+    @pytest.mark.parametrize("kind,method,confirmed", [
+        ("early", "test_ac1_sigterm_sighup_in_early_window_stop_drive_and_record_signal", True),
+        ("early", "test_ac2_sigint_in_early_window_stops_drive_without_run_row", True),
+        ("early", "test_ac3_signal_before_drive_creation_does_not_leave_ignored_signals", True),
+        ("early", "test_ac4_signal_wins_over_exception_from_popen", False),
+        ("early", "test_ac5_popen_exception_without_signal_keeps_old_outcome", False),
+        ("early", "test_ac8_test_cleanup_leaves_no_living_recorded_groups", False),
+        ("early", "test_ac11_ignored_sigint_does_not_interrupt_run", True),
+        ("lifecycle", "test_ac1_sigterm_cleans_clone_origin_and_both_process_groups", True),
+        ("lifecycle", "test_ac2_sighup_cleans_clone_origin_and_both_process_groups", True),
+        ("lifecycle", "test_ac3_signal_records_non_green_existing_verdict", True),
+        ("lifecycle", "test_ac5_live_clone_contains_owner_pid_marker", False),
+        ("profile", "test_ac1_profile_is_dedicated_and_persistent", False),
+        ("profile", "test_ac3_step_uses_subscription_without_other_credentials", False),
+        ("profile", "test_ac4_status_and_step_share_profile_environment", False),
+        ("profile", "test_ac5_expired_login_refuses_before_paid_step", False),
+        ("profile", "test_ac6_tokens_are_not_copied_or_published", False),
+        ("profile", "test_ac7_pult_and_operator_home_remain_untouched", False),
+        ("profile", "test_ac8_profile_resets_between_runs_and_refuses_overlap", False),
+        ("profile", "test_ac10_login_isolation_conflict_fails_before_step", False),
+        ("profile", "test_ac9_clones_are_removed_on_success_and_exception", True),
+    ])
+    def test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation(kind, method, confirmed):
+        """Прежние методы исполняются целиком, приём подтверждения наблюдается прозрачно.
+    
+        Ловит мутацию: имитатор не отправляет сообщение либо получатель всегда
+        игнорирует его — подтверждённой уборки нет; перенос раннего сигнала
+        меняет прежние наблюдения живости и исход. Ветвь ошибки profile не
+        вправе выдать подтверждение до создания процесса.
+        """
+>       assert hasattr(canary, "cleanup_decision"), "cleanup_decision ещё нет"
+E       AssertionError: cleanup_decision ещё нет
+E       assert False
+E        +  where False = hasattr(canary, 'cleanup_decision')
+
+tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py:52: AssertionError
+_ test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[profile-test_ac1_profile_is_dedicated_and_persistent-False] _
+
+kind = 'profile', method = 'test_ac1_profile_is_dedicated_and_persistent'
+confirmed = False
+
+    @pytest.mark.parametrize("kind,method,confirmed", [
+        ("early", "test_ac1_sigterm_sighup_in_early_window_stop_drive_and_record_signal", True),
+        ("early", "test_ac2_sigint_in_early_window_stops_drive_without_run_row", True),
+        ("early", "test_ac3_signal_before_drive_creation_does_not_leave_ignored_signals", True),
+        ("early", "test_ac4_signal_wins_over_exception_from_popen", False),
+        ("early", "test_ac5_popen_exception_without_signal_keeps_old_outcome", False),
+        ("early", "test_ac8_test_cleanup_leaves_no_living_recorded_groups", False),
+        ("early", "test_ac11_ignored_sigint_does_not_interrupt_run", True),
+        ("lifecycle", "test_ac1_sigterm_cleans_clone_origin_and_both_process_groups", True),
+        ("lifecycle", "test_ac2_sighup_cleans_clone_origin_and_both_process_groups", True),
+        ("lifecycle", "test_ac3_signal_records_non_green_existing_verdict", True),
+        ("lifecycle", "test_ac5_live_clone_contains_owner_pid_marker", False),
+        ("profile", "test_ac1_profile_is_dedicated_and_persistent", False),
+        ("profile", "test_ac3_step_uses_subscription_without_other_credentials", False),
+        ("profile", "test_ac4_status_and_step_share_profile_environment", False),
+        ("profile", "test_ac5_expired_login_refuses_before_paid_step", False),
+        ("profile", "test_ac6_tokens_are_not_copied_or_published", False),
+        ("profile", "test_ac7_pult_and_operator_home_remain_untouched", False),
+        ("profile", "test_ac8_profile_resets_between_runs_and_refuses_overlap", False),
+        ("profile", "test_ac10_login_isolation_conflict_fails_before_step", False),
+        ("profile", "test_ac9_clones_are_removed_on_success_and_exception", True),
+    ])
+    def test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation(kind, method, confirmed):
+        """Прежние методы исполняются целиком, приём подтверждения наблюдается прозрачно.
+    
+        Ловит мутацию: имитатор не отправляет сообщение либо получатель всегда
+        игнорирует его — подтверждённой уборки нет; перенос раннего сигнала
+        меняет прежние наблюдения живости и исход. Ветвь ошибки profile не
+        вправе выдать подтверждение до создания процесса.
+        """
+>       assert hasattr(canary, "cleanup_decision"), "cleanup_decision ещё нет"
+E       AssertionError: cleanup_decision ещё нет
+E       assert False
+E        +  where False = hasattr(canary, 'cleanup_decision')
+
+tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py:52: AssertionError
+_ test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[profile-test_ac3_step_uses_subscription_without_other_credentials-False] _
+
+kind = 'profile'
+method = 'test_ac3_step_uses_subscription_without_other_credentials'
+confirmed = False
+
+    @pytest.mark.parametrize("kind,method,confirmed", [
+        ("early", "test_ac1_sigterm_sighup_in_early_window_stop_drive_and_record_signal", True),
+        ("early", "test_ac2_sigint_in_early_window_stops_drive_without_run_row", True),
+        ("early", "test_ac3_signal_before_drive_creation_does_not_leave_ignored_signals", True),
+        ("early", "test_ac4_signal_wins_over_exception_from_popen", False),
+        ("early", "test_ac5_popen_exception_without_signal_keeps_old_outcome", False),
+        ("early", "test_ac8_test_cleanup_leaves_no_living_recorded_groups", False),
+        ("early", "test_ac11_ignored_sigint_does_not_interrupt_run", True),
+        ("lifecycle", "test_ac1_sigterm_cleans_clone_origin_and_both_process_groups", True),
+        ("lifecycle", "test_ac2_sighup_cleans_clone_origin_and_both_process_groups", True),
+        ("lifecycle", "test_ac3_signal_records_non_green_existing_verdict", True),
+        ("lifecycle", "test_ac5_live_clone_contains_owner_pid_marker", False),
+        ("profile", "test_ac1_profile_is_dedicated_and_persistent", False),
+        ("profile", "test_ac3_step_uses_subscription_without_other_credentials", False),
+        ("profile", "test_ac4_status_and_step_share_profile_environment", False),
+        ("profile", "test_ac5_expired_login_refuses_before_paid_step", False),
+        ("profile", "test_ac6_tokens_are_not_copied_or_published", False),
+        ("profile", "test_ac7_pult_and_operator_home_remain_untouched", False),
+        ("profile", "test_ac8_profile_resets_between_runs_and_refuses_overlap", False),
+        ("profile", "test_ac10_login_isolation_conflict_fails_before_step", False),
+        ("profile", "test_ac9_clones_are_removed_on_success_and_exception", True),
+    ])
+    def test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation(kind, method, confirmed):
+        """Прежние методы исполняются целиком, приём подтверждения наблюдается прозрачно.
+    
+        Ловит мутацию: имитатор не отправляет сообщение либо получатель всегда
+        игнорирует его — подтверждённой уборки нет; перенос раннего сигнала
+        меняет прежние наблюдения живости и исход. Ветвь ошибки profile не
+        вправе выдать подтверждение до создания процесса.
+        """
+>       assert hasattr(canary, "cleanup_decision"), "cleanup_decision ещё нет"
+E       AssertionError: cleanup_decision ещё нет
+E       assert False
+E        +  where False = hasattr(canary, 'cleanup_decision')
+
+tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py:52: AssertionError
+_ test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[profile-test_ac4_status_and_step_share_profile_environment-False] _
+
+kind = 'profile', method = 'test_ac4_status_and_step_share_profile_environment'
+confirmed = False
+
+    @pytest.mark.parametrize("kind,method,confirmed", [
+        ("early", "test_ac1_sigterm_sighup_in_early_window_stop_drive_and_record_signal", True),
+        ("early", "test_ac2_sigint_in_early_window_stops_drive_without_run_row", True),
+        ("early", "test_ac3_signal_before_drive_creation_does_not_leave_ignored_signals", True),
+        ("early", "test_ac4_signal_wins_over_exception_from_popen", False),
+        ("early", "test_ac5_popen_exception_without_signal_keeps_old_outcome", False),
+        ("early", "test_ac8_test_cleanup_leaves_no_living_recorded_groups", False),
+        ("early", "test_ac11_ignored_sigint_does_not_interrupt_run", True),
+        ("lifecycle", "test_ac1_sigterm_cleans_clone_origin_and_both_process_groups", True),
+        ("lifecycle", "test_ac2_sighup_cleans_clone_origin_and_both_process_groups", True),
+        ("lifecycle", "test_ac3_signal_records_non_green_existing_verdict", True),
+        ("lifecycle", "test_ac5_live_clone_contains_owner_pid_marker", False),
+        ("profile", "test_ac1_profile_is_dedicated_and_persistent", False),
+        ("profile", "test_ac3_step_uses_subscription_without_other_credentials", False),
+        ("profile", "test_ac4_status_and_step_share_profile_environment", False),
+        ("profile", "test_ac5_expired_login_refuses_before_paid_step", False),
+        ("profile", "test_ac6_tokens_are_not_copied_or_published", False),
+        ("profile", "test_ac7_pult_and_operator_home_remain_untouched", False),
+        ("profile", "test_ac8_profile_resets_between_runs_and_refuses_overlap", False),
+        ("profile", "test_ac10_login_isolation_conflict_fails_before_step", False),
+        ("profile", "test_ac9_clones_are_removed_on_success_and_exception", True),
+    ])
+    def test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation(kind, method, confirmed):
+        """Прежние методы исполняются целиком, приём подтверждения наблюдается прозрачно.
+    
+        Ловит мутацию: имитатор не отправляет сообщение либо получатель всегда
+        игнорирует его — подтверждённой уборки нет; перенос раннего сигнала
+        меняет прежние наблюдения живости и исход. Ветвь ошибки profile не
+        вправе выдать подтверждение до создания процесса.
+        """
+>       assert hasattr(canary, "cleanup_decision"), "cleanup_decision ещё нет"
+E       AssertionError: cleanup_decision ещё нет
+E       assert False
+E        +  where False = hasattr(canary, 'cleanup_decision')
+
+tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py:52: AssertionError
+_ test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[profile-test_ac5_expired_login_refuses_before_paid_step-False] _
+
+kind = 'profile', method = 'test_ac5_expired_login_refuses_before_paid_step'
+confirmed = False
+
+    @pytest.mark.parametrize("kind,method,confirmed", [
+        ("early", "test_ac1_sigterm_sighup_in_early_window_stop_drive_and_record_signal", True),
+        ("early", "test_ac2_sigint_in_early_window_stops_drive_without_run_row", True),
+        ("early", "test_ac3_signal_before_drive_creation_does_not_leave_ignored_signals", True),
+        ("early", "test_ac4_signal_wins_over_exception_from_popen", False),
+        ("early", "test_ac5_popen_exception_without_signal_keeps_old_outcome", False),
+        ("early", "test_ac8_test_cleanup_leaves_no_living_recorded_groups", False),
+        ("early", "test_ac11_ignored_sigint_does_not_interrupt_run", True),
+        ("lifecycle", "test_ac1_sigterm_cleans_clone_origin_and_both_process_groups", True),
+        ("lifecycle", "test_ac2_sighup_cleans_clone_origin_and_both_process_groups", True),
+        ("lifecycle", "test_ac3_signal_records_non_green_existing_verdict", True),
+        ("lifecycle", "test_ac5_live_clone_contains_owner_pid_marker", False),
+        ("profile", "test_ac1_profile_is_dedicated_and_persistent", False),
+        ("profile", "test_ac3_step_uses_subscription_without_other_credentials", False),
+        ("profile", "test_ac4_status_and_step_share_profile_environment", False),
+        ("profile", "test_ac5_expired_login_refuses_before_paid_step", False),
+        ("profile", "test_ac6_tokens_are_not_copied_or_published", False),
+        ("profile", "test_ac7_pult_and_operator_home_remain_untouched", False),
+        ("profile", "test_ac8_profile_resets_between_runs_and_refuses_overlap", False),
+        ("profile", "test_ac10_login_isolation_conflict_fails_before_step", False),
+        ("profile", "test_ac9_clones_are_removed_on_success_and_exception", True),
+    ])
+    def test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation(kind, method, confirmed):
+        """Прежние методы исполняются целиком, приём подтверждения наблюдается прозрачно.
+    
+        Ловит мутацию: имитатор не отправляет сообщение либо получатель всегда
+        игнорирует его — подтверждённой уборки нет; перенос раннего сигнала
+        меняет прежние наблюдения живости и исход. Ветвь ошибки profile не
+        вправе выдать подтверждение до создания процесса.
+        """
+>       assert hasattr(canary, "cleanup_decision"), "cleanup_decision ещё нет"
+E       AssertionError: cleanup_decision ещё нет
+E       assert False
+E        +  where False = hasattr(canary, 'cleanup_decision')
+
+tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py:52: AssertionError
+_ test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[profile-test_ac6_tokens_are_not_copied_or_published-False] _
+
+kind = 'profile', method = 'test_ac6_tokens_are_not_copied_or_published'
+confirmed = False
+
+    @pytest.mark.parametrize("kind,method,confirmed", [
+        ("early", "test_ac1_sigterm_sighup_in_early_window_stop_drive_and_record_signal", True),
+        ("early", "test_ac2_sigint_in_early_window_stops_drive_without_run_row", True),
+        ("early", "test_ac3_signal_before_drive_creation_does_not_leave_ignored_signals", True),
+        ("early", "test_ac4_signal_wins_over_exception_from_popen", False),
+        ("early", "test_ac5_popen_exception_without_signal_keeps_old_outcome", False),
+        ("early", "test_ac8_test_cleanup_leaves_no_living_recorded_groups", False),
+        ("early", "test_ac11_ignored_sigint_does_not_interrupt_run", True),
+        ("lifecycle", "test_ac1_sigterm_cleans_clone_origin_and_both_process_groups", True),
+        ("lifecycle", "test_ac2_sighup_cleans_clone_origin_and_both_process_groups", True),
+        ("lifecycle", "test_ac3_signal_records_non_green_existing_verdict", True),
+        ("lifecycle", "test_ac5_live_clone_contains_owner_pid_marker", False),
+        ("profile", "test_ac1_profile_is_dedicated_and_persistent", False),
+        ("profile", "test_ac3_step_uses_subscription_without_other_credentials", False),
+        ("profile", "test_ac4_status_and_step_share_profile_environment", False),
+        ("profile", "test_ac5_expired_login_refuses_before_paid_step", False),
+        ("profile", "test_ac6_tokens_are_not_copied_or_published", False),
+        ("profile", "test_ac7_pult_and_operator_home_remain_untouched", False),
+        ("profile", "test_ac8_profile_resets_between_runs_and_refuses_overlap", False),
+        ("profile", "test_ac10_login_isolation_conflict_fails_before_step", False),
+        ("profile", "test_ac9_clones_are_removed_on_success_and_exception", True),
+    ])
+    def test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation(kind, method, confirmed):
+        """Прежние методы исполняются целиком, приём подтверждения наблюдается прозрачно.
+    
+        Ловит мутацию: имитатор не отправляет сообщение либо получатель всегда
+        игнорирует его — подтверждённой уборки нет; перенос раннего сигнала
+        меняет прежние наблюдения живости и исход. Ветвь ошибки profile не
+        вправе выдать подтверждение до создания процесса.
+        """
+>       assert hasattr(canary, "cleanup_decision"), "cleanup_decision ещё нет"
+E       AssertionError: cleanup_decision ещё нет
+E       assert False
+E        +  where False = hasattr(canary, 'cleanup_decision')
+
+tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py:52: AssertionError
+_ test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[profile-test_ac7_pult_and_operator_home_remain_untouched-False] _
+
+kind = 'profile', method = 'test_ac7_pult_and_operator_home_remain_untouched'
+confirmed = False
+
+    @pytest.mark.parametrize("kind,method,confirmed", [
+        ("early", "test_ac1_sigterm_sighup_in_early_window_stop_drive_and_record_signal", True),
+        ("early", "test_ac2_sigint_in_early_window_stops_drive_without_run_row", True),
+        ("early", "test_ac3_signal_before_drive_creation_does_not_leave_ignored_signals", True),
+        ("early", "test_ac4_signal_wins_over_exception_from_popen", False),
+        ("early", "test_ac5_popen_exception_without_signal_keeps_old_outcome", False),
+        ("early", "test_ac8_test_cleanup_leaves_no_living_recorded_groups", False),
+        ("early", "test_ac11_ignored_sigint_does_not_interrupt_run", True),
+        ("lifecycle", "test_ac1_sigterm_cleans_clone_origin_and_both_process_groups", True),
+        ("lifecycle", "test_ac2_sighup_cleans_clone_origin_and_both_process_groups", True),
+        ("lifecycle", "test_ac3_signal_records_non_green_existing_verdict", True),
+        ("lifecycle", "test_ac5_live_clone_contains_owner_pid_marker", False),
+        ("profile", "test_ac1_profile_is_dedicated_and_persistent", False),
+        ("profile", "test_ac3_step_uses_subscription_without_other_credentials", False),
+        ("profile", "test_ac4_status_and_step_share_profile_environment", False),
+        ("profile", "test_ac5_expired_login_refuses_before_paid_step", False),
+        ("profile", "test_ac6_tokens_are_not_copied_or_published", False),
+        ("profile", "test_ac7_pult_and_operator_home_remain_untouched", False),
+        ("profile", "test_ac8_profile_resets_between_runs_and_refuses_overlap", False),
+        ("profile", "test_ac10_login_isolation_conflict_fails_before_step", False),
+        ("profile", "test_ac9_clones_are_removed_on_success_and_exception", True),
+    ])
+    def test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation(kind, method, confirmed):
+        """Прежние методы исполняются целиком, приём подтверждения наблюдается прозрачно.
+    
+        Ловит мутацию: имитатор не отправляет сообщение либо получатель всегда
+        игнорирует его — подтверждённой уборки нет; перенос раннего сигнала
+        меняет прежние наблюдения живости и исход. Ветвь ошибки profile не
+        вправе выдать подтверждение до создания процесса.
+        """
+>       assert hasattr(canary, "cleanup_decision"), "cleanup_decision ещё нет"
+E       AssertionError: cleanup_decision ещё нет
+E       assert False
+E        +  where False = hasattr(canary, 'cleanup_decision')
+
+tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py:52: AssertionError
+_ test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[profile-test_ac8_profile_resets_between_runs_and_refuses_overlap-False] _
+
+kind = 'profile'
+method = 'test_ac8_profile_resets_between_runs_and_refuses_overlap'
+confirmed = False
+
+    @pytest.mark.parametrize("kind,method,confirmed", [
+        ("early", "test_ac1_sigterm_sighup_in_early_window_stop_drive_and_record_signal", True),
+        ("early", "test_ac2_sigint_in_early_window_stops_drive_without_run_row", True),
+        ("early", "test_ac3_signal_before_drive_creation_does_not_leave_ignored_signals", True),
+        ("early", "test_ac4_signal_wins_over_exception_from_popen", False),
+        ("early", "test_ac5_popen_exception_without_signal_keeps_old_outcome", False),
+        ("early", "test_ac8_test_cleanup_leaves_no_living_recorded_groups", False),
+        ("early", "test_ac11_ignored_sigint_does_not_interrupt_run", True),
+        ("lifecycle", "test_ac1_sigterm_cleans_clone_origin_and_both_process_groups", True),
+        ("lifecycle", "test_ac2_sighup_cleans_clone_origin_and_both_process_groups", True),
+        ("lifecycle", "test_ac3_signal_records_non_green_existing_verdict", True),
+        ("lifecycle", "test_ac5_live_clone_contains_owner_pid_marker", False),
+        ("profile", "test_ac1_profile_is_dedicated_and_persistent", False),
+        ("profile", "test_ac3_step_uses_subscription_without_other_credentials", False),
+        ("profile", "test_ac4_status_and_step_share_profile_environment", False),
+        ("profile", "test_ac5_expired_login_refuses_before_paid_step", False),
+        ("profile", "test_ac6_tokens_are_not_copied_or_published", False),
+        ("profile", "test_ac7_pult_and_operator_home_remain_untouched", False),
+        ("profile", "test_ac8_profile_resets_between_runs_and_refuses_overlap", False),
+        ("profile", "test_ac10_login_isolation_conflict_fails_before_step", False),
+        ("profile", "test_ac9_clones_are_removed_on_success_and_exception", True),
+    ])
+    def test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation(kind, method, confirmed):
+        """Прежние методы исполняются целиком, приём подтверждения наблюдается прозрачно.
+    
+        Ловит мутацию: имитатор не отправляет сообщение либо получатель всегда
+        игнорирует его — подтверждённой уборки нет; перенос раннего сигнала
+        меняет прежние наблюдения живости и исход. Ветвь ошибки profile не
+        вправе выдать подтверждение до создания процесса.
+        """
+>       assert hasattr(canary, "cleanup_decision"), "cleanup_decision ещё нет"
+E       AssertionError: cleanup_decision ещё нет
+E       assert False
+E        +  where False = hasattr(canary, 'cleanup_decision')
+
+tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py:52: AssertionError
+_ test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[profile-test_ac10_login_isolation_conflict_fails_before_step-False] _
+
+kind = 'profile'
+method = 'test_ac10_login_isolation_conflict_fails_before_step'
+confirmed = False
+
+    @pytest.mark.parametrize("kind,method,confirmed", [
+        ("early", "test_ac1_sigterm_sighup_in_early_window_stop_drive_and_record_signal", True),
+        ("early", "test_ac2_sigint_in_early_window_stops_drive_without_run_row", True),
+        ("early", "test_ac3_signal_before_drive_creation_does_not_leave_ignored_signals", True),
+        ("early", "test_ac4_signal_wins_over_exception_from_popen", False),
+        ("early", "test_ac5_popen_exception_without_signal_keeps_old_outcome", False),
+        ("early", "test_ac8_test_cleanup_leaves_no_living_recorded_groups", False),
+        ("early", "test_ac11_ignored_sigint_does_not_interrupt_run", True),
+        ("lifecycle", "test_ac1_sigterm_cleans_clone_origin_and_both_process_groups", True),
+        ("lifecycle", "test_ac2_sighup_cleans_clone_origin_and_both_process_groups", True),
+        ("lifecycle", "test_ac3_signal_records_non_green_existing_verdict", True),
+        ("lifecycle", "test_ac5_live_clone_contains_owner_pid_marker", False),
+        ("profile", "test_ac1_profile_is_dedicated_and_persistent", False),
+        ("profile", "test_ac3_step_uses_subscription_without_other_credentials", False),
+        ("profile", "test_ac4_status_and_step_share_profile_environment", False),
+        ("profile", "test_ac5_expired_login_refuses_before_paid_step", False),
+        ("profile", "test_ac6_tokens_are_not_copied_or_published", False),
+        ("profile", "test_ac7_pult_and_operator_home_remain_untouched", False),
+        ("profile", "test_ac8_profile_resets_between_runs_and_refuses_overlap", False),
+        ("profile", "test_ac10_login_isolation_conflict_fails_before_step", False),
+        ("profile", "test_ac9_clones_are_removed_on_success_and_exception", True),
+    ])
+    def test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation(kind, method, confirmed):
+        """Прежние методы исполняются целиком, приём подтверждения наблюдается прозрачно.
+    
+        Ловит мутацию: имитатор не отправляет сообщение либо получатель всегда
+        игнорирует его — подтверждённой уборки нет; перенос раннего сигнала
+        меняет прежние наблюдения живости и исход. Ветвь ошибки profile не
+        вправе выдать подтверждение до создания процесса.
+        """
+>       assert hasattr(canary, "cleanup_decision"), "cleanup_decision ещё нет"
+E       AssertionError: cleanup_decision ещё нет
+E       assert False
+E        +  where False = hasattr(canary, 'cleanup_decision')
+
+tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py:52: AssertionError
+_ test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[profile-test_ac9_clones_are_removed_on_success_and_exception-True] _
+
+kind = 'profile'
+method = 'test_ac9_clones_are_removed_on_success_and_exception'
+confirmed = True
+
+    @pytest.mark.parametrize("kind,method,confirmed", [
+        ("early", "test_ac1_sigterm_sighup_in_early_window_stop_drive_and_record_signal", True),
+        ("early", "test_ac2_sigint_in_early_window_stops_drive_without_run_row", True),
+        ("early", "test_ac3_signal_before_drive_creation_does_not_leave_ignored_signals", True),
+        ("early", "test_ac4_signal_wins_over_exception_from_popen", False),
+        ("early", "test_ac5_popen_exception_without_signal_keeps_old_outcome", False),
+        ("early", "test_ac8_test_cleanup_leaves_no_living_recorded_groups", False),
+        ("early", "test_ac11_ignored_sigint_does_not_interrupt_run", True),
+        ("lifecycle", "test_ac1_sigterm_cleans_clone_origin_and_both_process_groups", True),
+        ("lifecycle", "test_ac2_sighup_cleans_clone_origin_and_both_process_groups", True),
+        ("lifecycle", "test_ac3_signal_records_non_green_existing_verdict", True),
+        ("lifecycle", "test_ac5_live_clone_contains_owner_pid_marker", False),
+        ("profile", "test_ac1_profile_is_dedicated_and_persistent", False),
+        ("profile", "test_ac3_step_uses_subscription_without_other_credentials", False),
+        ("profile", "test_ac4_status_and_step_share_profile_environment", False),
+        ("profile", "test_ac5_expired_login_refuses_before_paid_step", False),
+        ("profile", "test_ac6_tokens_are_not_copied_or_published", False),
+        ("profile", "test_ac7_pult_and_operator_home_remain_untouched", False),
+        ("profile", "test_ac8_profile_resets_between_runs_and_refuses_overlap", False),
+        ("profile", "test_ac10_login_isolation_conflict_fails_before_step", False),
+        ("profile", "test_ac9_clones_are_removed_on_success_and_exception", True),
+    ])
+    def test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation(kind, method, confirmed):
+        """Прежние методы исполняются целиком, приём подтверждения наблюдается прозрачно.
+    
+        Ловит мутацию: имитатор не отправляет сообщение либо получатель всегда
+        игнорирует его — подтверждённой уборки нет; перенос раннего сигнала
+        меняет прежние наблюдения живости и исход. Ветвь ошибки profile не
+        вправе выдать подтверждение до создания процесса.
+        """
+>       assert hasattr(canary, "cleanup_decision"), "cleanup_decision ещё нет"
+E       AssertionError: cleanup_decision ещё нет
+E       assert False
+E        +  where False = hasattr(canary, 'cleanup_decision')
+
+tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py:52: AssertionError
+_______ test_ac5_historical_assertions_and_profile_methods_are_preserved _______
+
+    def test_ac5_historical_assertions_and_profile_methods_are_preserved():
+        """Сопоставляет неизменяемые методы с прочитанной базой и разрешённой матрицей.
+    
+        Ловит мутацию: удалён вызов assert_dirs_removed, ослаблено прежнее
+        утверждение или переписан fake_step — AST метода отличается от базы.
+        Это факт данной правки; форматирование вне AST не ограничивается.
+        """
+>       assert hasattr(canary, "cleanup_decision"), "адаптация канала ещё не реализована"
+E       AssertionError: адаптация канала ещё не реализована
+E       assert False
+E        +  where False = hasattr(canary, 'cleanup_decision')
+
+tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py:72: AssertionError
+- generated xml file: /var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-report-4_93of9f/report.xml -
+=========================== short test summary info ============================
+FAILED tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py::test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[early-test_ac1_sigterm_sighup_in_early_window_stop_drive_and_record_signal-True]
+FAILED tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py::test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[early-test_ac2_sigint_in_early_window_stops_drive_without_run_row-True]
+FAILED tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py::test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[early-test_ac3_signal_before_drive_creation_does_not_leave_ignored_signals-True]
+FAILED tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py::test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[early-test_ac4_signal_wins_over_exception_from_popen-False]
+FAILED tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py::test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[early-test_ac5_popen_exception_without_signal_keeps_old_outcome-False]
+FAILED tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py::test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[early-test_ac8_test_cleanup_leaves_no_living_recorded_groups-False]
+FAILED tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py::test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[early-test_ac11_ignored_sigint_does_not_interrupt_run-True]
+FAILED tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py::test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[lifecycle-test_ac1_sigterm_cleans_clone_origin_and_both_process_groups-True]
+FAILED tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py::test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[lifecycle-test_ac2_sighup_cleans_clone_origin_and_both_process_groups-True]
+FAILED tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py::test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[lifecycle-test_ac3_signal_records_non_green_existing_verdict-True]
+FAILED tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py::test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[lifecycle-test_ac5_live_clone_contains_owner_pid_marker-False]
+FAILED tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py::test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[profile-test_ac1_profile_is_dedicated_and_persistent-False]
+FAILED tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py::test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[profile-test_ac3_step_uses_subscription_without_other_credentials-False]
+FAILED tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py::test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[profile-test_ac4_status_and_step_share_profile_environment-False]
+FAILED tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py::test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[profile-test_ac5_expired_login_refuses_before_paid_step-False]
+FAILED tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py::test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[profile-test_ac6_tokens_are_not_copied_or_published-False]
+FAILED tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py::test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[profile-test_ac7_pult_and_operator_home_remain_untouched-False]
+FAILED tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py::test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[profile-test_ac8_profile_resets_between_runs_and_refuses_overlap-False]
+FAILED tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py::test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[profile-test_ac10_login_isolation_conflict_fails_before_step-False]
+FAILED tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py::test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[profile-test_ac9_clones_are_removed_on_success_and_exception-True]
+FAILED tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py::test_ac5_historical_assertions_and_profile_methods_are_preserved
+============================== 21 failed in 0.51s ==============================
+==================== short test summary info ====================
+FAILED default:tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py::test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[early-test_ac1_sigterm_sighup_in_early_window_stop_drive_and_record_signal-True] - AssertionError: cleanup_decision ещё нет
+FAILED default:tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py::test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[early-test_ac2_sigint_in_early_window_stops_drive_without_run_row-True] - AssertionError: cleanup_decision ещё нет
+FAILED default:tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py::test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[early-test_ac3_signal_before_drive_creation_does_not_leave_ignored_signals-True] - AssertionError: cleanup_decision ещё нет
+FAILED default:tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py::test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[early-test_ac4_signal_wins_over_exception_from_popen-False] - AssertionError: cleanup_decision ещё нет
+FAILED default:tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py::test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[early-test_ac5_popen_exception_without_signal_keeps_old_outcome-False] - AssertionError: cleanup_decision ещё нет
+FAILED default:tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py::test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[early-test_ac8_test_cleanup_leaves_no_living_recorded_groups-False] - AssertionError: cleanup_decision ещё нет
+FAILED default:tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py::test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[early-test_ac11_ignored_sigint_does_not_interrupt_run-True] - AssertionError: cleanup_decision ещё нет
+FAILED default:tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py::test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[lifecycle-test_ac1_sigterm_cleans_clone_origin_and_both_process_groups-True] - AssertionError: cleanup_decision ещё нет
+FAILED default:tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py::test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[lifecycle-test_ac2_sighup_cleans_clone_origin_and_both_process_groups-True] - AssertionError: cleanup_decision ещё нет
+FAILED default:tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py::test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[lifecycle-test_ac3_signal_records_non_green_existing_verdict-True] - AssertionError: cleanup_decision ещё нет
+FAILED default:tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py::test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[lifecycle-test_ac5_live_clone_contains_owner_pid_marker-False] - AssertionError: cleanup_decision ещё нет
+FAILED default:tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py::test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[profile-test_ac1_profile_is_dedicated_and_persistent-False] - AssertionError: cleanup_decision ещё нет
+FAILED default:tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py::test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[profile-test_ac3_step_uses_subscription_without_other_credentials-False] - AssertionError: cleanup_decision ещё нет
+FAILED default:tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py::test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[profile-test_ac4_status_and_step_share_profile_environment-False] - AssertionError: cleanup_decision ещё нет
+FAILED default:tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py::test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[profile-test_ac5_expired_login_refuses_before_paid_step-False] - AssertionError: cleanup_decision ещё нет
+FAILED default:tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py::test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[profile-test_ac6_tokens_are_not_copied_or_published-False] - AssertionError: cleanup_decision ещё нет
+FAILED default:tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py::test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[profile-test_ac7_pult_and_operator_home_remain_untouched-False] - AssertionError: cleanup_decision ещё нет
+FAILED default:tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py::test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[profile-test_ac8_profile_resets_between_runs_and_refuses_overlap-False] - AssertionError: cleanup_decision ещё нет
+FAILED default:tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py::test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[profile-test_ac10_login_isolation_conflict_fails_before_step-False] - AssertionError: cleanup_decision ещё нет
+FAILED default:tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py::test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation[profile-test_ac9_clones_are_removed_on_success_and_exception-True] - AssertionError: cleanup_decision ещё нет
+FAILED default:tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_historical_adaptation.py::test_ac5_historical_assertions_and_profile_methods_are_preserved - AssertionError: адаптация канала ещё не реализована
+==================== 21 failed in 0.00s ====================
+
+[01MA6YHDVED2GVQY3H08E8H38Z] plank-run: итог pytest: 21 failed in 0.00s; код выхода pytest: 1

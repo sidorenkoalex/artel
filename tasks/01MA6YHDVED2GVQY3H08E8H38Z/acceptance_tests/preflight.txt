@@ -1,8 +1,6 @@
 [01MA6YHDVED2GVQY3H08E8H38Z] предпроверка выхода из tests_writing: черновик /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA6YHDVED2GVQY3H08E8H38Z
 профиль тестов: пройдена
-трассируемость AC: отказ
-  AC-6: нет теста и нет пометки manual/skip/escalate — добавь тестовый метод 'def test_ac6_...' в acceptance_tests/, либо пометку '# AC-6: manual|skip|escalate — причина' в том же каталоге
-  AC-8: нет теста и нет пометки manual/skip/escalate — добавь тестовый метод 'def test_ac8_...' в acceptance_tests/, либо пометку '# AC-8: manual|skip|escalate — причина' в том же каталоге
+трассируемость AC: пройдена
 маркер красноты: пройдена
 образец id задачи: пройдена
 долгоживущие файлы: пройдена

@@ -1,0 +1,259 @@
+"""Временный pytest-плагин только для валидации планки, не реализация.
+
+Скопировать как artel_plank_validation.py во временный каталог, подключить
+через PYTHONPATH и PYTEST_PLUGINS. Исходники репозитория не изменяются.
+Применять только к названной в handoff.txt базе. ps не подменяется.
+"""
+import ast
+import contextlib
+import importlib
+import inspect
+import json
+import os
+import select
+import shutil
+import subprocess
+import sys
+import textwrap
+import uuid
+from pathlib import Path
+from unittest import mock
+
+STACK = []
+INSTALLED = False
+
+
+def valid(record):
+    return isinstance(record, dict) and all(
+        type(record.get(key)) is str and bool(record[key])
+        for key in ("run_id", "clone", "origin"))
+
+
+def cleanup_decision(run, confirmation):
+    denied = {"remove": False, "reason": "unconfirmed"}
+    if not valid(run) or run.get("process_state") not in ("not_started", "started", "unknown"):
+        return denied
+    if run["process_state"] == "not_started":
+        return {"remove": True, "reason": "not_started"}
+    if (valid(confirmation) and confirmation.get("source_run_id") == run["run_id"]
+            and all(confirmation[key] == run[key] for key in ("run_id", "clone", "origin"))
+            and confirmation.get("final") is True
+            and confirmation.get("role_state") in ("never_started", "stopped")):
+        return {"remove": True, "reason": "confirmed"}
+    return denied
+
+
+def cleanup_protected(candidate, registered_run, retained_pair):
+    return bool(type(candidate) is str and valid(registered_run) and valid(retained_pair)
+                and retained_pair.get("unconfirmed") is True
+                and all(registered_run[key] == retained_pair[key]
+                        for key in ("run_id", "clone", "origin"))
+                and candidate in (registered_run["clone"], registered_run["origin"]))
+
+
+def registry():
+    return Path.home() / ".validation-canary-registry"
+
+
+def protected(path):
+    for entry in registry().glob("*.json"):
+        record = json.loads(entry.read_text())
+        if cleanup_protected(str(path), record["registered_run"], record["retained_pair"]):
+            return True
+    return False
+
+
+def begin(clone, origin):
+    run = {"run_id": uuid.uuid4().hex, "clone": str(clone), "origin": str(origin),
+           "process_state": "not_started"}
+    read_end, write_end = os.pipe()
+    STACK.append({"run": run, "read": read_end, "write": write_end})
+
+
+def finish(clone, origin):
+    from orchestrator import canary
+    state = STACK.pop()
+    run = state["run"]
+    confirmation = None
+    try:
+        ready, _, _ = select.select([state["read"]], [], [], 0)
+        if ready:
+            data = os.read(state["read"], 65536)
+            try:
+                message = json.loads(data.decode())
+                if isinstance(message, dict):
+                    # Источник устанавливает канал; противоречие отклоняется.
+                    if message.get("source_run_id") == run["run_id"]:
+                        confirmation = {**message, "source_run_id": run["run_id"]}
+            except (ValueError, UnicodeError):
+                pass
+        decision = canary.cleanup_decision(run, confirmation)
+        if decision["remove"]:
+            shutil.rmtree(clone, ignore_errors=True)
+            shutil.rmtree(origin, ignore_errors=True)
+        else:
+            directory = registry()
+            directory.mkdir(parents=True, exist_ok=True)
+            path = directory / (run["run_id"] + ".json")
+            path.write_text(json.dumps({"registered_run": run,
+                "retained_pair": {**run, "unconfirmed": True}}))
+            print(f"unconfirmed: {clone}; {origin}; сведения: {path}")
+    finally:
+        os.close(state["read"])
+        os.close(state["write"])
+
+
+def install_core():
+    global INSTALLED
+    if INSTALLED:
+        return
+    INSTALLED = True
+    from orchestrator import canary, doctor
+    from orchestrator.doctor import orphans
+    canary.cleanup_decision = cleanup_decision
+    orphans.cleanup_protected = cleanup_protected
+    canary._validation_begin = begin
+    canary._validation_finish = finish
+    source = inspect.getsource(canary._ephemeral_clone)
+    source = source.replace('    saved = {attr:', '    _validation_begin(dest, origin_dir)\n    saved = {attr:', 1)
+    old = '        shutil.rmtree(dest, ignore_errors=True)\n        shutil.rmtree(origin_dir, ignore_errors=True)'
+    assert old in source
+    source = source.replace(old, '        _validation_finish(dest, origin_dir)', 1)
+    exec(compile(source, '<temporary cleanup stub>', 'exec'), canary.__dict__)
+    original_drive = canary._drive_in_clone
+
+    def drive(*args, **kwargs):
+        if not STACK:
+            return original_drive(*args, **kwargs)
+        state = STACK[-1]
+        original_launch = subprocess.Popen
+
+        def launch(argv, *a, **kw):
+            if list(argv[:3]) != [sys.executable, '-m', canary.CANARY_DRIVE_MODULE]:
+                return original_launch(argv, *a, **kw)
+            run = state['run']
+            run['process_state'] = 'unknown'
+            kw['env'] = {**kw.get('env', os.environ),
+                'ARTEL_CANARY_CLEANUP_FD': str(state['write']),
+                'ARTEL_CANARY_RUN_ID': run['run_id'],
+                'ARTEL_CANARY_CLONE': run['clone'], 'ARTEL_CANARY_ORIGIN': run['origin']}
+            kw['pass_fds'] = (*kw.get('pass_fds', ()), state['write'])
+            try:
+                proc = original_launch(argv, *a, **kw)
+            except (OSError, RuntimeError):
+                # В разрешённых отрицательных имитаторах исключение до
+                # создания; after_fork_raise успевает отправить сообщение.
+                if not select.select([state['read']], [], [], 0)[0]:
+                    run['process_state'] = 'not_started'
+                raise
+            run['process_state'] = 'started'
+            return proc
+
+        with mock.patch.object(subprocess, 'Popen', launch):
+            return original_drive(*args, **kwargs)
+
+    canary._drive_in_clone = drive
+    report = canary._report_drive_failure
+
+    def report_failure(failure, *args, **kwargs):
+        result = report(failure, *args, **kwargs)
+        if 'не завершился за' in failure.reason:
+            raise SystemExit(1)
+        return result
+
+    canary._report_drive_failure = report_failure
+    original_search = orphans._orphan_temp_dirs
+
+    def orphan_temp_dirs():
+        return [path for path in original_search() if not protected(path)]
+
+    orphans.orphan_temp_dirs = orphan_temp_dirs
+    orphans._validation_protected = protected
+    source = inspect.getsource(orphans._fix_orphan_temp_dirs)
+    source = source.replace('sorted(_orphan_temp_dirs(),', 'sorted(orphan_temp_dirs(),')
+    source = source.replace('if not _temp_owner_alive(entry):',
+                            'if not _temp_owner_alive(entry) and not _validation_protected(entry):')
+    exec(compile(source, '<temporary doctor stub>', 'exec'), orphans.__dict__)
+    if hasattr(doctor, '_fix_orphan_temp_dirs'):
+        doctor._fix_orphan_temp_dirs = orphans._fix_orphan_temp_dirs
+
+
+SEND = '''
+import json, os
+message = {"source_run_id": os.environ["ARTEL_CANARY_RUN_ID"],
+           "run_id": os.environ["ARTEL_CANARY_RUN_ID"],
+           "clone": os.environ["ARTEL_CANARY_CLONE"],
+           "origin": os.environ["ARTEL_CANARY_ORIGIN"],
+           "final": True, "role_state": "never_started"}
+os.write(int(os.environ["ARTEL_CANARY_CLEANUP_FD"]), (json.dumps(message) + "\\n").encode())
+'''
+
+
+def adapt_in_memory():
+    early = importlib.import_module('tests.test_01m583rm59dhdrdh877aeravmd_early_signal')
+    life = importlib.import_module('tests.test_01m4axpy1py4ps1yafamd47vby_canary_lifecycle')
+    profile = importlib.import_module('tests.test_01m3v4zpb6hfdj36mtdaqg5vnt_canary_profile')
+    tree = ast.parse(early._EARLY_CHILD)
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == 'DRIVE' for t in node.targets):
+            node.value = ast.Constant(SEND + node.value.value)
+    early._EARLY_CHILD = ast.unparse(ast.fix_missing_locations(tree))
+    # lifecycle публикует наблюдение только после подтверждения созданным child.
+    source = life._CHILD
+    old = '    drive = real_popen([sys.executable, "-c", "import time; time.sleep(90)"],\n                       *args, **kwargs)'
+    child = SEND + '\nos.write(int(os.environ["PLANK_READY_FD"]), b"R")\nimport signal; signal.pause()\n'
+    replacement = f'''    import select
+    ready_read, ready_write = os.pipe()
+    child_kwargs = dict(kwargs)
+    child_kwargs['env'] = {{**kwargs['env'], 'PLANK_READY_FD': str(ready_write)}}
+    child_kwargs['pass_fds'] = (*kwargs.get('pass_fds', ()), ready_write)
+    try:
+        drive = real_popen([sys.executable, '-c', {child!r}], *args, **child_kwargs)
+        if not select.select([ready_read], [], [], 10)[0] or os.read(ready_read, 1) != b'R':
+            raise AssertionError('child did not confirm')
+    finally:
+        os.close(ready_read)
+        os.close(ready_write)'''
+    assert old in source
+    life._CHILD = source.replace(old, replacement)
+    method = profile.CanaryProfileTest.setUp
+    source = textwrap.dedent(inspect.getsource(method))
+    source = source.replace('[sys.executable, "-c", "pass"]', f'[sys.executable, "-c", {SEND!r}]')
+    namespace = dict(profile.__dict__)
+    namespace['__class__'] = profile.CanaryProfileTest
+    # zero-argument super требует исходной ячейки класса.
+    source = source.replace('super().setUp()', 'super(CanaryProfileTest, self).setUp()')
+    exec(compile(source, '<temporary profile adapter>', 'exec'), namespace)
+    profile.CanaryProfileTest.setUp = namespace['setUp']
+    name = 'test_ac4_suite_run_stops_on_normal_timeout_and_exception'
+    source = textwrap.dedent(inspect.getsource(getattr(life.CanaryLifecycleTest, name)))
+    tree = ast.parse(source)
+    replacement = ast.parse('''if outcome == "timeout":
+    with self.assertRaises(SystemExit) as caught:
+        capture(lambda: canary.cmd_canary(k=1, sha=self.sha, templates=["fixture"]))
+    self.assertEqual(caught.exception.code, 1)
+''').body[0]
+    matches = [node for node in ast.walk(tree) if isinstance(node, ast.If)
+               and ast.unparse(node.test) == "outcome == 'exception'" and node.orelse]
+    assert len(matches) == 1
+    replacement.orelse = matches[0].orelse
+    matches[0].orelse = [replacement]
+    namespace = dict(life.__dict__)
+    exec(compile(ast.fix_missing_locations(tree), '<temporary timeout expectation>', 'exec'), namespace)
+    setattr(life.CanaryLifecycleTest, name, namespace[name])
+    real_popen = subprocess.Popen
+
+    def child_launch(argv, *args, **kwargs):
+        if (len(argv) > 2 and list(argv[:2]) == [sys.executable, '-c']
+                and 'settings = json.loads(Path(sys.argv[1]).read_text())' in argv[2]):
+            prefix = ('import sys\nsys.path.insert(0, ' + repr(str(Path(__file__).parent)) + ')\n'
+                      'import artel_plank_validation\nartel_plank_validation.install_core()\n')
+            argv = [*argv[:2], prefix + argv[2], *argv[3:]]
+        return real_popen(argv, *args, **kwargs)
+
+    subprocess.Popen = child_launch
+
+
+def pytest_configure(config):
+    install_core()
+    adapt_in_memory()
