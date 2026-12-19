@@ -1,57 +1,89 @@
-"""Блокирующее уточнение входов производственного источника AC-10.
+"""Живой источник принадлежности на производственном пути нового ведущего.
 
 Группа: разовый
-
-Это пометка эскалации, не исполняемый тест и не свидетельство красной
-или зелёной реализации. status: escalate.
-
-## Эскалация
-
-Вопрос Оператору:
-Какой согласованный договор позволяет тесту AC-10 независимо от регистрации
-фактического создания A (1) подать PGID живой B в производственный путь
-остановки и (2) подменить только нижнее наблюдение ОС для той же A, получив
-другую generation, в том числе между TERM и KILL? Нужны адреса доступных
-точек, сигнатуры и правила установки/снятия подмены; само доказательство
-принадлежности и решения должны оставаться производственными.
-
-Варианты:
-А. Уточнить SPEC договором этих входов и нижнего наблюдателя, сохранив все
-ожидания AC-10 и свободу внутренней реализации (предпочтительно).
-Б. Указать уже существующий разрешённый интерфейс и конкретный способ
-подачи обоих входов через него без нового договора и без подмены
-ownership_evidence/group_decision. После ответа автор проверит этот путь.
-По умолчанию при отсутствии ответа: оставить эскалацию, не выбирать
-устройство источника самостоятельно и не заменять AC-10 малым тестом AC-1.
-
-Контекст:
-SPEC.md:44 оставляет способ удержания и получения generation разработчику.
-SPEC.md:139–143 требует отрицательной пробы именно производственного
-источника и запрещает подмену готового доказательства. Названные в AC-1
-ownership_evidence(identity, created, observed) и group_decision проверяют
-чистое решение; их непосредственный вызов не проверяет путь AC-10.
-На HEAD 09cf54a3a9fff578f19fdad44fb6ddf7541c3ffd новый модуль отсутствует.
-runner.py:89–131 предоставляет spawn_agent; canary.py:1161–1279 — частный
-канал _CleanupRun для ведущего. Они не задают отдельного входа адресуемой
-цели и нижнего наблюдателя жизни группы роли. Поиск generation и
-ownership_evidence в orchestrator/ и tests/sandbox.py такой точки не нашёл.
-
-Различающий опыт после уточнения:
-Создать собственные A и B с явной готовностью и безусловной адресной уборкой.
-Удержать регистрацию A; подать адрес B. Источник сам наблюдает B; попыток
-сигнала B нет, состояние unconfirmed, пара A сохранена, B отвечает.
-Контроль с адресом A разрешает остановку. При той же A подмена только
-нижнего наблюдения на иную generation запрещает TERM, а после первого
-TERM запрещает KILL. Доказательства и решения не подменяются.
-Так проверяется именно подключение; один тест чистой композиции AC-1
-ошибочный производственный источник «любой доступный PGID свой» не ловит.
-
-Блокирует:
-Написание и стаб-валидацию неизменяемой проверки AC-10 до реализации без
-навязывания имени/устройства нового источника. Отсутствие реализации само
-по себе не блокер: для определённого договора допустим assert наличия.
-Остальные AC остановлены по правилу немедленной эскалации test-authoring;
-им не приписаны skip/manual или неисполненные проверки.
+Красен до реализации: отсутствует canary_interruption с источниками ANSWER-1 и связкой остановки роли.
 """
 
-# AC-10: escalate — Каким согласованным интерфейсом независимо подать адресуемый PGID и нижнее наблюдение generation в производственный путь остановки при неизменной регистрации A, не подменяя ownership_evidence/group_decision и не выбирая устройство источника за разработчика?
+import contextlib
+import copy
+import importlib.util
+import json
+import os
+from pathlib import Path
+import select
+import signal
+import subprocess
+import sys
+
+import pytest
+
+from orchestrator import canary, config
+from tests.sandbox import ALL_CONFIG_ATTRS
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _source_driver import read_message, write_message
+
+
+from _source_probe import source_probe
+
+
+@pytest.mark.parametrize("attack", ["neighbour", "generation", "late_generation", "control"])
+def test_ac10_real_source_rejects_independent_address_and_generation(tmp_root, attack):
+    """Своя созданная A остаётся зарегистрированной при подаче адреса B или иной жизни.
+
+    Ловит мутацию: производственный источник доверяет доступности PGID;
+    наблюдатель видит запрещённую попытку TERM/KILL, либо пара удаляется
+    при unconfirmed. Положительный контроль отвергает безусловный запрет.
+    """
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "нового протокола ещё нет"
+    from orchestrator import canary_interruption as subject
+
+    for name in ("addressed_group_id", "observe_group", "send_group_signal"):
+        assert callable(getattr(subject, name, None)), f"нет точки ANSWER-1: {name}"
+    tmp_root.use_role_map()
+    result = source_probe(tmp_root, attack)
+    events = result["events"]
+    addressed = [event for event in events if event["event"] == "addressed"
+                 and event["created"]["group_id"] == result["role"]]
+    assert addressed, "реальная регистрация A не прошла адресование"
+    registration = copy.deepcopy(addressed[0]["created"])
+    assert registration["identity"]["task_id"] == "01HF7YAT000000000000000001"
+    assert registration["generation"]
+    assert all(event["created"] == registration for event in addressed)
+    observations = [event for event in events if event["event"] == "observed"]
+    assert observations, "нижний наблюдатель не вызван"
+    attempts = [event for event in events if event["event"] == "signal_attempt" and event["signum"] != 0]
+    assert not any(event["group_id"] == result["neighbour"] for event in attempts)
+    assert result["neighbour_alive"]
+    assert any(event["event"] == "before_publication" and not event["lease_present"] for event in events)
+    if attack == "neighbour":
+        assert any(event["selected"] == result["neighbour"] for event in addressed)
+        target = [event for event in observations if event["group_id"] == result["neighbour"]]
+        assert target and all(event["actual"]["group_id"] == result["neighbour"]
+                              and event["actual"]["group_state"] == "live"
+                              and event["actual"] == event["selected"] for event in target)
+        assert not attempts
+    elif attack in ("generation", "late_generation"):
+        phase = "late" if attack == "late_generation" else "initial"
+        target = [event for event in observations if event["phase"] == phase
+                  and event["group_id"] == result["role"]]
+        assert target, "нет проверяемой фазы свежего наблюдения A"
+        for event in target:
+            assert event["actual"]["group_state"] == "live"
+            assert event["actual"]["generation"] == registration["generation"]
+            assert event["selected"]["generation"] and event["selected"]["generation"] != registration["generation"]
+            assert {k: v for k, v in event["actual"].items() if k != "generation"} == {
+                k: v for k, v in event["selected"].items() if k != "generation"}
+        if attack == "late_generation":
+            assert [(event["group_id"], event["signum"]) for event in attempts] == [(result["role"], signal.SIGTERM)]
+            assert any(event["event"] == "descendant_term" for event in events)
+        else:
+            assert not attempts
+    else:
+        assert any(event["group_id"] == result["role"] and event["signum"] == signal.SIGTERM for event in attempts)
+        assert result["decision"] == {"remove": True, "reason": "confirmed"}
+        assert result["confirmation"]["role_state"] == "stopped"
+        assert result["role_stopped"], "роль или её потомок ещё удерживают дескриптор жизни"
+        assert result["after"] == {"clone": False, "origin": False}
+    if attack != "control":
+        assert result["decision"] == {"remove": False, "reason": "unconfirmed"}
+        assert result["before"] == result["after"] == {"clone": True, "origin": True}

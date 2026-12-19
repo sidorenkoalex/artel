@@ -1,0 +1,26 @@
+Текущее состояние: escalate по AC-6; это черновик, не готовая планка.
+Код/база: 09cf54a3a9fff578f19fdad44fb6ddf7541c3ffd.
+Временный orchestrator/canary_interruption.py удалён штатной task-rm, код 0.
+Старые тесты и SPEC не менялись; docs/codebase-map.md регенерирована.
+AST всех файлов Python ниже разобран после остановки опытов.
+
+SHA256 текущих файлов (результаты прежних версий им НЕ приписываются):
+281e5938b6651c07a4dafbabf72eb779f7134e8fb0a5fd72acbd44a2c358ce43  tests/test_canary_interruption.py
+70c8e04fa615ea2166f0bd9e4eb8f012dad6e9e8ef70f1ecf935e6a15df72aa8  acceptance_tests/_source_driver.py
+6ef2813f53b4b838c5571f1eb8b63e633f6cfc3f7271404f0e8561d15c5681c2  acceptance_tests/_source_probe.py
+6d88a3da793b4825634cf5e7c141e62a2863edbceb525e9a559369f5ff80759f  acceptance_tests/markers.py
+61950b3de84eb7af20cccf95c68b6fccb0f695d4ef159d81473febdf2ced06d4  acceptance_tests/test_ac10_source_contract.py
+f5ceb345c9783fd56bf057550e21d2c392c114158e8e0f956ca18a8e0681cf44  acceptance_tests/test_ac7_final_channel.py
+dfd9c4b65feceeb7c7f96ac326773177b6df58b74141b7587499ab4afcdea295  acceptance_tests/_validation_stub.txt
+
+Подтверждённые прогоны более ранних редакций:
+1. python3 -m pytest tests/test_canary_interruption.py -p no:cacheprovider -p timeout -o timeout=120 --tb=short -q: 69 failed/0.39 s, все AssertionError «модуля ещё нет». После AC-8: 71 failed/0.14 s.
+2. Временный стаб, тот же малый набор: 71 passed/0.11 s. Он не подтверждает процессный код, добавленный позднее.
+3. artel.py plank-run 01MA7VEN29F5072CE2XSTFDHV3 test_ac10_source_contract.py: база 4 failed/0.16 s (AssertionError); стаб 4 passed/1.78 s, после дескриптора жизни 4 passed/1.27 s. Затем помощники перенесены в _source_driver.py/_source_probe.py и расширены — это новая версия.
+4. python3 -m pytest tests/test_canary_interruption.py -k test_ac5 -p no:cacheprovider -p timeout -o timeout=120 --tb=short -q: временный стаб, 2 passed/19.10 s. Затем общий процессный код расширен для AC-6.
+5. artel.py plank-run ... test_ac7_final_channel.py: стаб, 5 passed/1 failed (поле run вместо run_id), 1.89 s. Исправлено в черновике; нового результата нет.
+6. AC-6, точная команда и обстоятельства обоих опытов в markers.py: 2 failed/41.65 s; затем 1 passed (sigint), 1 failed (timeout)/44.28 s. Никакой зелёной приёмки AC-6 не утверждается.
+7. После обнаружения пробела учёта третьего задания процессные опыты остановлены. Проверка /bin/ps недоступна: PermissionError [Errno 1] Operation not permitted; сведения для адресной проверки переданы в markers.py.
+8. Последняя preflight: rc=1, нет покрытия AC-11/12; профиль, маркер красноты, образец ID, форма долгоживущих файлов и группы пройдены. Эскалацию/лимит сценариев preflight не проверяет.
+
+Никакие оставшиеся сценарии, отсутствие собственных процессов или успех текущей версии из этих записей не следуют.
