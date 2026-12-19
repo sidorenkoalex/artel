@@ -29,6 +29,7 @@ SPEC.md — документа другой роли — с ветки, имен
 `fsm.py` реэкспортирует его отсюда (AC-5).
 """
 import contextlib
+import json
 import shutil
 import subprocess
 import sys
@@ -783,6 +784,37 @@ def _doc_only_main_advance(branch: str, base: str, repo_path) -> list | None:
     return main_files
 
 
+def _record_acceptance_pull(conn, task_id, branch, wt, before, base, automatic):
+    """Свидетельство собственной операции, а не доверие произвольной HEAD.
+
+    Кроме родителей проверяется ровно один новый переход reflog своей
+    ветки от снятой до merge головы. Авторазрешение завершает тот же merge
+    командой commit; его результат проходит эту же проверку.
+    """
+    from . import github_adapter
+    ref = "refs/heads/" + branch
+    log = gitcmd.in_repo(wt, "reflog", "show", "-2", "--format=%H%x00%gs", ref)
+    if log is None or log.returncode:
+        return False
+    lines = [line.split("\0", 1) for line in log.stdout.splitlines()]
+    if len(lines) != 2 or any(len(line) != 2 for line in lines):
+        return False
+    head, operation = lines[0]
+    prefix = "commit (merge): " if automatic else f"merge {base}: "
+    if not before or head == before or lines[1][0] != before or not operation.startswith(prefix):
+        return False
+    parents = gitcmd.in_repo(wt, "rev-list", "--parents", "-n", "1", head)
+    current = gitcmd.in_repo(wt, "symbolic-ref", "-q", "HEAD")
+    if (parents is None or parents.returncode or parents.stdout.strip() != f"{head} {before} {base}"
+            or current is None or current.returncode or current.stdout.strip() != ref
+            or gitcmd.head_sha(wt) != head):
+        return False
+    store.journal(conn, task_id, "orchestrator", github_adapter.ACCEPTANCE_PULL_CREATED,
+                  json.dumps(dict(task=task_id, branch=branch, before=before,
+                                  base=base, head=head), sort_keys=True))
+    return True
+
+
 def evaluate(conn, task_id: str, t, state: str, *, origin_main_source,
             origin_main_sha, read_branch_text_or_refuse,
             repo_path=None, run_plank=True, operator_pull=False,
@@ -882,6 +914,9 @@ def evaluate(conn, task_id: str, t, state: str, *, origin_main_source,
     if not merge_main:
         return Pulled(base)
     project = store.task_target(conn, task_id)
+    witness_required = (state == "acceptance"
+                        and acceptance.acceptance_publication_applies(conn, task_id, "operator"))
+    before = gitcmd.head_sha(wt_path) if witness_required else ""
     merge = _run_merge(conn, wt_path, base, task_id, source_branch, project)
     if merge is None or merge.returncode != 0:
         outcome = _handle_merge_failure(conn, task_id, state, branch,
@@ -891,6 +926,13 @@ def evaluate(conn, task_id: str, t, state: str, *, origin_main_source,
     else:
         gitcmd.journal_pult_commit(conn, task_id, project,
                                    gitcmd.head_sha(wt_path), "подтяжка")
+
+    if witness_required and not _record_acceptance_pull(
+            conn, task_id, branch, wt_path, before, base,
+            automatic=merge is None or merge.returncode != 0):
+        detail = "происхождение созданной головы подтяжки не подтверждено"
+        store.journal(conn, task_id, "fsm", "подтяжка: свидетельство не получено", detail)
+        return Refused(detail)
 
     if not run_plank:
         return Pulled(base)

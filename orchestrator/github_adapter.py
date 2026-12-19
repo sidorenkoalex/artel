@@ -15,8 +15,214 @@ push; отдельный вызов адаптера здесь добавлял
 `merge_gate`, а не условие перехода (тот же приём, что `fsm.py::
 _regenerate_and_commit_map`/`_generate_and_commit_retro`, SPEC T042/T043).
 """
+import json
+import re
+
 from . import (alerts, artifact_branch, ci, config, forge, gitcmd,
                repo_context, store, targets)
+
+
+ACCEPTANCE_PULL_CREATED = "приёмка: создана версия подтяжки"
+
+
+def acceptance_publication_decision(facts: dict) -> dict:
+    """Чистое решение допуска: неизвестное обязательное сведение закрывает путь."""
+    if (facts.get("project") != "artel" or facts.get("actor") != "operator"
+            or facts.get("state") != "acceptance"
+            or facts.get("is_canary") is not False
+            or facts.get("full_suite") not in ("ci", "both")):
+        return dict(action="skip", reason="вне ручной приёмки artel ci/both")
+    reason = facts.get("precheck_reason")
+    if reason is None:
+        reason = "предшествующие проверки не подтверждены"
+    if not reason and not facts.get("head"):
+        reason = "проверяемая голова не установлена"
+    for field, text in (
+            ("owned_branch", "принадлежность ветки задаче не подтверждена"),
+            ("allowed_source", "источник проверяемой головы не подтверждён"),
+            ("allowed_destination", "назначение отправки в origin не подтверждено")):
+        if not reason and facts.get(field) is not True:
+            reason = text
+    if not reason and (facts.get("remote_error") != ""
+                       or not isinstance(facts.get("remote_head"), str)):
+        reason = facts.get("remote_error") or "голова origin не прочитана"
+    if reason:
+        return dict(action="refuse", reason=str(reason))
+    if facts["head"] == facts["remote_head"]:
+        return dict(action="ready", reason="проверяемая голова уже в origin")
+    if facts.get("confirmed_changes") is not True:
+        return dict(action="refuse", reason="происхождение всей исходящей цепочки не подтверждено")
+    if facts["remote_head"] and facts.get("fast_forward") is not True:
+        return dict(action="refuse", reason="история origin не допускает fast-forward")
+    return dict(action="publish", reason="подтверждённая голова требует публикации")
+
+
+def acceptance_publication_confirmation(expected_sha: str, observed: dict) -> dict:
+    """Подтверждение относится к одной голове и отдельно к документам."""
+    reason = ""
+    if not expected_sha or observed.get("head") != expected_sha:
+        reason = "проверяемая голова изменилась или не установлена"
+    elif observed.get("publication_error") != "":
+        reason = observed.get("publication_error") or "исход отправки не установлен"
+    elif observed.get("remote_error") != "":
+        reason = observed.get("remote_error") or "результат чтения origin неизвестен"
+    elif observed.get("remote_head") != expected_sha:
+        reason = "публикация проверяемой головы в origin не подтверждена"
+    elif observed.get("documents_required") is not False and (
+            observed.get("documents_required") is not True
+            or observed.get("documents_confirmed") is not True
+            or observed.get("documents_error") != ""):
+        reason = "документы не подтверждены: " + (observed.get("documents_error") or "нет подтверждения origin")
+    return dict(confirmed=not reason, reason=reason)
+
+
+def _publication_read(repo, *args) -> str | None:
+    res = gitcmd.in_repo(repo, *args)
+    return res.stdout.strip() if res is not None and res.returncode == 0 else None
+
+
+def _publication_destination(repo, entry: dict) -> bool:
+    """get-url раскрывает insteadOf/pushInsteadOf; проверяются ВСЕ адреса."""
+    allowed = entry.get("url")
+    if not isinstance(allowed, str) or not allowed:
+        return False
+    for options in (("--all",), ("--push", "--all")):
+        urls = _publication_read(repo, "remote", "get-url", *options, "origin")
+        if not urls or any(gitcmd.url_key(url) != gitcmd.url_key(allowed)
+                           for url in urls.splitlines()):
+            return False
+    return True
+
+
+def _publication_source(repo, wt, branch: str, sha: str) -> bool:
+    ref = "refs/heads/" + branch
+    return bool(sha and _publication_read(wt, "symbolic-ref", "-q", "HEAD") == ref
+                and _publication_read(repo, "rev-parse", "--verify", ref) == sha
+                and gitcmd.head_sha(wt) == sha)
+
+
+def _publication_changes(conn, task_id: str, branch: str, sha: str, repo,
+                         remote: str, base: str) -> bool:
+    """Проверяется каждый исходящий коммит, включая родителей фиксированной вершины.
+
+    Автор, сообщение, WIP и одно лишь наличие родителей не дают доверия.
+    У каждого перехода проверяются сохранённые родители и точный объект.
+    """
+    anchors, merges, unchecked = set(), {}, set()
+    for row in store.task_steps(conn, task_id):
+        if row["action"] == "sha зафиксирован" and row["actor"] == "fsm":
+            detail = row["detail"] or ""
+            match = re.search(r"(?:^|, )код=([0-9a-f]{40,64})(?:,|$)", detail)
+            if match and "target=artel," in detail and "чисто=True," in detail:
+                anchors.add(match[1])
+        elif row["action"] == "WIP-чекпоинт перед подтяжкой main":
+            match = re.search(r"\(sha ([0-9a-f]{40,64})\)", row["detail"] or "")
+            if match:
+                unchecked.add(match[1])
+        elif row["action"] == ACCEPTANCE_PULL_CREATED and row["actor"] == "orchestrator":
+            try:
+                record = json.loads(row["detail"])
+            except (TypeError, ValueError):
+                continue
+            if (isinstance(record, dict) and record.get("task") == task_id
+                    and record.get("branch") == branch
+                    and all(isinstance(record.get(key), str)
+                            and re.fullmatch(r"[0-9a-f]{40,64}", record[key])
+                            for key in ("head", "before", "base"))):
+                merges[record.get("head")] = record
+    remote_base, error = gitcmd.remote_ref_state("refs/heads/" + base, repo=repo)
+    if error or not remote_base:
+        return False
+    excluded = [remote_base] + ([remote] if remote else [])
+    outgoing = _publication_read(repo, "rev-list", "--parents", sha, "--not", *excluded)
+    if outgoing is None:
+        return False
+    for line in outgoing.splitlines():
+        commit, *parents = line.split()
+        if commit in unchecked:
+            return False
+        if commit in anchors:
+            continue
+        record = merges.get(commit)
+        if record is None or parents != [record["before"], record["base"]]:
+            return False
+        if not gitcmd.is_ancestor(record["base"], remote_base, repo=repo):
+            return False
+    return True
+
+
+def _publication_push(repo, sha: str, ref: str):
+    # Явные источник/назначение не выключают mirror и followTags из config.
+    return gitcmd.in_repo(
+        repo, "-c", "remote.origin.mirror=false", "-c", "push.followTags=false",
+        "push", "--no-follow-tags", "--recurse-submodules=no", "origin", f"{sha}:{ref}")
+
+
+def confirm_acceptance_publication(task_id: str, branch: str, expected: str,
+                                   repo, wt, expected_docs: str) -> dict:
+    entry = targets.target(config.DEFAULT_TARGET)
+    docs_repo = artifact_branch.task_repo(task_id)
+    if not (_publication_destination(repo, entry)
+            and _publication_destination(docs_repo, entry)):
+        return dict(confirmed=False, reason="назначение отправки в origin не подтверждено")
+    remote, error = gitcmd.remote_ref_state("refs/heads/" + branch, repo=repo)
+    docs = artifact_branch.ref_head(task_id)
+    remote_docs, docs_error = gitcmd.remote_ref_state(artifact_branch.branch_name(task_id), repo=docs_repo)
+    return acceptance_publication_confirmation(expected, dict(
+        head=expected if _publication_source(repo, wt, branch, expected) else "",
+        remote_head=remote, remote_error=error, publication_error="",
+        documents_required=True,
+        documents_confirmed=bool(expected_docs and docs == remote_docs == expected_docs),
+        documents_error=docs_error))
+
+
+def publish_acceptance_head(conn, task_id: str, branch: str, expected: str,
+                            repo, wt, profile) -> dict:
+    """Новый маршрут приёмки; старые отправляющие помощники не меняются."""
+    t = store.get_task(conn, task_id)
+    entry = targets.target(t["target"] or config.DEFAULT_TARGET)
+    docs_repo = artifact_branch.task_repo(task_id)
+    allowed = (_publication_destination(repo, entry)
+               and _publication_destination(docs_repo, entry))
+    remote, error = gitcmd.remote_ref_state("refs/heads/" + branch, repo=repo) if allowed else ("", "")
+    facts = dict(project=t["target"], actor="operator", state=t["state"],
+                 is_canary=bool(t["is_canary"]), full_suite=profile.full_suite,
+                 head=expected, remote_head=remote, remote_error=error,
+                 owned_branch=bool(branch == t["branch"] and branch.startswith("task/")
+                                   and branch != entry.get("base")),
+                 allowed_source=_publication_source(repo, wt, branch, expected),
+                 allowed_destination=allowed,
+                 confirmed_changes=(remote == expected or (allowed and not error and _publication_changes(
+                     conn, task_id, branch, expected, repo, remote, entry.get("base") or config.MAIN_BRANCH))),
+                 fast_forward=bool(remote and gitcmd.is_ancestor(remote, expected, repo=repo)),
+                 precheck_reason="")
+    decision = acceptance_publication_decision(facts)
+    if decision["action"] not in ("ready", "publish"):
+        return dict(confirmed=False, reason=decision["reason"])
+    docs_ref = artifact_branch.branch_name(task_id)
+    docs = artifact_branch.ref_head(task_id)
+    remote_docs, docs_error = gitcmd.remote_ref_state(docs_ref, repo=docs_repo)
+    if (docs_error or not docs or docs != t["fixed_sha"]
+            or (remote_docs and not gitcmd.is_ancestor(remote_docs, docs, repo=docs_repo))):
+        return dict(confirmed=False, reason="документы не подтверждены: " + (docs_error or "источник или история ссылки документов"))
+    # Повтор после всех чтений: во время ls-remote могла смениться локальная версия.
+    if not _publication_source(repo, wt, branch, expected):
+        return dict(confirmed=False, reason="проверяемая голова изменилась перед отправкой")
+    if docs != remote_docs:
+        sent = _publication_push(docs_repo, docs, docs_ref)
+        if sent is None or sent.returncode:
+            return dict(confirmed=False, reason="документы не отправлены: " + (sent.stderr if sent is not None else "git не ответил"))
+        observed, why = gitcmd.remote_ref_state(docs_ref, repo=docs_repo)
+        if why or observed != docs or artifact_branch.ref_head(task_id) != docs:
+            return dict(confirmed=False, reason="документы не подтверждены после отправки: " + why)
+    if not _publication_source(repo, wt, branch, expected):
+        return dict(confirmed=False, reason="проверяемая голова изменилась перед отправкой")
+    if decision["action"] == "publish":
+        sent = _publication_push(repo, expected, "refs/heads/" + branch)
+        if sent is None or sent.returncode:
+            return dict(confirmed=False, reason="отправка головы в origin отказала: " + (sent.stderr if sent is not None else "git не ответил"))
+        store.journal(conn, task_id, "operator", "приёмка: отправлена кодовая голова", expected)
+    return confirm_acceptance_publication(task_id, branch, expected, repo, wt, docs)
 
 # Пропуск черновика на пустой кодовой ветке (SPEC
 # 01M3HP7WAXKFK3GYZ3T6HX08M0, требование 8) — запись журнала ОБЫЧНОГО

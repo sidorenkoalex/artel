@@ -5257,6 +5257,9 @@ def acceptance_suite(conn, root: Path, task_id: str, branch: str, repo: Path,
     01M590GJAF0EDV4NBC4C99MFVH, требование 13): узел общий у `approve` и
     автогейта. Проверка не прошла — красный итог с её выводом.
     """
+    publication = acceptance_publication_applies(conn, task_id, actor)
+    expected = ci.head_sha(branch, repo=repo)[0] if publication else ""
+    expected_docs = artifact_branch.ref_head(task_id) if publication else ""
     run = _acceptance_suite_run(conn, root, task_id, branch, repo,
                                 actor=actor, fresh=fresh)
     from . import store
@@ -5272,6 +5275,21 @@ def acceptance_suite(conn, root: Path, task_id: str, branch: str, repo: Path,
         return FullSuiteRun(False, FULL_SUITE_NOT_STARTED, text, run.log_path,
                             f"{text}\n{run.detail}", run.tests)
     ok, text = run_checks_local(profile, root)
+    if publication and run.outcome in (FULL_SUITE_GREEN, FULL_SUITE_RED):
+        from . import github_adapter, workspace
+        try:
+            confirmed = github_adapter.confirm_acceptance_publication(
+                task_id, branch, expected, repo, workspace.path(task_id), expected_docs)
+            reason = confirmed["reason"]
+        except (OSError, ValueError, sqlite3.Error, targets.TargetsError) as exc:
+            reason = f"публикация после локальных проверок не подтверждена: {exc}"
+        if reason:
+            condition = ("documents_unconfirmed" if "документ" in reason else
+                         "head_changed" if "изменилась" in reason else "publication_refused")
+            hint = acceptance_retry_hint(task_id, expected, condition, reason)
+            store.journal(conn, task_id, actor, CI_JOB_UNKNOWN_ACTION, hint)
+            return FullSuiteRun(False, FULL_SUITE_NOT_STARTED, hint, run.log_path,
+                                f"{hint}\n{run.detail}", run.tests)
     if not text:
         return run
     if isinstance(conn, sqlite3.Connection):
@@ -5289,6 +5307,111 @@ def acceptance_suite(conn, root: Path, task_id: str, branch: str, repo: Path,
 
 # Запись журнала об исполнении `checks_local` компонента (требование 13).
 CHECKS_LOCAL_ACTION = "checks_local компонента"
+
+
+def acceptance_publication_applies(conn, task_id: str, actor: str, profile=None) -> bool:
+    """Точная область новой публикации, общая с записью происхождения pull."""
+    from . import store
+    if actor != "operator" or not isinstance(conn, sqlite3.Connection):
+        return False
+    t = store.get_task(conn, task_id)
+    if (t["target"] != config.DEFAULT_TARGET or t["is_canary"]
+            or t["state"] != "acceptance"):
+        return False
+    if profile is None:
+        try:
+            profile = _task_profile(conn, task_id)
+        except targets.ComponentsPending:
+            return False
+    return getattr(profile, "full_suite", None) in ("ci", "both")
+
+
+def acceptance_retry_hint(task_id: str, sha: str, condition: str, detail: str) -> str:
+    """Следующее действие относится к реальному препятствию этой версии."""
+    if not sha:
+        step = "голова не установлена; заново проверь версию"
+    else:
+        step = {
+            "publication_refused": "устрани причину допустимости или отправки",
+            "documents_unconfirmed": "восстанови подтверждение документов",
+            "head_changed": "заново проверь изменившуюся голову",
+            "ci_pending": "дождись появления и завершения CI этой опубликованной головы",
+            "ci_unavailable": "восстанови доступ к CI",
+        }.get(condition, "проверь причину отказа")
+    return f"[{task_id}] {sha or 'голова неизвестна'}: {detail}; {step} и повтори artel.py approve {task_id}"
+
+
+def _publication_plank(conn, task_id, root, branch, repo, expected) -> str:
+    """На повторе проверяется текущая версия, включая случай прерванного pull.
+
+    Планка исполняется в уже подготовленном дереве с приложениями. Отдельный
+    кэш здесь не нужен: он потребовал бы привязки ещё и к версии документов.
+    """
+    from . import artifact_source, store
+    from .advance_gates import acceptance as gates
+    t = store.get_task(conn, task_id)
+    selected, reason = gates.long_lived_targets(task_id, t, t["target"])
+    if selected is None:
+        return "планка текущей головы не подтверждена: " + reason
+    source, _foreign = artifact_source.resolve(conn, task_id)
+    spec, reason = gitcmd.show(source, f"tasks/{task_id}/SPEC.md", repo=repo)
+    if spec is None:
+        return "планка текущей головы не подтверждена: " + reason
+    from . import yamlmini
+    meta = yamlmini.frontmatter(spec) or {}
+    try:
+        own = task_own_profile(conn, task_id)
+        kwargs = {"command": own} if own is not None else {}
+        with plank_in_code_copy(task_id, source, root) as tdir:
+            if not (tdir / "acceptance_tests").is_dir() and not selected:
+                if meta.get("skip_tests") or not guard.requires_ac_markup(meta):
+                    return ""
+                return "планка текущей головы не найдена"
+            green, tail = run(tdir, cwd=root, extra=selected, **kwargs)
+        if not green:
+            return "планка текущей головы не подтверждена: " + tail
+    except (OSError, ValueError, subprocess.TimeoutExpired, targets.TargetsError) as exc:
+        return f"планка текущей головы не подтверждена: {exc}"
+    ref = "refs/heads/" + branch
+    if gitcmd.branch_head_sha(ref, repo=repo) != expected:
+        return "проверяемая голова изменилась во время планки"
+    store.journal(conn, task_id, "operator", "приёмка: планка головы подтверждена", expected)
+    return ""
+
+
+def _acceptance_publication_guard(conn, task_id, root, branch, repo, profile):
+    from . import github_adapter, workspace
+    expected = ""
+    expected_docs = artifact_branch.ref_head(task_id)
+    published = False
+
+    def before_ci(sha):
+        nonlocal expected, published
+        if expected and sha != expected:
+            return acceptance_retry_hint(task_id, expected, "head_changed", "проверяемая голова изменилась")
+        expected = sha
+        wt = workspace.path(task_id)
+        reason = _worktree_dirt(wt)
+        if not reason and artifact_branch.ref_head(task_id) != expected_docs:
+            reason = "документы изменились во время проверки"
+        if not published and not reason:
+            reason = _publication_plank(conn, task_id, root, branch, repo, sha)
+        if not reason:
+            try:
+                result = (github_adapter.confirm_acceptance_publication(
+                    task_id, branch, sha, repo, wt, expected_docs)
+                          if published else github_adapter.publish_acceptance_head(
+                              conn, task_id, branch, sha, repo, wt, profile))
+                reason = result["reason"] if not result["confirmed"] else ""
+            except (OSError, ValueError, sqlite3.Error, targets.TargetsError) as exc:
+                reason = f"публикация не подтверждена: {exc}"
+        if reason:
+            condition = ("documents_unconfirmed" if "документ" in reason else
+                         "head_changed" if "изменилась" in reason else "publication_refused")
+            return acceptance_retry_hint(task_id, sha, condition, reason)
+        published = True
+        return ""
+    return before_ci
 
 
 def _acceptance_suite_run(conn, root: Path, task_id: str, branch: str,
@@ -5442,7 +5565,7 @@ def _worktree_dirt(wt: Path) -> str:
 
 
 def _appendix_ci_refusal(conn, task_id: str, repo: Path, sha: str,
-                         base: str) -> str:
+                         base: str, *, before_ci=None) -> str:
     """Причина не принять итог CI головы `sha` для дерева гейта с
     приложениями PLAN; пусто — CI доказал наложение тех же приложений
     (условия 3а–3з требования 3). Без приложений и не у артели — прежняя
@@ -5469,7 +5592,15 @@ def _appendix_ci_refusal(conn, task_id: str, repo: Path, sha: str,
                                      CI_PUBLISHER_REL):
         return (f"{_APPENDIX_REFUSAL}{CI_PUBLISHER_REL} головы не равен "
                 f"origin/{base} или не прочитан")
+    if before_ci is not None:
+        reason = before_ci(sha)
+        if reason:
+            return reason
     published, why = ci.full_suite_publication(sha, repo=repo)
+    if before_ci is not None:
+        reason = before_ci(sha)
+        if reason:
+            return reason
     if published is None:
         return f"{_APPENDIX_REFUSAL}{why}"
     if published.outcome != ci.PUBLICATION_APPLIED or not published.ref:
@@ -5562,6 +5693,8 @@ def _ci_job_run(conn, root: Path, task_id: str, branch: str, repo: Path,
     from . import store
     job = profile.ci_job
     bases = ()
+    publication = (_acceptance_publication_guard(conn, task_id, root, branch, repo, profile)
+                   if acceptance_publication_applies(conn, task_id, actor, profile) else None)
     try:
         entry = targets.target(profile.project)
     except targets.TargetsError as exc:
@@ -5570,15 +5703,37 @@ def _ci_job_run(conn, root: Path, task_id: str, branch: str, repo: Path,
         base = entry.get("base") or config.MAIN_BRANCH
         # Дерево гейта с приложениями PLAN принимается по доказательству CI
         # так же, как в режиме `local` (SPEC 01M8Y3AMYESVF3JK1AK4KX18KQ).
+        appendix_check = (lambda head: _appendix_ci_refusal(
+            conn, task_id, repo, head, base, before_ci=publication)) if publication else (
+                lambda head: _appendix_ci_refusal(conn, task_id, repo, head, base))
         sha, reason, bases = _ci_result_conditions(
             root, branch, repo, base,
             freshness_held=_freshness_held(entry),
-            appendix_refusal=lambda head: _appendix_ci_refusal(
-                conn, task_id, repo, head, base))
+            appendix_refusal=appendix_check)
     result = None
+    if not reason and publication:
+        reason = publication(sha)
     if not reason:
         result = ci.job_full_suite(profile.project, sha, job)
         reason = result.reason if result.state == ci.JOB_UNKNOWN else ""
+        if publication:
+            if result.state not in (ci.JOB_GREEN, ci.JOB_RED):
+                reason = result.reason or "результат CI неизвестен"
+            changed = publication(sha)
+            if changed:
+                reason = changed
+            elif reason:
+                # Неизвестный/неполный отчёт сам не станет годным от ожидания.
+                pending = re.search(
+                    r"ожида|ещ[её] не появ|не найден|не заверш|в статусе "
+                    r"(?:created|pending|running|queued|in_progress|preparing|scheduled)\b",
+                    reason.lower())
+                unavailable = any(word in reason.lower() for word in (
+                    "недоступ", "доступ", "api", "ошиб", "не прочитан", "не разобран"))
+                condition = "ci_pending" if pending and not unavailable else "ci_unavailable"
+                reason = acceptance_retry_hint(task_id, sha, condition, reason)
+    if reason and publication and "artel.py approve" not in reason:
+        reason = acceptance_retry_hint(task_id, sha, "ci_unavailable", reason)
     if reason:
         reason = " ".join(f"итог задания CI {job} не принят: {reason}".split())
         detail = f"{UNKNOWN_PREFIX}{reason}"
