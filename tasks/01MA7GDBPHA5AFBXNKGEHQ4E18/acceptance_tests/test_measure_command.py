@@ -324,7 +324,7 @@ def test_ac7_resume_three_jobs(tmp_path):
             assert snapshot(copied) == before
 
 
-def controlled(root, sources, entries, respond, extra=(), declared_patches=None):
+def controlled(root, sources, entries, respond, extra=(), declared_patches=None, outside_tests=None):
     """Настоящие правила и очередь с управляемым исполнением публичного run_job."""
     repo = root / "repo"
     repo.mkdir(parents=True)
@@ -340,7 +340,7 @@ def controlled(root, sources, entries, respond, extra=(), declared_patches=None)
     revision = git(repo, "rev-parse", "HEAD").strip()
     mapping = root / "map.json"
     mapping.write_text(json.dumps(dict(revision=revision, seed="s1", tests=entries,
-                        outside_tests={}, outside_files={}, general_order_files=[])))
+                        outside_tests=outside_tests or {}, outside_files={}, general_order_files=[])))
     out = root / "out"
     declaration = ["--no-declared"]
     if declared_patches is not None:
@@ -787,3 +787,155 @@ def test_ac6_incomplete_map_and_interrupted_resume(tmp_path):
             assert result[0] == measure.EXIT_REFUSAL, result
             assert result[2].strip()
             assert not (out / "passport.json").exists()
+
+
+def test_ac7_no_declared_to_declared_refuses_before_lock(tmp_path):
+    """Завершённый замер кольца без патчей не принимает появившийся declared.
+
+    Ловит мутацию: односторонняя сверка признака no_declared разрешает
+    новые патчи и меняет сохранённое состояние вместо отказа до замка.
+    """
+    assert hasattr(measure, "cmd_measure"), "команды ещё нет"
+    data = shared()
+    out = tmp_path / "no-declared"
+    args = ["tests/test_ring.py", "--no-declared", "--rev", data["first"],
+            "--map", data["map_file"], "--out", out]
+    with environment(data["root"], data["repo"]):
+        initial = invoke(args)
+        assert initial[0] == 0, initial
+        before = snapshot(out)
+        offset = args.index("--no-declared")
+        args[offset:offset + 1] = ["--declared", data["declared"]]
+        with patch.object(suite_lock, "acquire", wraps=suite_lock.acquire) as acquire:
+            refused = invoke(args)
+        assert refused[0] == measure.EXIT_REFUSAL, refused
+        assert any(word in refused[2] for word in ("declared", "заявлен")), refused
+        acquire.assert_not_called()
+        assert snapshot(out) == before
+
+
+def test_ac7_executor_errors_preserve_status_and_clean_resources(tmp_path):
+    """После сохранённого контроля ошибка следующего задания проходит настоящую уборку.
+
+    Ловит мутацию: необработанная ошибка теряет код 2; удалённый статус
+    повторяет завершённый контроль; пропущенная уборка оставляет копию или замок.
+    До ошибки наблюдаются настоящий процесс pytest, копии и взятый замок.
+    """
+    assert hasattr(measure, "cmd_measure"), "команды ещё нет"
+    data = shared()
+    for index, error in enumerate((measure.QueueStalled("очередь остановлена"),
+                                   measure.DirtyCopy(["unexpected.py"]),
+                                   measure.GitTimeout("status", "stand-copy"))):
+        out = tmp_path / str(index)
+        args = ["tests/test_ring.py", "--no-declared", "--rev", data["first"],
+                "--map", data["map_file"], "--out", out, "--procs", "1"]
+        calls, saved, resources = [], {}, []
+        original = measure.run_job
+        def run(copy, revision, job, window):
+            calls.append(job.key)
+            if len(calls) == 2:
+                saved.update(snapshot(out / "jobs"))
+                resources.append((Path(copy), Path(copy).exists(), suite_lock.path().exists()))
+                raise error
+            return original(copy, revision, job, window)
+        events_path = data["root"] / "process-events.jsonl"
+        event_offset = len(events_path.read_text().splitlines())
+        with environment(data["root"], data["repo"]), patch.object(measure, "run_job", run):
+            result = invoke(args)
+            assert result[0] == measure.EXIT_REFUSAL, result
+            assert str(error) in result[2], result
+            assert len(calls) == 2
+            assert any(name.endswith(".status.json") for name in saved)
+            assert snapshot(out / "jobs").items() >= saved.items()
+            assert resources and all(existed and locked for _, existed, locked in resources)
+            assert all(not copy.exists() for copy, _, _ in resources)
+            assert not suite_lock.path().exists()
+        events = [json.loads(line) for line in events_path.read_text().splitlines()[event_offset:]]
+        assert any(kind == "start" for kind, pid, stamp in events)
+        for pid in {row[1] for row in events}:
+            try:
+                os.killpg(pid, 0)
+            except ProcessLookupError:
+                pass
+            else:
+                raise AssertionError(f"группа pytest {pid} осталась после отказа")
+        finished_key = calls[0]
+        with environment(data["root"], data["repo"]), patch.object(measure, "run_job", wraps=original) as resumed:
+            result = invoke(args)
+        assert result[0] == 0, result
+        assert finished_key not in [call.args[2].key for call in resumed.call_args_list]
+        assert snapshot(out / "jobs").items() >= saved.items()
+
+
+def test_ac5_seeds_failed_only_repeats_and_other_control(tmp_path):
+    """Разные красные тесты на a/b не расширяют повторы и контроль прочих.
+
+    Ловит мутацию: повтор passed добавляет T2 на a/T1 на b; пропуск
+    контроля прочих запускает O3, выбор всех прочих добавляет O4.
+    """
+    assert hasattr(measure, "cmd_measure"), "команды ещё нет"
+    t1, t2 = IDS[:2]
+    others = ["tests/test_other.py::test_o" + str(n) for n in (1, 2, 3, 4)]
+    o1, o2, o3, o4 = others
+    f = ["orchestrator/a.py", "F"]
+    g = ["orchestrator/a.py", "G"]
+    entries = {tid: dict(outcome="passed", cost=1, functions=[g if tid == o4 else f],
+                        processes=0, python_processes=0) for tid in [t1, t2, *others]}
+    def respond(job, tid, occurrence):
+        if not job.overlay:
+            outcome = "failed" if tid == o3 else "passed"
+        elif tid in others:
+            outcome = "failed" if tid == o1 else "passed"
+        else:
+            outcome = "failed" if (job.seed, tid) in (("a", t1), ("b", t2)) else "passed"
+        return outcome, 1, entries[tid]["functions"], 0
+    data = controlled(tmp_path, {"orchestrator/a.py": "def F(n):\n    return n > 1\n\ndef G(n):\n    return n < 4\n"},
+                      entries, respond, extra=("--seeds", "a,b,c"))
+    assert data["result"][0] == 0, data["result"]
+    plan = decoded(data["files"], "plan.json")
+    rows = outcomes(data["files"])
+    for number in plan["mutations"]:
+        for seed, expected in (("a", [t1]), ("b", [t2]), ("c", [])):
+            first = [r for r in rows if r[:4] == (number, "file", seed, 1)]
+            assert sorted(r[4] for r in first) == sorted([t1, t2])
+            repeated = [r for r in rows if r[:4] == (number, "file", seed, 2)]
+            assert sorted(r[4] for r in repeated) == expected
+        first_other = [r for r in rows if r[:4] == (number, "others", "a", 1)]
+        assert sorted((r[4], r[5]) for r in first_other) == [(o1, "failed"), (o2, "passed")]
+        assert [r[4] for r in rows if r[:4] == (number, "others", "a", 2)] == [o1]
+    control = [r for r in rows if r[:2] == ("control", "others")]
+    assert sorted((r[2], r[3], r[4], r[5]) for r in control) == [
+        ("a", 1, o1, "passed"), ("a", 1, o2, "passed"), ("a", 1, o3, "failed")]
+    jobs = data["calls"]
+    other_controls = [i for i, job in enumerate(jobs) if not job.overlay and set(job.ids) & set(others)]
+    other_mutations = [i for i, job in enumerate(jobs) if job.overlay and set(job.ids) & set(others)]
+    assert other_controls and other_mutations and max(other_controls) < min(other_mutations)
+    assert sorted(tid for i in other_controls for tid in jobs[i].ids) == [o1, o2, o3]
+    overlays = {tuple(sorted(job.overlay.items())) for job in jobs if job.overlay}
+    assert len(overlays) == len(plan["mutations"])
+    for overlay in overlays:
+        selected = [job for job in jobs if tuple(sorted(job.overlay.items())) == overlay and set(job.ids) & {t1, t2}]
+        assert len(selected) == 5
+        assert len({job.group for job in selected}) == 5
+        for seed, expected in (("a", [[t1, t2], [t1]]), ("b", [[t1, t2], [t2]]), ("c", [[t1, t2]])):
+            assert [list(job.ids) for job in selected if job.seed == seed] == expected
+    actual_plan, records = data["passports"][-1]
+    assert {(str(r["mutation"]), r["scope"], r["seed"], r["run"], r["id"], r["outcome"]) for r in records} == set(rows)
+    assert o3 in decoded(data["files"], "passport.json")["result"]["unfit_others"]
+
+
+def test_ac6_known_tests_outside_map_reach_plan(tmp_path):
+    """Исполненный тест допускает замер, соседний известный id сохраняет причину.
+
+    Ловит мутацию: перенос только исполненных записей теряет unmapped,
+    подмена причины делает ошибку сбора неотличимой от предела времени.
+    """
+    assert hasattr(measure, "cmd_measure"), "команды ещё нет"
+    tid, missing = IDS[:2]
+    entries = {tid: dict(outcome="passed", cost=1, functions=[], processes=0, python_processes=0)}
+    for index, reason in enumerate(("нет записей", "предел времени")):
+        data = controlled(tmp_path / str(index), {}, entries,
+                          lambda job, test, occurrence: ("passed", 1, [], 0),
+                          outside_tests={missing: reason})
+        assert data["result"][0] == 0, data["result"]
+        assert decoded(data["files"], "plan.json")["unmapped"][missing] == reason
