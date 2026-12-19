@@ -1553,8 +1553,29 @@ def _fetch_and_build(work_dir: Path, request: dict,
     return _PreparedChange(*_build_for(request, original))
 
 
+def _commit_matches_change(work_dir: Path, sha: str, base: str,
+                           rel: str, text: str) -> bool:
+    """HEAD после commit может уже принадлежать соседней отправке.
+
+    Проверяем неизменяемый объект: один ожидаемый родитель, только целевой
+    путь и ровно построенный текст. Дальше отправляется этот же SHA.
+    """
+    if not sha or not base:
+        return False
+    parents = gitcmd.in_repo(work_dir, "show", "-s", "--format=%P", sha)
+    if parents is None or parents.returncode != 0 or parents.stdout.strip() != base:
+        return False
+    paths = gitcmd.in_repo(work_dir, "diff-tree", "--no-commit-id", "-r",
+                          "--name-only", "-z", "--no-renames", base, sha)
+    if paths is None or paths.returncode != 0 or paths.stdout != rel + "\0":
+        return False
+    blob = gitcmd.in_repo(work_dir, "show", f"{sha}:{rel}")
+    return blob is not None and blob.returncode == 0 and blob.stdout == text
+
+
 def _commit_and_push(work_dir: Path, request: dict, new_text: str,
-                     section_key: str, observation: str | None) -> str | None:
+                     section_key: str, observation: str | None,
+                     *, priority_base: str = "") -> str | None:
     """Коммит+push уже построенной правки. `None` — коммит или push
     отказали (non-fast-forward и подобное) — вызывающий код решает:
     повторить с новым `_fetch_and_build` либо удержать (требование 4/5).
@@ -1597,7 +1618,8 @@ def _commit_and_push(work_dir: Path, request: dict, new_text: str,
     priority_sha = ""
     if request["kind"] == "set-priority":
         priority_sha = gitcmd.head_sha(work_dir)
-        if not priority_sha:
+        if not _commit_matches_change(work_dir, priority_sha, priority_base,
+                                      rel, new_text):
             return None
     push = gitcmd.in_repo(work_dir, "push", "-q", "origin",
                           f"{priority_sha or 'HEAD'}:{config.MAIN_BRANCH}")
@@ -1661,7 +1683,8 @@ def _attempt(request: dict) -> str | None:
         if prepared is None:
             return None
         sha = _commit_and_push(work_dir, request, prepared.text,
-                               prepared.section, prepared.observation)
+                               prepared.section, prepared.observation,
+                               priority_base=prepared.priority_base)
         if sha is not None:
             return sha
     return None
@@ -1851,6 +1874,11 @@ def _flush_batch(held: list[tuple[Path, dict]]) -> None:
                     continue
                 sha = _commit_on_batch(work_dir, request, prepared.text,
                                        prepared.section, prepared.observation)
+                if has_priority and sha is not None and not _commit_matches_change(
+                        work_dir, sha, head, _target_rel(request), prepared.text):
+                    print("удержанные записи не отправлены: коммит пакета "
+                          "не подтверждает ожидаемую правку")
+                    return
             except ExpectedStateMismatch as exc:
                 # Решение — вывод `apply_expected_state` на голове пакета
                 # перед записью; снимается запись только вместе с исходом
@@ -2044,7 +2072,8 @@ def _run(request: dict, bypass_window: bool = False) -> str | None:
             print(f"{prepared.priority_message}; без изменений")
             return None
         sha = _commit_and_push(work_dir, request, prepared.text,
-                               prepared.section, prepared.observation)
+                               prepared.section, prepared.observation,
+                               priority_base=prepared.priority_base)
         if sha is not None:
             if request["kind"] not in (DOC_COMMIT_KIND, APPLY_KIND):
                 print(sent_line(request, prepared.section, sha))
