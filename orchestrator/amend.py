@@ -248,13 +248,11 @@ def _materialize_tests_if_missing(task_id: str, tdir: Path) -> None:
     tests_dir = tdir / "acceptance_tests"
     if tests_dir.is_dir():
         return
-    prefix = f"tasks/{task_id}/acceptance_tests/"
-    for rel, text in artifact_branch.read_tree(task_id).items():
-        if not rel.startswith(prefix):
-            continue
+    snapshot = _artifact_tests_snapshot(task_id, f"tasks/{task_id}/acceptance_tests")
+    for rel, data in snapshot.items():
         dest = tdir / rel[len(f"tasks/{task_id}/"):]
         dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_text(text, encoding="utf-8")
+        dest.write_bytes(data)
 
 
 def _materialize_spec_if_missing(task_id: str, tdir: Path) -> Path | None:
@@ -577,15 +575,26 @@ def _tests_snapshot(wt_path: Path, rel_tests_dir: str) -> dict[str, bytes] | Non
 
 
 def _artifact_tests_snapshot(task_id: str, rel_tests_dir: str) -> dict[str, bytes]:
-    """{путь: байты} текущего содержимого `rel_tests_dir` на артефактной
-    ветке — baseline для сверки AC-2 (UTF-8: `acceptance_tests/` всегда
-    текстовый python-код, тот же приём, что `artifact_branch.read_tree`
-    уже применяет для чтения)."""
+    """Исходные байты для выкладки и сверки правки: текстовое чтение
+    нормализует CRLF/CR и не годится ни для записи, ни для сравнения.
+    Весь снимок читается до выкладки, по одной зафиксированной голове."""
+    head = artifact_branch.ref_head(task_id)
+    paths = artifact_branch.ls_tree(task_id, head, rel_tests_dir) if head else None
+    if paths is None:
+        sys.exit(f"[{task_id}] amend-tests: отказ — не прочитан снимок "
+                 f"{rel_tests_dir}/ ссылки документов")
+    repo = artifact_branch.task_repo(task_id)
     prefix = f"{rel_tests_dir}/"
-    return {rel: text.encode("utf-8")
-           for rel, text in artifact_branch.read_tree(task_id).items()
-           if rel.startswith(prefix)
-           and not _is_plank_helper(rel, rel_tests_dir)}
+    files = {}
+    for rel in paths:
+        if not rel.startswith(prefix) or _is_plank_helper(rel, rel_tests_dir):
+            continue
+        data = acceptance_gates.blob_bytes(head, rel, repo=repo)
+        if data is None:
+            sys.exit(f"[{task_id}] amend-tests: отказ — не прочитаны байты {rel} "
+                     "из ссылки документов")
+        files[rel] = data
+    return files
 
 
 def _is_plank_helper(rel: str, rel_tests_dir: str) -> bool:
