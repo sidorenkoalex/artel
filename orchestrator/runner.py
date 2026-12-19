@@ -1771,9 +1771,6 @@ def run_agent_once(conn, task_id: str, role: str, prompt: str,
     (SPEC 01M6KB0FS809DG55K9A20CYKJE, требование 1); `None` — процесс
     агента без предела, как до этой задачи.
     """
-    # Разрешённая модель уже несёт провайдера, включая локальный выбор
-    # роли и набор задачи. Повторное чтение настроек ради журнала может
-    # временно деградировать к другому CLI и изменить назначенного исполнителя.
     t = store.get_task(conn, task_id)
     if project is None:
         try:
@@ -1787,8 +1784,13 @@ def run_agent_once(conn, task_id: str, role: str, prompt: str,
     step = _resolved_task_model(role, t)
     model_id = step.resolution.model if step is not None else None
     source = step.source if step is not None else None
-    provider = (providers.get(step.resolution.provider)
-                if step is not None else providers.for_role(role))
+    # Набор и role_models уже разрешили исполнителя; повторное чтение
+    # настроек может потерять этот выбор при временном сбое. У яруса
+    # provider относится к модели каталога, а исполнитель назначен роли.
+    if step is not None and (step.from_set or source == models.ROLE_MODELS_KEY):
+        provider = providers.get(step.resolution.provider)
+    else:
+        provider = providers.for_role(role)
 
     skip, ctx = _prepare_step(conn, task_id, role, prompt, attempt, model_id,
                               project, source, provider)
