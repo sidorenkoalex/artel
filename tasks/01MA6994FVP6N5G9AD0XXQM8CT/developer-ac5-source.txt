@@ -1,0 +1,193 @@
+"""Разовое свидетельство AC-5; запуск из корня worktree через exec(compile(...))."""
+import contextlib
+import hashlib
+import io
+import json
+import math
+from pathlib import Path
+import subprocess
+import tempfile
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
+from orchestrator import (agent_log, artifact_branch, budget, canary, checkpoint,
+                          config, gitcmd, models, providers, runner, spend, store)
+from orchestrator.providers.codex import CodexProvider
+
+TASK = "01MA6994FVP6N5G9AD0XXQM8CT"
+DOCS = Path('/Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks') / TASK
+print('HEAD:', subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip())
+for name in ('orchestrator/providers/codex.py', 'tests/test_providers_codex_diagnostics.py',
+             'docs/codebase-map.md'):
+    print('SHA256', name, hashlib.sha256(Path(name).read_bytes()).hexdigest())
+diff = subprocess.check_output(['git', 'diff', '--binary', 'HEAD'])
+(DOCS / 'developer-code-diff.txt').write_bytes(diff)
+print('diff SHA256:', hashlib.sha256(diff).hexdigest())
+
+provider = CodexProvider()
+pairs = [
+    ('error', '429', 'частота ограничена'),
+    ('turn.failed', '401', 'вход отклонён'),
+    ('error', 'usage limit reached', 'квота исчерпана'),
+    ('turn.failed', 'connection lost', 'соединение прервано'),
+    ('error', 'unrecognized failure', 'причина неизвестна'),
+    ('turn.failed', '429', 'частота ограничена'),
+    ('error', '401', 'вход отклонён'),
+    ('turn.failed', 'usage limit reached', 'квота исчерпана'),
+    ('error', 'connection lost', 'соединение прервано'),
+    ('turn.failed', 'unrecognized failure', 'причина неизвестна'),
+]
+events = []
+for kind, signal, category in pairs:
+    message = signal + ' secret_MARKER_X rm marker_file request_MARKER_Y https://localhost/private\n\x1b[31m'
+    event = {'type': kind, 'extra': message, 'usage': {'input_tokens': 7, 'output_tokens': 3},
+             'is_error': True, 'item': {'type': 'command_execution', 'command': 'pytest -q && vitest run',
+                                       'status': 'failed', 'aggregated_output': '=== 1 failed in 0.1s ==='}}
+    if kind == 'error':
+        event['message'] = message
+    else:
+        event['error'] = {'message': message}
+    events.append(event)
+raw = ''.join(json.dumps(event) + '\n' for event in events)
+expected = ''.join(f'Codex [{kind}]: {category}\n' for kind, _, category in pairs)
+completion = json.dumps({'type': 'turn.completed', 'usage': {'input_tokens': 10, 'output_tokens': 2}}) + '\n'
+print('diagnostic inputs:', json.dumps(events, ensure_ascii=False))
+print('completion:', completion.strip())
+print('expected:', repr(expected))
+
+with tempfile.TemporaryDirectory(prefix='codex-ac5-') as tmp:
+    root = Path(tmp)
+    logs = root / 'source-logs'
+    logs.mkdir()
+    source = logs / f'{TASK}-developer.log'
+    console = io.StringIO()
+    with contextlib.redirect_stdout(console):
+        agent_log.stream_to_log(io.StringIO(raw), source, provider=provider)
+    assert console.getvalue() == expected
+    assert source.read_bytes() == expected.encode()
+    with patch.object(config, 'LOGS', logs), \
+            patch.object(artifact_branch, 'show', return_value=(None, 'synthetic absent artifact')) as show:
+        saved = canary._save_diagnostics(root / 'outer', 'synthetic', TASK, [])
+    assert show.call_count == 2
+    copy = saved / source.name
+    assert copy.read_bytes() == source.read_bytes()
+    # Удаляется только собственный временный источник, вне каталога задач.
+    source.unlink()
+    assert copy.read_bytes() == expected.encode()
+    print('collector: console == source == saved bytes; source removed; copy readable; bytes=', len(copy.read_bytes()))
+
+    docs = root / 'role-docs'
+    docs.mkdir()
+    (docs / 'PLAN.md').write_text('---\nstatus: ready\n---\n# Synthetic role artifact\n')
+    log = logs / 'attempt.log'
+    row = {'state': 'in_dev', 'target': 'artel'}
+    step = SimpleNamespace(resolution=SimpleNamespace(model='synthetic', provider='codex'),
+                           source='synthetic', from_set=True)
+    tariff = SimpleNamespace(model='synthetic', tariff=models.Tariff(1, 2, 0, 0),
+                             calibrated_at='synthetic', source='synthetic')
+
+    class Process:
+        def __init__(self, text, rc):
+            self.stdout = io.StringIO(text)
+            self.rc = rc
+
+        def wait(self, timeout=None):
+            return self.rc
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError('external action unexpectedly reached')
+
+    def one(rc, diagnostic):
+        # new_agent_log в продакшене даёт новый файл каждой попытке.
+        log.write_text('')
+        journals, charges, pumps = [], [], []
+        output = io.StringIO()
+        real_pump = agent_log.OutputPump
+
+        def make_pump(*args, **kwargs):
+            pump = real_pump(*args, **kwargs)
+            pumps.append(pump)
+            return pump
+
+        with contextlib.ExitStack() as stack:
+            def replace(obj, name, **kwargs):
+                return stack.enter_context(patch.object(obj, name, **kwargs))
+
+            replace(store, 'db', side_effect=forbidden)
+            replace(store, 'db_readonly', side_effect=forbidden)
+            replace(store, 'get_task', return_value=row)
+            replace(store, 'journal', side_effect=lambda conn, task, role, action, detail='', **kw: journals.append((action, detail)))
+            replace(store, 'charge', side_effect=lambda conn, task, usd: charges.append(usd))
+            replace(store, 'record_model_tariff', return_value=True)
+            replace(subprocess, 'Popen', side_effect=forbidden)
+            replace(gitcmd, 'git', side_effect=forbidden)
+            replace(gitcmd, 'in_repo', side_effect=forbidden)
+            replace(runner, '_resolved_task_model', return_value=step)
+            replace(runner, 'role_env', return_value={name: 'synthetic' for _, names in runner.GIT_IDENTITY for name in names})
+            replace(runner, 'role_cwd', return_value=root)
+            replace(runner, '_step_docs_dir', return_value=docs)
+            replace(runner, '_reports_vitest', return_value=True)
+            replace(provider, 'command', return_value=['synthetic-process'])
+            replace(providers, 'get', return_value=provider)
+            replace(providers, 'for_role', return_value=provider)
+            replace(artifact_branch, 'send_pending', return_value=None)
+            replace(agent_log, 'new_agent_log', return_value=log)
+            replace(agent_log, 'environment_fingerprint', return_value='synthetic')
+            replace(agent_log, 'OutputPump', side_effect=make_pump)
+            replace(runner, 'RoleRequestExecutor', return_value=Mock())
+            replace(runner, 'spawn_agent', side_effect=lambda *a, **kw: Process((raw if diagnostic else '') + completion, rc))
+            replace(spend, 'model_tariff', return_value=tariff)
+            replace(budget, 'check_epic_alert', return_value=None)
+            for name in ('main_copy_watch_start', 'watch_main_copy', 'commit_success_checkpoint',
+                         'commit_step_artifacts', 'commit_abnormal_checkpoint'):
+                replace(checkpoint, name, return_value=None)
+            wave = replace(runner.alerts, 'check_wave_breaker_failure', return_value=None)
+            with contextlib.redirect_stdout(output):
+                result = runner.run_agent_once(object(), TASK, 'developer', 'synthetic prompt', 1, project='artel')
+            assert result[0] == ('ok' if rc == 0 else 'failed')
+            assert result[2] is None
+            assert len(pumps) == 1 and pumps[0].error is None
+            pump = pumps[0]
+            assert pump.cost == {'usd': None, 'tokens': 12, 'tokens_by_type': {
+                'input': 10, 'output': 2, 'cache_write': 0, 'cache_read': 0}}
+            assert len(charges) == 1 and math.isclose(charges[0], 0.000014, rel_tol=0, abs_tol=1e-15)
+            assert pump.friction == 0
+            assert not any(action in (agent_log.PYTEST_RUN_ACTION, agent_log.VITEST_RUN_ACTION) for action, _ in journals)
+            assert log.read_text() == (expected if diagnostic else '')
+            assert output.getvalue().count('Codex [') == (10 if diagnostic else 0)
+            if rc:
+                assert result[1].endswith(expected.rstrip() if diagnostic else 'лог пуст')
+
+            # Настоящий цикл повторов получает зафиксированный исход попытки.
+            replace(runner, 'run_agent_once', return_value=result)
+            attempt_call = runner.run_agent_once
+            enforce = replace(budget, 'enforce_budget', return_value=False)
+            sleeper = replace(runner, 'time', new=SimpleNamespace(sleep=Mock()))
+            with contextlib.redirect_stdout(io.StringIO()):
+                retry = runner._run_attempts(object(), TASK, row, 'developer', 'synthetic prompt', 'artel')
+            expected_count = 1 if rc == 0 else config.AGENT_ATTEMPTS
+            assert attempt_call.call_count == enforce.call_count == expected_count
+            sleeps = [c.args[0] for c in sleeper.sleep.call_args_list]
+            assert sleeps == ([] if rc == 0 else [config.RETRY_BACKOFF_SEC * 2**n for n in range(expected_count - 1)])
+            normalize = lambda value: value.replace(expected, '').replace(expected.rstrip(), '') if diagnostic else value.replace('лог пуст', '')
+            state = {
+                'result': (result[0], normalize(result[1]), result[2]),
+                'cost': pump.cost, 'partial': pump.partial_tokens, 'usage': pump.saw_usage_event,
+                'charges': charges, 'friction': pump.friction,
+                'journals': [(a, normalize(d)) for a, d in journals],
+                'console': normalize(output.getvalue()),
+                'wave_classes': [c.args[1] for c in wave.call_args_list],
+                'retry': (retry[0], normalize(retry[1]) if retry[1] else retry[1], retry[2]),
+                'attempts': attempt_call.call_count, 'sleeps': sleeps,
+            }
+        print('runner rc=', rc, 'diagnostic=', diagnostic, 'outcome=', result[0],
+              'class=', result[2], 'cost=', pump.cost, 'charge=', charges,
+              'attempts=', state['attempts'], 'backoff=', sleeps)
+        return state
+
+    for rc in (0, 1):
+        control = one(rc, False)
+        actual = one(rc, True)
+        assert actual == control, (actual, control)
+        print('rc=', rc, 'paired comparison PASS: all state/journals/console equal after removing diagnostic tail only')
+print('AC-5 developer evidence: PASS; no live provider, network, database or git writes')

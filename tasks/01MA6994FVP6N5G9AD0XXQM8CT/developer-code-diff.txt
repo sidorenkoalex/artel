@@ -1,0 +1,130 @@
+diff --git a/docs/codebase-map.md b/docs/codebase-map.md
+index 5eee9e9c1..abca5b9de 100644
+--- a/docs/codebase-map.md
++++ b/docs/codebase-map.md
+@@ -1,5 +1,5 @@
+ ---
+-built_at_sha: 08f2b5c53030550c941e78c055a02fef3d0cf814
++built_at_sha: 8f1c947549f6438bc723b47c9dbc2a164411b571
+ ---
+ 
+ # Codebase-map пульта
+@@ -370,7 +370,7 @@ built_at_sha: 08f2b5c53030550c941e78c055a02fef3d0cf814
+ 
+ **Импортирует:** `orchestrator/config.py`, `orchestrator/spend.py`
+ 
+-**Импортируется:** `orchestrator/acceptance.py`, `orchestrator/advance_gates/acceptance.py`, `orchestrator/auto.py`, `orchestrator/pause.py`, `orchestrator/plank_run.py`, `orchestrator/report.py`, `orchestrator/runner.py`, `orchestrator/watch.py`, `tests/test_01m48wr0hkzw8kjcbwdztfc4zy_retry_pause.py`, `tests/test_01m4nz5w9ztkgtw7dgzqgmp2gp_test_author_report.py`, `tests/test_01m4rzb9287pxz4y7zjg7hdr6y_short_log_path.py`, `tests/test_01m5enwtdd8np9smpfx3jn08j9_vitest_summary.py`, `tests/test_01m5enwtdd8np9smpfx3jn08j9_watch_report.py`, `tests/test_01m5s6m2mzv68qh9qhwy0xp0ya_vitest4.py`, `tests/test_01m5tbcy7wtn121s136xp2c6sr_epic_alert.py`, `tests/test_01m6tr3q3sqss1znga4t7v39rw_role_requests.py`, `tests/test_acceptance_tests_flow.py`, `tests/test_agent_failure.py`, `tests/test_agent_failure_cli_isolation.py`, `tests/test_agent_log.py`, `tests/test_auto_cycle.py`, `tests/test_docs_dir_layout.py`, `tests/test_fsm_map_conflict_autoresolve.py`, `tests/test_kill_cleanup.py`, `tests/test_observation_acceptance_return.py`, `tests/test_pause_now.py`, `tests/test_providers_codex.py`, `tests/test_pytest_summary_pump.py`, `tests/test_report.py`, `tests/test_step_cost.py`, `tests/test_vitest_summary_pump.py`
++**Импортируется:** `orchestrator/acceptance.py`, `orchestrator/advance_gates/acceptance.py`, `orchestrator/auto.py`, `orchestrator/pause.py`, `orchestrator/plank_run.py`, `orchestrator/report.py`, `orchestrator/runner.py`, `orchestrator/watch.py`, `tests/test_01m48wr0hkzw8kjcbwdztfc4zy_retry_pause.py`, `tests/test_01m4nz5w9ztkgtw7dgzqgmp2gp_test_author_report.py`, `tests/test_01m4rzb9287pxz4y7zjg7hdr6y_short_log_path.py`, `tests/test_01m5enwtdd8np9smpfx3jn08j9_vitest_summary.py`, `tests/test_01m5enwtdd8np9smpfx3jn08j9_watch_report.py`, `tests/test_01m5s6m2mzv68qh9qhwy0xp0ya_vitest4.py`, `tests/test_01m5tbcy7wtn121s136xp2c6sr_epic_alert.py`, `tests/test_01m6tr3q3sqss1znga4t7v39rw_role_requests.py`, `tests/test_acceptance_tests_flow.py`, `tests/test_agent_failure.py`, `tests/test_agent_failure_cli_isolation.py`, `tests/test_agent_log.py`, `tests/test_auto_cycle.py`, `tests/test_docs_dir_layout.py`, `tests/test_fsm_map_conflict_autoresolve.py`, `tests/test_kill_cleanup.py`, `tests/test_observation_acceptance_return.py`, `tests/test_pause_now.py`, `tests/test_providers_codex.py`, `tests/test_providers_codex_diagnostics.py`, `tests/test_pytest_summary_pump.py`, `tests/test_report.py`, `tests/test_step_cost.py`, `tests/test_vitest_summary_pump.py`
+ 
+ ## orchestrator/alerts.py
+ 
+@@ -1437,7 +1437,7 @@ built_at_sha: 08f2b5c53030550c941e78c055a02fef3d0cf814
+ 
+ **Импортирует:** `orchestrator/alerts.py`, `orchestrator/config.py`, `orchestrator/store.py`
+ 
+-**Импортируется:** `orchestrator/alerts.py`, `orchestrator/models.py`, `orchestrator/runner.py`, `tests/test_01m484rnv3qbdy3b0m16j916zp_wave_breaker_projects.py`, `tests/test_01m48wr0hkzw8kjcbwdztfc4zy_retry_pause.py`, `tests/test_alerts_wave_breaker.py`, `tests/test_failure_classification.py`, `tests/test_providers.py`, `tests/test_providers_codex.py`, `tests/test_runner_model_preflight.py`
++**Импортируется:** `orchestrator/alerts.py`, `orchestrator/models.py`, `orchestrator/runner.py`, `tests/test_01m484rnv3qbdy3b0m16j916zp_wave_breaker_projects.py`, `tests/test_01m48wr0hkzw8kjcbwdztfc4zy_retry_pause.py`, `tests/test_alerts_wave_breaker.py`, `tests/test_failure_classification.py`, `tests/test_providers.py`, `tests/test_providers_codex.py`, `tests/test_providers_codex_diagnostics.py`, `tests/test_runner_model_preflight.py`
+ 
+ ## orchestrator/fixation.py
+ 
+@@ -2252,11 +2252,12 @@ built_at_sha: 08f2b5c53030550c941e78c055a02fef3d0cf814
+ 
+ **Публичные функции:**
+ - `codex_home_override`
++- `error_diagnostic`
+ - `set_codex_home_override`
+ 
+ **Импортирует:** `orchestrator/config.py`, `orchestrator/models.py`, `orchestrator/providers/base.py`, `orchestrator/runner.py`, `orchestrator/stack.py`, `orchestrator/suite_lock.py`
+ 
+-**Импортируется:** `orchestrator/canary.py`, `orchestrator/canary_drive.py`, `orchestrator/doctor/__init__.py`, `orchestrator/explore_metric.py`, `orchestrator/providers/__init__.py`, `tests/test_01m4rzayh3swjw4wfbw4qw15fp_summarize.py`, `tests/test_01m4rzb9287pxz4y7zjg7hdr6y_short_log_path.py`, `tests/test_canary_codex_clone_auth.py`, `tests/test_canary_drive.py`, `tests/test_canary_profile_safety.py`, `tests/test_codex_login_shell_path.py`, `tests/test_doctor_agent_roles.py`, `tests/test_providers_codex.py`, `tests/test_stack_codex_section.py`
++**Импортируется:** `orchestrator/canary.py`, `orchestrator/canary_drive.py`, `orchestrator/doctor/__init__.py`, `orchestrator/explore_metric.py`, `orchestrator/providers/__init__.py`, `tests/test_01m4rzayh3swjw4wfbw4qw15fp_summarize.py`, `tests/test_01m4rzb9287pxz4y7zjg7hdr6y_short_log_path.py`, `tests/test_canary_codex_clone_auth.py`, `tests/test_canary_drive.py`, `tests/test_canary_profile_safety.py`, `tests/test_codex_login_shell_path.py`, `tests/test_doctor_agent_roles.py`, `tests/test_providers_codex.py`, `tests/test_providers_codex_diagnostics.py`, `tests/test_stack_codex_section.py`
+ 
+ ## orchestrator/prune.py
+ 
+@@ -17154,6 +17155,22 @@ built_at_sha: 08f2b5c53030550c941e78c055a02fef3d0cf814
+ 
+ **Импортируется:** `tests/test_doctor_agent_roles.py`
+ 
++## tests/test_providers_codex_diagnostics.py
++
++**Назначение:** Закрытый словарь диагностики Codex и его нейтральная доставка потребителю.
++
++**Публичные функции:**
++- `marked_event`
++- `test_ac1_closed_categories_and_original_ascii_boundaries`
++- `test_ac2_only_the_designated_string_field_is_read`
++- `test_ac3_arbitrary_payload_never_reaches_diagnostics`
++- `test_ac4_stream_preserves_exact_order_in_console_file_and_sink`
++- `test_ac5_diagnostic_is_semantically_neutral_through_output_pump`
++
++**Импортирует:** `orchestrator/agent_log.py`, `orchestrator/failure_classification.py`, `orchestrator/providers/codex.py`
++
++**Импортируется:** —
++
+ ## tests/test_prune.py
+ 
+ **Назначение:** Юнит-тесты `orchestrator/prune.py` и опорных функций `store.py`
+diff --git a/orchestrator/providers/codex.py b/orchestrator/providers/codex.py
+index 1c4b122da..21ae77f8b 100644
+--- a/orchestrator/providers/codex.py
++++ b/orchestrator/providers/codex.py
+@@ -363,6 +363,40 @@ def set_codex_home_override(path):
+     return previous
+ 
+ 
++def error_diagnostic(event):
++    """Безопасная диагностика верхнеуровневой ошибки без семантики отказа."""
++    kind = event.get("type")
++    if not isinstance(kind, str):
++        return ""
++    if kind == "error":
++        message = event.get("message")
++    elif kind == "turn.failed":
++        error = event.get("error")
++        message = error.get("message") if isinstance(error, dict) else None
++    else:
++        return ""
++
++    category = "причина неизвестна"
++    if isinstance(message, str):
++        lowered = message.lower()
++        # Границы чисел относятся к исходному ASCII-тексту: lower() и
++        # IGNORECASE превратили бы знак кельвина в букву класса [A-Za-z].
++        if ("you've hit your usage limit" in lowered or
++                "usage limit reached" in lowered):
++            category = "квота исчерпана"
++        elif ("too many requests" in lowered or
++              re.search(r"(?<![A-Za-z0-9_])429(?![A-Za-z0-9_])", message)):
++            category = "частота ограничена"
++        elif ("unauthorized" in lowered or
++              re.search(r"(?<![A-Za-z0-9_])401(?![A-Za-z0-9_])", message)):
++            category = "вход отклонён"
++        elif any(phrase in lowered for phrase in (
++                "connection reset", "connection lost",
++                "stream disconnected", "connection closed")):
++            category = "соединение прервано"
++    return f"Codex [{kind}]: {category}\n"
++
++
+ class CodexProvider(RoleExecutorProvider):
+     """OpenAI Codex CLI как исполнитель роли."""
+ 
+@@ -661,7 +695,7 @@ class CodexProvider(RoleExecutorProvider):
+     def parse_output_line(self, raw_line):
+         """Строка `codex exec --json` -> `StreamEvent` (требование 1).
+ 
+-        Пять видов события образца 0.155.1 разбираются, остальные дают
++        Известные виды событий образца 0.155.1 разбираются, остальные дают
+         пустое событие: незнакомое имя — не ошибка и не исключение, иначе
+         первая же строка вида, которого не было в образцах (`item.updated`
+         живого потока), роняла бы разбор шага либо помечала бы шаг
+@@ -683,6 +717,9 @@ class CodexProvider(RoleExecutorProvider):
+         if not isinstance(event, dict):
+             return self._passthrough(raw_line)
+ 
++        diagnostic = error_diagnostic(event)
++        if diagnostic:
++            return StreamEvent(diagnostic, None, (), (), None, None)
+         kind = event.get("type")
+         if kind in SILENT_EVENTS:
+             return EMPTY_EVENT
