@@ -1799,8 +1799,9 @@ def _acceptance_full_suite_ok(conn, task_id: str, t,
         reason = f"полный набор tests/ не проверен — {run_detail}"
         store.journal(conn, task_id, "operator", "approve отклонён", reason)
         print(f"[{task_id}] approve отклонён: {reason}")
-        print(f"  повтори, когда машина освободится: artel.py approve "
-              f"{task_id}")
+        if not acceptance.acceptance_publication_applies(conn, task_id, "operator"):
+            print(f"  повтори, когда машина освободится: artel.py approve "
+                  f"{task_id}")
         return False
     if accept_red:
         detail = f"основание: {accept_red}\n{run_detail}"
