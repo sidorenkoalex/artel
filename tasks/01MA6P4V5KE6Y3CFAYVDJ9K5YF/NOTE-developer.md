@@ -1,14 +1,12 @@
 ## Выяснено
-R1-F1/R1-F2 исправлены: _priority_source читает blob конкретного SHA; _PreparedChange переносит решение без повторного чтения рабочего файла. Пакет использует последовательную голову, _run после окна повторяет fetch при чужой смене HEAD. В REVIEW оба замечания fixed, принятие остаётся reviewer. Закреплённые тесты не менялись.
+ANSWER-3 исполнен на чистом HEAD 7c6639a30235f20e175a300b96b089eacfc36968; SHA256 notes.py 3030888412722f9f3723fc19086d487d41292742d732ce7bd6443c53d21bdb2c. Перед записью artel show подтвердил in_dev, ревью-итераций 1. Оба неизменённых сценария завершились с кодом 0. AC-5: 21 опыт / 22 исполнения PASS; R1-F1/F2: 5 из 5 PASS. В обоих JSON code_sha=head_sha текущего коммита, worktree_matches_head=true. Полный фактический stdout сохранён без правки JSON.
 
 ## Не сработало
-plank-run test_priority_evidence.py: 1 failed in 0.47s, «ни один записанный SHA не соответствует проверяемому notes.py». Код ещё не автосохранён; в refs/artifacts старое свидетельство. Недоступность git index подтверждена прошлым шагом, отказ и обход доступа не повторялись.
+В PATH роли нет cat; чтение выполнено python3, наблюдение в PLAN. Прежний отказ plank-run по старому SHA подтверждён ANSWER-3; повтор до сохранения документов не выполнялся.
 
 ## Где остановился
-PLAN escalate с вопросом о следующем шаге после автосохранения согласно ANSWER-2. HEAD до сохранения e6cf65deabea1c4c406a6b2d5dc118962b354a7a, SHA256 нового notes.py 3030888412722f9f3723fc19086d487d41292742d732ce7bd6443c53d21bdb2c. Кодовый diff: notes.py и регенерированная карта.
-Пять опытов исправления PASS: priority_review_probe.py и priority_review_evidence.json (производный сценарий developer; оригиналы reviewer не менялись). При отсутствии blob отказ и сохранение очереди; вложенный вызов: внешние 2 fetch, 1 commit/push, цель опубликована, чужие неотправленные коммиты не учтены.
-Неизменённый priority_probe.py: 21 опыт / 22 исполнения PASS, вывод priority_evidence_worktree.json. Оба новых свидетельства честно содержат code_sha=null/worktree_matches_head=false. Прежний priority_evidence.json оставлен историческим. По ANSWER-2 требуется повтор на новом сохранённом SHA и обновление окончательного свидетельства; команды в PLAN.
-Четыре затронутых файла pytest: 243 passed, 2 subtests passed за 215.19s (notes_priority, notes_module, batch_flush, doc_commit_module), внешний timeout 600 с. Полный набор не запускался. Guard PLAN/REVIEW: ок (2 файлов), git diff --check: код 0.
+PLAN ready, эскалация закрыта. priority_evidence.json SHA256 cf8a3647180cef653bf62808a94375506eed46d27b174ecf7fc5ce5be75e7a5d; priority_review_evidence.json SHA256 5b82b24b7592aca94a796f9fdb8ce2b9146890ee5b51840d55ad2451994bc5f9. Команды, версия, суммы и граница проверки записаны в PLAN. Код, карта, тесты, сценарии и REVIEW не менялись; замечания остаются fixed до решения reviewer. Прежние 243 passed / 2 subtests относятся к тому же notes.py, повтор и полный набор не запускались. git diff --check: код 0, дерево чистое. Guard итогового PLAN ready: GUARD: ок (1 файлов), код 0.
+По ANSWER-3 Оператор повторит штатный plank-run после сохранения документов; зелёный результат по этим документам пока не заявлен. Ручной коммит не выполнялся.
 
 ## Чего не хватило
-Штатного SHA текущего снимка до автосохранения; порядок следующего опыта уже задан ANSWER-2.
+Новых блокеров нет; послесохранённая проверка описана ANSWER-3.

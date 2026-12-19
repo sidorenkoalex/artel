@@ -1,7 +1,7 @@
 {
-  "head_sha": "e6cf65deabea1c4c406a6b2d5dc118962b354a7a",
-  "code_sha": null,
-  "worktree_matches_head": false,
+  "head_sha": "7c6639a30235f20e175a300b96b089eacfc36968",
+  "code_sha": "7c6639a30235f20e175a300b96b089eacfc36968",
+  "worktree_matches_head": true,
   "source_sha256": "3030888412722f9f3723fc19086d487d41292742d732ce7bd6443c53d21bdb2c",
   "cases": [
     {
@@ -9,17 +9,17 @@
       "flush": false,
       "before": {
         "origin_text": null,
-        "origin_head": "e6681b213c193d43a4c247b492ecf606b1d9d302",
-        "origin_history": "e6681b213c193d43a4c247b492ecf606b1d9d302 Reviewer probe <probe@example.invalid> initial\n",
+        "origin_head": "1f81b775acc5857293e6f5e678c5b6a335e20faf",
+        "origin_history": "1f81b775acc5857293e6f5e678c5b6a335e20faf Reviewer probe <probe@example.invalid> initial\n",
         "work_text": "## Бэклог\n\n| Ключ | П | Состояние |\n|---|---|---|\n| AKEY | 2 | alpha |\n",
-        "work_head": "e6681b213c193d43a4c247b492ecf606b1d9d302",
+        "work_head": "1f81b775acc5857293e6f5e678c5b6a335e20faf",
         "pending": {},
         "journal": [
           {
             "id": 1,
             "task_id": null,
             "target": "artel",
-            "ts": "2026-12-19 09:26:19Z",
+            "ts": "2026-12-19 09:33:14Z",
             "actor": "operator",
             "action": "сторонняя запись",
             "detail": "sentinel",
@@ -29,17 +29,17 @@
       },
       "after": {
         "origin_text": null,
-        "origin_head": "e6681b213c193d43a4c247b492ecf606b1d9d302",
-        "origin_history": "e6681b213c193d43a4c247b492ecf606b1d9d302 Reviewer probe <probe@example.invalid> initial\n",
+        "origin_head": "1f81b775acc5857293e6f5e678c5b6a335e20faf",
+        "origin_history": "1f81b775acc5857293e6f5e678c5b6a335e20faf Reviewer probe <probe@example.invalid> initial\n",
         "work_text": "## Бэклог\n\n| Ключ | П | Состояние |\n|---|---|---|\n| AKEY | 2 | alpha |\n",
-        "work_head": "e6681b213c193d43a4c247b492ecf606b1d9d302",
+        "work_head": "1f81b775acc5857293e6f5e678c5b6a335e20faf",
         "pending": {},
         "journal": [
           {
             "id": 1,
             "task_id": null,
             "target": "artel",
-            "ts": "2026-12-19 09:26:19Z",
+            "ts": "2026-12-19 09:33:14Z",
             "actor": "operator",
             "action": "сторонняя запись",
             "detail": "sentinel",
@@ -48,7 +48,7 @@
         ]
       },
       "outcome": {
-        "exit": "docs/backlog.md не прочитан в полученной ревизии e6681b213c193d43a4c247b492ecf606b1d9d302",
+        "exit": "docs/backlog.md не прочитан в полученной ревизии 1f81b775acc5857293e6f5e678c5b6a335e20faf",
         "output": ""
       },
       "inner": {},
@@ -110,7 +110,7 @@
           "nested": false,
           "argv": [
             "show",
-            "e6681b213c193d43a4c247b492ecf606b1d9d302:docs/backlog.md"
+            "1f81b775acc5857293e6f5e678c5b6a335e20faf:docs/backlog.md"
           ],
           "returncode": 128
         }
@@ -122,10 +122,10 @@
       "flush": true,
       "before": {
         "origin_text": null,
-        "origin_head": "738fdfb6485a2822cd0681949d8433f5c699a2d4",
-        "origin_history": "738fdfb6485a2822cd0681949d8433f5c699a2d4 Reviewer probe <probe@example.invalid> initial\n",
+        "origin_head": "1f81b775acc5857293e6f5e678c5b6a335e20faf",
+        "origin_history": "1f81b775acc5857293e6f5e678c5b6a335e20faf Reviewer probe <probe@example.invalid> initial\n",
         "work_text": "## Бэклог\n\n| Ключ | П | Состояние |\n|---|---|---|\n| AKEY | 2 | alpha |\n",
-        "work_head": "738fdfb6485a2822cd0681949d8433f5c699a2d4",
+        "work_head": "1f81b775acc5857293e6f5e678c5b6a335e20faf",
         "pending": {
           "1900000000000-probe.json": "{\"kind\": \"set-priority\", \"key\": \"AKEY\", \"text\": \"2\"}"
         },
@@ -134,7 +134,7 @@
             "id": 1,
             "task_id": null,
             "target": "artel",
-            "ts": "2026-12-19 09:26:19Z",
+            "ts": "2026-12-19 09:33:15Z",
             "actor": "operator",
             "action": "сторонняя запись",
             "detail": "sentinel",
@@ -144,10 +144,10 @@
       },
       "after": {
         "origin_text": null,
-        "origin_head": "738fdfb6485a2822cd0681949d8433f5c699a2d4",
-        "origin_history": "738fdfb6485a2822cd0681949d8433f5c699a2d4 Reviewer probe <probe@example.invalid> initial\n",
+        "origin_head": "1f81b775acc5857293e6f5e678c5b6a335e20faf",
+        "origin_history": "1f81b775acc5857293e6f5e678c5b6a335e20faf Reviewer probe <probe@example.invalid> initial\n",
         "work_text": "## Бэклог\n\n| Ключ | П | Состояние |\n|---|---|---|\n| AKEY | 2 | alpha |\n",
-        "work_head": "738fdfb6485a2822cd0681949d8433f5c699a2d4",
+        "work_head": "1f81b775acc5857293e6f5e678c5b6a335e20faf",
         "pending": {
           "1900000000000-probe.json": "{\"kind\": \"set-priority\", \"key\": \"AKEY\", \"text\": \"2\"}"
         },
@@ -156,7 +156,7 @@
             "id": 1,
             "task_id": null,
             "target": "artel",
-            "ts": "2026-12-19 09:26:19Z",
+            "ts": "2026-12-19 09:33:15Z",
             "actor": "operator",
             "action": "сторонняя запись",
             "detail": "sentinel",
@@ -166,7 +166,7 @@
       },
       "outcome": {
         "exit": 0,
-        "output": "удержанная запись не отправлена: docs/backlog.md не прочитан в полученной ревизии 738fdfb6485a2822cd0681949d8433f5c699a2d4\n"
+        "output": "удержанная запись не отправлена: docs/backlog.md не прочитан в полученной ревизии 1f81b775acc5857293e6f5e678c5b6a335e20faf\n"
       },
       "inner": {},
       "events": [
@@ -214,7 +214,7 @@
           "nested": false,
           "argv": [
             "show",
-            "738fdfb6485a2822cd0681949d8433f5c699a2d4:docs/backlog.md"
+            "1f81b775acc5857293e6f5e678c5b6a335e20faf:docs/backlog.md"
           ],
           "returncode": 128
         },
@@ -233,7 +233,7 @@
           "nested": false,
           "argv": [
             "show",
-            "738fdfb6485a2822cd0681949d8433f5c699a2d4:docs/backlog.md"
+            "1f81b775acc5857293e6f5e678c5b6a335e20faf:docs/backlog.md"
           ],
           "returncode": 128
         }
@@ -245,17 +245,17 @@
       "flush": false,
       "before": {
         "origin_text": null,
-        "origin_head": "bd0c0ad641ea71d6edb40de2d780b44f160d5870",
-        "origin_history": "bd0c0ad641ea71d6edb40de2d780b44f160d5870 Reviewer probe <probe@example.invalid> initial\n",
+        "origin_head": "f4fb938125e3056821f608ae5669057184a611ac",
+        "origin_history": "f4fb938125e3056821f608ae5669057184a611ac Reviewer probe <probe@example.invalid> initial\n",
         "work_text": "## Бэклог\n\n| Ключ | П | Состояние |\n|---|---|---|\n| AKEY | 2 | alpha |\n",
-        "work_head": "bd0c0ad641ea71d6edb40de2d780b44f160d5870",
+        "work_head": "f4fb938125e3056821f608ae5669057184a611ac",
         "pending": {},
         "journal": [
           {
             "id": 1,
             "task_id": null,
             "target": "artel",
-            "ts": "2026-12-19 09:26:20Z",
+            "ts": "2026-12-19 09:33:15Z",
             "actor": "operator",
             "action": "сторонняя запись",
             "detail": "sentinel",
@@ -265,17 +265,17 @@
       },
       "after": {
         "origin_text": null,
-        "origin_head": "bd0c0ad641ea71d6edb40de2d780b44f160d5870",
-        "origin_history": "bd0c0ad641ea71d6edb40de2d780b44f160d5870 Reviewer probe <probe@example.invalid> initial\n",
+        "origin_head": "f4fb938125e3056821f608ae5669057184a611ac",
+        "origin_history": "f4fb938125e3056821f608ae5669057184a611ac Reviewer probe <probe@example.invalid> initial\n",
         "work_text": "## Бэклог\n\n| Ключ | П | Состояние |\n|---|---|---|\n| AKEY | 2 | alpha |\n",
-        "work_head": "bd0c0ad641ea71d6edb40de2d780b44f160d5870",
+        "work_head": "f4fb938125e3056821f608ae5669057184a611ac",
         "pending": {},
         "journal": [
           {
             "id": 1,
             "task_id": null,
             "target": "artel",
-            "ts": "2026-12-19 09:26:20Z",
+            "ts": "2026-12-19 09:33:15Z",
             "actor": "operator",
             "action": "сторонняя запись",
             "detail": "sentinel",
@@ -284,7 +284,7 @@
         ]
       },
       "outcome": {
-        "exit": "docs/backlog.md не прочитан в полученной ревизии bd0c0ad641ea71d6edb40de2d780b44f160d5870",
+        "exit": "docs/backlog.md не прочитан в полученной ревизии f4fb938125e3056821f608ae5669057184a611ac",
         "output": ""
       },
       "inner": {},
@@ -346,7 +346,7 @@
           "nested": false,
           "argv": [
             "show",
-            "bd0c0ad641ea71d6edb40de2d780b44f160d5870:docs/backlog.md"
+            "f4fb938125e3056821f608ae5669057184a611ac:docs/backlog.md"
           ],
           "returncode": 128
         }
@@ -358,10 +358,10 @@
       "flush": true,
       "before": {
         "origin_text": null,
-        "origin_head": "31938f12a9b8f084fc72a7099369c039f16a321f",
-        "origin_history": "31938f12a9b8f084fc72a7099369c039f16a321f Reviewer probe <probe@example.invalid> initial\n",
+        "origin_head": "0131f116e2ea4c5ecd9e7edfc0222ec787edb45a",
+        "origin_history": "0131f116e2ea4c5ecd9e7edfc0222ec787edb45a Reviewer probe <probe@example.invalid> initial\n",
         "work_text": "## Бэклог\n\n| Ключ | П | Состояние |\n|---|---|---|\n| AKEY | 2 | alpha |\n",
-        "work_head": "31938f12a9b8f084fc72a7099369c039f16a321f",
+        "work_head": "0131f116e2ea4c5ecd9e7edfc0222ec787edb45a",
         "pending": {
           "1900000000000-probe.json": "{\"kind\": \"set-priority\", \"key\": \"AKEY\", \"text\": \"2\"}"
         },
@@ -370,7 +370,7 @@
             "id": 1,
             "task_id": null,
             "target": "artel",
-            "ts": "2026-12-19 09:26:21Z",
+            "ts": "2026-12-19 09:33:16Z",
             "actor": "operator",
             "action": "сторонняя запись",
             "detail": "sentinel",
@@ -380,10 +380,10 @@
       },
       "after": {
         "origin_text": null,
-        "origin_head": "31938f12a9b8f084fc72a7099369c039f16a321f",
-        "origin_history": "31938f12a9b8f084fc72a7099369c039f16a321f Reviewer probe <probe@example.invalid> initial\n",
+        "origin_head": "0131f116e2ea4c5ecd9e7edfc0222ec787edb45a",
+        "origin_history": "0131f116e2ea4c5ecd9e7edfc0222ec787edb45a Reviewer probe <probe@example.invalid> initial\n",
         "work_text": "## Бэклог\n\n| Ключ | П | Состояние |\n|---|---|---|\n| AKEY | 2 | alpha |\n",
-        "work_head": "31938f12a9b8f084fc72a7099369c039f16a321f",
+        "work_head": "0131f116e2ea4c5ecd9e7edfc0222ec787edb45a",
         "pending": {
           "1900000000000-probe.json": "{\"kind\": \"set-priority\", \"key\": \"AKEY\", \"text\": \"2\"}"
         },
@@ -392,7 +392,7 @@
             "id": 1,
             "task_id": null,
             "target": "artel",
-            "ts": "2026-12-19 09:26:21Z",
+            "ts": "2026-12-19 09:33:16Z",
             "actor": "operator",
             "action": "сторонняя запись",
             "detail": "sentinel",
@@ -402,7 +402,7 @@
       },
       "outcome": {
         "exit": 0,
-        "output": "удержанная запись не отправлена: docs/backlog.md не прочитан в полученной ревизии 31938f12a9b8f084fc72a7099369c039f16a321f\n"
+        "output": "удержанная запись не отправлена: docs/backlog.md не прочитан в полученной ревизии 0131f116e2ea4c5ecd9e7edfc0222ec787edb45a\n"
       },
       "inner": {},
       "events": [
@@ -450,7 +450,7 @@
           "nested": false,
           "argv": [
             "show",
-            "31938f12a9b8f084fc72a7099369c039f16a321f:docs/backlog.md"
+            "0131f116e2ea4c5ecd9e7edfc0222ec787edb45a:docs/backlog.md"
           ],
           "returncode": 128
         },
@@ -469,7 +469,7 @@
           "nested": false,
           "argv": [
             "show",
-            "31938f12a9b8f084fc72a7099369c039f16a321f:docs/backlog.md"
+            "0131f116e2ea4c5ecd9e7edfc0222ec787edb45a:docs/backlog.md"
           ],
           "returncode": 128
         }
@@ -481,17 +481,17 @@
       "flush": false,
       "before": {
         "origin_text": "## Бэклог\n\n| Ключ | П | Состояние |\n|---|---|---|\n| AKEY | 1 | alpha |\n",
-        "origin_head": "8940b54292855b4df20d3c3f45430c078c46684d",
-        "origin_history": "8940b54292855b4df20d3c3f45430c078c46684d Reviewer probe <probe@example.invalid> initial\n",
+        "origin_head": "80a9951fb0f8e6013fcc888495a7e3d8597a0dcc",
+        "origin_history": "80a9951fb0f8e6013fcc888495a7e3d8597a0dcc Reviewer probe <probe@example.invalid> initial\n",
         "work_text": "## Бэклог\n\n| Ключ | П | Состояние |\n|---|---|---|\n| AKEY | 1 | alpha |\n",
-        "work_head": "8940b54292855b4df20d3c3f45430c078c46684d",
+        "work_head": "80a9951fb0f8e6013fcc888495a7e3d8597a0dcc",
         "pending": {},
         "journal": [
           {
             "id": 1,
             "task_id": null,
             "target": "artel",
-            "ts": "2026-12-19 09:26:22Z",
+            "ts": "2026-12-19 09:33:17Z",
             "actor": "operator",
             "action": "сторонняя запись",
             "detail": "sentinel",
@@ -501,19 +501,19 @@
       },
       "after": {
         "origin_text": "## Бэклог\n\n| Ключ | П | Состояние |\n|---|---|---|\n| AKEY | 2 | alpha |\n",
-        "origin_head": "a1ea35f0c1a81da0a2bea7c423d4a3b09a136a91",
-        "origin_history": "a1ea35f0c1a81da0a2bea7c423d4a3b09a136a91 Artel Operator Note <operator-note@artel.invalid> оператор: бэклог — приоритет: 2\n8940b54292855b4df20d3c3f45430c078c46684d Reviewer probe <probe@example.invalid> initial\n",
+        "origin_head": "3099c8064be03fe7da7d57da7b75c89ea50752b5",
+        "origin_history": "3099c8064be03fe7da7d57da7b75c89ea50752b5 Artel Operator Note <operator-note@artel.invalid> оператор: бэклог — приоритет: 2\n80a9951fb0f8e6013fcc888495a7e3d8597a0dcc Reviewer probe <probe@example.invalid> initial\n",
         "work_text": "## Бэклог\n\n| Ключ | П | Состояние |\n|---|---|---|\n| AKEY | 2 | alpha |\n",
-        "work_head": "a1ea35f0c1a81da0a2bea7c423d4a3b09a136a91",
+        "work_head": "3099c8064be03fe7da7d57da7b75c89ea50752b5",
         "pending": {
-          "1797672383991-0408eb69.json": "{\"kind\": \"set-priority\", \"key\": \"AKEY\", \"text\": \"2\"}"
+          "1797672798933-e1749c0b.json": "{\"kind\": \"set-priority\", \"key\": \"AKEY\", \"text\": \"2\"}"
         },
         "journal": [
           {
             "id": 1,
             "task_id": null,
             "target": "artel",
-            "ts": "2026-12-19 09:26:22Z",
+            "ts": "2026-12-19 09:33:17Z",
             "actor": "operator",
             "action": "сторонняя запись",
             "detail": "sentinel",
@@ -523,17 +523,17 @@
             "id": 2,
             "task_id": null,
             "target": "artel",
-            "ts": "2026-12-19 09:26:24Z",
+            "ts": "2026-12-19 09:33:19Z",
             "actor": "operator",
-            "action": "заметка: бэклог a1ea35f0c1a81da0a2bea7c423d4a3b09a136a91",
+            "action": "заметка: бэклог 3099c8064be03fe7da7d57da7b75c89ea50752b5",
             "detail": "",
-            "session_id": "ppid-19510"
+            "session_id": "ppid-39553"
           }
         ]
       },
       "outcome": {
         "exit": 0,
-        "output": "заметка (бэклог) отправлена в origin/main: a1ea35f0c1a81da0a2bea7c423d4a3b09a136a91\n"
+        "output": "заметка (бэклог) отправлена в origin/main: 3099c8064be03fe7da7d57da7b75c89ea50752b5\n"
       },
       "inner": {
         "exit": "не удалось отправить заметку в origin — коммит удержан (.artel/notes-pending/), повтори note позже либо note --flush",
@@ -597,7 +597,7 @@
           "nested": false,
           "argv": [
             "show",
-            "8940b54292855b4df20d3c3f45430c078c46684d:docs/backlog.md"
+            "80a9951fb0f8e6013fcc888495a7e3d8597a0dcc:docs/backlog.md"
           ],
           "returncode": 0
         },
@@ -658,7 +658,7 @@
           "nested": true,
           "argv": [
             "show",
-            "8940b54292855b4df20d3c3f45430c078c46684d:docs/backlog.md"
+            "80a9951fb0f8e6013fcc888495a7e3d8597a0dcc:docs/backlog.md"
           ],
           "returncode": 0
         },
@@ -749,7 +749,7 @@
           "nested": true,
           "argv": [
             "show",
-            "8940b54292855b4df20d3c3f45430c078c46684d:docs/backlog.md"
+            "80a9951fb0f8e6013fcc888495a7e3d8597a0dcc:docs/backlog.md"
           ],
           "returncode": 0
         },
@@ -840,7 +840,7 @@
           "nested": true,
           "argv": [
             "show",
-            "8940b54292855b4df20d3c3f45430c078c46684d:docs/backlog.md"
+            "80a9951fb0f8e6013fcc888495a7e3d8597a0dcc:docs/backlog.md"
           ],
           "returncode": 0
         },
@@ -939,7 +939,7 @@
           "nested": false,
           "argv": [
             "show",
-            "8940b54292855b4df20d3c3f45430c078c46684d:docs/backlog.md"
+            "80a9951fb0f8e6013fcc888495a7e3d8597a0dcc:docs/backlog.md"
           ],
           "returncode": 0
         },
