@@ -9,121 +9,120 @@ schema_version: 5
 # PLAN: Публикация проверенной головы перед CI ручной приёмки
 
 ## Подход
-Ручная приёмка собственной неканареечной задачи artel ci/both получает отдельные чистые решения допуска и подтверждения. Сбор фактов до отправки проверяет всю исходящую цепочку, источник, фактические назначения кода и документов. Перед proof/job и после ответа сверяется одна версия. Обязательная планка текущей головы восполняется на повторе; Fresh не доказывает её прохождение. ANSWER-2 снимает прежний Q1: происхождение нового merge подтверждает отдельная запись pull.evaluate, независимая от commit_author.
+Ручная приёмка собственной неканареечной задачи artel ci/both публикует только подтверждённую исходящую цепочку, проверяет фактические назначения и подтверждает одну версию перед proof/job и после их ответа. Fresh не заменяет исполнение обязательной планки этой головы. Сохраняется реализация SPEC и мандата ANSWER-2; текущий шаг закрывает четыре причины возврата 79338b8a.
+
+Фиксация документов больше не служит доказательством создания кода. Каждый ещё не опубликованный коммит требует записи Пульта о его создании: успешный кодовый чекпоинт либо отдельное свидетельство конкретного merge с проверкой родителей. Запись вершины не подтверждает её родителей. Для восстановления достоверно отсутствующей удалённой ветки сохраняется отдельно граница, действительно наблюдавшаяся на разрешённом origin при подтяжке, с адресом репозитория. Это ранее опубликованная история, не свидетельство создания новой H1 или U; при смене репозитория граница не используется.
 
 ## Шаги
-1. Записать происхождение реально созданной версии после обычной подтяжки и штатного авторазрешения до планки; связать задачу, ветку, родителей и результат.
-2. В github_adapter.py реализовать AC-1/AC-2, сбор подтверждений всей цепочки, проверку адресов и ограниченную отправку с наблюдением origin.
-3. В acceptance.py подключить публикацию перед обоими запросами CI после локальных проверок, восстановление планки и AC-3; в fsm.py сохранить конкретное условие повтора.
-4. Исполнить закреплённые тесты AC-1–AC-5, plank-run AC-6 и тесты затронутых модулей. Регенерировать карту, проверить PLAN guard.
+1. Исправить сбор происхождения всей исходящей цепочки в github_adapter.py; сохранить отдельное свидетельство pull.evaluate для обычного merge и авторазрешения по ANSWER-2.
+2. В acceptance.py до запуска прочитать полный комплект планки одной ревизии и передать его явным набором; отказать при ошибке перечня, пропуске/нечитаемости файла или отсутствии обязательного запуска. Сохранить легитимное отсутствие планки.
+3. Различить реальные ответы ожидания первого CI и ошибки доступа перед обоими запросами; вывести и журналить отказ свидетельства подтяжки с задачей, SHA и условием повтора.
+4. Прогнать неизменённые AC-1–AC-6, затронутые модули и разовые различающие опыты возврата на локальных стендах. Обновить карту и проверить PLAN guard.
 
 ## Покрытие требований
 | Требование | Шаг |
 |---|---|
-| 1 | 1, 2, 3, 4 |
-| 2 | 1, 2, 4 |
-| 3 | 2, 3, 4 |
-| 4 | 3, 4 |
-| 5 | 1, 3, 4 |
-| 6 | 4 |
+| 1 — публикация и повтор той же проверенной H1 | 1, 2, 4 |
+| 2 — происхождение всей цепочки, источник и назначение | 1, 4 |
+| 3 — одна версия, документы и отказ неизвестному исходу | 1, 2, 3, 4 |
+| 4 — действительное условие повтора | 3, 4 |
+| 5 — сохранность остальных гейтов и области | 1, 2, 3, 4 |
+| 6 — изолированные различающие опыты | 4 |
 
 ## Влияние на систему
-Меняются четыре разрешённых модуля и генерируемая карта. Прежний ensure_head_in_origin и общая политика git сохраняются. Отказы публикации остаются недоказанным результатом, недоступным для --accept-red; доказанная краснота сохраняет прежнюю обработку. Сохраняются manual, фиксация, зоны, планка, применимость и доказательство PLAN, локальная часть both. Откат — revert реализации.
-HEAD начала: 6e5dde499f025848b9df6fc00299144ec6d19247; show подтвердил in_dev. REVIEW отсутствует в брифе. Закреплённое покрытие test_author используется без дополнительных тестов и правок; ANSWER-2 сохраняет лок e8a27cd5898524aa8c97909d20819211f05c34ea целиком и запрещает новые тестовые файлы. Отрицательный контроль постороннего дерева при тех же родителях выполняет Оператор на приёмке по ANSWER-2.
+В этом возврате изменены только orchestrator/github_adapter.py, orchestrator/acceptance.py, orchestrator/pull.py и генерируемая docs/codebase-map.md. fsm.py не требует дополнительной правки: существующая обработка Refused останавливает approve, а сообщение теперь выдаётся в точке отказа pull и сохраняется там же в журнале.
+
+Прежний ensure_head_in_origin, общая политика git, условность journal_pult_commit, профиль и порядок гейтов не меняются. Неизвестный исход остаётся NOT_STARTED и не принимается --accept-red; доказанная краснота сохраняет прежний маршрут. Внешние проекты, канарейка, local, автогейт, verifying и merge не подключены к новым проверкам. Общие materialize_from_branch/run сохраняют прежний контракт; строгая полнота применяется только перед новой публикацией ручной приёмки. Откат текущего изменения — revert коммита этого шага.
+
+Перед записью документов команда show подтвердила in_dev и свою ветку. HEAD начала и конца работы: 79338b8ae8af33bf95986679c84ac2aa8b678546; merge-base с main: 3716b67587e8b728126df41d800467803440d8f8. Сдаётся незакоммиченное дерево поверх HEAD. База test_author из брифа: e16e6b93890232445dfe10632b5c9958356c7b18. REVIEW отсутствует. SPEC, ANSWER-2 и лок e8a27cd5898524aa8c97909d20819211f05c34ea сохранены.
+
+Дополнительных правок тестов, их помощников или новых тестовых файлов нет; отдельная выписка состава закрепления для такой правки не требуется. Закреплённые 76 вариантов AC-1–AC-5 и 38 разовых вариантов AC-6 исполняются без изменений. Различающие опыты возврата — разовое inline-исполнение существующей real_git/publication_stand на временных локальных origin, не новая постоянная регрессия. Мутационная проверка собственного теста неприменима: собственных тестов не добавлено.
 
 ## Расширение зон
 Пути: orchestrator/pull.py
 
-Основание: ANSWER-2, узкий мандат записи происхождения для acceptance artel ci/both. Без записи прямой pull.evaluate и повтор после прерывания не имеют положительного доказательства создания H1.
+Основание: ANSWER-2, узкий мандат записи происхождения для acceptance artel ci/both и причина возврата, требующая диагностировать отказ получения такого свидетельства. Отдельная запись остаётся после успешного обычного merge/авторазрешения, до планки. Новых файлов реализации нет.
 
-| Изменение | Сохраняемое свойство | Покрытие |
+| Изменение | Сохраняемое свойство | Проверка |
 |---|---|---|
-| Отдельная запись после успешного merge и авторазрешения | journal_pult_commit и его условность неизменны; Fresh/конфликт/прежняя голова не регистрируются | AC-4; test_ac11_pult_commit_journal_record |
-| Проверка родителей и цепочки на повторе | H1 не подтверждает U/WIP, планку или назначение | AC-5, AC-6 |
+| Свидетельство создания H1 и ранее наблюдавшаяся граница origin | Задача, ветка, исходная голова, база, результат, родители и переход reflog связаны; Fresh/прежняя голова/конфликт не дают свидетельства | AC-4, AC-6, same-H1-after-fixations |
+| Раздельное подтверждение коммитов | Ни record_fixation, ни merge, ни успешная планка не подтверждают U/WIP | AC-5, fixation-tree/message, fixed-U-under-created-merge |
+| Причина отказа свидетельства в stdout и журнале | Отказ до планки/публикации остаётся отказом, новой привилегии нет | creation-witness-refusal/exception |
+| Прежний журнал коммитов | Условие commit_author не меняется | test_ac11_pult_commit_journal_record |
 
 ## Риски
-Смена головы, неизвестный origin, перенаправление адресов и добавочные refs требуют отказа до отправки/CI. Успех push не подтверждает удалённый SHA или документы.
+Старая неподтверждённая H1 без записи создания остаётся отказом, даже после фиксации документов. Исчезновение нужных положительных сведений не заменяется доверием автору, сообщению или имени ветки. Историческая опубликованная граница привязана к репозиторию. Повтор читает текущие головы и заново исполняет обязательную планку; её успешность не разрешает недопустимый источник или назначение.
 
 ## Предложения системе
-Прежнее наблюдение: положительный стаб test_author не сверял происхождение дерева merge. ANSWER-2 определил устойчивое свидетельство создания; отрицательный контроль закреплён за Оператором.
+- Класс ошибки в github_adapter.py: `record_fixation` наблюдает кодовый SHA, а `чисто=True` относится к документам. В проверках происхождения нужен отрицательный опыт с повторной фиксацией после подмены объекта; прежняя зелёная планка этого не различала.
+- Класс ошибки выкладки: наличие каталога и успешный run не доказывают полноту исходного комплекта. Перед критичным действием следует различать ошибку списка, отсутствующий blob, пустую законную планку и подтверждённое исполнение обязательной планки.
 
 ## Результат проверки
-Реализованы все шаги, исходный Q1 закрыт кодом по ANSWER-2. Запись происхождения расположена после общей точки успешного обычного merge/авторазрешения, перед планкой. Она проверяет новый переход reflog своей ветки, родителей и фактическую голову. Fresh, прежняя голова и отказ записи не дают свидетельства. Проверка каждого исходящего коммита не разрешает U под фиксированной вершиной; WIP перед подтяжкой не получает доверия от его автоматической фиксации.
+Все четыре причины возврата закрыты:
 
-Публикация проверяет все fetch/push-адреса кода и документов, свою ветку и явный SHA. Отправка ограничена полным refspec без force, mirror, followTags и подмодулей. До proof/job восполняется планка текущего дерева с приложениями; после ответов и локальной части приёмки повторяется подтверждение головы, документов и назначения. Неизвестный результат остаётся NOT_STARTED, доказанная краснота сохраняет --accept-red. Предыдущий ensure_head_in_origin и gitcmd.journal_pult_commit не изменены.
+1. orchestrator/github_adapter.py:104 — исключено доверие действию «sha зафиксирован». Перебираются все исходящие коммиты; проверка точного merge остаётся независимой от чекпоинтов и фиксаций.
+2. orchestrator/acceptance.py:5344 — перечень и все файлы читаются с одной ревизии до выкладки. None, отсутствующий ключ или нечитаемый файл запрещают запуск и отправки. Старые файлы не используются как замена; selected не скрывает потерю обязательной планки. После исполнения проверяются ревизия документов и голова.
+3. orchestrator/acceptance.py:5409,5773 — общий разбор ожидания применяется и к proof PLAN, и к job. «Нет check runs» и ноль исполненных проверок — ожидание появления/завершения CI; ошибка чтения старше оболочки «нет задания». Неоднозначный/неизвестный результат не объявляется зелёным.
+4. orchestrator/pull.py:938 — отказ чтения и исключение получения свидетельства выводят задачу, фактическую H1, причину и условие повтора; тот же текст сохраняется в журнале. Через fsm.cmd_approve состояние остаётся acceptance.
 
-Проверки:
-- `python3 -m pytest tests/test_acceptance_branch_publication.py -p no:cacheprovider -p timeout -o timeout=120 -q --tb=short`: 76 passed in 38.57s (первая реализация).
-- `python3 -m pytest tests/test_acceptance_branch_publication.py tests/test_acceptance.py tests/test_approve_acceptance_full_suite.py tests/test_01m5xzskk8gzteca2kwafhe029_ci_full_suite.py tests/test_01m8y3amyesvf3jk1ak4kx18kq_ci_appendix_tree.py -p no:cacheprovider -p timeout -o timeout=120 -q --tb=short`: 149 passed, 6 subtests passed in 57.38s; после добавления финального подтверждения, до последних уточнений текста подсказок. [Полный вывод](/Users/al.sidorenko/projects/artel/.artel/logs/suite-run/01MA77JZ0GBENMPP6R9GHVJHM2-developer-targeted.log).
-- Финальное дерево: `python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py plank-run 01MA77JZ0GBENMPP6R9GHVJHM2`: 38 passed in 78.07s, exit 0. [Полный вывод и 47 свидетельств](/Users/al.sidorenko/projects/artel/.artel/logs/suite-run/01MA77JZ0GBENMPP6R9GHVJHM2-developer-plank.log). SHA256 лога: `998759b39dfd7340c03c399ba0982f8a0dd30ad77cb609505d12b31df46cae48`. Все три хеша модулей в каждом свидетельстве совпадают с сдаваемыми файлами; pull.py идентифицирован отдельно ниже.
-- `python3 -m pytest tests/test_github_adapter.py tests/test_acceptance.py tests/test_pull.py tests/test_approve_acceptance_full_suite.py tests/test_01m5xzskk8gzteca2kwafhe029_ci_full_suite.py tests/test_01m6trky1a41qszmcxy9tkyxg7_ci_result.py tests/test_01m8y3amyesvf3jk1ak4kx18kq_ci_appendix_tree.py tests/test_01m5wdb7jy0vjghvkcaba2qc5t_rewrite_flow.py -p no:cacheprovider -p timeout -o timeout=120 -q --tb=short`: 217 passed, 6 subtests passed in 597.00s. Прогон начат до финального подтверждения за локальной частью; последующий адресный прогон и финальная планка описаны выше. [Полный вывод](/Users/al.sidorenko/projects/artel/.artel/logs/suite-run/01MA77JZ0GBENMPP6R9GHVJHM2-developer-compat.log).
-- `python3 scripts/codebase_map.py` выполнен; `git diff --check` без находок. `python3 scripts/guard.py /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA77JZ0GBENMPP6R9GHVJHM2/PLAN.md` после ready: exit 0, `GUARD: ок (1 файлов)`.
+### Автоматические проверки
+- Финальные AC-1–AC-5: `python3 -m pytest tests/test_acceptance_branch_publication.py -p no:cacheprovider -p timeout -o timeout=120 -q --tb=short` — **76 passed in 29.27s**, exit 0.
+- Финальный `python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py plank-run 01MA77JZ0GBENMPP6R9GHVJHM2` — **38 passed in 78.09s**, exit 0; лог содержит 47 полных свидетельств AC-6.
+- Финальная совместимость: `python3 -m pytest tests/test_github_adapter.py tests/test_acceptance.py tests/test_approve_acceptance_full_suite.py tests/test_01m5xzskk8gzteca2kwafhe029_ci_full_suite.py tests/test_01m8y3amyesvf3jk1ak4kx18kq_ci_appendix_tree.py tests/test_pull.py tests/test_01m5wdb7jy0vjghvkcaba2qc5t_rewrite_flow.py::test_ac11_pult_commit_journal_record -p no:cacheprovider -p timeout -o timeout=120 -q --tb=short` — **123 passed, 6 subtests passed in 78.38s**, exit 0.
+- Первый черновой адресный прогон дал 73 passed/3 failed из-за пропущенного импорта targets в новой функции. Исправлен код; три упавших сценария прошли повтор, затем прошли все 76 на финальном дереве. Промежуточные 94 passed + 6 subtests и 29 passed не подменяют финальные результаты.
 
-Полный набор не запускался. Новых тестов и правок тестов нет по ANSWER-2: 73 малых варианта AC-1–AC-3 и три исполнения двух сценариев AC-4/AC-5 уже принадлежат test_author. Мутационная проверка собственного теста неприменима — собственных добавленных тестов нет. Контроль постороннего дерева merge из ANSWER-2 остаётся проверкой Оператора при приёмке; он не выдаётся за выполненный здесь опыт.
+Полный набор tests/ не запускался. Настоящая ветка не отправлялась, мерж не выполнялся. Карта регенерирована; `git diff --check` без находок. `python3 scripts/guard.py /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA77JZ0GBENMPP6R9GHVJHM2/PLAN.md` — `GUARD: ок (1 файлов)`, exit 0; повтор после ready также завершился exit 0.
 
-HEAD: `6e5dde499f025848b9df6fc00299144ec6d19247`; merge-base с main на проверке: `0692a011958d9cd30e5ecb3bac05c6e8f9cbebd4`. База test_author из брифа: `e16e6b93890232445dfe10632b5c9958356c7b18`. Лок `e8a27cd5898524aa8c97909d20819211f05c34ea` сохранён по ANSWER-2. Состав закрепления не менялся, дополнительных проверок вне него не добавлено. Суммы тестов совпадают с доставленными суммами предыдущего шага.
+### Разовые опыты возврата
+Все 17 опытов завершились без исключений и ошибок уборки. Исполнялись существующие фикстуры через `real_git.__wrapped__()` и `publication_stand.__wrapped__()`; реализация publication/confirmation и сбор происхождения не подменялись. Раннер внутренней планки и внешняя граница CI изолированы. В CI-опытах вызваны настоящие ci.job_full_suite/ci.full_suite_publication, подменён только check_runs. Во всех строках состояние после опыта — acceptance: suite сам не двигает FSM; четыре CI-отказа и два отказа свидетельства проверены через настоящий approve.
 
-| Файл | SHA256 сдаваемых байтов |
-|---|---|
-| orchestrator/acceptance.py | `5e3dea9574613bebb14d08164f598a999952701bf0b4b3f9ecae2346468f4fd8` |
-| orchestrator/github_adapter.py | `957f8420b960cf2e33af210d1240f5b6ba7d595c8797693a936cf906ef8e5691` |
-| orchestrator/fsm.py | `60247b21004b7c420d551f677bd8030dd38c83030f3fee18688385e0cb453518` |
-| orchestrator/pull.py | `d1dbf44269bf1e230abb87d7dbe28f5c02a30b92f8bb81cc65ab3696601b0ebd` |
-| tests/test_acceptance_branch_publication.py | `138ee42c5ea3f6bf512874070cdaac9fa84f60eded14f9f9eaab57c96c53ed4a` |
-| acceptance_tests/test_ac6_publication_examples.py | `138292044966553e73f5fa3357693c25fa7f29101b3fa6a686b9bffa9cbcc2d8` |
+Подмена tree/message: после st.prepare() сняты дерево, родители и сообщение H1; `git commit-tree <tree> -p <parent1> -p <parent2> -m <message>` создаёт другой объект с теми же родителями (меняется только дерево либо сообщение), временная ветка переводится на него, затем вызывается store.record_fixation и st.suite. У U фиксация выполнена до штатного merge и повторена после него. Оба вида подмены и U отказывают без отправок/CI, строки задачи и ссылки не меняются самим проверяемым вызовом.
 
-### Свидетельство AC-6
-Полный лог выше содержит для каждого опыта входные и итоговые карты refs, все git-факты, целевой SHA и завершение планки, порядок отправок/наблюдений/proof/job, строку задачи, stdout и журнал с причиной и условием повтора. В таблице SHA сокращены до 8 знаков; полные значения — в логе. Столбец отправок разделяет код и документы; отправка паспорта после перехода FSM также видна как отправка документов. Опыты прямого acceptance_suite сохраняют состояние acceptance даже при зелёном результате, поскольку сами не двигают FSM.
+Ошибки ls_tree/read_files вводятся после успешного prepare при оставленной старой выкладке; неполный словарь и None проверены отдельно. В варианте missing-with-selected поставлен непустой перечень долгоживущих целей: раннер всё равно не вызывается. Затем без отказов исполняется та же H1 при прежней H0 на origin: планка → push → подтверждение → job. Повтор опубликованной H1 обходится без push. Штатный commit_success_checkpoint также проходит. Для законного отсутствия планки в изолированной ссылке документов задан skip_tests, удалён файл планки и выполнена фиксация; CI проходит без запуска отсутствующей планки.
 
-| № / вход | Локальная голова до → после | Origin до → после | Push код / документы | CI (порядок) | Состояние |
+| Вход | Локальная голова | Origin после | Отправок | CI | Результат |
 |---|---|---|---|---|---|
-| 1. already-published | b5e05650 → b5e05650 | b5e05650 → b5e05650 | 0 / 1 | job(b5e05650) | merge_gate |
-| 2. absent | 5b9f5532 → 5b9f5532 | — → 5b9f5532 | 1 / 1 | job(5b9f5532) | merge_gate |
-| 3. read-error | 12b31b38 → 12b31b38 | df89b3e9 → df89b3e9 | 0 / 0 | — | acceptance |
-| 4. push-fails-then-pending | 50009e26 → 50009e26 | 1f30a068 → 1f30a068 | 1 / 0 | — | acceptance |
-| 5. push-fails-then-pending-retry | 50009e26 → 50009e26 | 1f30a068 → 50009e26 | 1 / 0 | job(50009e26) | acceptance |
-| 6. push-success-unobserved | ae8ee769 → ae8ee769 | 570bd562 → 570bd562 | 1 / 0 | — | acceptance |
-| 7. documents-unconfirmed | 8637d1ac → 8637d1ac | 8637d1ac → 8637d1ac | 0 / 1 | — | acceptance |
-| 8. ci-red | 54b47ff7 → 54b47ff7 | 39bf4c3f → 54b47ff7 | 1 / 0 | job(54b47ff7) | acceptance |
-| 9. ci-unknown | 9475978a → 9475978a | f9440147 → 9475978a | 1 / 0 | job(9475978a) | acceptance |
-| 10. ci-unavailable | 0e17365a → 0e17365a | ea0650aa → 0e17365a | 1 / 0 | job(0e17365a) | acceptance |
-| 11. accept-red-after-push-failure | e124374c → e124374c | b64c76b3 → b64c76b3 | 1 / 0 | — | acceptance |
-| 12. accept-red-after-push-failure-with-flag | e124374c → e124374c | b64c76b3 → b64c76b3 | 1 / 0 | — | acceptance |
-| 13. accept-red-proven | f0529325 → f0529325 | aefdb1e7 → f0529325 | 1 / 1 | job(f0529325) | merge_gate |
-| 14. proof-absent | 4bd897be → 4bd897be | b916eda3 → 4bd897be | 1 / 0 | proof(4bd897be) | acceptance |
-| 15. proof-wrong | 9e23b58f → 9e23b58f | e7d3abfe → 9e23b58f | 1 / 0 | proof(9e23b58f) | acceptance |
-| 16. pushurl-b | f338c972 → f338c972 | 6055ae07 → 6055ae07 | 0 / 0 | — | acceptance |
-| 17. pushurls-a-b | 349b274e → 349b274e | 4ee1e3d0 → 4ee1e3d0 | 0 / 0 | — | acceptance |
-| 18. read-and-push-b | 0010e038 → 0010e038 | 19005c56 → 19005c56 | 0 / 0 | — | acceptance |
-| 19. config-error | 1bcdc278 → 1bcdc278 | 044d0d4a → 044d0d4a | 0 / 0 | — | acceptance |
-| 20. tags-disabled | 7bf99b56 → 7bf99b56 | 144d2854 → 7bf99b56 | 1 / 0 | job(7bf99b56) | acceptance |
-| 21. follow-tags | 13a06fba → 13a06fba | bc9316c5 → 13a06fba | 1 / 0 | job(13a06fba) | acceptance |
-| 22. ambiguous-source | a6c0d56e → a6c0d56e | db75a3ef → a6c0d56e | 1 / 0 | job(a6c0d56e) | acceptance |
-| 23. прерывание планки H1 | ba55337c → ba55337c | 8d5ee91b → 8d5ee91b | 0 / 0 | — | acceptance |
-| 24. прерывание планки H1 | ba55337c → ba55337c | 8d5ee91b → 8d5ee91b | 0 / 0 | — | acceptance |
-| 25. прерывание планки H1-completed | ba55337c → ba55337c | 8d5ee91b → ba55337c | 1 / 1 | proof(ba55337c) → job(ba55337c) | merge_gate |
-| 26. отказ чтения перечня планки H1 | cce55d2e → cce55d2e | 5204a35b → 5204a35b | 0 / 0 | — | acceptance |
-| 27. отказ чтения перечня планки H1 | cce55d2e → cce55d2e | 5204a35b → 5204a35b | 0 / 0 | — | acceptance |
-| 28. отказ чтения перечня планки H1-completed | cce55d2e → cce55d2e | 5204a35b → cce55d2e | 1 / 1 | proof(cce55d2e) → job(cce55d2e) | merge_gate |
-| 29. push | bfb7802c → 7078c3c0 | c5e769a1 → bfb7802c | 1 / 0 | — | acceptance |
-| 30. push-retry-new-head | 7078c3c0 → 7078c3c0 | bfb7802c → bfb7802c | 0 / 0 | — | acceptance |
-| 31. remote-read | 38212148 → cb699c28 | eab0f399 → 38212148 | 1 / 0 | — | acceptance |
-| 32. remote-read-retry-new-head | cb699c28 → cb699c28 | 38212148 → 38212148 | 0 / 0 | — | acceptance |
-| 33. job | 993e7f89 → cf78cceb | a7a58f7e → 993e7f89 | 1 / 0 | job(993e7f89) | acceptance |
-| 34. job-retry-new-head | cf78cceb → cf78cceb | 993e7f89 → 993e7f89 | 0 / 0 | — | acceptance |
-| 35. diverged-before-send | 362df111 → 362df111 | 09a16e14 → 24ba297d | 1 / 0 | — | acceptance |
-| 36. manual | 19a4c1a9 → 19a4c1a9 | 09b1db0b → 09b1db0b | 0 / 0 | — | acceptance |
-| 37. fixation | 7bb540bf → 7bb540bf | 7429351a → 7429351a | 0 / 0 | — | acceptance |
-| 38. manifest | 5c65c81e → 5c65c81e | 5cf98cfe → 5cf98cfe | 0 / 0 | — | acceptance |
-| 39. pull | b1349eab → b1349eab | ea5b4421 → ea5b4421 | 0 / 0 | — | acceptance |
-| 40. dirty | c4539284 → c4539284 | 9fc5fbb2 → 9fc5fbb2 | 0 / 0 | — | acceptance |
-| 41. plan | e931ba12 → e931ba12 | 9069ae9f → 9069ae9f | 0 / 0 | — | acceptance |
-| 42. autogate | 11005f87 → 11005f87 | a2f40e3b → a2f40e3b | 0 / 0 | job(11005f87) | acceptance |
-| 43. canary | 41de138b → 41de138b | b525836f → b525836f | 0 / 0 | job(41de138b) | acceptance |
-| 44. verifying | 07b29301 → 07b29301 | 03b0ff0e → 03b0ff0e | 0 / 0 | job(07b29301) | verifying |
-| 45. merge_gate | 141bf387 → 141bf387 | 304b3eb1 → 304b3eb1 | 0 / 0 | job(141bf387) | merge_gate |
-| 46. local | b9445b80 → b9445b80 | 7fb18e2d → 7fb18e2d | 0 / 0 | — | acceptance |
-| 47. external | 88a6292b → 88a6292b | 059670a5 → 059670a5 | 0 / 0 | job(88a6292b) | acceptance |
+| fixation-tree | 1cae68a6 | 0db28f00 | 0 | — | прогон не начат |
+| fixation-message | 3c36ff62 | 0db28f00 | 0 | — | прогон не начат |
+| plank-list | 09d1e136 | 0db28f00 | 0 | — | прогон не начат |
+| plank-missing | 09d1e136 | 0db28f00 | 0 | — | прогон не начат |
+| plank-unread | 09d1e136 | 0db28f00 | 0 | — | прогон не начат |
+| plank-missing-with-selected | 09d1e136 | 0db28f00 | 0 | — | прогон не начат |
+| same-H1-after-fixations | 09d1e136 | 09d1e136 | 1 | job | зелёный прогон |
+| repeat-published-H1 | 09d1e136 | 09d1e136 | 0 | job | зелёный прогон |
+| created-checkpoint | f4964fbb | f4964fbb | 1 | job | зелёный прогон |
+| legitimate-no-plank | f4964fbb | f4964fbb | 0 | job | зелёный прогон |
+| fixed-U-under-created-merge | 2ea3e44d | fd98827e | 0 | — | прогон не начат |
+| empty-check-runs | 14c10b4d | 14c10b4d | 1 | job | отказ approve |
+| access-failure | 72d4c037 | 72d4c037 | 1 | job | отказ approve |
+| proof-zero | b1030cdc | b1030cdc | 1 | proof | отказ approve |
+| proof-multiple | e7cf33e2 | e7cf33e2 | 1 | proof | отказ approve |
+| creation-witness-refusal | 7b309f9f | 60531b62 | 0 | — | отказ approve |
+| creation-witness-exception | 4a966f54 | 26a69820 | 0 | — | отказ approve |
 
-### Завершение
-Код и карта оставлены незакоммиченными в worktree для штатного коммита Пульта. Артефакты находятся в каталоге документов задачи, в кодовую ветку не добавлены. Мерж и публикация настоящей ветки не выполнялись.
+Полные SHA до/после, карты refs, строка задачи, трасса, результат/вывод и журнал каждого опыта находятся в логе ниже. Опыты отказа свидетельства создают локальную H1, сохраняя H0 на origin; дальнейших отправок и запросов нет. Сообщение требует восстановить проверяемое свидетельство этой версии либо штатно подготовить подтверждённую версию и повторить approve.
+
+### Версия и свидетельства
+| Файл реализации | SHA256 финальных байтов |
+|---|---|
+| orchestrator/github_adapter.py | `e7fa070c7dd5891bb48e7ef0760c56003df910513697e431d2d9af7c63e75fdf` |
+| orchestrator/acceptance.py | `a7c87f38c25bc77928c8dd1017ba478b10f908a18092a557d52731d0eaf95bf3` |
+| orchestrator/pull.py | `fbfa0490297d44b330d14e3caf1b27b26f7e862303b22e0ab810a7e530df2931` |
+| orchestrator/fsm.py | `60247b21004b7c420d551f677bd8030dd38c83030f3fee18688385e0cb453518` |
+
+Суммы закреплённых файлов и документов совпали с брифом:
+
+- test_acceptance_branch_publication.py: `138ee42c5ea3f6bf512874070cdaac9fa84f60eded14f9f9eaab57c96c53ed4a`.
+- test_ac6_publication_examples.py: `138292044966553e73f5fa3357693c25fa7f29101b3fa6a686b9bffa9cbcc2d8`.
+- SPEC.md: `90de201669fc887b7b8f799fd3a6634865c58588ca295d442272c9851a0587ff`.
+- ANSWER-2.md: `857babb833020442a839232f8bf4a3e52d66210887b749ef2c30fcec0460e527`.
+
+Логи финального дерева (суммы реализации первой строки дополнительных опытов сверены со сдаваемыми файлами):
+
+- [final-unit](/Users/al.sidorenko/projects/artel/.artel/logs/suite-run/01MA77JZ0GBENMPP6R9GHVJHM2-return-final-unit.log); SHA256 `23ca8032d86c93f5a38ba64331eeb547035bdd5f1b807758d15f065e5b2dcb33`.
+- [final-plank](/Users/al.sidorenko/projects/artel/.artel/logs/suite-run/01MA77JZ0GBENMPP6R9GHVJHM2-return-final-plank.log); SHA256 `41b05f3134a916fb02e646eed79f63da1cbfd54fa0894a084094d489b3ee821c`.
+- [final-examples](/Users/al.sidorenko/projects/artel/.artel/logs/suite-run/01MA77JZ0GBENMPP6R9GHVJHM2-return-final-examples.log); SHA256 `0ee9b4868e5d369a455fe1b9791afbe0c43017e139f98c427f9dfb9c05ce4a0a`.
+
+Код и карта оставлены незакоммиченными для штатного коммита Пульта. PLAN и записка находятся только в каталоге документов задачи.
+
+- [final-compat](/Users/al.sidorenko/projects/artel/.artel/logs/suite-run/01MA77JZ0GBENMPP6R9GHVJHM2-return-final-compat.log); SHA256 `20e5df9366063b4912babd875849a6f1b0a2bc6b2e6eaaff96803265f22b3609`.
