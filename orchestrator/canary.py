@@ -1167,6 +1167,35 @@ class _CleanupRun:
         self.record = (outer_root / ".artel" / "canary-cleanup" /
                        (self.run["run_id"] + ".json"))
         self.confirmation = None
+        self._registrations = {}
+
+    def _register(self, path: Path, encoded: str):
+        try:
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            if path.read_text(encoding="utf-8") != encoded:
+                raise ValueError(f"cleanup registration already exists: {path}")
+        else:
+            with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                identity = os.fstat(stream.fileno())
+                self._registrations[path] = (identity.st_dev, identity.st_ino,
+                                              encoded)
+                stream.write(encoded)
+
+    def _release_registration(self, path: Path):
+        owned = self._registrations.get(path)
+        if owned is None:
+            return
+        try:
+            current = path.lstat()
+            # Существовавший до retain или заменённый файл нам не принадлежит.
+            # Даже тот же inode с чужим содержимым нельзя снимать.
+            if ((current.st_dev, current.st_ino) == owned[:2]
+                    and path.read_text(encoding="utf-8") == owned[2]):
+                path.unlink()
+        except (OSError, UnicodeError):
+            # Ошибка проверки оставляет резерв, не разрешает unlink вслепую.
+            pass
 
     def retain(self):
         # Запись предшествует возможному созданию: смерть владельца даже
@@ -1176,22 +1205,13 @@ class _CleanupRun:
                 "retained_pair": {**identity, "unconfirmed": True}}
         encoded = json.dumps(data, ensure_ascii=False)
         self.record.parent.mkdir(parents=True, exist_ok=True)
-        temporary = self.record.with_suffix(".tmp")
-        temporary.write_text(encoded, encoding="utf-8")
-        temporary.replace(self.record)
+        self._register(self.record, encoded)
         # Две внешние адресные регистрации остаются доступны даже при
         # недоступности каталога диагностического реестра outer_root.
         # Создание обоих слотов обязательно ДО возможного запуска процесса.
         for key in ("clone", "origin"):
             slot = _cleanup_registration_path(Path(self.run[key]))
-            try:
-                fd = os.open(slot, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-            except FileExistsError:
-                if slot.read_text(encoding="utf-8") != encoded:
-                    raise ValueError(f"cleanup registration already exists: {slot}")
-            else:
-                with os.fdopen(fd, "w", encoding="utf-8") as stream:
-                    stream.write(encoded)
+            self._register(slot, encoded)
 
     @contextmanager
     def channel(self, env):
@@ -1249,9 +1269,10 @@ class _CleanupRun:
                 # Не теряем адресную регистрацию, если rmtree не смог убрать
                 # каталог: ignore_errors не является свидетельством удаления.
                 if not os.path.lexists(self.run[key]):
-                    _cleanup_registration_path(Path(self.run[key])).unlink(missing_ok=True)
+                    self._release_registration(
+                        _cleanup_registration_path(Path(self.run[key])))
             if not any(os.path.lexists(self.run[key]) for key in ("clone", "origin")):
-                self.record.unlink(missing_ok=True)
+                self._release_registration(self.record)
         else:
             print(f"[canary] безопасная уборка неизвестна (unconfirmed); "
                   f"удаление запрещено: {self.run['clone']}; {self.run['origin']}; "

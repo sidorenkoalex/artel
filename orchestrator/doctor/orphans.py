@@ -153,34 +153,64 @@ def cleanup_protected(candidate, registered_run, retained_pair) -> bool:
             and candidate in (registered_run["clone"], registered_run["origin"]))
 
 
-def _retained_cleanup_pair(path: Path) -> bool:
-    # Отсутствие адресного слота отличается от недостоверности его чтения.
-    # Слоты публикует запуск вне пары, в том же временном корне; ROOT другого
-    # Пульта и файлы внутри кандидата не участвуют в поиске регистрации.
-    entry = canary._cleanup_registration_path(path)
+def _cleanup_registration(entry: Path):
+    """Отсутствующий слот — None; недостоверный — исключение."""
     try:
         record = json.loads(entry.read_text(encoding="utf-8"),
                             object_pairs_hook=canary._cleanup_json_object)
     except FileNotFoundError:
-        # Висячая ссылка — повреждённая регистрация, а не отсутствие слота.
         try:
             entry.lstat()
         except FileNotFoundError:
-            return False
-        except OSError:
-            pass
+            return None
+        raise ValueError("dangling cleanup registration")
+    registered = record.get("registered_run") if isinstance(record, dict) else None
+    retained = record.get("retained_pair") if isinstance(record, dict) else None
+    if (not canary._cleanup_identity(registered)
+            or not cleanup_protected(registered["clone"], registered, retained)):
+        raise ValueError("invalid cleanup registration")
+    return record
+
+
+def _retained_cleanup_pair(path: Path) -> bool:
+    # Ошибка своего слота оставляет адресный резерв. Полная чужая запись
+    # отличается от повреждения: её пути явно не относятся к кандидату.
+    candidate = str(path.resolve())
+    entry = canary._cleanup_registration_path(path)
+    try:
+        record = _cleanup_registration(entry)
     except (OSError, ValueError):
-        pass
-    else:
-        if isinstance(record, dict) and cleanup_protected(
-                str(path.resolve()), record.get("registered_run"),
-                record.get("retained_pair")):
+        print(f"  [WARN] регистрация безопасной уборки недостоверна: {entry}; "
+              f"удаление запрещено: {path}")
+        return True
+    if record and cleanup_protected(candidate, record["registered_run"],
+                                    record["retained_pair"]):
+        return True
+    # Каждая копия содержит оба адреса. Потеря одного слота не отменяет
+    # доступную регистрацию второго; ROOT другого Пульта здесь не нужен.
+    try:
+        with os.scandir(entry.parent) as entries:
+            siblings = [Path(item.path) for item in entries
+                        if item.name.startswith(".artel-cleanup-")
+                        and item.name.endswith(".json") and item.name != entry.name]
+    except OSError:
+        print(f"  [WARN] поиск регистрации безопасной уборки недоступен: "
+              f"{entry.parent}; удаление запрещено: {path}")
+        return True
+    for sibling in siblings:
+        try:
+            record = _cleanup_registration(sibling)
+        except (OSError, ValueError):
+            continue
+        if record is None:
+            continue
+        registered = record["registered_run"]
+        # Скопированный файл на чужом адресе не становится регистрацией.
+        if (sibling in (canary._cleanup_registration_path(Path(registered[key]))
+                        for key in ("clone", "origin"))
+                and cleanup_protected(candidate, registered, record["retained_pair"])):
             return True
-    # Повреждение уже опубликованного адресного слота не снимает резерв.
-    # Оно не защищает весь префикс: у обычной сироты своего слота нет.
-    print(f"  [WARN] регистрация безопасной уборки недостоверна: {entry}; "
-          f"удаление запрещено: {path}")
-    return True
+    return False
 
 
 def orphan_temp_dirs() -> list[Path]:
