@@ -5335,6 +5335,7 @@ def acceptance_retry_hint(task_id: str, sha: str, condition: str, detail: str) -
             "publication_refused": "устрани причину допустимости или отправки",
             "documents_unconfirmed": "восстанови подтверждение документов",
             "head_changed": "заново проверь изменившуюся голову",
+            "local_precheck": "восстанови локальные условия проверки этой головы: чтение и допустимость дерева, документов и свежесть",
             "ci_pending": "дождись появления и завершения CI этой опубликованной головы",
             "ci_unavailable": "восстанови доступ к CI",
         }.get(condition, "проверь причину отказа")
@@ -5648,10 +5649,14 @@ def _appendix_ci_refusal(conn, task_id: str, repo: Path, sha: str,
         if reason:
             return reason
     if published is None:
-        return f"{_APPENDIX_REFUSAL}{why}"
+        reason = f"{_APPENDIX_REFUSAL}{why}"
+        return (acceptance_retry_hint(task_id, sha, _publication_ci_condition(why), reason)
+                if before_ci is not None else reason)
     if published.outcome != ci.PUBLICATION_APPLIED or not published.ref:
-        return (f"{_APPENDIX_REFUSAL}CI опубликовал исход "
-                f"{published.outcome}, не {ci.PUBLICATION_APPLIED}")
+        reason = (f"{_APPENDIX_REFUSAL}CI опубликовал исход "
+                  f"{published.outcome}, не {ci.PUBLICATION_APPLIED}")
+        return (acceptance_retry_hint(task_id, sha, "ci_unavailable", reason)
+                if before_ci is not None else reason)
     x = published.ref
     docs_repo = artifact_branch.task_repo(task_id)
     local = artifact_branch.ref_head(task_id)
@@ -5771,7 +5776,9 @@ def _ci_job_run(conn, root: Path, task_id: str, branch: str, repo: Path,
             elif reason:
                 reason = acceptance_retry_hint(task_id, sha, _publication_ci_condition(reason), reason)
     if reason and publication and "artel.py approve" not in reason:
-        reason = acceptance_retry_hint(task_id, sha, _publication_ci_condition(reason), reason)
+        # Ответы CI получают подсказку у запроса proof/job. Оставшаяся
+        # причина относится к местным условиям принятия этой версии.
+        reason = acceptance_retry_hint(task_id, sha, "local_precheck", reason)
     if reason:
         reason = " ".join(f"итог задания CI {job} не принят: {reason}".split())
         detail = f"{UNKNOWN_PREFIX}{reason}"

@@ -31,6 +31,7 @@ SPEC.md — документа другой роли — с ветки, имен
 import contextlib
 import json
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -942,7 +943,8 @@ def evaluate(conn, task_id: str, t, state: str, *, origin_main_source,
             witnessed = _record_acceptance_pull(
                 conn, task_id, branch, wt_path, before, base,
                 automatic=merge is None or merge.returncode != 0)
-        except (OSError, ValueError, subprocess.TimeoutExpired, targets.TargetsError) as exc:
+        except (OSError, ValueError, subprocess.TimeoutExpired, targets.TargetsError,
+                sqlite3.Error) as exc:
             witnessed, witness_error = False, f": {exc}"
     if witness_required and not witnessed:
         detail = acceptance.acceptance_retry_hint(
@@ -950,7 +952,10 @@ def evaluate(conn, task_id: str, t, state: str, *, origin_main_source,
             f"происхождение созданной головы подтяжки не подтверждено{witness_error}; "
             "нужно восстановить проверяемое свидетельство создания этой версии "
             "либо штатно подготовить подтверждённую версию ветки")
-        store.journal(conn, task_id, "fsm", "подтяжка: свидетельство не получено", detail)
+        try:
+            store.journal(conn, task_id, "fsm", "подтяжка: свидетельство не получено", detail)
+        except sqlite3.Error as exc:
+            detail += f"; диагностическая запись журнала недоступна: {exc}"
         print(detail)
         return Refused(detail)
 
