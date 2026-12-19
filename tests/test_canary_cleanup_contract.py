@@ -217,7 +217,26 @@ def _stop_process(proc):
             raise TimeoutError("собственный процесс не завершился после SIGKILL")
 
 
-def _doctor_process(connection, temp_root, home):
+@contextlib.contextmanager
+def _child_sandbox(paths, temp_root):
+    """В новом интерпретаторе восстановить real_git без соединений родителя."""
+    from types import SimpleNamespace
+    from tests import sandbox as fixture
+
+    root = temp_root.parent.parent
+    assert paths["ROOT"] == root
+    assert paths["DB"] == root / ".artel" / "state.db"
+    assert all(path.resolve().is_relative_to(root.resolve()) for path in paths.values())
+    with contextlib.ExitStack() as stack:
+        stack.enter_context(mock.patch.multiple(config, **paths))
+        stack.enter_context(mock.patch.object(tempfile, "tempdir", str(temp_root)))
+        case = SimpleNamespace(root=root, addCleanup=stack.callback)
+        fixture.isolate_keychain_and_role(case)
+        fixture.isolate_prune_temp(case)
+        yield
+
+
+def _doctor_process(connection, temp_root, home, paths):
     """Реальная починка получает список до старта A и отдаёт его после смерти A."""
     os.setsid()
     output = io.StringIO()
@@ -236,12 +255,22 @@ def _doctor_process(connection, temp_root, home):
         return found
 
     try:
-        # У doctor нет внешних проектов; все остальные пути унаследованы
+        # Для настоящего поиска оставляем локальные инструменты, без CLI
+        # провайдеров и хостинга при последующих проверках doctor.
+        import shutil
+
+        tools = temp_root / "doctor-bin"
+        tools.mkdir()
+        for name in ("git", "ps", "sh"):
+            (tools / name).symlink_to(shutil.which(name))
+        (tools / "python3").symlink_to(sys.executable)
+        os.environ["PATH"] = str(tools)
+        # У doctor нет внешних проектов; все остальные пути переданы
         # от real_git. Список починки и повторная защита не подменяются.
         empty_targets = temp_root / "doctor-targets.yaml"
         empty_targets.write_text("targets: {}\n", encoding="utf-8")
         with mock.patch.object(Path, "home", return_value=home), \
-             mock.patch.object(tempfile, "tempdir", str(temp_root)), \
+             _child_sandbox(paths, temp_root), \
              mock.patch.object(config, "TARGETS", empty_targets), \
              mock.patch.object(orphans, "orphan_temp_dirs", barrier), \
              contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
@@ -261,7 +290,7 @@ def _doctor_process(connection, temp_root, home):
         connection.close()
 
 
-def _owner_process(connection, temp_root, home, clone, origin, sha):
+def _owner_process(connection, temp_root, home, clone, origin, sha, paths):
     """Настоящая команда и приёмник; локальные процессы заменяют только ведение."""
     os.setsid()
     output = io.StringIO()
@@ -379,7 +408,7 @@ def _owner_process(connection, temp_root, home, clone, origin, sha):
 
     try:
         with mock.patch.object(Path, "home", return_value=home), \
-             mock.patch.object(tempfile, "tempdir", str(temp_root)), \
+             _child_sandbox(paths, temp_root), \
              mock.patch.object(tempfile, "mkdtemp", reserve), \
              mock.patch.object(catalog, "cmd_init"), \
              mock.patch.object(subprocess, "Popen", launch), \
@@ -424,6 +453,9 @@ def test_ac3_timeout_retains_pair_across_owner_death_and_stale_doctor_search(rea
     temp_root.mkdir(parents=True)
     home = sandbox.root / ".artel" / "isolated-home"
     home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(home / ".config"))
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
     pool = home / config.CANARY_POOL_DIRNAME
     pool.mkdir()
     for name in ("first", "second"):
@@ -451,7 +483,12 @@ def test_ac3_timeout_retains_pair_across_owner_death_and_stale_doctor_search(rea
     monkeypatch.setenv("ARTEL_CANARY_CLEANUP_FD", "2")
     monkeypatch.setenv("ARTEL_CANARY_CLONE", "/tmp/inherited-clone")
     monkeypatch.setenv("ARTEL_CANARY_ORIGIN", "/tmp/inherited-origin")
-    context = multiprocessing.get_context("fork")
+    # Передаём только пути. После fork закрытие унаследованной SQLite
+    # может аварийно завершить doctor ещё до поиска F3.
+    from tests.sandbox import ALL_CONFIG_ATTRS
+
+    paths = {name: getattr(config, name) for name in (*ALL_CONFIG_ATTRS, "ROLES")}
+    context = multiprocessing.get_context("spawn")
     fix_parent, fix_child = context.Pipe()
     owner_parent, owner_child = context.Pipe()
     fix_proc = owner_proc = possible_role = neighbour = None
@@ -469,13 +506,13 @@ def test_ac3_timeout_retains_pair_across_owner_death_and_stale_doctor_search(rea
             else:
                 neighbour = proc
         fix_proc = context.Process(target=_doctor_process,
-                                   args=(fix_child, temp_root, home))
+                                   args=(fix_child, temp_root, home, paths))
         fix_proc.start()
         searched = _receive(fix_parent)
         assert searched["event"] == "searched"
         assert {str(clone), str(origin), str(ordinary)} <= set(searched["paths"])
         owner_proc = context.Process(target=_owner_process,
-                                     args=(owner_child, temp_root, home, clone, origin, sha))
+                                     args=(owner_child, temp_root, home, clone, origin, sha, paths))
         owner_proc.start()
         started = _receive(owner_parent)
         assert started["event"] == "started"
