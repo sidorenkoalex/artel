@@ -1,12 +1,11 @@
 ## Выяснено
-Итерация 2, код 53dba9b7d529139e332c5e875070bf1d3fe1e874, чистое дерево. Пакет прочитан полностью, show подтвердил review. R1-F1 закрыт частично: receivepack, uploadpack, сочетание и ошибка config теперь отказывают до удалённых чтений/отправок/CI. Обычный контроль GREEN, ровно одна отправка H1 и только изменение своей ветки A; B неизменен.
-Независимый опыт GIT_SSH_COMMAND воспроизвёл оставшийся дефект того же класса: запись проекта и origin указывают ssh://fixture.invalid/<путь A>, переменная задаёт локальный SSH-дублёр, исполняющий git-upload-pack/git-receive-pack только B. _publication_destination=True; A остался H0=9618faf09ba1b4972507e0a0f3e0c47b4f528b64, B стал H1=eb4ee0434d7a246bb58b19ad0a72bcc33fbff5f6; один push, job(H1) при A=H0, suite GREEN. Строка задачи acceptance неизменна; переход FSM не исполнялся. Настоящие Git, сборщик и поверхности, CI/раннер — штатные дублёры. Сокеты/сеть не использовались, все контексты убраны, exit 0. gitcmd.git сохраняет GIT_*; новый допуск читает только config/URL.
+Итерация 3, HEAD c4361e5d9ae5bf40210babd50ff6782da1998060. Пакет прочитан полностью, show подтвердил review перед записью. R1-F1 закрыт: четыре переменные транспорта и пустой GIT_SSH_COMMAND дают отказ до remote-read/push/proof/job; прямой confirm отказывает. Local/A/B refs и строка задачи неизменны, документы также не отправляются. Обычный контроль GREEN: документы, код H1, затем job(H1,H1); B неизменен. Отдельный prepare с переопределением не подтверждает published_before.
 
 ## Не сработало
-Проверка config --list не охватывает команду транспорта из окружения. Адресные тесты зелёные, но этот вход не различают. Ошибок подготовки и уборки опытов нет.
+Первый диагностический скрипт exit 1: неверное поле FullSuiteRun.status; полная уборка не подтверждена (root отсутствует, отдельный origin не проверен). Второй скрипт исполнил все случаи и уборку, но итоговый assert ошибочно ожидал stdout от suite. Факты из сохранённого лога отдельно проверены по FullSuiteRun/журналу/refs/трассе, exit 0. Эти ошибки не объявлены зелёными прогонами; описаны в REVIEW.
 
 ## Где остановился
-97 passed (test_acceptance_branch_publication.py, test_github_adapter.py), exit 0. Пять контрольных опытов и опыт окружения завершились, логи в .artel/logs/suite-run/*review2-{unit,examples,env-transport}.log. Штатный plank-run: 38 passed, exit 0, итог Пульта 73.34 s; выкладка убрана, дерево чистое. REVIEW записан: changes_requested, iteration 2, R1-F1 needs_work; код и тесты не менялись. Guard REVIEW: «GUARD: ок (1 файлов)», exit 0.
+97 passed адресных тестов, exit 0; штатный plank-run 38 passed, exit 0, 66.69 s, выкладка убрана. Дерево чистое. REVIEW iteration 3 approved, R1-F1 accepted; guard артефакта: «GUARD: ок (1 файлов)», exit 0. Код и тесты не менялись. Логи .artel/logs/suite-run/*review3-*.log, хеши в REVIEW.
 
 ## Чего не хватило
-Для проверки транспорта потребовались точечные github_adapter.py, gitcmd.git/in_repo, real_git/publication_stand и их уборка. Список ключей Git не описывает всё окружение запуска транспорта.
+Для R1-F1 потребовались точечные github_adapter, gitcmd.pult_env/git/in_repo, вызов допуска в pull и существующая publication_stand/real_git с уборкой. Диагностический скрипт должен проверять outcome/возвращаемый detail, а не status/stdout.
