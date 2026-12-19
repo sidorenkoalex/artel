@@ -1,0 +1,46 @@
+Проверка черновика до первого закрепления, 19.12.2026.
+HEAD кода: 0e78abe769842ee0c530d7d3bac72590e3b88217.
+Отсутствие лока подтверждено ANSWER-1. Прежний маркер закрыт.
+
+Итоговые SHA256:
+test_tz_check.py: 1eab20582f87567e38d7189177049b9ed790042d741f0ffba5c8a6ef70d6546c
+test_catalog_tz_path_check.py: 53e379766502f9c4c7533a9b7cac62babf63318196b6e1ecaf5d2f43a0b1d78c
+test_ac8_existing_compatibility.py: b5545189efd4a280bed8eacb4414d3791f58016eca0d510c7a19913314761c67
+
+Команды и результаты:
+1. python3 -m pytest tests/test_tz_check.py -p no:cacheprovider -p timeout -o timeout=120 -q --tb=no
+   База: 5 failed, 5 passed; AC-1–AC-5 падают AssertionError проверки наличия функции.
+2. python3 -m pytest tests/test_catalog_tz_path_check.py::CmdNewRefusesBeforeSideEffectsTest -p no:cacheprovider -p timeout -o timeout=120 -q --tb=short
+   База: 12 failed (подслучаи одного AC-6), 4 passed, 10 subtests passed.
+   Все провалы AC-6 — AssertionError отсутствующей подсказки/публичной поверхности.
+   AC-7 зелёный; SQLite-ошибка первоначального черновика исправлена до этого прогона.
+3. PYTHONPATH="/tmp:$PWD" python3 -m pytest tests/test_tz_check.py -p artel_feasibility_stub -p no:cacheprovider -p timeout -o timeout=120 -q --tb=short
+   Финальный файл на временном стабе: 10 passed, 592 subtests passed, 0.10s.
+4. Та же команда для tests/test_catalog_tz_path_check.py:
+   14 passed, 125 subtests passed, 2.71s. Код и тесты на диске не подменялись этим плагином.
+5. python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py plank-run 01MA6JVES774TR5NT02D33N8ZG test_ac8_existing_compatibility.py
+   База: 1 passed; внутри — 19 именованных методов AC-8.
+   Корректный временный стаб в двух модулях: 1 passed, 7.96s, выход 0.
+   Стаб содержит чистый разбор/вывод, переиспользует прежнюю содержательную проверку,
+   передаёт её SHA и выводит подсказку перед ID; пин берёт из каталога исполняемого кода.
+   Весь процесс plank-run имел предел 120s и отдельную группу процессов;
+   finally восстановил исходные байты двух модулей; равенство с HEAD подтверждено.
+   Это проверка работоспособности планки, не сдаваемой реализации.
+6. artel.py preflight: все шесть выполняемых проверок пройдены, выход 0.
+   Остальные проверки выполняет переход; полный tests/ не запускался.
+7. git diff --check: выход 0. Старый AST обоих тестовых модулей неизменен
+   после исключения семи добавленных методов. SPEC и прочий код не изменены.
+
+Граница AC-8: при появлении закоммиченной реализации тест также требует в PLAN
+имена затронутых методов и отдельное указание средовых исходов D1. На базе и
+временном незакоммиченном стабе эта ветвь свидетельства ещё не применяется.
+Три исходных ImportError при PYTHONPATH и пять пропусков среды не переигрывались:
+новый полный D1 не заказан. Его факты и будущие результаты сверяет разработчик.
+
+Наблюдение системы: pytest-own очищает внешний PYTEST_PLUGINS/PYTHONPATH.
+Прогоны с переменными плагина оказались обычными прогонами базы и не зачтены как
+стаб. Обход для обязательной валидации — временная подстановка двух модулей с
+восстановлением в finally. Нужна штатная опция валидационного стаба plank-run.
+
+Карта кода не записывалась: специальный мандат test_author разрешает только
+добавление методов двух тестовых модулей; остальную правку checkpoint отклоняет.
