@@ -90,7 +90,7 @@ def git(root, *args):
     return command(["git", "-C", str(root), *args], root)
 
 
-def prepare(root):
+def prepare(root, event_path=None):
     """Две настоящие ревизии и применимый заявленный патч вне репозитория."""
     repo = root / "repo"
     repo.mkdir()
@@ -104,6 +104,18 @@ def prepare(root):
         "tests/test_red.py": "from orchestrator.calc import label\ndef test_always_red():\n    label(-1)\n    assert False\n",
         "tests/test_ring.py": "from orchestrator import ring_a\ndef test_ring():\n    assert ring_a.VALUE == 1\n",
     }
+    if event_path is not None:
+        files["conftest.py"] = """import json, os, time
+from pathlib import Path
+EVENTS = Path(%r)
+def event(kind):
+    with EVENTS.open("a") as out:
+        out.write(json.dumps([kind, os.getpid(), time.monotonic()]) + "\\n")
+def pytest_sessionstart(session):
+    event("start")
+def pytest_sessionfinish(session, exitstatus):
+    event("end")
+""" % str(event_path)
     for name, text in files.items():
         path = repo / name
         path.parent.mkdir(parents=True, exist_ok=True)

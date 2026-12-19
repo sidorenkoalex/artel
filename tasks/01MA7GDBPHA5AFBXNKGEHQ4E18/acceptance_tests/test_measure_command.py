@@ -4,6 +4,7 @@
 Красен до реализации: cmd_measure отсутствует; каждый тест начинает с assert наличия команды.
 """
 import contextlib
+import difflib
 import hashlib
 import io
 import json
@@ -84,31 +85,8 @@ def shared():
         return pickle.loads(data)
     owner = tempfile.TemporaryDirectory(prefix="measure-acceptance-")
     root = Path(owner.name)
-    repo, first, second, declared = prepare(root)
     event_path = root / "process-events.jsonl"
-    # Журнал охватывает и ошибки сбора: границы процесса pytest, а не только call.
-    observer = """import json, os, time
-from pathlib import Path
-EVENTS = Path(%r)
-def event(kind):
-    with EVENTS.open("a") as out:
-        out.write(json.dumps([kind, os.getpid(), time.monotonic()]) + "\\n")
-def pytest_sessionstart(session):
-    event("start")
-def pytest_sessionfinish(session, exitstatus):
-    event("end")
-""" % str(event_path)
-    # Наблюдатель включается в обе учебные ревизии до замера.
-    (repo / "conftest.py").write_text(observer)
-    git(repo, "add", "conftest.py")
-    git(repo, "commit", "-qm", "process observer")
-    first = git(repo, "rev-parse", "HEAD").strip()
-    calc = repo / "orchestrator/calc.py"
-    calc.write_text(calc.read_text() + "# second revision\n")
-    git(repo, "add", ".")
-    git(repo, "commit", "-qm", "second observed revision")
-    second = git(repo, "rev-parse", "HEAD").strip()
-    git(repo, "checkout", "-q", first)
+    repo, first, second, declared = prepare(root, event_path)
     full = root / "full"
     map_dir = root / "logs/measure" / ("map-" + first[:12])
     map_file = map_dir / "map.json"
@@ -135,12 +113,13 @@ def pytest_sessionfinish(session, exitstatus):
         map_jobs = tuple(jobs)
         jobs.clear()
         windows.clear()
+        event_start = len(event_path.read_text().splitlines())
         measured = invoke(args)
         files = snapshot(full)
         status = git(repo, "status", "--porcelain")
         worktrees = git(repo, "worktree", "list", "--porcelain")
         lock_exists = suite_lock.path().exists()
-        events = [json.loads(line) for line in event_path.read_text().splitlines()]
+        events = [json.loads(line) for line in event_path.read_text().splitlines()[event_start:]]
         alive = []
         for pid in {row[1] for row in events}:
             try:
@@ -191,6 +170,13 @@ def test_ac5_real_measure():
         assert result["tests"][tid]["verdict"] == "не судим"
     for tid in IDS:
         assert plan["tests"][tid]["python_processes"] == (1 if tid == child else 0)
+    required = {(m["functions"][0][1], m["kind"]) for m in mechanical.values()}
+    assert {("note", "возврат None"), ("note", "константа наоборот"),
+            ("price", "вызов удалён"), ("label", "вызов удалён")} <= required
+    price_caught = {n for n, m in mechanical.items()
+                    if m["functions"][0][1] == "price" and m["kind"] != "вызов удалён"}
+    assert len(price_caught) == 4
+    assert all(result["tests"][slow]["holders"][str(n)] == fast for n in price_caught)
     for n, mutation in mechanical.items():
         function = mutation["functions"][0][1]
         if function == "note" and mutation["kind"] in ("возврат None", "константа наоборот"):
@@ -206,9 +192,17 @@ def test_ac5_real_measure():
     assert sorted((r[2], r[3], r[5]) for r in rows if r[0] == "control" and r[1] == "file" and r[4] == note) == [
         ("s1", 1, "passed"), ("s1", 2, "passed"), ("s2", 1, "passed"),
         ("s2", 2, "passed"), ("s3", 1, "passed"), ("s3", 2, "passed")]
-    for name in files:
-        if name.startswith("patches/"):
-            git(data["repo"], "apply", "--check", str(data["full"] / name))
+    expected_patches = {f"patches/mutation-{int(n):03d}.diff" for n in mutations}
+    assert {name for name in files if name.startswith("patches/")} == expected_patches
+    with tempfile.TemporaryDirectory(prefix="measure-patches-") as directory:
+        independent = Path(directory)
+        git(independent, "init", "-q")
+        git(independent, "fetch", "-q", str(data["repo"]), data["first"])
+        git(independent, "checkout", "-q", "FETCH_HEAD")
+        for name in sorted(expected_patches):
+            patch_file = independent / "snapshot.diff"
+            patch_file.write_bytes(files[name])
+            git(independent, "apply", "--check", str(patch_file))
     for name in ("plan.json", "outcomes.tsv", "passport.json", "passport.md", "mutations.diff"):
         assert files[name]
         lines = [line for line in data["measured"][1].splitlines() if "doc-commit" in line]
@@ -219,6 +213,7 @@ def test_ac5_real_measure():
     assert data["worktrees"].count("worktree ") == 1
     assert not data["lock_exists"]
     assert not data["alive"]
+    assert data["events"], "наблюдатель не записал ни одного процесса полного замера"
     active = set()
     for kind, pid, stamp in sorted(data["events"], key=lambda row: row[2]):
         if kind == "start":
@@ -252,7 +247,12 @@ def test_ac6_real_map_and_read_refusals(tmp_path):
     (bad_patch / "mutation-001.diff").write_text("invalid patch")
     forbidden = tmp_path / "forbidden-patch"
     forbidden.mkdir()
-    (forbidden / "mutation-001.diff").write_text("--- a/tests/test_calc.py\n+++ b/tests/test_calc.py\n@@ -1 +1 @@\n-import subprocess\n+import subprocess # changed\n")
+    source = git(data["repo"], "show", data["first"] + ":" + CALC)
+    forbidden_diff = "".join(difflib.unified_diff(
+        source.splitlines(True), source.replace("import subprocess", "import subprocess # changed", 1).splitlines(True),
+        fromfile="a/" + CALC, tofile="b/" + CALC))
+    (forbidden / "mutation-001.diff").write_text(forbidden_diff)
+    git(data["repo"], "apply", "--check", str(forbidden / "mutation-001.diff"))
     cases = [
         [CALC, "--no-declared", "--rev", data["second"], "--map", data["map_file"]],
         [CALC, "--no-declared", "--rev", data["first"], "--map", malformed],
@@ -286,10 +286,13 @@ def test_ac7_resume_three_jobs(tmp_path):
     # Формат статуса — существующий исполнитель ТБ1а-2, не устройство cmd_measure.
     statuses = sorted((full / "jobs").glob("*.status.json"))
     assert len(statuses) >= 3
+    removed_keys = {path.name.removesuffix(".status.json") for path in statuses[:3]}
     for path in statuses[:3]:
         path.unlink()
     for name in ("passport.json", "passport.md"):
         (full / name).unlink()
+    watched = (full / "plan.json", data["map_file"])
+    before_stats = [(p.stat().st_ino, p.stat().st_mtime_ns, p.stat().st_ctime_ns) for p in watched]
     plan_before = (full / "plan.json").read_bytes()
     map_before = data["map_file"].read_bytes()
     with environment(data["root"], data["repo"]):
@@ -297,6 +300,8 @@ def test_ac7_resume_three_jobs(tmp_path):
             result = invoke(data["args"])
         assert result[0] == 0, result
         assert run.call_count == 3
+        assert {call.args[2].key for call in run.call_args_list} == removed_keys
+        assert [(p.stat().st_ino, p.stat().st_mtime_ns, p.stat().st_ctime_ns) for p in watched] == before_stats
         assert (full / "plan.json").read_bytes() == plan_before
         assert data["map_file"].read_bytes() == map_before
         assert json.loads((full / "passport.json").read_bytes())["result"] == decoded(data["files"], "passport.json")["result"]
@@ -319,7 +324,7 @@ def test_ac7_resume_three_jobs(tmp_path):
             assert snapshot(copied) == before
 
 
-def controlled(root, sources, entries, respond, extra=()):
+def controlled(root, sources, entries, respond, extra=(), declared_patches=None):
     """Настоящие правила и очередь с управляемым исполнением публичного run_job."""
     repo = root / "repo"
     repo.mkdir(parents=True)
@@ -337,6 +342,15 @@ def controlled(root, sources, entries, respond, extra=()):
     mapping.write_text(json.dumps(dict(revision=revision, seed="s1", tests=entries,
                         outside_tests={}, outside_files={}, general_order_files=[])))
     out = root / "out"
+    declaration = ["--no-declared"]
+    if declared_patches is not None:
+        declared_dir = root / "declared"
+        declared_dir.mkdir()
+        for name, content in declared_patches.items():
+            path = declared_dir / name
+            path.write_bytes(content)
+            git(repo, "apply", "--check", str(path))
+        declaration = ["--declared", declared_dir]
     calls, queues, passports = [], [], []
     ticks = [0]
     counts = {}
@@ -380,7 +394,7 @@ def controlled(root, sources, entries, respond, extra=()):
         passports.append(pickle.loads(pickle.dumps((plan, records))))
         return original_passport(plan, records)
     with environment(root, repo), patch.object(measure, "make_copies", return_value=[root / "copy"]), patch.object(measure, "lock_windows", windows), patch.object(measure, "run_job", run), patch.object(measure, "run_queue", queue), patch.object(measure, "passport", passport):
-        result = invoke([CALC, "--no-declared", "--rev", revision, "--map", mapping,
+        result = invoke([CALC, *declaration, "--rev", revision, "--map", mapping,
                          "--out", out, *extra])
     return dict(result=result, files=snapshot(out), calls=calls, queues=queues,
                 passports=passports, revision=revision)
@@ -477,7 +491,9 @@ def test_ac5_split_jobs_and_collect_all_parts(tmp_path):
         assert [tid for job in repeat for tid in job.ids] == [t1]
         rows = outcomes(data["files"])
         numbers = {r[0] for r in rows if r[0] != "control" and r[1:4] == ("file", "s1", 1)}
-        assert numbers
+        plan_numbers = set(decoded(data["files"], "plan.json")["mutations"])
+        assert numbers == plan_numbers
+        assert len({tuple(sorted(job.overlay.items())) for job in mutation_jobs}) == len(plan_numbers)
         for number in numbers:
             assert sorted((r[4], r[5]) for r in rows if r[:4] == (number, "file", "s1", 1)) == sorted([(t1, "failed"), (t2, "passed")])
             plan, records = data["passports"][-1]
@@ -523,15 +539,15 @@ def test_ac7_parameter_changes_and_allowed_execution_options(tmp_path):
     assert hasattr(measure, "cmd_measure"), "команды ещё нет"
     data = shared()
     cases = [
-        ("--seeds", "a,b,c", "seed"),
-        ("--sample-seed", "20261205", "seed"),
-        ("--per-function", "9", "per"),
-        ("file", "tests/test_other.py", "файл"),
-        ("--rev", data["second"], "ревиз"),
-        ("declared-add", "", "declared"),
-        ("declared-remove", "", "declared"),
-        ("declared-bytes", "", "declared"),
-        ("no-declared", "", "declared"),
+        ("--seeds", "a,b,c", ("seeds", "зёр", "зер")),
+        ("--sample-seed", "20261205", ("sample", "выборк")),
+        ("--per-function", "9", ("per-function", "на функцию")),
+        ("file", "tests/test_other.py", ("test_file", "файл")),
+        ("--rev", data["second"], ("revision", "--rev", "ревиз")),
+        ("declared-add", "", ("declared", "заявлен")),
+        ("declared-remove", "", ("declared", "заявлен")),
+        ("declared-bytes", "", ("declared", "заявлен")),
+        ("no-declared", "", ("declared", "заявлен")),
     ]
     with environment(data["root"], data["repo"]):
         for index, (key, value, diagnostic) in enumerate(cases):
@@ -577,9 +593,10 @@ def test_ac7_parameter_changes_and_allowed_execution_options(tmp_path):
             with patch.object(suite_lock, "acquire", wraps=suite_lock.acquire) as acquire:
                 result = invoke(args)
             assert result[0] == measure.EXIT_REFUSAL, result
-            assert diagnostic in result[2], result
+            assert any(word in result[2] for word in diagnostic), result
             if key == "--rev":
-                assert "ревиз" in result[2] and "карт" not in result[2]
+                assert any(word in result[2] for word in ("ревиз", "revision", "--rev")), result
+                assert "карт" not in result[2] and "map" not in result[2], result
             acquire.assert_not_called()
             assert snapshot(out) == before
         for index, changes in enumerate((("--procs", "1"), ("--wait-lock", "0"), ("--procs", "1", "--wait-lock", "0"))):
@@ -593,10 +610,17 @@ def test_ac7_parameter_changes_and_allowed_execution_options(tmp_path):
             args[args.index("--out") + 1] = str(out)
             for key, value in zip(changes[::2], changes[1::2]):
                 args[args.index(key) + 1] = value
+            statuses = sorted((out / "jobs").glob("*.status.json"))
+            assert statuses
+            missing_key = statuses[0].name.removesuffix(".status.json")
+            statuses[0].unlink()
+            watched = (out / "plan.json", data["map_file"])
+            before_stats = [(p.stat().st_ino, p.stat().st_mtime_ns, p.stat().st_ctime_ns) for p in watched]
             with patch.object(measure, "run_job", wraps=measure.run_job) as run:
                 result = invoke(args)
             assert result[0] == 0, result
-            run.assert_not_called()
+            assert [call.args[2].key for call in run.call_args_list] == [missing_key]
+            assert [(p.stat().st_ino, p.stat().st_mtime_ns, p.stat().st_ctime_ns) for p in watched] == before_stats
             assert (out / "plan.json").read_bytes() == data["files"]["plan.json"]
             assert data["map_file"].read_bytes() == data["map_files"]["map.json"]
 
@@ -623,3 +647,143 @@ def test_ac7_busy_lock_is_not_released(tmp_path):
         finally:
             suite_lock.release()
         assert invoke(args)[0] == 0
+
+
+def test_ac5_declared_multiple_files_and_module_level(tmp_path):
+    """Два патча связываются со всеми затронутыми функциями и пригодными тестами.
+
+    Ловит мутацию: чтение лишь первого файла теряет T2, игнорирование
+    уровня модуля теряет T3, отсутствие фильтра контроля добавляет T4.
+    Обратный порядок создания файлов различает нумерацию по именам.
+    """
+    assert hasattr(measure, "cmd_measure"), "команды ещё нет"
+    a, b = "orchestrator/a.py", "orchestrator/b.py"
+    sources = {
+        a: "FLAG = 1\n\ndef F(n):\n    return n > 1\n\ndef H(n):\n    return n < 4\n",
+        b: "def G(n):\n    return n < 2\n",
+    }
+    t1, t2, t3, t4 = IDS[:4]
+    functions = {t1: [[a, "F"]], t2: [[b, "G"]],
+                 t3: [[a, "H"]], t4: [[a, "F"]]}
+    entries = {tid: dict(outcome="passed", cost=1, functions=value,
+                        processes=0, python_processes=0)
+               for tid, value in functions.items()}
+    def difference(path, before, after):
+        return "".join(difflib.unified_diff(before.splitlines(True),
+                      after.splitlines(True), fromfile="a/" + path,
+                      tofile="b/" + path)).encode()
+    multifile = (difference(a, sources[a], sources[a].replace("n > 1", "n >= 1"))
+                 + difference(b, sources[b], sources[b].replace("n < 2", "n <= 2")))
+    module = difference(a, sources[a], sources[a].replace("FLAG = 1", "FLAG = 2"))
+    patches = {"mutation-020.diff": module, "mutation-010.diff": multifile}
+    def respond(job, tid, occurrence):
+        return ("failed" if tid == t4 else "passed"), 1, functions[tid], 0
+    data = controlled(tmp_path, sources, entries, respond, declared_patches=patches)
+    assert data["result"][0] == 0, data["result"]
+    plan = decoded(data["files"], "plan.json")
+    mutations = sorted(plan["mutations"].values(), key=lambda m: m["number"])
+    declared = [m for m in mutations if m["kind"] == "заявленная"]
+    mechanical = [m for m in mutations if m["kind"] != "заявленная"]
+    assert [m["declared_file"] for m in declared] == ["mutation-010.diff", "mutation-020.diff"]
+    assert [m["number"] for m in declared] == [len(mechanical) + 1, len(mechanical) + 2]
+    assert set(declared[0]["tests"]) == {t1, t2}
+    assert set(map(tuple, declared[0]["functions"])) == {(a, "F"), (b, "G")}
+    assert set(declared[1]["tests"]) == {t1, t2, t3}
+    assert (a, measure.MODULE_LEVEL) in set(map(tuple, declared[1]["functions"]))
+    f_mutations = [m for m in mechanical if [a, "F"] in m["functions"]]
+    assert f_mutations
+    assert all(set(m["tests"]) == {t1} for m in f_mutations)
+    assert all(t4 not in m["tests"] for m in mutations)
+    for mutation in declared:
+        name = f"patches/mutation-{mutation['number']:03d}.diff"
+        assert data["files"][name] == patches[mutation["declared_file"]]
+    assert t4 in decoded(data["files"], "passport.json")["result"]["excluded"]
+
+
+def test_ac6_incomplete_map_and_interrupted_resume(tmp_path):
+    """Сохранённое A переживает прерывание, причины B/C/D не смешиваются.
+
+    Ловит мутацию: повторное исполнение A видно в журнале продолжения;
+    повтор только B вместо общего порядка меняет paths, потеря причин
+    или выдача частичной карты за полную меняет карту и код завершения.
+    """
+    assert hasattr(measure, "cmd_measure"), "команды ещё нет"
+    import signal
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    paths = ["tests/test_a.py", "tests/test_b.py", "tests/test_c.py", "tests/test_d.py"]
+    for path in paths:
+        target = repo / path
+        target.parent.mkdir(exist_ok=True)
+        target.write_text("def test_value():\n    pass\n")
+    git(repo, "init", "-q")
+    git(repo, "config", "user.name", "Map stand")
+    git(repo, "config", "user.email", "stand@example.invalid")
+    git(repo, "add", ".")
+    git(repo, "commit", "-qm", "map inputs")
+    revision = git(repo, "rev-parse", "HEAD").strip()
+    calls = []
+    interruption = [False]
+    a_id = paths[0] + "::test_value"
+    def run(copy, rev, job, window):
+        calls.append(job)
+        selected = list(job.select_paths or job.paths)
+        if interruption[0] and paths[1] in selected:
+            interruption[0] = False
+            raise measure.Interrupted(signal.SIGTERM)
+        records = []
+        if paths[0] in selected:
+            records.append(dict(kind="start", id=a_id))
+            records.extend(dict(kind="stage", id=a_id, stage=stage,
+                           outcome="passed", duration=1, timeout=False)
+                           for stage in ("setup", "call", "teardown"))
+            records.append(dict(kind="map", id=a_id, functions=[], processes=0, python_processes=0))
+        if paths[1] in selected:
+            records.append({"kind": "collect-error", "path": paths[1]})
+        result = measure.job_status(None, records, paths[3] in selected)
+        return dict(status=result["status"], tests=result["tests"], records=records, seconds=1)
+    with environment(tmp_path, repo), patch.object(measure, "run_job", run):
+        complete = tmp_path / "complete"
+        baseline = invoke(["--map-only", "--rev", revision, "--procs", "1", "--out", complete])
+        assert baseline[0] == 0, baseline
+        mapping = json.loads((complete / "map.json").read_bytes())
+        assert a_id in mapping["tests"]
+        for path, reason in zip(paths[1:], ("ошибка сбора и при повторе", "нет записей", "предел времени")):
+            assert mapping["outside_files"][path] == reason
+        assert len(calls) == 5
+        repeats = [job for job in calls if len(job.paths) > 1]
+        assert len(repeats) == 1
+        assert list(repeats[0].paths) == paths
+        assert list(repeats[0].select_paths) == [paths[1]]
+        from orchestrator import suite_hold
+        assert repeats[0].limit == measure.max_job_limit(suite_hold.limit_bound())
+        assert all(job.ids is None and job.record_map for job in calls)
+        for job in calls:
+            if len(job.paths) == 1:
+                assert job.limit == measure.MAP_JOB_LIMIT_SEC
+        resumed = tmp_path / "resumed"
+        args = ["--map-only", "--rev", revision, "--procs", "1", "--out", resumed]
+        calls.clear()
+        interruption[0] = True
+        stopped = invoke(args)
+        assert stopped[0] == 143, stopped
+        a_jobs = [job for job in calls if list(job.paths) == [paths[0]]]
+        assert len(a_jobs) == 1
+        a_status = resumed / "jobs" / (a_jobs[0].key + ".status.json")
+        assert a_status.exists()
+        status_before = a_status.read_bytes()
+        calls.clear()
+        result = invoke(args)
+        assert result[0] == 0, result
+        assert all(list(job.paths) != [paths[0]] for job in calls)
+        assert a_status.read_bytes() == status_before
+        final = json.loads((resumed / "map.json").read_bytes())
+        for key in ("tests", "outside_files", "outside_tests", "general_order_files"):
+            assert final[key] == mapping[key]
+        for path in paths[1:]:
+            out = tmp_path / ("empty-" + Path(path).stem)
+            result = invoke([path, "--no-declared", "--rev", revision,
+                             "--map", complete / "map.json", "--out", out])
+            assert result[0] == measure.EXIT_REFUSAL, result
+            assert result[2].strip()
+            assert not (out / "passport.json").exists()
