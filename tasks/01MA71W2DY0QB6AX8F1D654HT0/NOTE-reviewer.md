@@ -1,91 +1,171 @@
 ## Выяснено
-Итерация 4, HEAD f8674c2f96babbc220a54bc565f06c1cbf64a9f6, дерево 06197570e9015b79e046434e112216e7e17f28ba. show подтвердил review и ветку, исходно чисто. ANSWER-6 подтверждён по команде запуска: с tiers.strong=gpt-6-astra, role_models={}, role_providers.developer=codex, roles.yaml provider=claude текущий runner после ModelsError в первом _local_provider_override запускает claude; базовые тела run_agent_once/_prepare_step/_finish_ok из 6165c4c запускают codex. Модель остаётся gpt-6-astra. Без сбоя оба запускают Codex. Код на диске не менялся; реальные resolve_task_role, roles.provider, for_role и role_env восстановлены поверх изолирующей journal_attempt.
+REVIEW iteration 5 сохранён: changes_requested. R4-F1 accepted, R5-F1 open. HEAD 1abe4eaf9848dabfb10374815e133aba3f07e0f7, дерево 9e767afe24384b85f5b3c1be5060bd6608383fff; show подтвердил review. Все семь SHA256 совпали с ANSWER-11/PLAN.
+R5-F1: role_models без role_providers, карта противоположного провайдера; OSError второго чтения каталога меняет команду, источник среды, версию и оба события. Подтверждено в двух направлениях; контроли и f8674c2f сохраняют исполнителя. 8 случаев, rc=0. Реальный provider.environment наблюдался обёрткой, значения сверены с env на spawn.
+R4-F1: 16 случаев базы 6165c4c и текущих тел — оба направления яруса и оба R3-F1, со сбоем и без. Исправление сохраняет назначение. Поле both_events в печати базы — ожидаемая строка, новые поля базы не утверждались.
 
 ## Не сработало
-Разовый опыт трижды завершился rc=1: сначала литерал model вместо model_tier в данных roles.load; затем утверждение о списке команд не учло обычные git-вызовы настоящего role_env; затем классификация окружения по наличию CODEX_HOME не совпала с ожиданием. Последний запуск прошёл утверждение, что при сбое текущий argv начинается с claude; остановился на проверке окружения. По escalation-rules дальнейших попыток этого подхода нет. Нельзя объявлять завершённым сравнение окружений и всего журнала либо матрицы противоположного назначения. Генераторы/БД, monkeypatch и TmpRootTest закрыты finally/ExitStack во всех случаях.
+Первый опыт ANSWER-11: rc=1 на неверном ожидании одного чтения каталога. Два дополнительных чтения идут из required_tools; трассировка их различила. Исправленный опыт завершён rc=0, ловушка второго Path.read_text сохранена. Реальных CLI/сети не было.
 
 ## Где остановился
-REVIEW iteration 4 сохранён со status escalate: R3-F1 accepted, подтверждённый по команде запуска R4-F1 open, полная матрица опыта не завершена. 82 passed, 4 subtests passed in 26.45s, rc=0; plank-run 9 passed in 10.91s, rc=0 (внешний pytest 11.77s). Выкладка отсутствует. Все пять SHA256 совпали с итоговой таблицей PLAN; тесты и планка совпадают с ANSWER-5. Полный набор, мерж и коммит не выполнялись.
+218 passed и 9 subtests passed двумя адресными группами (139/79), rc=0. Планка 9 passed in 5.04s, внешний pytest 5.63s, rc=0; выкладки нет. Guard REVIEW: ок (1 файлов), rc=0; git diff --check rc=0, git status пуст. Код/тесты не правились, мерж/коммит/полный набор не выполнялись. ANSWER-11 даёт применимый sysctl-опыт Оператора. Исходники ниже; базовые тела только в памяти, ExitStack закрыл ресурсы. Лок по ANSWER-9: 89e35ae443c2fb2b37b31ecf2c54f35b27b9b36d.
 
 ## Чего не хватило
-Финальная проверка REVIEW: GUARD: ок (1 файлов), rc=0; git diff --check rc=0, git status --short пуст. Код и тесты не менялись.
+Адресно прочитаны catalog_model, обработка CatalogError, journal_attempt и границы sandbox для R5-F1. Чужие записки не читались. Отсутствие baseline-run записано в «Предложения системе» REVIEW.
 
-Инкрементальный diff не содержит механизм чтения локального провайдера и сборки окружения; прочитаны точечные тела models, roles, role_env и journal_attempt. Признак среды по одному CODEX_HOME не даёт достаточной атрибуции.
+## Исходник независимого опыта ANSWER-11
+Первый запуск: rc=1, проверки запуска/среды/событий первого контроля прошли, но предположение опыта об одном чтении каталога неверно: наблюдалось 3. Добавлено наблюдение стеков чтения, проверка внутреннего количества снята; проверяемый отказ остаётся вторым Path.read_text каталога.
+```python
 
-## Исходник последнего разового опыта
-Команда ниже сохранена как свидетельство незавершённого опыта, не как инструкция следующему шагу. Ошибочная проверка среды по CODEX_HOME отмечена выше; её результат не подтверждает принадлежность окружения. Код базы компилируется только в памяти; файлы репозитория не меняются.
-
-```sh
-python3 - <<'PY'
-import subprocess, sys
-probe = r'''
-import ast, contextlib, io, json, subprocess, sys
+import ast,contextlib,io,json,subprocess,sys,traceback
 from pathlib import Path
-from types import SimpleNamespace as NS
 import pytest
-from orchestrator import runner, models, roles, providers, config, store
-from tests.sandbox import TmpRootTest
+from orchestrator import runner,models,roles,providers,config,store
+from tests.sandbox import TmpRootTest,CATALOG_FIXTURE_TEXT,FIXTURE_TIER_MODEL,FIXTURE_CODEX_MODEL
 from tests.test_runner_cli_journal import journal_attempt
-base_sha='6165c4ca26ff8d28f2ab20e8557caf2a646b0d25'
-base_text=subprocess.run(['git','show',base_sha+':orchestrator/runner.py'],capture_output=True,text=True,check=True,timeout=20).stdout
-base_nodes=[n for n in ast.parse(base_text).body if isinstance(n,ast.FunctionDef) and n.name in ('run_agent_once','_prepare_step','_finish_ok')]
-base_code=compile(ast.Module(body=base_nodes,type_ignores=[]),'<base-runner-functions>','exec')
-real_provider=roles.provider
-real_resolve=models.resolve_task_role
-real_env=runner.role_env
-cases=[('answer6','gpt-6-astra','codex','claude',{'developer':'codex'}),('reverse','claude-opus-5','claude','codex',{'developer':'claude'}),('r3local','claude-opus-5','claude','claude',{'developer':'codex'}),('r3yaml','claude-opus-5','claude','codex',{})]
-for label,model,catalog_provider,yaml_provider,overrides in cases:
- for transient in ((False,True) if label in ('answer6','reverse') else (False,)):
-  for version in ('base','head'):
-   sandbox=TmpRootTest(); sandbox.setUp()
-   try:
-    with pytest.MonkeyPatch.context() as mp, contextlib.ExitStack() as stack:
-     gen=journal_attempt.__wrapped__(sandbox,mp); s=next(gen)
-     stack.callback(lambda: next(gen,None))
-     mp.setattr(roles,'provider',real_provider)
-     mp.setattr(models,'resolve_task_role',real_resolve)
-     mp.setattr(runner,'role_env',real_env)
-     mp.setattr(roles,'load',lambda:{'developer':{'provider':yaml_provider,'model_tier':'strong'}})
-     local=NS(tiers={'strong':model},role_models={},role_providers=overrides,allow_experimental={},overrides={})
-     calls=[]; failed=[]
-     def load_local():
-      caller=sys._getframe(1).f_code.co_name
-      calls.append(caller)
-      if transient and caller=='_local_provider_override' and not failed:
-       failed.append(True); raise models.ModelsError('fixture transient')
-      return local
-     mp.setattr(models,'load_local',load_local)
-     mp.setattr(models,'catalog_model',lambda *a:NS(id=model,provider=catalog_provider,cli=catalog_provider,min_cli_version=(0,0,0),status='supported',list_price=None,price_date='2026-12-19'))
-     envs=[]; spawn=runner.spawn_agent
-     def capture(cmd,**kwargs):
-      envs.append(kwargs['env'])
-      return spawn(cmd,**kwargs)
-     mp.setattr(runner,'spawn_agent',capture)
-     ns=dict(vars(runner)); exec(base_code,ns)
-     entry=ns['run_agent_once'] if version=='base' else runner.run_agent_once
-     with contextlib.redirect_stdout(io.StringIO()):
-      outcome=entry(s.conn,s.task,'developer','prompt-secret',1,project=config.DEFAULT_TARGET)
-     assert outcome[0]=='ok',outcome
-     launched=Path(s.launched[0][0][0]).name
-     assert model in s.launched[0][0],s.launched[0][0]
-     env_provider='codex' if 'CODEX_HOME' in envs[0] else 'claude'
-     rows=[dict(r) for r in store.task_steps(s.conn,s.task) if r['action'] in ('agent run started','agent run finished')]
-     assert len(rows)==2
-     expected=overrides.get('developer',yaml_provider)
-     actual='claude' if label=='answer6' and transient and version=='head' else 'codex' if label=='reverse' and transient and version=='head' else expected
-     assert launched==actual,(label,version,launched,actual)
-     if version=='head':
-      assert env_provider==actual
-      assert all('provider='+actual in r['detail'] and 'cli='+actual in r['detail'] for r in rows)
-      assert all(cmd[0]=='git' or cmd==(actual,'--version') for cmd,k in s.queries)
-     print(json.dumps(dict(case=label,transient=transient,version=version,outcome=outcome[0],launch=launched,environment=env_provider,local_calls=calls,queries=[cmd for cmd,k in s.queries if '--version' in cmd]),ensure_ascii=False))
-   finally:
-    sandbox.tearDown(); sandbox.doCleanups()
-print('cleanup complete')
-'''
-p=subprocess.run([sys.executable,'-c',probe],text=True,capture_output=True,timeout=120)
-print(p.stdout); print(p.stderr); print('rc',p.returncode)
-sys.exit(p.returncode)
-PY
+versions={'previous':'f8674c2f96babbc220a54bc565f06c1cbf64a9f6'}
+old={}
+for label,sha in versions.items():
+    old[label]={}
+    for module,names in [(models,{'resolve_role','_combat_task_model'}),(roles,{'provider','_local_provider_override'}),(runner,{'run_agent_once','_prepare_step','_finish_ok'})]:
+        src=subprocess.check_output(['git','show',f'{sha}:orchestrator/{module.__name__.split(".")[-1]}.py'],text=True)
+        tree=ast.parse(src)
+        old[label][module]=compile(ast.Module(body=[node for node in tree.body if isinstance(node,ast.FunctionDef) and node.name in names],type_ignores=[]),f'<{label}:{module.__name__}>','exec'),names
+for label in ['previous','current']:
+  with pytest.MonkeyPatch.context() as version_patch:
+    for module,(code,names) in old.get(label,{}).items():
+        for name in names: version_patch.setattr(module,name,getattr(module,name))
+        exec(code,module.__dict__)
+    originals=(models.resolve_task_role,roles.provider,providers.for_role,runner.role_env)
+    for selected,model,mapped in [('codex','gpt-6-astra','claude'),('claude','claude-opus-5','codex')]:
+      for fail in [False,True]:
+        with contextlib.ExitStack() as stack:
+          box=TmpRootTest(); box.setUp()
+          stack.callback(box.doCleanups); stack.callback(box.tearDown)
+          cat=box.use_catalog_fixture(CATALOG_FIXTURE_TEXT.replace(FIXTURE_TIER_MODEL,'claude-opus-5').replace(FIXTURE_CODEX_MODEL,'gpt-6-astra'))
+          mp=stack.enter_context(pytest.MonkeyPatch.context())
+          gen=journal_attempt.__wrapped__(box,mp); s=next(gen)
+          stack.callback(lambda: next(gen,None))
+          for module,name,fn in [(models,'resolve_task_role',originals[0]),(roles,'provider',originals[1]),(providers,'for_role',originals[2]),(runner,'role_env',originals[3])]: mp.setattr(module,name,fn)
+          mp.setattr(roles,'load',lambda:{'developer':{'model_tier':'strong','provider':mapped}})
+          config.MODELS_LOCAL.write_text(f'tiers:\n  strong: claude-opus-5\nrole_models:\n  developer: {model}\nallow_experimental:\n  gpt-6-astra: true\n')
+          reads=[]; original_read=Path.read_text
+          def read(path,*args,**kwargs):
+            if path==cat:
+              reads.append([f.name for f in traceback.extract_stack(limit=8)])
+              if fail and len(reads)==2: raise OSError('diagnostic-secret')
+            return original_read(path,*args,**kwargs)
+          mp.setattr(Path,'read_text',read)
+          env_calls=[]
+          for name in ['claude','codex']:
+            obj=providers.get(name); original_env=obj.environment
+            def env(*args,_name=name,_original=original_env,**kwargs):
+              result=_original(*args,**kwargs); env_calls.append((_name,dict(result))); return result
+            mp.setattr(obj,'environment',env)
+          spawn=runner.spawn_agent; env_seen=[]
+          def capture(cmd,**kwargs):
+            env_seen.append(kwargs['env'].copy()); return spawn(cmd,**kwargs)
+          mp.setattr(runner,'spawn_agent',capture)
+          captured=io.StringIO()
+          with contextlib.redirect_stdout(captured),contextlib.redirect_stderr(captured):
+            outcome=runner.run_agent_once(s.conn,s.task,'developer','prompt-secret',1,project=config.DEFAULT_TARGET)
+          expected=mapped if label=='current' and fail else selected
+          assert outcome[0]=='ok',outcome
+          argv,at_spawn=s.launched[0]
+          assert Path(argv[0]).name==expected,(label,fail,argv)
+          assert any(f in ('-m','--model') and v==model for f,v in zip(argv,argv[1:])),argv
+          assert len(env_calls)==len(env_seen)==1
+          assert env_calls[0][0]==expected,env_calls[0][0]
+          assert all(env_seen[0].get(k)==v for k,v in env_calls[0][1].items()),'environment overlay lost'
+          assert len([r for r in at_spawn if r['action']=='agent run started'])==1
+          assert not any(r['action']=='agent run finished' for r in at_spawn)
+          rows=[dict(r) for r in store.task_steps(s.conn,s.task) if r['action'] in ('agent run started','agent run finished')]
+          assert len(rows)==2
+          version={'codex':'0.155.1','claude':'2.1.283'}[expected]
+          fields=runner.executor_journal_fields(expected,model,expected,version)
+          assert all(fields in r['detail'] for r in rows),rows
+          queries=[cmd for cmd,kwargs in s.queries if cmd[0] in ('codex','claude')]
+          assert queries==[(expected,'--version')],queries
+          assert 'diagnostic-secret' not in captured.getvalue()+str(rows)
+          print(json.dumps({'version':label,'model':model,'catalog_failure':fail,'catalog_reads':len(reads),'read_stacks':reads,'command':expected,'environment_source':env_calls[0][0],'both_events':fields,'outcome':outcome[0]},ensure_ascii=False))
+print('8 cases verified; fixtures and patches closed')
+
 ```
 
+## Исходник матрицы R4-F1
+```python
+
+import ast,contextlib,io,json,subprocess,sys,traceback
+from pathlib import Path
+import pytest
+from orchestrator import runner,models,roles,providers,config,store
+from tests.sandbox import TmpRootTest,CATALOG_FIXTURE_TEXT,FIXTURE_TIER_MODEL,FIXTURE_CODEX_MODEL
+from tests.test_runner_cli_journal import journal_attempt
+versions={'base':'6165c4ca26ff8d28f2ab20e8557caf2a646b0d25'}
+old={}
+for label,sha in versions.items():
+    old[label]={}
+    for module,names in [(models,{'resolve_role','_combat_task_model'}),(roles,{'provider','_local_provider_override'}),(runner,{'run_agent_once','_prepare_step','_finish_ok'})]:
+        src=subprocess.check_output(['git','show',f'{sha}:orchestrator/{module.__name__.split(".")[-1]}.py'],text=True)
+        tree=ast.parse(src)
+        old[label][module]=compile(ast.Module(body=[node for node in tree.body if isinstance(node,ast.FunctionDef) and node.name in names],type_ignores=[]),f'<{label}:{module.__name__}>','exec'),names
+for label in ['base','current']:
+  with pytest.MonkeyPatch.context() as version_patch:
+    for module,(code,names) in old.get(label,{}).items():
+        for name in names: version_patch.setattr(module,name,getattr(module,name))
+        exec(code,module.__dict__)
+    originals=(models.resolve_task_role,roles.provider,providers.for_role,runner.role_env)
+    for selected,model,mapped,local_override in [('codex','gpt-6-astra','claude',True),('claude','claude-opus-5','codex',True),('codex','claude-opus-5','claude',True),('codex','claude-opus-5','codex',False)]:
+      for fail in [False,True]:
+        with contextlib.ExitStack() as stack:
+          box=TmpRootTest(); box.setUp()
+          stack.callback(box.doCleanups); stack.callback(box.tearDown)
+          cat=box.use_catalog_fixture(CATALOG_FIXTURE_TEXT.replace(FIXTURE_TIER_MODEL,'claude-opus-5').replace(FIXTURE_CODEX_MODEL,'gpt-6-astra'))
+          mp=stack.enter_context(pytest.MonkeyPatch.context())
+          gen=journal_attempt.__wrapped__(box,mp); s=next(gen)
+          stack.callback(lambda: next(gen,None))
+          for module,name,fn in [(models,'resolve_task_role',originals[0]),(roles,'provider',originals[1]),(providers,'for_role',originals[2]),(runner,'role_env',originals[3])]: mp.setattr(module,name,fn)
+          mp.setattr(roles,'load',lambda:{'developer':{'model_tier':'strong','provider':mapped}})
+          config.MODELS_LOCAL.write_text(f'tiers:\n  strong: {model}\nallow_experimental:\n  gpt-6-astra: true\n' + (f'role_providers:\n  developer: {selected}\n' if local_override else ''))
+          reads=[]; original_load=models.load_local
+          def load(*args,**kwargs):
+            if sys._getframe(1).f_code.co_name=='_local_provider_override':
+              reads.append('provider override')
+              if fail and len(reads)==1: raise models.ModelsError('diagnostic-secret')
+            return original_load(*args,**kwargs)
+          mp.setattr(models,'load_local',load)
+          env_calls=[]
+          for name in ['claude','codex']:
+            obj=providers.get(name); original_env=obj.environment
+            def env(*args,_name=name,_original=original_env,**kwargs):
+              result=_original(*args,**kwargs); env_calls.append((_name,dict(result))); return result
+            mp.setattr(obj,'environment',env)
+          spawn=runner.spawn_agent; env_seen=[]
+          def capture(cmd,**kwargs):
+            env_seen.append(kwargs['env'].copy()); return spawn(cmd,**kwargs)
+          mp.setattr(runner,'spawn_agent',capture)
+          captured=io.StringIO()
+          with contextlib.redirect_stdout(captured),contextlib.redirect_stderr(captured):
+            outcome=runner.run_agent_once(s.conn,s.task,'developer','prompt-secret',1,project=config.DEFAULT_TARGET)
+          expected=selected
+          expected_env=mapped if label=='base' and fail and local_override else selected
+          assert outcome[0]=='ok',outcome
+          argv,at_spawn=s.launched[0]
+          assert Path(argv[0]).name==expected,(label,fail,argv)
+          assert any(f in ('-m','--model') and v==model for f,v in zip(argv,argv[1:])),argv
+          assert len(env_calls)==len(env_seen)==1
+          assert env_calls[0][0]==expected_env,env_calls[0][0]
+          assert all(env_seen[0].get(k)==v for k,v in env_calls[0][1].items()),'environment overlay lost'
+          assert len([r for r in at_spawn if r['action']=='agent run started'])==1
+          assert not any(r['action']=='agent run finished' for r in at_spawn)
+          rows=[dict(r) for r in store.task_steps(s.conn,s.task) if r['action'] in ('agent run started','agent run finished')]
+          assert len(rows)==2
+          version={'codex':'0.155.1','claude':'2.1.283'}[expected]
+          fields=runner.executor_journal_fields(expected,model,expected,version)
+          assert label=='base' or all(fields in r['detail'] for r in rows),rows
+          queries=[cmd for cmd,kwargs in s.queries if cmd[0] in ('codex','claude')]
+          assert queries==[('claude' if label=='base' else expected,'--version')],queries
+          assert 'diagnostic-secret' not in captured.getvalue()+str(rows)
+          print(json.dumps({'version':label,'model':model,'local_failure':fail,'local_override':local_override,'provider_layer_reads':len(reads),'command':expected,'environment_source':env_calls[0][0],'both_events':fields,'outcome':outcome[0]},ensure_ascii=False))
+print('16 tier cases verified; fixtures and patches closed')
+
+```
