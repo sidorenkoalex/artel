@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import pickle
+import re
 import shutil
 import sys
 import tempfile
@@ -75,6 +76,15 @@ def outcomes(files):
             mutation, scope, seed, run, name, outcome = line.split("\t")
             rows.append((mutation, scope, seed, int(run), names[name], outcome))
     return rows
+
+
+def report_number(text, labels):
+    """Число рядом с названием поля; допускаются двоеточие, таблица и единицы."""
+    for label in labels:
+        match = re.search(label + r"[^\d\n]*([0-9]+(?:[.,][0-9]+)?)", text, re.IGNORECASE)
+        if match:
+            return float(match.group(1).replace(",", "."))
+    raise AssertionError(f"нет числового поля {labels}: {text}")
 
 
 def shared():
@@ -222,6 +232,17 @@ def test_ac5_real_measure():
             active.remove(pid)
         assert len(active) <= 4
     assert not active
+    report = files["passport.md"].decode()
+    assert report_number(report, ("число окон", "окна", "окон")) == len(data["windows"])
+    observed_seconds = sum(end - start for start, end in data["windows"])
+    reported_seconds = report_number(report, ("секунд под замком", "под замком", "lock_seconds"))
+    assert abs(reported_seconds - observed_seconds) <= 1 + len(data["windows"]) * 0.1
+    assert report_number(report, ("заявленных", "заявленные мутации")) == 1
+    for tid in IDS:
+        rows = [line.split(tid, 1)[1] for line in report.splitlines() if tid in line]
+        assert any(result["tests"][tid]["verdict"] in line for line in rows)
+        assert any(any(abs(float(value.replace(",", ".")) - plan["tests"][tid]["cost"]) <= 0.01
+                       for value in re.findall(r"\d+(?:[.,]\d+)?", line)) for line in rows)
 
 
 def test_ac6_real_map_and_read_refusals(tmp_path):
@@ -324,7 +345,7 @@ def test_ac7_resume_three_jobs(tmp_path):
             assert snapshot(copied) == before
 
 
-def controlled(root, sources, entries, respond, extra=(), declared_patches=None, outside_tests=None):
+def controlled(root, sources, entries, respond, extra=(), declared_patches=None, outside_tests=None, queue_result=None, outside_files=None):
     """Настоящие правила и очередь с управляемым исполнением публичного run_job."""
     repo = root / "repo"
     repo.mkdir(parents=True)
@@ -340,7 +361,7 @@ def controlled(root, sources, entries, respond, extra=(), declared_patches=None,
     revision = git(repo, "rev-parse", "HEAD").strip()
     mapping = root / "map.json"
     mapping.write_text(json.dumps(dict(revision=revision, seed="s1", tests=entries,
-                        outside_tests=outside_tests or {}, outside_files={}, general_order_files=[])))
+                        outside_tests=outside_tests or {}, outside_files=outside_files or {}, general_order_files=[])))
     out = root / "out"
     declaration = ["--no-declared"]
     if declared_patches is not None:
@@ -351,7 +372,7 @@ def controlled(root, sources, entries, respond, extra=(), declared_patches=None,
             path.write_bytes(content)
             git(repo, "apply", "--check", str(path))
         declaration = ["--declared", declared_dir]
-    calls, queues, passports = [], [], []
+    calls, queues, passports, accounting = [], [], [], []
     ticks = [0]
     counts = {}
     def run(copy, rev, job, window):
@@ -389,7 +410,10 @@ def controlled(root, sources, entries, respond, extra=(), declared_patches=None,
     original_queue, original_passport = measure.run_queue, measure.passport
     def queue(jobs, *args, **kwargs):
         queues.append(tuple(jobs))
-        return original_queue(jobs, *args, **kwargs)
+        result = original_queue(jobs, *args, **kwargs)
+        result = queue_result(jobs, result) if queue_result else result
+        accounting.append((result["windows"], result["lock_seconds"]))
+        return result
     def passport(plan, records):
         passports.append(pickle.loads(pickle.dumps((plan, records))))
         return original_passport(plan, records)
@@ -397,7 +421,7 @@ def controlled(root, sources, entries, respond, extra=(), declared_patches=None,
         result = invoke([CALC, *declaration, "--rev", revision, "--map", mapping,
                          "--out", out, *extra])
     return dict(result=result, files=snapshot(out), calls=calls, queues=queues,
-                passports=passports, revision=revision)
+                passports=passports, revision=revision, accounting=accounting)
 
 
 def test_ac5_control_union_median_process_maximum(tmp_path):
@@ -431,7 +455,8 @@ def test_ac5_control_union_median_process_maximum(tmp_path):
         assert actual_plan["tests"][tid]["python_processes"] == max(7, mapped_processes)
         assert decoded(data["files"], "passport.json")["result"] == json.loads(json.dumps(measure.passport(actual_plan, records)))
         text = data["files"]["passport.md"].decode()
-        assert tid in text and str(max(7, mapped_processes)) in text
+        lines = [line for line in text.splitlines() if tid in line]
+        assert any(str(max(7, mapped_processes)) in line.split(tid, 1)[1] for line in lines), text
 
 
 def test_ac5_sample_selection_and_missing_functions(tmp_path):
@@ -528,6 +553,12 @@ def test_ac6_general_order_controls_without_mutations(tmp_path):
     assert decoded(files, "passport.json")["result"]["tests"]["tests/test_ring.py::test_ring"]["verdict"] == "не судим"
     assert "заявленные мутации не поданы" in files["passport.md"].decode()
     assert "--no-declared" in files["passport.md"].decode()
+    with environment(data["root"], data["repo"]), patch.object(suite_lock, "acquire", wraps=suite_lock.acquire) as acquire, patch.object(measure, "run_job", wraps=original) as repeated:
+        result = invoke(["tests/test_ring.py", "--no-declared", "--rev", data["first"],
+                         "--map", data["map_file"], "--out", out])
+    assert result[0] == 0, result
+    acquire.assert_not_called()
+    repeated.assert_not_called()
 
 
 def test_ac7_parameter_changes_and_allowed_execution_options(tmp_path):
@@ -636,7 +667,7 @@ def test_ac7_busy_lock_is_not_released(tmp_path):
     out = tmp_path / "locked"
     args = ["tests/test_ring.py", "--no-declared", "--rev", data["first"], "--map", data["map_file"], "--out", out]
     with environment(data["root"], data["repo"]):
-        assert suite_lock.acquire(None, reason="занято тестом") is None
+        assert suite_lock.acquire(None, kind=suite_lock.KIND_EXTERNAL, reason="занято тестом") is None
         try:
             before = suite_lock.path().read_bytes()
             result = invoke(args)
@@ -939,3 +970,123 @@ def test_ac6_known_tests_outside_map_reach_plan(tmp_path):
                           outside_tests={missing: reason})
         assert data["result"][0] == 0, data["result"]
         assert decoded(data["files"], "plan.json")["unmapped"][missing] == reason
+
+
+def test_ac5_incomplete_results_and_report(tmp_path):
+    """Четыре разные судьбы мутаций доходят до паспорта и его пояснений.
+
+    Ловит мутацию: потеря результата остановленной группы убирает timeout;
+    незавершённая проверка прочих, признанная завершённой, теряет строку N=1
+    и ошибочно попадает в непойманные никем. При N=0 предупреждения нет.
+    """
+    assert hasattr(measure, "cmd_measure"), "команды ещё нет"
+    t = IDS[0]
+    o1, o3 = "tests/test_other.py::test_good", "tests/test_other.py::test_red"
+    f = ["orchestrator/a.py", "H"]
+    source = "def H(n):\n    a = n > 1\n    b = n > 2\n    c = n > 3\n    d = n > 4\n    e = n > 5\n    return True\n"
+    entries = {tid: dict(outcome="passed", cost=2, functions=[f],
+                        processes=0, python_processes=0) for tid in (t, o1, o3)}
+    for incomplete in (True, False):
+        variants = []
+        def respond(job, tid, occurrence):
+            return ("failed" if tid == o3 and not job.overlay else "passed"), 2, [f], 0
+        def results(jobs, result):
+            for job in jobs:
+                if not job.overlay:
+                    continue
+                overlay = tuple(sorted(job.overlay.items()))
+                if overlay not in variants:
+                    variants.append(overlay)
+                kind = variants.index(overlay)
+                row = result["results"][job.key]
+                if t in job.ids and kind in (1, 2):
+                    row.update(status=measure.JOB_STOPPED if kind == 1 else measure.JOB_NO_RECORDS,
+                               records=[], tests={tid: measure.NOT_RUN for tid in job.ids})
+                elif o1 in job.ids and kind == 3 and incomplete:
+                    row.update(status=measure.JOB_NO_RECORDS, records=[],
+                               tests={tid: measure.NOT_RUN for tid in job.ids})
+                elif t in job.ids and kind == 0 and job.seed == "s1":
+                    row["tests"][t] = "failed"
+                    for record in row["records"]:
+                        if record.get("stage") == "call":
+                            record["outcome"] = "failed"
+            return result
+        data = controlled(tmp_path / str(incomplete), {"orchestrator/a.py": source},
+                          entries, respond, extra=("--per-function", "4"),
+                          outside_tests={IDS[1]: "нет записей"}, queue_result=results,
+                          outside_files={"tests/test_absent.py": "предел времени"})
+        assert data["result"][0] == 0, data["result"]
+        plan, records = data["passports"][-1]
+        actual = decoded(data["files"], "passport.json")["result"]
+        expected = json.loads(json.dumps(measure.passport(plan, records)))
+        assert actual == expected
+        assert len(variants) == 4
+        assert len(actual["partial"]) == 1
+        assert len(actual["timeout"]) == 1
+        assert len(actual["not_executed"]) == 1
+        assert len(actual["not_executed_vs_others"]) == int(incomplete)
+        assert not set(actual["not_executed_vs_others"]) & set(actual["not_caught_by_anyone"])
+        assert o3 in actual["unfit_others"]
+        text = data["files"]["passport.md"].decode()
+        warning = "для 1 мутаций проверка против прочих файлов не завершена — довести повтором команды"
+        assert (warning in text) == incomplete
+        assert "для 0 мутаций проверка против прочих файлов не завершена" not in text
+        for phrase in ("пойманы частично", "предел времени", "не исполнены", "нет записей", "групп"):
+            assert phrase in text.lower(), text
+        assert o3 in text and IDS[1] in text and "tests/test_absent.py" in text
+
+
+def test_ac5_header_parameters_and_queue_accounting(tmp_path):
+    """Нетривиальные числа шапки относятся к своему полю и сумме двух окон.
+
+    Ловит мутацию: последнее окно вместо суммы даёт 1/3 вместо 2/5;
+    включение паузы даёт 12 секунд, потеря поля или неверный агрегат
+    нарушают шапку и параметры JSON. Управляемые итоги очередей задают
+    интервалы 2 и 3 секунды; прочие очереди используют сохранённые итоги.
+    """
+    assert hasattr(measure, "cmd_measure"), "команды ещё нет"
+    tid = IDS[0]
+    functions = [["orchestrator/a.py", name] for name in ("F", "E", "Z")]
+    source = "def F(n):\n    return n > 1\n\ndef E():\n    pass\n"
+    entries = {tid: dict(outcome="passed", cost=11, functions=functions,
+                        processes=3, python_processes=3)}
+    intervals = []
+    def queue_result(jobs, result):
+        # Два исполненных этапа, затем только чтение готовых итогов.
+        index = len(intervals)
+        duration = (2, 3)[index] if index < 2 else 0
+        result.update(windows=int(index < 2), lock_seconds=duration)
+        intervals.append((0, 2) if index == 0 else (9, 12) if index == 1 else None)
+        return result
+    data = controlled(tmp_path, {"orchestrator/a.py": source}, entries,
+                      lambda job, test, occurrence: ("passed", 11, functions, 3),
+                      extra=("--seeds", "a,b,c", "--sample-seed", "20261205"),
+                      queue_result=queue_result)
+    assert data["result"][0] == 0, data["result"]
+    assert len(intervals) >= 2
+    plan = decoded(data["files"], "plan.json")
+    report = data["files"]["passport.md"].decode()
+    for value in (CALC, data["revision"], "20261205"):
+        assert value in report
+    assert re.search(r"a\W+b\W+c", report)
+    fields = [
+        (("число тестов", "тестов"), 1),
+        (("сумма цен", "цена тестов"), 11),
+        (("функций в выборке",), len(plan["functions"])),
+        (("пропущенных",), len(plan["skipped"])),
+        (("механических",), len(plan["mutations"])),
+        (("контрольных прогонов",), 6),
+        (("число окон", "окон", "окна"), 2),
+        (("секунд под замком", "под замком", "lock_seconds"), 5),
+    ]
+    for labels, expected in fields:
+        assert report_number(report, labels) == expected, (labels, report)
+    assert "заявленные мутации не поданы" in report and "--no-declared" in report
+    passport = decoded(data["files"], "passport.json")
+    # Расположение параметров не задаётся: ищем запись со значениями вызова.
+    mappings = [passport, *[v for v in passport.values() if isinstance(v, dict)]]
+    assert any(data["revision"] in row.values() and CALC in row.values()
+               and ["a", "b", "c"] in row.values() and 20261205 in row.values()
+               for row in mappings)
+    rows = [line for line in report.splitlines() if tid in line]
+    assert any(re.search(r"\b11(?:[.,]0+)?\b", line.split(tid, 1)[1]) for line in rows)
