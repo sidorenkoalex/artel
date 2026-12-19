@@ -154,19 +154,33 @@ def cleanup_protected(candidate, registered_run, retained_pair) -> bool:
 
 
 def _retained_cleanup_pair(path: Path) -> bool:
-    # Источник — собственный реестр внешнего пульта. Маркеры внутри
-    # кандидата никогда не становятся регистрацией запуска.
-    registry = doctor.config.ROOT / ".artel" / "canary-cleanup"
-    for entry in registry.glob("*.json"):
+    # Отсутствие адресного слота отличается от недостоверности его чтения.
+    # Слоты публикует запуск вне пары, в том же временном корне; ROOT другого
+    # Пульта и файлы внутри кандидата не участвуют в поиске регистрации.
+    entry = canary._cleanup_registration_path(path)
+    try:
+        record = json.loads(entry.read_text(encoding="utf-8"),
+                            object_pairs_hook=canary._cleanup_json_object)
+    except FileNotFoundError:
+        # Висячая ссылка — повреждённая регистрация, а не отсутствие слота.
         try:
-            record = json.loads(entry.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
+            entry.lstat()
+        except FileNotFoundError:
+            return False
+        except OSError:
+            pass
+    except (OSError, ValueError):
+        pass
+    else:
         if isinstance(record, dict) and cleanup_protected(
                 str(path.resolve()), record.get("registered_run"),
                 record.get("retained_pair")):
             return True
-    return False
+    # Повреждение уже опубликованного адресного слота не снимает резерв.
+    # Оно не защищает весь префикс: у обычной сироты своего слота нет.
+    print(f"  [WARN] регистрация безопасной уборки недостоверна: {entry}; "
+          f"удаление запрещено: {path}")
+    return True
 
 
 def orphan_temp_dirs() -> list[Path]:
