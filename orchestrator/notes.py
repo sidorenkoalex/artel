@@ -919,22 +919,48 @@ def backlog_link_refusal(keys: list[str]) -> tuple[list[str], str | None]:
 
 
 def _apply_set_priority(original: str, key: str, text: str) -> tuple[str, str]:
-    """Второй путь нормализации приоритета (требование 5): в файл пишется
-    цифра, какая бы из двух допустимых форм ни пришла в `--text`; диапазон
-    1..4 тот же, что был. Колонка — с заголовком «П» по шапке раздела
-    найденной строки (во всех трёх разделах документа она первая, но
-    номер колонки — не правило, а совпадение)."""
-    value = _priority_or_refuse(text)
-    lines = original.split("\n")
-    section_key, idx = _find_unique_row(lines, key)
-    header_cells = _table_header_cells(original, SECTION_HEADINGS[section_key])
-    if header_cells is None or PRIORITY_HEADER not in header_cells:
-        sys.exit(f"раздел «{section_key}» не несёт колонки "
-                 f"«{PRIORITY_HEADER}» — приоритет менять негде")
+    """Штатный отказ построения либо текст решения о смене приоритета."""
+    decision = priority_change(original, key, text)
+    if decision["outcome"] == "refused":
+        sys.exit(decision["message"])
+    return decision["text"], decision["section"]
+
+
+def priority_change(original: str, key: str, value: str) -> dict:
+    """Решение по одной строке проверенной версии, без записи и транспорта.
+
+    Равенство не отменяет валидацию; исходное оформление повтора сохраняем
+    целиком. Настоящая смена пишет цифру прежним способом.
+    """
+    try:
+        value = _priority_or_refuse(value)
+        lines = original.split("\n")
+        section_key, idx = _find_unique_row(lines, key)
+        header_cells = _table_header_cells(original, SECTION_HEADINGS[section_key])
+        if header_cells is None or PRIORITY_HEADER not in header_cells:
+            sys.exit(f"раздел «{section_key}» не несёт колонки "
+                     f"«{PRIORITY_HEADER}» — приоритет менять негде")
+    except SystemExit as exc:
+        return {"outcome": "refused", "text": original, "section": "",
+                "message": str(exc)}
     cells = _row_cells(lines[idx])
-    cells[header_cells.index(PRIORITY_HEADER)] = value
+    column = header_cells.index(PRIORITY_HEADER)
+    if _normalized_priority(cells[column]) == value:
+        return {"outcome": "already", "text": original, "section": section_key,
+                "message": "приоритет уже установлен"}
+    cells[column] = value
     lines[idx] = "| " + " | ".join(cells) + " |"
-    return "\n".join(lines), section_key
+    return {"outcome": "change", "text": "\n".join(lines),
+            "section": section_key, "message": ""}
+
+
+def priority_repeat_completion(origin_confirmed: bool, batch_outcome: str) -> dict:
+    """Повтор исполнен только вместе с успешно завершённым пакетом."""
+    completed = (batch_outcome == "sent"
+                 or (batch_outcome == "empty" and origin_confirmed))
+    return {"completed": completed,
+            "message": ("приоритет уже установлен; удержанная запись исполнена"
+                        if completed else "")}
 
 
 class ExpectedStateMismatch(Exception):
@@ -1702,6 +1728,16 @@ def _drop_mismatched(mismatched: list[tuple[Path, dict, str]]) -> None:
         print(f"{BACKLOG_NOT_APPLIED_ACTION}: {detail}")
 
 
+def _complete_priority_repeats(repeats: list[tuple[Path, dict, bool]],
+                               batch_outcome: str) -> None:
+    """Снять только исполненные повторы; собственных коммитов у них нет."""
+    for path, request, origin_confirmed in repeats:
+        decision = priority_repeat_completion(origin_confirmed, batch_outcome)
+        if decision["completed"]:
+            path.unlink(missing_ok=True)
+            print(f"ключ «{request['key']}»: {decision['message']}")
+
+
 def _flush_batch(held: list[tuple[Path, dict]]) -> None:
     """Удержанные записи `held` (в порядке удержания) — своими коммитами
     поверх свежего `origin/<MAIN_BRANCH>` и одним push (требования 1-8).
@@ -1734,12 +1770,31 @@ def _flush_batch(held: list[tuple[Path, dict]]) -> None:
         head = _fresh_main(work_dir)
         if head is None:
             return
+        origin_text = ""
+        if any(request["kind"] == "set-priority" for _path, request in entries):
+            try:
+                origin_text = _read_backlog(work_dir)
+            except (OSError, SystemExit):
+                # Причину каждой записи разберёт её обычное построение;
+                # сбой снимка не отменяет независимые записи пакета.
+                pass
         batch, survivors, mismatched = [], [], []
+        repeats = []
         for path, request in entries:
             known = knowns.get(path, head if batch else known_first)
             try:
                 new_text, section_key, observation = _build_on_batch(
                     work_dir, request, known, head)
+                if (request["kind"] == "set-priority"
+                        and new_text == _read_backlog(work_dir)):
+                    # Построение уже прошло priority_change. Равный текст
+                    # означает повтор, но ещё не подтверждает его доставку.
+                    origin_confirmed = priority_change(
+                        origin_text, request["key"], request["text"]
+                    )["outcome"] == "already"
+                    repeats.append((path, request, origin_confirmed))
+                    knowns.setdefault(path, known)
+                    continue
                 sha = _commit_on_batch(work_dir, request, new_text,
                                        section_key, observation)
             except ExpectedStateMismatch as exc:
@@ -1770,10 +1825,12 @@ def _flush_batch(held: list[tuple[Path, dict]]) -> None:
         # Несовпавшая запись при повторе пересматривается на новой голове —
         # на своём месте в порядке удержания.
         kept = ({path for path, _request in survivors}
-                | {path for path, _request, _found in mismatched})
+                | {path for path, _request, _found in mismatched}
+                | {path for path, _request, _confirmed in repeats})
         entries = [(path, request) for path, request in entries
                    if path in kept]
         if not batch:
+            _complete_priority_repeats(repeats, "empty")
             _drop_mismatched(mismatched)
             return
         push = gitcmd.in_repo(work_dir, "push", "-q", "origin",
@@ -1784,6 +1841,7 @@ def _flush_batch(held: list[tuple[Path, dict]]) -> None:
                 _journal_commit(request, section_key, observation,
                                 _target_rel(request), sha)
                 print(sent_line(request, section_key, sha))
+            _complete_priority_repeats(repeats, "sent")
             _drop_mismatched(mismatched)
             return
     print(f"удержанные записи не отправлены: push пакета отказал "
@@ -1892,7 +1950,8 @@ def _run(request: dict, bypass_window: bool = False) -> str | None:
     требование 3/AC-9) и печатает причину, ничего не коммитя и не пушя.
 
     Возвращает sha коммита в origin (его называет вывод `doc-commit`,
-    требование 7 её SPEC) либо `None` при удержании окном. Строку итога
+    требование 7 её SPEC) либо `None` при удержании окном или исполненном
+    повторе приоритета без изменений. Строку итога
     заметки печатает сам `_run` — раздел, в который легла правка, известен
     только здесь; у `doc-commit` и `--apply` её по-прежнему печатает
     вызывающий код. Тексты удержания и финального отказа
@@ -1920,6 +1979,11 @@ def _run(request: dict, bypass_window: bool = False) -> str | None:
                 print(f"{held}: {reason}; отправка — {command} --flush "
                       f"либо автоматически следующим {command} вне окна")
                 return None
+        if (request["kind"] == "set-priority"
+                and new_text == _read_backlog(work_dir)):
+            decision = priority_change(new_text, request["key"], request["text"])
+            print(f"{decision['message']}; без изменений")
+            return None
         sha = _commit_and_push(work_dir, request, new_text, section_key,
                                observation)
         if sha is not None:
