@@ -67,10 +67,14 @@ def _comment_markers(source: str) -> list[tuple[int, tuple[str, str]]]:
 
 
 def _manual_sources(snapshot: dict) -> list[tuple[str, str]]:
-    return (sorted((path, text) for path, text in snapshot["files"].items()
-                   if path.endswith(".py"))
-            + [(f"extra_sources[{i}]", text)
-               for i, text in enumerate(snapshot["extra_sources"])])
+    sources = (sorted((path, text) for path, text in snapshot["files"].items()
+                      if path.endswith(".py"))
+               + [(f"extra_sources[{i}]", text)
+                  for i, text in enumerate(snapshot["extra_sources"])])
+    # Приёмка читает git-тексты с universal newlines. Сырые байты снимка
+    # остаются для фиксации; допуск проверяется в представлении приёмки.
+    return [(path, text.replace("\r\n", "\n").replace("\r", "\n"))
+            for path, text in sources]
 
 
 def _definition_coverage(sources: list[str]) -> set[int]:
