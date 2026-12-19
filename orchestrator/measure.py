@@ -15,15 +15,22 @@
 оценка времени под замком (`estimate`). Их зовут команды `measure` и
 `tests-proof`; иной реализации этих узлов в пульте нет.
 """
+import argparse
 import ast
+import re
+import statistics
+import itertools
+import sys
 import contextlib
 import dataclasses
 import difflib
 import hashlib
 import json
+import math
 import os
 import queue
 import random
+import shlex
 import shutil
 import signal
 import subprocess
@@ -32,7 +39,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import (acceptance, gitcmd, liveness, measure_plug, stack, suite_hold,
+from . import (acceptance, config, runner, workspace, gitcmd, liveness, measure_plug, stack, suite_hold,
                suite_lock, suite_run)
 
 MUTATION_KINDS = ("условие наоборот", "сравнение наоборот", "возврат None",
@@ -1412,3 +1419,602 @@ def run_queue(jobs: list, copies: list, revision: str, state_dir,
                             "tests": tests}
     return {"results": results, "lock_seconds": lock_seconds,
             "windows": window_count}
+
+
+# --------------------------------------------------------------- команда
+
+EXIT_REFUSAL = 2
+EXIT_LOCK_BUSY = 3
+MAP_JOB_LIMIT_SEC = 300
+
+
+def mutation_outcomes(ids, result: dict, collected_files) -> dict:
+    """Исходы мутации, включая сорванный импорт известного контролю файла."""
+    records = result.get("records", [])
+    errors = {r.get("path") for r in records
+              if r.get("kind") == "collect-error"} & set(collected_files)
+    outcomes = {}
+    for tid in ids:
+        value = test_outcome([r for r in records if r.get("id") == tid])
+        if value is None:
+            value = result.get("tests", {}).get(tid)
+        if value not in (PASSED, FAILED, TIMEOUT, SKIPPED):
+            value = (FAILED if _test_path(tid) in errors else
+                     TIMEOUT if result["status"] == JOB_STOPPED else None)
+        if value is not None:
+            outcomes[tid] = value
+    return outcomes
+
+
+def mutations_diff(mutations: list) -> str:
+    """Все патчи с метаданными в числовом порядке."""
+    return "".join(
+        f"# mutation-{m['number']:03d} {m['file']}::{m['function']} {m['kind']}\n"
+        + m["patch"] for m in sorted(mutations, key=lambda m: m["number"]))
+
+
+def outcomes_text(records: list) -> str:
+    """Короткие имена назначаются в порядке первого появления теста."""
+    names = {tid: f"t{i}" for i, tid in enumerate(
+        dict.fromkeys(r["id"] for r in records), 1)}
+    return ("".join(f"# {name}\t{tid}\n" for tid, name in names.items())
+            + "".join("\t".join(str(value) for value in (
+                r["mutation"], r["scope"], r["seed"], r["run"],
+                names[r["id"]], r["outcome"])) + "\n" for r in records))
+
+
+
+def _measure_args(argv):
+    parser = argparse.ArgumentParser(prog="artel.py measure")
+    parser.add_argument("test_file", nargs="?")
+    parser.add_argument("--map-only", action="store_true")
+    parser.add_argument("--declared")
+    parser.add_argument("--no-declared", action="store_true")
+    parser.add_argument("--rev")
+    parser.add_argument("--map")
+    parser.add_argument("--seeds", default="s1,s2,s3")
+    parser.add_argument("--sample-seed", type=int, default=20261204)
+    parser.add_argument("--per-function", type=int, default=DEFAULT_PER_FUNCTION)
+    parser.add_argument("--procs", type=int, default=MAX_PROCS)
+    parser.add_argument("--out")
+    parser.add_argument("--wait-lock", type=int, default=0)
+    args = parser.parse_args(argv)
+    if args.map_only:
+        if args.test_file or args.map or args.declared or args.no_declared:
+            parser.error("--map-only несовместим с файлом, --map и --declared/--no-declared")
+    elif not args.test_file or not re.fullmatch(r"tests/test_[^/]+\.py", args.test_file):
+        parser.error("нужен файл tests/test_*.py либо --map-only")
+    elif bool(args.declared) == args.no_declared:
+        parser.error("нужен ровно один --declared либо --no-declared")
+    args.seeds = args.seeds.split(",")
+    if len(args.seeds) != 3 or len(set(args.seeds)) != 3 or not all(args.seeds):
+        parser.error("--seeds: ровно три различных непустых зерна")
+    if not 1 <= args.procs <= MAX_PROCS:
+        parser.error(f"--procs: от 1 до {MAX_PROCS}")
+    if args.per_function < MIN_PER_FUNCTION:
+        parser.error(f"--per-function: не меньше {MIN_PER_FUNCTION}")
+    if not 0 <= args.wait_lock <= WAIT_LOCK_MAX_MIN:
+        parser.error(f"--wait-lock: от 0 до {WAIT_LOCK_MAX_MIN}")
+    if args.out:
+        out, root = Path(args.out).resolve(), config.ROOT.resolve()
+        if out.is_relative_to(root) and not out.is_relative_to(root / ".artel"):
+            parser.error("--out внутри главной копии разрешён только в .artel/")
+    return args
+
+
+
+def _measure_read(clone, *args, env=None):
+    try:
+        result = (gitcmd.read_env(clone, env, *args, timeout=GIT_TIMEOUT_SEC)
+                  if env is not None else
+                  gitcmd.read(clone, *args, timeout=GIT_TIMEOUT_SEC, text=True))
+    except gitcmd.Timeout:
+        raise GitTimeout("git " + " ".join(args), clone) from None
+    if result.returncode:
+        raise ValueError((result.stderr or "git: ошибка чтения").strip())
+    return result.stdout
+
+
+def _measure_json(path):
+    return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def _measure_write(path, value):
+    path = Path(path)
+    temp = path.with_name(path.name + ".tmp")
+    temp.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n",
+                    encoding="utf-8")
+    temp.replace(path)
+
+
+def _measure_digest(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+
+def _measure_validate_map(mapping, revision):
+    if not isinstance(mapping, dict) or mapping.get("revision") != revision:
+        raise ValueError("ревизия карты не совпадает")
+    if not isinstance(mapping.get("seed"), str):
+        raise ValueError("нет зерна карты")
+    for key in ("tests", "outside_tests", "outside_files"):
+        if not isinstance(mapping.get(key), dict):
+            raise ValueError(f"нет словаря {key}")
+    general = mapping.get("general_order_files")
+    if not isinstance(general, list) or not all(isinstance(p, str) for p in general):
+        raise ValueError("нет перечня общего порядка")
+    for tid, row in mapping["tests"].items():
+        if not isinstance(tid, str) or not isinstance(row, dict):
+            raise ValueError("неверная запись теста")
+        cost = row.get("cost")
+        if (not isinstance(cost, (float, int)) or isinstance(cost, bool)
+                or not math.isfinite(cost) or cost < 0):
+            raise ValueError(f"неверная цена {tid}")
+        functions = row.get("functions")
+        if not isinstance(functions, list) or any(
+                not isinstance(pair, (list, tuple)) or len(pair) != 2
+                or not all(isinstance(p, str) for p in pair) for pair in functions):
+            raise ValueError(f"неверные функции {tid}")
+        for key in ("processes", "python_processes"):
+            if not isinstance(row.get(key), int) or row[key] < 0:
+                raise ValueError(f"неверное число процессов {tid}")
+        if row.get("outcome") not in (PASSED, FAILED, TIMEOUT, SKIPPED):
+            raise ValueError(f"неверный исход {tid}")
+
+
+def _measure_declared(clone, revision, directory):
+    """Частный индекс и объекты: проверка патчей не меняет клон и его ссылки."""
+    patches = []
+    if directory is None:
+        return patches
+    directory = Path(directory)
+    if not directory.is_dir():
+        raise ValueError("--declared: нет каталога патчей")
+    objects = _measure_read(clone, "rev-parse", "--path-format=absolute",
+                            "--git-path", "objects").strip()
+    with tempfile.TemporaryDirectory(prefix="measure-index-") as scratch:
+        root = Path(scratch)
+        (root / "objects").mkdir()
+        env = dict(os.environ, GIT_INDEX_FILE=str(root / "index"),
+                   GIT_OBJECT_DIRECTORY=str(root / "objects"),
+                   GIT_ALTERNATE_OBJECT_DIRECTORIES=objects)
+        for path in sorted(directory.glob("mutation-*.diff")):
+            if not re.fullmatch(r"mutation-\d+\.diff", path.name):
+                raise ValueError(f"--declared: неверное имя {path.name}")
+            data = path.read_bytes()
+            text = data.decode("utf-8")
+            _measure_read(clone, "read-tree", revision, env=env)
+            _measure_read(clone, "apply", "--cached", str(path.resolve()), env=env)
+            changed = _measure_read(clone, "diff", "--cached", "--no-renames", "--name-only",
+                                    "-z", revision, env=env).split("\0")
+            changed = [name for name in changed if name]
+            if not changed or any(not _measured(name) for name in changed):
+                raise ValueError(f"--declared {path.name}: путь вне orchestrator/ и scripts/")
+            overlay = {}
+            functions = []
+            targets = patch_targets(text)
+            for name in changed:
+                try:
+                    overlay[name] = _measure_read(clone, "show", ":" + name,
+                                                  env=env).encode("utf-8")
+                except ValueError:
+                    overlay[name] = None
+                try:
+                    source = _measure_read(clone, "show", revision + ":" + name)
+                except ValueError:
+                    source = ""
+                names = functions_at(source, targets.get(name, [0])).values()
+                functions.extend((name, qual) for qual in sorted(set(names)))
+            patches.append(dict(name=path.name, patch=text, functions=functions,
+                                overlay=overlay, sha256=hashlib.sha256(data).hexdigest()))
+    return patches
+
+
+def _measure_map_rows(records):
+    by_id = {}
+    for record in records:
+        if "id" in record:
+            by_id.setdefault(record["id"], []).append(record)
+    tests = {}
+    for tid, rows in by_id.items():
+        outcome = test_outcome(rows)
+        if outcome is None:
+            continue
+        maps = [r for r in rows if r.get("kind") == "map"]
+        tests[tid] = dict(outcome=outcome,
+                         cost=sum(r.get("duration", 0) for r in rows
+                                  if r.get("kind") == "stage"),
+                         functions=sorted({tuple(pair) for r in maps
+                                           for pair in r.get("functions", [])}),
+                         processes=max([r.get("processes", 0) for r in maps] or [0]),
+                         python_processes=max([r.get("python_processes", 0)
+                                               for r in maps] or [0]))
+    return tests
+
+
+
+class _Measurement:
+    """Связь этапов; ресурсы принадлежат guarded и штатным исполнителям."""
+
+    def __init__(self, args, clone, revision, paths, out, parameters, declared):
+        self.args, self.clone, self.revision = args, clone, revision
+        self.paths, self.out = paths, out
+        self.parameters, self.declared = parameters, declared
+        self.state = out / "jobs"
+        self.copies = None
+        self.windows = iter(lock_windows(
+            f"measure {args.test_file or 'карта'} {revision}", args.wait_lock))
+        self.records, self.details = [], []
+        self.lock_seconds, self.window_count = 0, 0
+        self.mapping = None
+
+    def copies_for_jobs(self):
+        if self.copies is None:
+            self.copies = make_copies(self.clone, self.revision, self.args.procs)
+        return self.copies
+
+    def save_parameters(self):
+        self.out.mkdir(parents=True, exist_ok=True)
+        self.state.mkdir(exist_ok=True)
+        _measure_write(self.out / "parameters.json", self.parameters)
+
+    def collect_map(self):
+        jobs = [Job(key=f"map-{i}", paths=(path,), select_paths=(path,),
+                    record_map=True, seed=self.args.seeds[0], limit=MAP_JOB_LIMIT_SEC)
+                for i, path in enumerate(self.paths)]
+        results = self.map_jobs(jobs)
+        errors = [path for job, path in zip(jobs, self.paths)
+                  if results[job.key]["status"] == JOB_COLLECT_ERROR]
+        general = []
+        if errors:
+            job = Job(key="map-repeat", paths=tuple(self.paths),
+                      select_paths=tuple(errors), record_map=True,
+                      seed=self.args.seeds[0],
+                      limit=max_job_limit(suite_hold.limit_bound()))
+            repeated = self.map_jobs([job])[job.key]
+            rows = _measure_map_rows(repeated["records"])
+            for original, path in zip(jobs, self.paths):
+                if path in errors and any(_test_path(t) == path for t in rows):
+                    results[original.key] = repeated
+                    general.append(path)
+        tests, outside, outside_tests = {}, {}, {}
+        for job, path in zip(jobs, self.paths):
+            result = results[job.key]
+            rows = _measure_map_rows(result["records"])
+            own = {tid: row for tid, row in rows.items() if _test_path(tid) == path}
+            tests.update(own)
+            reason = ("ошибка сбора и при повторе" if path in errors else
+                      "предел времени" if result["status"] in (JOB_CUT, JOB_STOPPED)
+                      else "нет записей")
+            for tid in result.get("tests", {}):
+                if _test_path(tid) == path and tid not in own:
+                    outside_tests[tid] = reason
+            if not own:
+                outside[path] = reason
+        return dict(revision=self.revision, seed=self.args.seeds[0], tests=tests,
+                    outside_files=outside, outside_tests=outside_tests, general_order_files=general)
+
+    def map_jobs(self, jobs):
+        results = {}
+        pending = []
+        for job in jobs:
+            saved = _saved(self.state, self.revision, job)
+            if saved is None:
+                pending.append(job)
+            else:
+                results[job.key] = saved
+        while pending:
+            window = next(self.windows)
+            began = window.clock()
+            self.window_count += 1
+            try:
+                self.save_parameters()
+                copies = self.copies_for_jobs()
+                # Неизвестные id сохраняются после каждого завершения;
+                # прерванный этап никогда не публикует полную карту.
+                started = False
+                while pending and can_start(window.clock(), window.deadline,
+                                            _limit_of(pending[0])):
+                    job = pending.pop(0)
+                    result = run_job(copies[0], self.revision, job, window)
+                    _save(self.state, self.revision, job, result)
+                    results[job.key] = result
+                    started = True
+                    print(f"карта: сделано {len(results)}, осталось {len(pending)}, окно {self.window_count}")
+                if not started:
+                    raise QueueStalled("в окне не началось задание карты")
+            finally:
+                self.lock_seconds += window.clock() - began
+                window.close()
+        return results
+
+    def execute(self, ids, mutation, scope, seed, run, costs, overlay=None, record_map=False):
+        return self.execute_batch([(ids, mutation, scope, seed, run, costs,
+                                    overlay, record_map)])[0]
+
+    def execute_batch(self, requests):
+        jobs, owners = [], {}
+        rows = [{} for _ in requests]
+        for index, (ids, mutation, scope, seed, run, costs, overlay, record_map) in enumerate(requests):
+            if not ids:
+                continue
+            paths = sorted({_test_path(tid) for tid in ids})
+            if set(paths) & set(self.mapping["general_order_files"]):
+                paths = self.paths
+            key = f"{scope}-{mutation}-{seed}-{run}"
+            safe_key = key.replace("/", "_") + "-" + hashlib.sha256(key.encode()).hexdigest()[:12]
+            job = Job(key=safe_key, paths=tuple(paths), ids=tuple(ids), group=key,
+                      seed=seed, test_costs=costs, overlay=overlay or {}, record_map=record_map)
+            for part in split_job(job, suite_hold.limit_bound()):
+                jobs.append(part)
+                owners[part.key] = index
+        if not jobs:
+            return rows
+        def windows():
+            for window in self.windows:
+                self.save_parameters()
+                yield window
+        active_windows = windows()
+        if any(_saved(self.state, self.revision, part) is None for part in jobs):
+            first = next(active_windows)
+            copies = self.copies_for_jobs()
+            self.lock_seconds += first.clock() - first.taken_at
+            active_windows = itertools.chain([first], active_windows)
+        else:
+            copies = self.copies or [self.out]
+        batch = run_queue(jobs, copies, self.revision, self.state, active_windows)
+        self.window_count += batch["windows"]
+        self.lock_seconds += batch["lock_seconds"]
+        for part in jobs:
+            index = owners[part.key]
+            ids, mutation, scope, seed, run, *_ = requests[index]
+            result = batch["results"][part.key]
+            self.details.append(dict(mutation=mutation, scope=scope, seed=seed,
+                                     run=run, status=result["status"]))
+            values = mutation_outcomes(part.ids, result, {_test_path(t) for t in ids})
+            rows[index].update(_measure_map_rows(result["records"]))
+            self.records.extend(dict(mutation=mutation, scope=scope, seed=seed,
+                                     run=run, id=tid, outcome=value)
+                                for tid, value in values.items())
+        print(f"сделано {len(jobs)}, осталось 0, окно {self.window_count}")
+        return rows
+
+    def build_plan(self, own, controls):
+        tests = {}
+        for tid, original in own.items():
+            rows = [result[tid] for result in controls if tid in result]
+            tests[tid] = dict(original)
+            tests[tid]["cost"] = statistics.median([r["cost"] for r in rows]) if rows else 0
+            tests[tid]["functions"] = sorted({tuple(f) for r in [original, *rows]
+                                             for f in r["functions"]})
+            tests[tid]["python_processes"] = max(r["python_processes"] for r in [original, *rows])
+        suite = {tid: {tuple(f) for f in row["functions"]}
+                 for tid, row in self.mapping["tests"].items()}
+        suite.update({tid: set(row["functions"]) for tid, row in tests.items()})
+        selected = select_functions(suite, self.args.test_file)
+        plan = dict(seeds=self.args.seeds, tests=tests, mutations={},
+                    functions=[], skipped=selected["skipped"], others={},
+                    unmapped={tid: reason for tid, reason in self.mapping["outside_tests"].items()
+                              if _test_path(tid) == self.args.test_file})
+        excluded = passport(plan, self.records)["excluded"]
+        def add(fields, functions):
+            number = len(plan["mutations"]) + 1
+            ids = [tid for tid in tests if tid not in excluded and
+                   (any(name == MODULE_LEVEL for _, name in functions)
+                    or set(functions) & suite[tid])]
+            plan["mutations"][number] = dict(fields, number=number,
+                functions=functions, tests=ids, cost=sum(tests[t]["cost"] for t in ids))
+        for path, name in selected["selected"]:
+            source = _measure_read(self.clone, "show", self.revision + ":" + path)
+            sites = mutation_sites(source, name)
+            if not sites:
+                reason = "нет мест мутаций" if name in dict(_defs(ast.parse(source))) else "функция не найдена"
+                plan["skipped"].append((path, name, reason))
+                continue
+            plan["functions"].append((path, name))
+            for site in pick_mutations(sites, self.args.per_function,
+                                       str(self.args.sample_seed), path + "::" + name):
+                add(dict(site, file=path, function=name,
+                         patch=mutation_patch(path, source, site),
+                         overlay={path: apply_mutation(source, site)}), [(path, name)])
+        for patch in self.declared:
+            path, name = patch["functions"][0]
+            add(dict(file=path, function=name, kind="заявленная", declared_file=patch["name"],
+                     patch=patch["patch"], overlay={p: b.decode("utf-8") if b is not None else None
+                                                   for p, b in patch["overlay"].items()}),
+                patch["functions"])
+        for number, mutation in plan["mutations"].items():
+            functions = set(mutation["functions"])
+            plan["others"][number] = [tid for tid, pairs in suite.items()
+                                     if _test_path(tid) != self.args.test_file and functions & pairs]
+        return plan
+
+    def mutations(self, plan, numbers, scope, seeds, fit=None):
+        costs = {tid: row["cost"] for tid, row in self.mapping["tests"].items()}
+        costs.update({tid: row["cost"] for tid, row in plan["tests"].items()})
+        requests = []
+        for number in numbers:
+            mutation = plan["mutations"][number]
+            ids = mutation["tests"] if scope == SCOPE_FILE else plan["others"][number]
+            if fit is not None:
+                ids = [tid for tid in ids if tid in fit]
+            overlay = {p: text.encode("utf-8") if text is not None else None
+                       for p, text in mutation["overlay"].items()}
+            for seed in seeds:
+                requests.append((ids, number, scope, seed, 1, costs, overlay, False))
+        start = len(self.records)
+        self.execute_batch(requests)
+        failed = {}
+        for record in self.records[start:]:
+            if record["outcome"] == FAILED:
+                failed.setdefault((record["mutation"], record["seed"]), []).append(record["id"])
+        repeats = [(failed.get((number, seed), []), number, scope, seed, 2, costs, overlay, False)
+                   for _, number, scope, seed, _, costs, overlay, _ in requests]
+        self.execute_batch(repeats)
+
+    def full(self, plan):
+        own = {tid: row for tid, row in self.mapping["tests"].items()
+               if _test_path(tid) == self.args.test_file}
+        if not own:
+            raise ValueError("ни одного исполненного теста замеряемого файла")
+        costs = {tid: row["cost"] for tid, row in own.items()}
+        controls = self.execute_batch([
+            (list(own), CONTROL, SCOPE_FILE, seed, run, costs, None, True)
+            for seed in self.args.seeds for run in (1, 2)])
+        if plan is None:
+            plan = self.build_plan(own, controls)
+            _measure_write(self.out / "plan.json", plan)
+            self.parameters["plan_sha256"] = _measure_digest(self.out / "plan.json")
+            self.save_parameters()
+        patches = self.out / "patches"
+        patches.mkdir(exist_ok=True)
+        for number, mutation in plan["mutations"].items():
+            (patches / f"mutation-{number:03d}.diff").write_text(mutation["patch"], encoding="utf-8")
+        self.mutations(plan, plan["mutations"], SCOPE_FILE, self.args.seeds)
+        missing = passport(plan, self.records)["not_caught_by_file"]
+        others = sorted({tid for number in missing for tid in plan["others"].get(number, [])})
+        costs = {tid: row["cost"] for tid, row in self.mapping["tests"].items()}
+        first = len(self.records)
+        self.execute(others, CONTROL, SCOPE_OTHERS, self.args.seeds[0], 1, costs)
+        fit = {r["id"] for r in self.records[first:] if r["outcome"] == PASSED}
+        self.mutations(plan, missing, SCOPE_OTHERS, self.args.seeds[:1], fit)
+        return plan, passport(plan, self.records)
+
+
+
+def _measure_report(measurement, plan, result):
+    args = measurement.args
+    lines = [f"# Паспорт {args.test_file}", f"Ревизия: {measurement.revision}",
+             f"Зёрна: {', '.join(args.seeds)}", f"Зерно выборки: {args.sample_seed}",
+             f"Число тестов: {len(plan['tests'])}",
+             f"Сумма цен: {sum(t['cost'] for t in plan['tests'].values()):.2f}",
+             f"Функций в выборке: {len(plan['functions'])}",
+             f"Пропущенных: {len(plan['skipped'])}",
+             f"Механических: {sum(m['kind'] != 'заявленная' for m in plan['mutations'].values())}",
+             f"Заявленных: {sum(m['kind'] == 'заявленная' for m in plan['mutations'].values())}",
+             "Контрольных прогонов: 6", f"Число окон: {measurement.window_count}",
+             f"Секунд под замком: {measurement.lock_seconds:.2f}"]
+    if args.no_declared:
+        lines.append("заявленные мутации не поданы (ключ `--no-declared`)")
+    for verdict in (ONLY_CATCHER, REDUNDANT, NOT_JUDGED):
+        ids = [tid for tid, row in result["tests"].items() if row["verdict"] == verdict]
+        line = f"{verdict}: {len(ids)}, {sum(plan['tests'].get(t, {}).get('cost', 0) for t in ids):.2f} с"
+        lines.append(line)
+        print(line)
+    lines += ["", "| Тест | Вывод | Цена, с | Держатели | Пометки | Python |", "|---|---|---|---|---|---|"]
+    for tid, row in result["tests"].items():
+        test = plan["tests"].get(tid, {})
+        lines.append(f"| {tid} | {row['verdict']} | {test.get('cost', 0):.2f} | {row['holders']} | {row['reason']} {row['mark']} | {test.get('python_processes', 0)} |")
+    incomplete = len(result["not_executed_vs_others"])
+    if incomplete:
+        lines.append(f"для {incomplete} мутаций проверка против прочих файлов не завершена — довести повтором команды")
+    for title, key in [("не пойманы никем", "not_caught_by_anyone"),
+                       ("пойманы частично", "partial"), ("предел времени", "timeout"),
+                       ("не исполнены", "not_executed"),
+                       ("против прочих не исполнены", "not_executed_vs_others"),
+                       ("негодные тесты прочих файлов", "unfit_others")]:
+        lines += ["", "## " + title]
+        if key == "unfit_others":
+            lines.extend(result[key] or ["Нет."])
+        else:
+            lines += ["| Мутация | Файл и функции | Вид |", "|---|---|---|"]
+            for number in result[key]:
+                mutation = plan["mutations"][number]
+                functions = ", ".join(f"{p}::{n}" for p, n in mutation["functions"])
+                lines.append(f"| {number} | {functions} | {mutation['kind']} |")
+    lines += ["", "## Причины исполнения и остановки групп", json.dumps(measurement.details, ensure_ascii=False),
+              "", "## Вне карты", json.dumps(dict(tests=measurement.mapping["outside_tests"],
+              files=measurement.mapping["outside_files"]), ensure_ascii=False),
+              "", "## Пропущенные функции", str(plan["skipped"])]
+    return "\n".join(lines) + "\n"
+
+
+def cmd_measure(argv):
+    """Замер файла тестов; отказ роли предшествует разбору и любому вводу-выводу."""
+    if runner.in_role_environment():
+        print("measure недоступна процессу роли", file=sys.stderr)
+        raise SystemExit(EXIT_REFUSAL)
+    args = _measure_args(argv)
+    measurement = None
+    try:
+        clone = workspace.repo(config.DEFAULT_TARGET)
+        requested = args.rev or _measure_read(config.ROOT, "rev-parse", "HEAD").strip()
+        revision = _measure_read(clone, "rev-parse", "--verify", "--end-of-options", requested + "^{commit}").strip()
+        paths = sorted(p for p in _measure_read(clone, "ls-tree", "-r", "--name-only", revision, "tests/").splitlines()
+                       if re.fullmatch(r"tests/test_[^/]+\.py", p))
+        if not args.map_only and args.test_file not in paths:
+            raise ValueError(f"файла {args.test_file} нет на ревизии")
+        stem = "map" if args.map_only else Path(args.test_file).stem
+        out = Path(args.out).resolve() if args.out else config.LOGS / "measure" / f"{stem}-{revision[:12]}"
+        mapping = None
+        map_path = Path(args.map) if args.map else out / "map.json"
+        if args.map or map_path.exists():
+            try:
+                mapping = _measure_json(map_path)
+                _measure_validate_map(mapping, revision)
+            except (KeyError, TypeError, ValueError, OSError) as exc:
+                raise ValueError(f"карта: {exc}") from None
+        declared = _measure_declared(clone, revision, args.declared)
+        parameters = dict(revision=revision, test_file=args.test_file, seeds=args.seeds,
+                          sample_seed=args.sample_seed, per_function=args.per_function,
+                          declared={p["name"]: p["sha256"] for p in declared},
+                          no_declared=args.no_declared, map_only=args.map_only)
+        saved_path = out / "parameters.json"
+        plan = None
+        if saved_path.exists():
+            saved = _measure_json(saved_path)
+            for key, value in parameters.items():
+                if saved.get(key) != value:
+                    label = "--per-function" if key == "per_function" else key
+                    raise ValueError(f"расхождение параметра {label}")
+            for key, path, name in [("map_sha256", map_path, "карта"),
+                                    ("plan_sha256", out / "plan.json", "plan.json")]:
+                if key in saved:
+                    if not path.exists() or _measure_digest(path) != saved[key]:
+                        raise ValueError(f"расхождение суммы {name}")
+                    parameters[key] = saved[key]
+            if (out / "plan.json").exists():
+                if "plan_sha256" not in saved:
+                    raise ValueError("plan.json без сохранённой суммы")
+                plan = _measure_json(out / "plan.json")
+                for key in ("mutations", "others"):
+                    plan[key] = {int(k): v for k, v in plan[key].items()}
+                for test in plan["tests"].values():
+                    test["functions"] = [tuple(pair) for pair in test["functions"]]
+        elif out.exists() and any(out.iterdir()):
+            raise ValueError("--out без параметров предыдущего замера")
+        measurement = _Measurement(args, clone, revision, paths, out, parameters, declared)
+        print(f"measure: процесс {os.getpid()}")
+        with guarded():
+            if mapping is None:
+                mapping = measurement.collect_map()
+                _measure_write(map_path, mapping)
+            measurement.mapping = mapping
+            parameters["map_sha256"] = _measure_digest(map_path)
+            if args.map_only:
+                measurement.save_parameters()
+                print(map_path)
+                return 0
+            plan, result = measurement.full(plan)
+            measurement.save_parameters()
+            (out / "outcomes.tsv").write_text(outcomes_text(measurement.records), encoding="utf-8")
+            (out / "mutations.diff").write_text(mutations_diff(list(plan["mutations"].values())), encoding="utf-8")
+            _measure_write(out / "passport.json", dict(parameters=parameters, result=result))
+            (out / "passport.md").write_text(_measure_report(measurement, plan, result), encoding="utf-8")
+            for name in ("plan.json", "outcomes.tsv", "passport.json", "passport.md", "mutations.diff"):
+                source = out / name
+                print(source)
+                print(f'doc-commit docs/research/test-consolidation/{stem}/{name} --from {shlex.quote(str(source))} --message "Замер {stem}: {name}"')
+        return 0
+    except Interrupted as exc:
+        print(str(exc), file=sys.stderr)
+        return 128 + exc.signum
+    except LockBusy as exc:
+        print(f"{exc}; повторите с тем же --out {out}", file=sys.stderr)
+        return EXIT_LOCK_BUSY
+    except (ValueError, OSError, QueueStalled, DirtyCopy, GitTimeout, CopyFailed) as exc:
+        print(str(exc), file=sys.stderr)
+        return EXIT_REFUSAL
+    finally:
+        if measurement is not None:
+            measurement.windows.close()
