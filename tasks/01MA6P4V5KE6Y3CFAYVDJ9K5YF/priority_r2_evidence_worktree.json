@@ -1,0 +1,1222 @@
+{
+  "head_sha": "7c6639a30235f20e175a300b96b089eacfc36968",
+  "code_sha": null,
+  "worktree_matches_head": false,
+  "source_sha256": "2e7d9590c7f112e26f10329885b7d9d09721eddfb43c7cb451ffe0135d113719",
+  "cases": [
+    {
+      "mode": "nested-flush",
+      "request": {
+        "kind": "set-priority",
+        "key": "AKEY",
+        "text": "2"
+      },
+      "before": {
+        "origin_text": "## Бэклог\n\n| Ключ | П | Состояние |\n|---|---|---|\n| AKEY | 1 | alpha |\n",
+        "origin_head": "42abb631f4fc988f3f742372fa2bdc648cf261a4",
+        "origin_history": "42abb631f4fc988f3f742372fa2bdc648cf261a4 Reviewer probe <probe@example.invalid> initial\n",
+        "work_text": "## Бэклог\n\n| Ключ | П | Состояние |\n|---|---|---|\n| AKEY | 1 | alpha |\n",
+        "work_head": "42abb631f4fc988f3f742372fa2bdc648cf261a4",
+        "work_history": "42abb631f4fc988f3f742372fa2bdc648cf261a4 Reviewer probe <probe@example.invalid> initial\n",
+        "fetch_head": null,
+        "pending": {
+          "1900000000000-probe.json": "{\"kind\": \"set-priority\", \"key\": \"AKEY\", \"text\": \"2\"}"
+        },
+        "journal": [
+          {
+            "id": 1,
+            "task_id": null,
+            "target": "artel",
+            "ts": "2026-12-19 09:51:47Z",
+            "actor": "operator",
+            "action": "сторонняя запись",
+            "detail": "sentinel",
+            "session_id": "ppid-17486"
+          }
+        ]
+      },
+      "after": {
+        "origin_text": "## Бэклог\n\n| Ключ | П | Состояние |\n|---|---|---|\n| AKEY | 1 | alpha |\n",
+        "origin_head": "42abb631f4fc988f3f742372fa2bdc648cf261a4",
+        "origin_history": "42abb631f4fc988f3f742372fa2bdc648cf261a4 Reviewer probe <probe@example.invalid> initial\n",
+        "work_text": "## Бэклог\n\n| Ключ | П | Состояние |\n|---|---|---|\n| AKEY | 2 | alpha |\n",
+        "work_head": "5c0fdd40945677a18d5d8cfc5462502724a14e04",
+        "work_history": "5c0fdd40945677a18d5d8cfc5462502724a14e04 Artel Operator Note <operator-note@artel.invalid> оператор: бэклог — приоритет: 2\n42abb631f4fc988f3f742372fa2bdc648cf261a4 Reviewer probe <probe@example.invalid> initial\n",
+        "fetch_head": "42abb631f4fc988f3f742372fa2bdc648cf261a4",
+        "pending": {
+          "1900000000000-probe.json": "{\"kind\": \"set-priority\", \"key\": \"AKEY\", \"text\": \"2\"}"
+        },
+        "journal": [
+          {
+            "id": 1,
+            "task_id": null,
+            "target": "artel",
+            "ts": "2026-12-19 09:51:47Z",
+            "actor": "operator",
+            "action": "сторонняя запись",
+            "detail": "sentinel",
+            "session_id": "ppid-17486"
+          }
+        ]
+      },
+      "intermediate": {
+        "after_checkout": {
+          "origin_text": "## Бэклог\n\n| Ключ | П | Состояние |\n|---|---|---|\n| AKEY | 1 | alpha |\n",
+          "origin_head": "42abb631f4fc988f3f742372fa2bdc648cf261a4",
+          "origin_history": "42abb631f4fc988f3f742372fa2bdc648cf261a4 Reviewer probe <probe@example.invalid> initial\n",
+          "work_text": "## Бэклог\n\n| Ключ | П | Состояние |\n|---|---|---|\n| AKEY | 1 | alpha |\n",
+          "work_head": "42abb631f4fc988f3f742372fa2bdc648cf261a4",
+          "work_history": "42abb631f4fc988f3f742372fa2bdc648cf261a4 Reviewer probe <probe@example.invalid> initial\n",
+          "fetch_head": "42abb631f4fc988f3f742372fa2bdc648cf261a4",
+          "pending": {
+            "1900000000000-probe.json": "{\"kind\": \"set-priority\", \"key\": \"AKEY\", \"text\": \"2\"}"
+          },
+          "journal": [
+            {
+              "id": 1,
+              "task_id": null,
+              "target": "artel",
+              "ts": "2026-12-19 09:51:47Z",
+              "actor": "operator",
+              "action": "сторонняя запись",
+              "detail": "sentinel",
+              "session_id": "ppid-17486"
+            }
+          ]
+        },
+        "after_nested": {
+          "origin_text": "## Бэклог\n\n| Ключ | П | Состояние |\n|---|---|---|\n| AKEY | 1 | alpha |\n",
+          "origin_head": "42abb631f4fc988f3f742372fa2bdc648cf261a4",
+          "origin_history": "42abb631f4fc988f3f742372fa2bdc648cf261a4 Reviewer probe <probe@example.invalid> initial\n",
+          "work_text": "## Бэклог\n\n| Ключ | П | Состояние |\n|---|---|---|\n| AKEY | 2 | alpha |\n",
+          "work_head": "5c0fdd40945677a18d5d8cfc5462502724a14e04",
+          "work_history": "5c0fdd40945677a18d5d8cfc5462502724a14e04 Artel Operator Note <operator-note@artel.invalid> оператор: бэклог — приоритет: 2\n42abb631f4fc988f3f742372fa2bdc648cf261a4 Reviewer probe <probe@example.invalid> initial\n",
+          "fetch_head": "42abb631f4fc988f3f742372fa2bdc648cf261a4",
+          "pending": {
+            "1900000000000-probe.json": "{\"kind\": \"set-priority\", \"key\": \"AKEY\", \"text\": \"2\"}"
+          },
+          "journal": [
+            {
+              "id": 1,
+              "task_id": null,
+              "target": "artel",
+              "ts": "2026-12-19 09:51:47Z",
+              "actor": "operator",
+              "action": "сторонняя запись",
+              "detail": "sentinel",
+              "session_id": "ppid-17486"
+            }
+          ]
+        }
+      },
+      "outcome": {
+        "exit": 0,
+        "output": "удержанные записи не отправлены: голова рабочего репозитория изменилась после получения origin\n"
+      },
+      "inner": {
+        "exit": 0,
+        "output": "удержанные записи не отправлены: push пакета отказал 3 раз(а) — записи остаются в .artel/notes-pending/\n"
+      },
+      "events": [
+        {
+          "actor": "outer",
+          "argv": [
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            "refs/remotes/origin/main"
+          ],
+          "returncode": 0,
+          "stdout": "42abb631f4fc988f3f742372fa2bdc648cf261a4\n",
+          "stderr": ""
+        },
+        {
+          "actor": "outer",
+          "argv": [
+            "fetch",
+            "-q",
+            "origin",
+            "main"
+          ],
+          "returncode": 0,
+          "stdout": "",
+          "stderr": ""
+        },
+        {
+          "actor": "outer",
+          "argv": [
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            "FETCH_HEAD"
+          ],
+          "returncode": 0,
+          "stdout": "42abb631f4fc988f3f742372fa2bdc648cf261a4\n",
+          "stderr": ""
+        },
+        {
+          "actor": "outer",
+          "argv": [
+            "checkout",
+            "-q",
+            "-f",
+            "-B",
+            "main",
+            "42abb631f4fc988f3f742372fa2bdc648cf261a4"
+          ],
+          "returncode": 0,
+          "stdout": "",
+          "stderr": ""
+        },
+        {
+          "actor": "nested",
+          "argv": [
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            "refs/remotes/origin/main"
+          ],
+          "returncode": 0,
+          "stdout": "42abb631f4fc988f3f742372fa2bdc648cf261a4\n",
+          "stderr": ""
+        },
+        {
+          "actor": "nested",
+          "argv": [
+            "fetch",
+            "-q",
+            "origin",
+            "main"
+          ],
+          "returncode": 0,
+          "stdout": "",
+          "stderr": ""
+        },
+        {
+          "actor": "nested",
+          "argv": [
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            "FETCH_HEAD"
+          ],
+          "returncode": 0,
+          "stdout": "42abb631f4fc988f3f742372fa2bdc648cf261a4\n",
+          "stderr": ""
+        },
+        {
+          "actor": "nested",
+          "argv": [
+            "checkout",
+            "-q",
+            "-f",
+            "-B",
+            "main",
+            "42abb631f4fc988f3f742372fa2bdc648cf261a4"
+          ],
+          "returncode": 0,
+          "stdout": "",
+          "stderr": ""
+        },
+        {
+          "actor": "nested",
+          "argv": [
+            "rev-parse",
+            "HEAD"
+          ],
+          "returncode": 0,
+          "stdout": "42abb631f4fc988f3f742372fa2bdc648cf261a4\n",
+          "stderr": ""
+        },
+        {
+          "actor": "nested",
+          "argv": [
+            "show",
+            "42abb631f4fc988f3f742372fa2bdc648cf261a4:docs/backlog.md"
+          ],
+          "returncode": 0,
+          "stdout": "## Бэклог\n\n| Ключ | П | Состояние |\n|---|---|---|\n| AKEY | 1 | alpha |\n",
+          "stderr": ""
+        },
+        {
+          "actor": "nested",
+          "argv": [
+            "rev-parse",
+            "HEAD"
+          ],
+          "returncode": 0,
+          "stdout": "42abb631f4fc988f3f742372fa2bdc648cf261a4\n",
+          "stderr": ""
+        },
+        {
+          "actor": "nested",
+          "argv": [
+            "clean",
+            "-q",
+            "-f",
+            "--",
+            "docs/backlog.md"
+          ],
+          "returncode": 0,
+          "stdout": "",
+          "stderr": ""
+        },
+        {
+          "actor": "nested",
+          "argv": [
+            "show",
+            "42abb631f4fc988f3f742372fa2bdc648cf261a4:docs/backlog.md"
+          ],
+          "returncode": 0,
+          "stdout": "## Бэклог\n\n| Ключ | П | Состояние |\n|---|---|---|\n| AKEY | 1 | alpha |\n",
+          "stderr": ""
+        },
+        {
+          "actor": "nested",
+          "argv": [
+            "add",
+            "docs/backlog.md"
+          ],
+          "returncode": 0,
+          "stdout": "",
+          "stderr": ""
+        },
+        {
+          "actor": "nested",
+          "argv": [
+            "-c",
+            "user.name=Artel Operator Note",
+            "-c",
+            "user.email=operator-note@artel.invalid",
+            "commit",
+            "-q",
+            "-m",
+            "оператор: бэклог — приоритет: 2"
+          ],
+          "returncode": 0,
+          "stdout": "",
+          "stderr": ""
+        },
+        {
+          "actor": "nested",
+          "argv": [
+            "rev-parse",
+            "HEAD"
+          ],
+          "returncode": 0,
+          "stdout": "da544f6df955755d9a785b0f438d3e0fcd7d459a\n",
+          "stderr": ""
+        },
+        {
+          "actor": "nested",
+          "argv": [
+            "push",
+            "-q",
+            "origin",
+            "da544f6df955755d9a785b0f438d3e0fcd7d459a:main"
+          ],
+          "returncode": 1,
+          "stdout": "",
+          "stderr": "controlled nested push refusal"
+        },
+        {
+          "actor": "nested",
+          "argv": [
+            "fetch",
+            "-q",
+            "origin",
+            "main"
+          ],
+          "returncode": 0,
+          "stdout": "",
+          "stderr": ""
+        },
+        {
+          "actor": "nested",
+          "argv": [
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            "FETCH_HEAD"
+          ],
+          "returncode": 0,
+          "stdout": "42abb631f4fc988f3f742372fa2bdc648cf261a4\n",
+          "stderr": ""
+        },
+        {
+          "actor": "nested",
+          "argv": [
+            "checkout",
+            "-q",
+            "-f",
+            "-B",
+            "main",
+            "42abb631f4fc988f3f742372fa2bdc648cf261a4"
+          ],
+          "returncode": 0,
+          "stdout": "",
+          "stderr": ""
+        },
+        {
+          "actor": "nested",
+          "argv": [
+            "rev-parse",
+            "HEAD"
+          ],
+          "returncode": 0,
+          "stdout": "42abb631f4fc988f3f742372fa2bdc648cf261a4\n",
+          "stderr": ""
+        },
+        {
+          "actor": "nested",
+          "argv": [
+            "show",
+            "42abb631f4fc988f3f742372fa2bdc648cf261a4:docs/backlog.md"
+          ],
+          "returncode": 0,
+          "stdout": "## Бэклог\n\n| Ключ | П | Состояние |\n|---|---|---|\n| AKEY | 1 | alpha |\n",
+          "stderr": ""
+        },
+        {
+          "actor": "nested",
+          "argv": [
+            "rev-parse",
+            "HEAD"
+          ],
+          "returncode": 0,
+          "stdout": "42abb631f4fc988f3f742372fa2bdc648cf261a4\n",
+          "stderr": ""
+        },
+        {
+          "actor": "nested",
+          "argv": [
+            "clean",
+            "-q",
+            "-f",
+            "--",
+            "docs/backlog.md"
+          ],
+          "returncode": 0,
+          "stdout": "",
+          "stderr": ""
+        },
+        {
+          "actor": "nested",
+          "argv": [
+            "show",
+            "42abb631f4fc988f3f742372fa2bdc648cf261a4:docs/backlog.md"
+          ],
+          "returncode": 0,
+          "stdout": "## Бэклог\n\n| Ключ | П | Состояние |\n|---|---|---|\n| AKEY | 1 | alpha |\n",
+          "stderr": ""
+        },
+        {
+          "actor": "nested",
+          "argv": [
+            "add",
+            "docs/backlog.md"
+          ],
+          "returncode": 0,
+          "stdout": "",
+          "stderr": ""
+        },
+        {
+          "actor": "nested",
+          "argv": [
+            "-c",
+            "user.name=Artel Operator Note",
+            "-c",
+            "user.email=operator-note@artel.invalid",
+            "commit",
+            "-q",
+            "-m",
+            "оператор: бэклог — приоритет: 2"
+          ],
+          "returncode": 0,
+          "stdout": "",
+          "stderr": ""
+        },
+        {
+          "actor": "nested",
+          "argv": [
+            "rev-parse",
+            "HEAD"
+          ],
+          "returncode": 0,
+          "stdout": "da544f6df955755d9a785b0f438d3e0fcd7d459a\n",
+          "stderr": ""
+        },
+        {
+          "actor": "nested",
+          "argv": [
+            "push",
+            "-q",
+            "origin",
+            "da544f6df955755d9a785b0f438d3e0fcd7d459a:main"
+          ],
+          "returncode": 1,
+          "stdout": "",
+          "stderr": "controlled nested push refusal"
+        },
+        {
+          "actor": "nested",
+          "argv": [
+            "fetch",
+            "-q",
+            "origin",
+            "main"
+          ],
+          "returncode": 0,
+          "stdout": "",
+          "stderr": ""
+        },
+        {
+          "actor": "nested",
+          "argv": [
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            "FETCH_HEAD"
+          ],
+          "returncode": 0,
+          "stdout": "42abb631f4fc988f3f742372fa2bdc648cf261a4\n",
+          "stderr": ""
+        },
+        {
+          "actor": "nested",
+          "argv": [
+            "checkout",
+            "-q",
+            "-f",
+            "-B",
+            "main",
+            "42abb631f4fc988f3f742372fa2bdc648cf261a4"
+          ],
+          "returncode": 0,
+          "stdout": "",
+          "stderr": ""
+        },
+        {
+          "actor": "nested",
+          "argv": [
+            "rev-parse",
+            "HEAD"
+          ],
+          "returncode": 0,
+          "stdout": "42abb631f4fc988f3f742372fa2bdc648cf261a4\n",
+          "stderr": ""
+        },
+        {
+          "actor": "nested",
+          "argv": [
+            "show",
+            "42abb631f4fc988f3f742372fa2bdc648cf261a4:docs/backlog.md"
+          ],
+          "returncode": 0,
+          "stdout": "## Бэклог\n\n| Ключ | П | Состояние |\n|---|---|---|\n| AKEY | 1 | alpha |\n",
+          "stderr": ""
+        },
+        {
+          "actor": "nested",
+          "argv": [
+            "rev-parse",
+            "HEAD"
+          ],
+          "returncode": 0,
+          "stdout": "42abb631f4fc988f3f742372fa2bdc648cf261a4\n",
+          "stderr": ""
+        },
+        {
+          "actor": "nested",
+          "argv": [
+            "clean",
+            "-q",
+            "-f",
+            "--",
+            "docs/backlog.md"
+          ],
+          "returncode": 0,
+          "stdout": "",
+          "stderr": ""
+        },
+        {
+          "actor": "nested",
+          "argv": [
+            "show",
+            "42abb631f4fc988f3f742372fa2bdc648cf261a4:docs/backlog.md"
+          ],
+          "returncode": 0,
+          "stdout": "## Бэклог\n\n| Ключ | П | Состояние |\n|---|---|---|\n| AKEY | 1 | alpha |\n",
+          "stderr": ""
+        },
+        {
+          "actor": "nested",
+          "argv": [
+            "add",
+            "docs/backlog.md"
+          ],
+          "returncode": 0,
+          "stdout": "",
+          "stderr": ""
+        },
+        {
+          "actor": "nested",
+          "argv": [
+            "-c",
+            "user.name=Artel Operator Note",
+            "-c",
+            "user.email=operator-note@artel.invalid",
+            "commit",
+            "-q",
+            "-m",
+            "оператор: бэклог — приоритет: 2"
+          ],
+          "returncode": 0,
+          "stdout": "",
+          "stderr": ""
+        },
+        {
+          "actor": "nested",
+          "argv": [
+            "rev-parse",
+            "HEAD"
+          ],
+          "returncode": 0,
+          "stdout": "5c0fdd40945677a18d5d8cfc5462502724a14e04\n",
+          "stderr": ""
+        },
+        {
+          "actor": "nested",
+          "argv": [
+            "push",
+            "-q",
+            "origin",
+            "5c0fdd40945677a18d5d8cfc5462502724a14e04:main"
+          ],
+          "returncode": 1,
+          "stdout": "",
+          "stderr": "controlled nested push refusal"
+        },
+        {
+          "actor": "outer",
+          "argv": [
+            "rev-parse",
+            "HEAD"
+          ],
+          "returncode": 0,
+          "stdout": "5c0fdd40945677a18d5d8cfc5462502724a14e04\n",
+          "stderr": ""
+        }
+      ],
+      "result": "PASS"
+    },
+    {
+      "mode": "reset-before-push",
+      "request": {
+        "kind": "set-priority",
+        "key": "AKEY",
+        "text": "2"
+      },
+      "before": {
+        "origin_text": "## Бэклог\n\n| Ключ | П | Состояние |\n|---|---|---|\n| AKEY | 1 | alpha |\n",
+        "origin_head": "3414c871157dda18bee5b38f5d8ba95ae1da7c88",
+        "origin_history": "3414c871157dda18bee5b38f5d8ba95ae1da7c88 Reviewer probe <probe@example.invalid> initial\n",
+        "work_text": "## Бэклог\n\n| Ключ | П | Состояние |\n|---|---|---|\n| AKEY | 1 | alpha |\n",
+        "work_head": "3414c871157dda18bee5b38f5d8ba95ae1da7c88",
+        "work_history": "3414c871157dda18bee5b38f5d8ba95ae1da7c88 Reviewer probe <probe@example.invalid> initial\n",
+        "fetch_head": null,
+        "pending": {
+          "1900000000000-probe.json": "{\"kind\": \"set-priority\", \"key\": \"AKEY\", \"text\": \"2\"}",
+          "1900000000001-probe.json": "{\"kind\": \"set-priority\", \"key\": \"AKEY\", \"text\": \"2\"}"
+        },
+        "journal": [
+          {
+            "id": 1,
+            "task_id": null,
+            "target": "artel",
+            "ts": "2026-12-19 09:51:49Z",
+            "actor": "operator",
+            "action": "сторонняя запись",
+            "detail": "sentinel",
+            "session_id": "ppid-17486"
+          }
+        ]
+      },
+      "after": {
+        "origin_text": "## Бэклог\n\n| Ключ | П | Состояние |\n|---|---|---|\n| AKEY | 2 | alpha |\n",
+        "origin_head": "3d718f119f9e8d5920d66ef838a8f2359f96a886",
+        "origin_history": "3d718f119f9e8d5920d66ef838a8f2359f96a886 Artel Operator Note <operator-note@artel.invalid> оператор: бэклог — приоритет: 2\n3414c871157dda18bee5b38f5d8ba95ae1da7c88 Reviewer probe <probe@example.invalid> initial\n",
+        "work_text": "## Бэклог\n\n| Ключ | П | Состояние |\n|---|---|---|\n| AKEY | 1 | alpha |\n",
+        "work_head": "3414c871157dda18bee5b38f5d8ba95ae1da7c88",
+        "work_history": "3414c871157dda18bee5b38f5d8ba95ae1da7c88 Reviewer probe <probe@example.invalid> initial\n",
+        "fetch_head": "3414c871157dda18bee5b38f5d8ba95ae1da7c88",
+        "pending": {},
+        "journal": [
+          {
+            "id": 1,
+            "task_id": null,
+            "target": "artel",
+            "ts": "2026-12-19 09:51:49Z",
+            "actor": "operator",
+            "action": "сторонняя запись",
+            "detail": "sentinel",
+            "session_id": "ppid-17486"
+          },
+          {
+            "id": 2,
+            "task_id": null,
+            "target": "artel",
+            "ts": "2026-12-19 09:51:51Z",
+            "actor": "operator",
+            "action": "заметка: бэклог 3d718f119f9e8d5920d66ef838a8f2359f96a886",
+            "detail": "",
+            "session_id": "ppid-53829"
+          }
+        ]
+      },
+      "intermediate": {
+        "assembled": {
+          "origin_text": "## Бэклог\n\n| Ключ | П | Состояние |\n|---|---|---|\n| AKEY | 1 | alpha |\n",
+          "origin_head": "3414c871157dda18bee5b38f5d8ba95ae1da7c88",
+          "origin_history": "3414c871157dda18bee5b38f5d8ba95ae1da7c88 Reviewer probe <probe@example.invalid> initial\n",
+          "work_text": "## Бэклог\n\n| Ключ | П | Состояние |\n|---|---|---|\n| AKEY | 2 | alpha |\n",
+          "work_head": "3d718f119f9e8d5920d66ef838a8f2359f96a886",
+          "work_history": "3d718f119f9e8d5920d66ef838a8f2359f96a886 Artel Operator Note <operator-note@artel.invalid> оператор: бэклог — приоритет: 2\n3414c871157dda18bee5b38f5d8ba95ae1da7c88 Reviewer probe <probe@example.invalid> initial\n",
+          "fetch_head": "3414c871157dda18bee5b38f5d8ba95ae1da7c88",
+          "pending": {
+            "1900000000000-probe.json": "{\"kind\": \"set-priority\", \"key\": \"AKEY\", \"text\": \"2\"}",
+            "1900000000001-probe.json": "{\"kind\": \"set-priority\", \"key\": \"AKEY\", \"text\": \"2\"}"
+          },
+          "journal": [
+            {
+              "id": 1,
+              "task_id": null,
+              "target": "artel",
+              "ts": "2026-12-19 09:51:49Z",
+              "actor": "operator",
+              "action": "сторонняя запись",
+              "detail": "sentinel",
+              "session_id": "ppid-17486"
+            }
+          ]
+        },
+        "before_push": {
+          "origin_text": "## Бэклог\n\n| Ключ | П | Состояние |\n|---|---|---|\n| AKEY | 1 | alpha |\n",
+          "origin_head": "3414c871157dda18bee5b38f5d8ba95ae1da7c88",
+          "origin_history": "3414c871157dda18bee5b38f5d8ba95ae1da7c88 Reviewer probe <probe@example.invalid> initial\n",
+          "work_text": "## Бэклог\n\n| Ключ | П | Состояние |\n|---|---|---|\n| AKEY | 1 | alpha |\n",
+          "work_head": "3414c871157dda18bee5b38f5d8ba95ae1da7c88",
+          "work_history": "3414c871157dda18bee5b38f5d8ba95ae1da7c88 Reviewer probe <probe@example.invalid> initial\n",
+          "fetch_head": "3414c871157dda18bee5b38f5d8ba95ae1da7c88",
+          "pending": {
+            "1900000000000-probe.json": "{\"kind\": \"set-priority\", \"key\": \"AKEY\", \"text\": \"2\"}",
+            "1900000000001-probe.json": "{\"kind\": \"set-priority\", \"key\": \"AKEY\", \"text\": \"2\"}"
+          },
+          "journal": [
+            {
+              "id": 1,
+              "task_id": null,
+              "target": "artel",
+              "ts": "2026-12-19 09:51:49Z",
+              "actor": "operator",
+              "action": "сторонняя запись",
+              "detail": "sentinel",
+              "session_id": "ppid-17486"
+            }
+          ]
+        }
+      },
+      "outcome": {
+        "exit": 0,
+        "output": "заметка (бэклог) отправлена в origin/main: 3d718f119f9e8d5920d66ef838a8f2359f96a886\nключ «AKEY»: приоритет уже установлен; удержанная запись исполнена\n"
+      },
+      "inner": {},
+      "events": [
+        {
+          "actor": "outer",
+          "argv": [
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            "refs/remotes/origin/main"
+          ],
+          "returncode": 0,
+          "stdout": "3414c871157dda18bee5b38f5d8ba95ae1da7c88\n",
+          "stderr": ""
+        },
+        {
+          "actor": "outer",
+          "argv": [
+            "fetch",
+            "-q",
+            "origin",
+            "main"
+          ],
+          "returncode": 0,
+          "stdout": "",
+          "stderr": ""
+        },
+        {
+          "actor": "outer",
+          "argv": [
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            "FETCH_HEAD"
+          ],
+          "returncode": 0,
+          "stdout": "3414c871157dda18bee5b38f5d8ba95ae1da7c88\n",
+          "stderr": ""
+        },
+        {
+          "actor": "outer",
+          "argv": [
+            "checkout",
+            "-q",
+            "-f",
+            "-B",
+            "main",
+            "3414c871157dda18bee5b38f5d8ba95ae1da7c88"
+          ],
+          "returncode": 0,
+          "stdout": "",
+          "stderr": ""
+        },
+        {
+          "actor": "outer",
+          "argv": [
+            "rev-parse",
+            "HEAD"
+          ],
+          "returncode": 0,
+          "stdout": "3414c871157dda18bee5b38f5d8ba95ae1da7c88\n",
+          "stderr": ""
+        },
+        {
+          "actor": "outer",
+          "argv": [
+            "show",
+            "3414c871157dda18bee5b38f5d8ba95ae1da7c88:docs/backlog.md"
+          ],
+          "returncode": 0,
+          "stdout": "## Бэклог\n\n| Ключ | П | Состояние |\n|---|---|---|\n| AKEY | 1 | alpha |\n",
+          "stderr": ""
+        },
+        {
+          "actor": "outer",
+          "argv": [
+            "rev-parse",
+            "HEAD"
+          ],
+          "returncode": 0,
+          "stdout": "3414c871157dda18bee5b38f5d8ba95ae1da7c88\n",
+          "stderr": ""
+        },
+        {
+          "actor": "outer",
+          "argv": [
+            "clean",
+            "-q",
+            "-f",
+            "--",
+            "docs/backlog.md"
+          ],
+          "returncode": 0,
+          "stdout": "",
+          "stderr": ""
+        },
+        {
+          "actor": "outer",
+          "argv": [
+            "show",
+            "3414c871157dda18bee5b38f5d8ba95ae1da7c88:docs/backlog.md"
+          ],
+          "returncode": 0,
+          "stdout": "## Бэклог\n\n| Ключ | П | Состояние |\n|---|---|---|\n| AKEY | 1 | alpha |\n",
+          "stderr": ""
+        },
+        {
+          "actor": "outer",
+          "argv": [
+            "add",
+            "docs/backlog.md"
+          ],
+          "returncode": 0,
+          "stdout": "",
+          "stderr": ""
+        },
+        {
+          "actor": "outer",
+          "argv": [
+            "-c",
+            "user.name=Artel Operator Note",
+            "-c",
+            "user.email=operator-note@artel.invalid",
+            "commit",
+            "-q",
+            "-m",
+            "оператор: бэклог — приоритет: 2"
+          ],
+          "returncode": 0,
+          "stdout": "",
+          "stderr": ""
+        },
+        {
+          "actor": "outer",
+          "argv": [
+            "rev-parse",
+            "HEAD"
+          ],
+          "returncode": 0,
+          "stdout": "3d718f119f9e8d5920d66ef838a8f2359f96a886\n",
+          "stderr": ""
+        },
+        {
+          "actor": "outer",
+          "argv": [
+            "rev-parse",
+            "HEAD"
+          ],
+          "returncode": 0,
+          "stdout": "3d718f119f9e8d5920d66ef838a8f2359f96a886\n",
+          "stderr": ""
+        },
+        {
+          "actor": "outer",
+          "argv": [
+            "clean",
+            "-q",
+            "-f",
+            "--",
+            "docs/backlog.md"
+          ],
+          "returncode": 0,
+          "stdout": "",
+          "stderr": ""
+        },
+        {
+          "actor": "outer",
+          "argv": [
+            "show",
+            "3d718f119f9e8d5920d66ef838a8f2359f96a886:docs/backlog.md"
+          ],
+          "returncode": 0,
+          "stdout": "## Бэклог\n\n| Ключ | П | Состояние |\n|---|---|---|\n| AKEY | 2 | alpha |\n",
+          "stderr": ""
+        },
+        {
+          "actor": "interleaved-checkout",
+          "argv": [
+            "fetch",
+            "-q",
+            "origin",
+            "main"
+          ],
+          "returncode": 0,
+          "stdout": "",
+          "stderr": ""
+        },
+        {
+          "actor": "interleaved-checkout",
+          "argv": [
+            "checkout",
+            "-q",
+            "-f",
+            "-B",
+            "main",
+            "FETCH_HEAD"
+          ],
+          "returncode": 0,
+          "stdout": "",
+          "stderr": ""
+        },
+        {
+          "actor": "outer",
+          "argv": [
+            "push",
+            "-q",
+            "origin",
+            "3d718f119f9e8d5920d66ef838a8f2359f96a886:main"
+          ],
+          "returncode": 0,
+          "stdout": "",
+          "stderr": ""
+        }
+      ],
+      "result": "PASS"
+    },
+    {
+      "mode": "direct-reset-before-push",
+      "request": {
+        "kind": "set-priority",
+        "key": "AKEY",
+        "text": "2"
+      },
+      "before": {
+        "origin_text": "## Бэклог\n\n| Ключ | П | Состояние |\n|---|---|---|\n| AKEY | 1 | alpha |\n",
+        "origin_head": "1fb2d2e53c776caf2ac6933602980f2947e1f1e4",
+        "origin_history": "1fb2d2e53c776caf2ac6933602980f2947e1f1e4 Reviewer probe <probe@example.invalid> initial\n",
+        "work_text": "## Бэклог\n\n| Ключ | П | Состояние |\n|---|---|---|\n| AKEY | 1 | alpha |\n",
+        "work_head": "1fb2d2e53c776caf2ac6933602980f2947e1f1e4",
+        "work_history": "1fb2d2e53c776caf2ac6933602980f2947e1f1e4 Reviewer probe <probe@example.invalid> initial\n",
+        "fetch_head": null,
+        "pending": {},
+        "journal": [
+          {
+            "id": 1,
+            "task_id": null,
+            "target": "artel",
+            "ts": "2026-12-19 09:51:51Z",
+            "actor": "operator",
+            "action": "сторонняя запись",
+            "detail": "sentinel",
+            "session_id": "ppid-17486"
+          }
+        ]
+      },
+      "after": {
+        "origin_text": "## Бэклог\n\n| Ключ | П | Состояние |\n|---|---|---|\n| AKEY | 2 | alpha |\n",
+        "origin_head": "75f5ef32164aa98499cdba2f1732dfa0dcdd8e6f",
+        "origin_history": "75f5ef32164aa98499cdba2f1732dfa0dcdd8e6f Artel Operator Note <operator-note@artel.invalid> оператор: бэклог — приоритет: 2\n1fb2d2e53c776caf2ac6933602980f2947e1f1e4 Reviewer probe <probe@example.invalid> initial\n",
+        "work_text": "## Бэклог\n\n| Ключ | П | Состояние |\n|---|---|---|\n| AKEY | 1 | alpha |\n",
+        "work_head": "1fb2d2e53c776caf2ac6933602980f2947e1f1e4",
+        "work_history": "1fb2d2e53c776caf2ac6933602980f2947e1f1e4 Reviewer probe <probe@example.invalid> initial\n",
+        "fetch_head": "1fb2d2e53c776caf2ac6933602980f2947e1f1e4",
+        "pending": {},
+        "journal": [
+          {
+            "id": 1,
+            "task_id": null,
+            "target": "artel",
+            "ts": "2026-12-19 09:51:51Z",
+            "actor": "operator",
+            "action": "сторонняя запись",
+            "detail": "sentinel",
+            "session_id": "ppid-17486"
+          },
+          {
+            "id": 2,
+            "task_id": null,
+            "target": "artel",
+            "ts": "2026-12-19 09:51:53Z",
+            "actor": "operator",
+            "action": "заметка: бэклог 75f5ef32164aa98499cdba2f1732dfa0dcdd8e6f",
+            "detail": "",
+            "session_id": "ppid-53829"
+          }
+        ]
+      },
+      "intermediate": {
+        "assembled": {
+          "origin_text": "## Бэклог\n\n| Ключ | П | Состояние |\n|---|---|---|\n| AKEY | 1 | alpha |\n",
+          "origin_head": "1fb2d2e53c776caf2ac6933602980f2947e1f1e4",
+          "origin_history": "1fb2d2e53c776caf2ac6933602980f2947e1f1e4 Reviewer probe <probe@example.invalid> initial\n",
+          "work_text": "## Бэклог\n\n| Ключ | П | Состояние |\n|---|---|---|\n| AKEY | 2 | alpha |\n",
+          "work_head": "75f5ef32164aa98499cdba2f1732dfa0dcdd8e6f",
+          "work_history": "75f5ef32164aa98499cdba2f1732dfa0dcdd8e6f Artel Operator Note <operator-note@artel.invalid> оператор: бэклог — приоритет: 2\n1fb2d2e53c776caf2ac6933602980f2947e1f1e4 Reviewer probe <probe@example.invalid> initial\n",
+          "fetch_head": "1fb2d2e53c776caf2ac6933602980f2947e1f1e4",
+          "pending": {},
+          "journal": [
+            {
+              "id": 1,
+              "task_id": null,
+              "target": "artel",
+              "ts": "2026-12-19 09:51:51Z",
+              "actor": "operator",
+              "action": "сторонняя запись",
+              "detail": "sentinel",
+              "session_id": "ppid-17486"
+            }
+          ]
+        },
+        "before_push": {
+          "origin_text": "## Бэклог\n\n| Ключ | П | Состояние |\n|---|---|---|\n| AKEY | 1 | alpha |\n",
+          "origin_head": "1fb2d2e53c776caf2ac6933602980f2947e1f1e4",
+          "origin_history": "1fb2d2e53c776caf2ac6933602980f2947e1f1e4 Reviewer probe <probe@example.invalid> initial\n",
+          "work_text": "## Бэклог\n\n| Ключ | П | Состояние |\n|---|---|---|\n| AKEY | 1 | alpha |\n",
+          "work_head": "1fb2d2e53c776caf2ac6933602980f2947e1f1e4",
+          "work_history": "1fb2d2e53c776caf2ac6933602980f2947e1f1e4 Reviewer probe <probe@example.invalid> initial\n",
+          "fetch_head": "1fb2d2e53c776caf2ac6933602980f2947e1f1e4",
+          "pending": {},
+          "journal": [
+            {
+              "id": 1,
+              "task_id": null,
+              "target": "artel",
+              "ts": "2026-12-19 09:51:51Z",
+              "actor": "operator",
+              "action": "сторонняя запись",
+              "detail": "sentinel",
+              "session_id": "ppid-17486"
+            }
+          ]
+        }
+      },
+      "outcome": {
+        "exit": 0,
+        "output": "заметка (бэклог) отправлена в origin/main: 75f5ef32164aa98499cdba2f1732dfa0dcdd8e6f\n"
+      },
+      "inner": {},
+      "events": [
+        {
+          "actor": "outer",
+          "argv": [
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            "refs/remotes/origin/main"
+          ],
+          "returncode": 0,
+          "stdout": "1fb2d2e53c776caf2ac6933602980f2947e1f1e4\n",
+          "stderr": ""
+        },
+        {
+          "actor": "outer",
+          "argv": [
+            "fetch",
+            "-q",
+            "origin",
+            "main"
+          ],
+          "returncode": 0,
+          "stdout": "",
+          "stderr": ""
+        },
+        {
+          "actor": "outer",
+          "argv": [
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            "FETCH_HEAD"
+          ],
+          "returncode": 0,
+          "stdout": "1fb2d2e53c776caf2ac6933602980f2947e1f1e4\n",
+          "stderr": ""
+        },
+        {
+          "actor": "outer",
+          "argv": [
+            "checkout",
+            "-q",
+            "-f",
+            "-B",
+            "main",
+            "1fb2d2e53c776caf2ac6933602980f2947e1f1e4"
+          ],
+          "returncode": 0,
+          "stdout": "",
+          "stderr": ""
+        },
+        {
+          "actor": "outer",
+          "argv": [
+            "clean",
+            "-q",
+            "-f",
+            "--",
+            "docs/backlog.md"
+          ],
+          "returncode": 0,
+          "stdout": "",
+          "stderr": ""
+        },
+        {
+          "actor": "outer",
+          "argv": [
+            "show",
+            "1fb2d2e53c776caf2ac6933602980f2947e1f1e4:docs/backlog.md"
+          ],
+          "returncode": 0,
+          "stdout": "## Бэклог\n\n| Ключ | П | Состояние |\n|---|---|---|\n| AKEY | 1 | alpha |\n",
+          "stderr": ""
+        },
+        {
+          "actor": "outer",
+          "argv": [
+            "rev-parse",
+            "HEAD"
+          ],
+          "returncode": 0,
+          "stdout": "1fb2d2e53c776caf2ac6933602980f2947e1f1e4\n",
+          "stderr": ""
+        },
+        {
+          "actor": "outer",
+          "argv": [
+            "add",
+            "docs/backlog.md"
+          ],
+          "returncode": 0,
+          "stdout": "",
+          "stderr": ""
+        },
+        {
+          "actor": "outer",
+          "argv": [
+            "-c",
+            "user.name=Artel Operator Note",
+            "-c",
+            "user.email=operator-note@artel.invalid",
+            "commit",
+            "-q",
+            "-m",
+            "оператор: бэклог — приоритет: 2"
+          ],
+          "returncode": 0,
+          "stdout": "",
+          "stderr": ""
+        },
+        {
+          "actor": "outer",
+          "argv": [
+            "rev-parse",
+            "HEAD"
+          ],
+          "returncode": 0,
+          "stdout": "75f5ef32164aa98499cdba2f1732dfa0dcdd8e6f\n",
+          "stderr": ""
+        },
+        {
+          "actor": "interleaved-checkout",
+          "argv": [
+            "fetch",
+            "-q",
+            "origin",
+            "main"
+          ],
+          "returncode": 0,
+          "stdout": "",
+          "stderr": ""
+        },
+        {
+          "actor": "interleaved-checkout",
+          "argv": [
+            "checkout",
+            "-q",
+            "-f",
+            "-B",
+            "main",
+            "FETCH_HEAD"
+          ],
+          "returncode": 0,
+          "stdout": "",
+          "stderr": ""
+        },
+        {
+          "actor": "outer",
+          "argv": [
+            "push",
+            "-q",
+            "origin",
+            "75f5ef32164aa98499cdba2f1732dfa0dcdd8e6f:main"
+          ],
+          "returncode": 0,
+          "stdout": "",
+          "stderr": ""
+        }
+      ],
+      "result": "PASS"
+    }
+  ]
+}
