@@ -114,7 +114,11 @@ def test_ac6_old_argv_and_success_result_are_independent_of_cleanup_confirmation
 
     def read_result(path):
         result = original_read(path)
-        accepted.append({"raw": path.read_text(),
+        try:
+            raw = path.read_text()
+        except FileNotFoundError:
+            raw = None
+        accepted.append({"raw": raw,
                          "value": json.loads(json.dumps(result[0])), "problem": result[1]})
         return result
 
@@ -132,12 +136,23 @@ def test_ac6_old_argv_and_success_result_are_independent_of_cleanup_confirmation
                 profile = home / ".artel-canary-codex" / ".codex"
                 codex.set_codex_home_override(profile if with_profile else home / "other-profile")
                 output = io.StringIO()
+                failure = None
                 with mock.patch.object(subprocess, "Popen", launch), \
                      mock.patch.object(canary, "cleanup_decision", observe), \
                      mock.patch.object(canary, "_read_drive_result", read_result), \
                      contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
-                    result = canary._run_task_in_ephemeral_clone(
-                        template, f"compat-{with_profile}-{confirmed}", target, sandbox.root)
+                    try:
+                        result = canary._run_task_in_ephemeral_clone(
+                            template, f"compat-{with_profile}-{confirmed}", target, sandbox.root)
+                    except canary.CanaryDriveFailed as exc:
+                        failure = exc
+                failure_diagnostics = {"output": output.getvalue(), "accepted": accepted}
+                if failure is not None:
+                    failure_diagnostics["reason"] = failure.reason
+                    failure_diagnostics["files"] = {
+                        str(path): path.read_text(encoding="utf-8", errors="replace")
+                        for path in failure.diag_dir.rglob("*") if path.is_file()}
+                    print(json.dumps(failure_diagnostics, ensure_ascii=False))
                 assert len(launches) == 1
                 call = launches[0]
                 argv = call["argv"]
@@ -148,7 +163,9 @@ def test_ac6_old_argv_and_success_result_are_independent_of_cleanup_confirmation
                             "--venv-dir", call["venv"]]
                 if with_profile:
                     expected += ["--codex-home", str(profile)]
-                assert argv == expected
+                assert argv == expected, {"actual_argv": argv, "expected_argv": expected,
+                                          "diagnostics": failure_diagnostics}
+                assert failure is None, failure_diagnostics
                 assert call["proc"].returncode == 0
                 report = json.loads(evidence.read_text())
                 assert report["argv"] == argv[3:]

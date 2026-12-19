@@ -1,0 +1,45 @@
+Команда: python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py plank-run 01MA6YHDVED2GVQY3H08E8H38Z test_legacy_compatibility.py
+Внешний предел: 600 с, отдельная группа процессов.
+[01MA6YHDVED2GVQY3H08E8H38Z] plank-run: черновик /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests, cwd /Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01MA6YHDVED2GVQY3H08E8H38Z
+============================= test session starts ==============================
+platform darwin -- Python 3.13.12, pytest-9.1.1, pluggy-1.6.0
+rootdir: /Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01MA6YHDVED2GVQY3H08E8H38Z
+configfile: pyproject.toml
+plugins: xdist-3.8.0, timeout-2.4.0
+timeout: 120.0s
+timeout method: signal
+timeout func_only: False
+collected 1 item
+
+tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_legacy_compatibility.py F [100%]
+
+=================================== FAILURES ===================================
+_ test_ac6_old_argv_and_success_result_are_independent_of_cleanup_confirmation _
+
+real_git = <tests.sandbox.RealGitSandbox testMethod=runTest>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x107c27bb0>
+
+    def test_ac6_old_argv_and_success_result_are_independent_of_cleanup_confirmation(real_git, monkeypatch):
+        """Четыре локальных запуска: оба старых argv, с подтверждением и без него.
+    
+        Ловит мутацию: добавочный CLI-флаг отвергает старый parse_args; успех
+        без сообщения ошибочно удаляет пару; безусловный запрет оставляет
+        подтверждённую пару. Принятый результат обязан остаться прежним.
+        """
+>       assert hasattr(canary, "cleanup_decision"), "cleanup_decision ещё нет"
+E       AssertionError: cleanup_decision ещё нет
+E       assert False
+E        +  where False = hasattr(canary, 'cleanup_decision')
+
+tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_legacy_compatibility.py:65: AssertionError
+- generated xml file: /var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-report-xhaoi06e/report.xml -
+=========================== short test summary info ============================
+FAILED tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_legacy_compatibility.py::test_ac6_old_argv_and_success_result_are_independent_of_cleanup_confirmation
+============================== 1 failed in 0.57s ===============================
+==================== short test summary info ====================
+FAILED default:tasks/01MA6YHDVED2GVQY3H08E8H38Z/acceptance_tests/test_legacy_compatibility.py::test_ac6_old_argv_and_success_result_are_independent_of_cleanup_confirmation - AssertionError: cleanup_decision ещё нет
+==================== 1 failed in 0.09s ====================
+
+[01MA6YHDVED2GVQY3H08E8H38Z] plank-run: итог pytest: 1 failed in 0.09s; код выхода pytest: 1
+
+Код команды: 1

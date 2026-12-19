@@ -1,0 +1,62 @@
+Статическая сверка после двух правок AC-5/6, ДО обновления markers/handoff/preflight.
+Окончательные суммы пакета — handoff-sha256.txt.
+
+Синтаксис: _history.py — OK
+Синтаксис: _legacy_entry.py — OK
+Синтаксис: _preserved.py — OK
+Синтаксис: markers.py — OK
+Синтаксис: test_historical_adaptation.py — OK
+Синтаксис: test_legacy_compatibility.py — OK
+Синтаксис: test_signal_row_matrix.py — OK
+Синтаксис: test_timeout_expectation.py — OK
+AST: tests/test_01m583rm59dhdrdh877aeravmd_early_signal.py::EarlySignalCanaryTest::assert_dirs_removed — b1aff975081b8fdd67eeccfc289856d281accbec502712d347966cd00639f4a3 OK
+AST: tests/test_01m583rm59dhdrdh877aeravmd_early_signal.py::EarlySignalCanaryTest::assert_signal_row — d521f837c0a6a93d45df04696f677959805ad1385b082487dd0cfdaf7f8cdecf OK
+AST: tests/test_01m583rm59dhdrdh877aeravmd_early_signal.py::EarlySignalCanaryTest::test_ac1_sigterm_sighup_in_early_window_stop_drive_and_record_signal — 970d87afe592d1b0fc11be5b90ed52fa6b67c480c8561036c5cb39aa4a9c9673 OK
+AST: tests/test_01m583rm59dhdrdh877aeravmd_early_signal.py::EarlySignalCanaryTest::test_ac2_sigint_in_early_window_stops_drive_without_run_row — 6c35e08ce3db55eb119d86dbbfaff484e0aa4b018ddfd853a59aae13599d3425 OK
+AST: tests/test_01m583rm59dhdrdh877aeravmd_early_signal.py::EarlySignalCanaryTest::test_ac3_signal_before_drive_creation_does_not_leave_ignored_signals — 2e9e8d3e0d37f1ca298b695d3b7d04c7dafe85f0cf1a0d2ec473166edc8dcc59 OK
+AST: tests/test_01m583rm59dhdrdh877aeravmd_early_signal.py::EarlySignalCanaryTest::test_ac4_signal_wins_over_exception_from_popen — ad2547e4b5165231c28d31c910419005e3c2002c2c0b2276d83960e9bd792e24 OK
+AST: tests/test_01m583rm59dhdrdh877aeravmd_early_signal.py::EarlySignalCanaryTest::test_ac5_popen_exception_without_signal_keeps_old_outcome — 04bc0e58f7846511191a80a6a954d6855c7370f435b4daff97151331f84519a4 OK
+AST: tests/test_01m583rm59dhdrdh877aeravmd_early_signal.py::EarlySignalCanaryTest::test_ac8_test_cleanup_leaves_no_living_recorded_groups — fd111f2bba71032fa4e0a820a016e184d1feeebd20aebcb2c512aae06ba8bffc OK
+AST: tests/test_01m583rm59dhdrdh877aeravmd_early_signal.py::EarlySignalCanaryTest::test_ac11_ignored_sigint_does_not_interrupt_run — 970df2e8017d1346b7b5fc5d03922353d568d0e68d95e1ab9251ef0a9fc0bcbe OK
+AST: tests/test_01m4axpy1py4ps1yafamd47vby_canary_lifecycle.py::CanaryLifecycleTest::assert_signal_cleanup — f0b42ed21916cbee5d660def1c24d8d184c7fd90d2486b81e1e557f9cccd6bf5 OK
+AST: tests/test_01m4axpy1py4ps1yafamd47vby_canary_lifecycle.py::CanaryLifecycleTest::test_ac1_sigterm_cleans_clone_origin_and_both_process_groups — bd0328cb7a007186586890c9702bc1fcdd597b47ff15e9fc81f0f58e14414fa0 OK
+AST: tests/test_01m4axpy1py4ps1yafamd47vby_canary_lifecycle.py::CanaryLifecycleTest::test_ac2_sighup_cleans_clone_origin_and_both_process_groups — 43148a08e5c1f7751c2edcef4f4be228901741f23f6c64550651936d23330360 OK
+AST: tests/test_01m4axpy1py4ps1yafamd47vby_canary_lifecycle.py::CanaryLifecycleTest::test_ac3_signal_records_non_green_existing_verdict — 018df11bc97369ed2328a9eea559dee671aa9694b89aeb6b49d2d2a7ceb8342e OK
+AST: tests/test_01m4axpy1py4ps1yafamd47vby_canary_lifecycle.py::CanaryLifecycleTest::test_ac5_live_clone_contains_owner_pid_marker — 5ff4c4c9f38aad8878adf343460ab3e33962ecd34d48195cb4d0a958701c1bc5 OK
+AST: tests/test_01m3v4zpb6hfdj36mtdaqg5vnt_canary_profile.py::CanaryProfileTest::fake_step — 8d4a5cf6790bd09a47192e9efc33531b86a2f293b62c3866f1ab0392f0f519fb OK
+AST: tests/test_01m3v4zpb6hfdj36mtdaqg5vnt_canary_profile.py::CanaryProfileTest::run_canary — 0d16dc1236f9269bb6c5bd10cd074fa3e27c57840adcb2347c3b02eb73df32ae OK
+AST: tests/test_01m3v4zpb6hfdj36mtdaqg5vnt_canary_profile.py::CanaryProfileTest::test_ac1_profile_is_dedicated_and_persistent — 778429ab0996ce8977374c651ea91ff4a5d65b1a20b408467ede7b99cebd6aab OK
+AST: tests/test_01m3v4zpb6hfdj36mtdaqg5vnt_canary_profile.py::CanaryProfileTest::test_ac3_step_uses_subscription_without_other_credentials — 5deeec7229d11b2d74ee4c8648352f2c092283ede7c6a3e1ccd31f364ae10c76 OK
+AST: tests/test_01m3v4zpb6hfdj36mtdaqg5vnt_canary_profile.py::CanaryProfileTest::test_ac4_status_and_step_share_profile_environment — a720f298451311a51717941c668b646e39ccd6e2db6e4ae3ebbe8f73e70e4549 OK
+AST: tests/test_01m3v4zpb6hfdj36mtdaqg5vnt_canary_profile.py::CanaryProfileTest::test_ac5_expired_login_refuses_before_paid_step — dc5accc8e959949f80be0730b3a3f574afa094ed31ca3f64edc28ee5b14491b7 OK
+AST: tests/test_01m3v4zpb6hfdj36mtdaqg5vnt_canary_profile.py::CanaryProfileTest::test_ac6_tokens_are_not_copied_or_published — 0127d9f87b57503d07545931a5acbe709024183838abafb272192de2d013e50f OK
+AST: tests/test_01m3v4zpb6hfdj36mtdaqg5vnt_canary_profile.py::CanaryProfileTest::test_ac7_pult_and_operator_home_remain_untouched — 02cf62a24faffd479c2de93bed9421c2e28ec93c0a0571c648868208b806fb0d OK
+AST: tests/test_01m3v4zpb6hfdj36mtdaqg5vnt_canary_profile.py::CanaryProfileTest::test_ac8_profile_resets_between_runs_and_refuses_overlap — 3b306557eae98d7adcc57c2e1501831a51b3f5c605625db92f49a4723540e8c8 OK
+AST: tests/test_01m3v4zpb6hfdj36mtdaqg5vnt_canary_profile.py::CanaryProfileTest::test_ac9_clones_are_removed_on_success_and_exception — 554c37b87b4353876e7387889567c82d3fff6c399ea458d1cd282d5967240fb2 OK
+AST: tests/test_01m3v4zpb6hfdj36mtdaqg5vnt_canary_profile.py::CanaryProfileTest::test_ac10_login_isolation_conflict_fails_before_step — 8abad4fe7037b92a081d4ac2c3e0e287f1df4f6282dfd7507010a8fcddf01f77 OK
+Старый строгий вход: write_result — AST совпадает с исходным деревом
+Старый строгий вход: main — AST совпадает с исходным деревом
+Сумма: acceptance_tests/_history.py — совпадает с передачей ANSWER-7
+Сумма: acceptance_tests/_legacy_entry.py — совпадает с передачей ANSWER-7
+Сумма: acceptance_tests/_preserved.py — совпадает с передачей ANSWER-7
+Сумма: acceptance_tests/handoff.txt — совпадает с передачей ANSWER-7
+Сумма: acceptance_tests/markers.py — совпадает с передачей ANSWER-7
+Сумма: acceptance_tests/preflight.txt — совпадает с передачей ANSWER-7
+Сумма: acceptance_tests/red-ac5.txt — совпадает с передачей ANSWER-7
+Сумма: acceptance_tests/red-results.txt — совпадает с передачей ANSWER-7
+Сумма: acceptance_tests/review-evidence.txt — совпадает с передачей ANSWER-7
+Сумма: acceptance_tests/test_historical_adaptation.py — исправлен по ANSWER-7
+Сумма: acceptance_tests/test_legacy_compatibility.py — исправлен по ANSWER-7
+Сумма: acceptance_tests/test_signal_row_matrix.py — совпадает с передачей ANSWER-7
+Сумма: acceptance_tests/test_timeout_expectation.py — совпадает с передачей ANSWER-7
+Сумма: acceptance_tests/validation-ac4.txt — совпадает с передачей ANSWER-7
+Сумма: acceptance_tests/validation-evidence.txt — совпадает с передачей ANSWER-7
+Сумма: acceptance_tests/validation-stub.txt — совпадает с передачей ANSWER-7
+Сумма: tests/test_canary_cleanup_contract.py — совпадает с передачей ANSWER-7
+Сумма: tests/test_01m583rm59dhdrdh877aeravmd_early_signal.py — совпадает с передачей ANSWER-7
+Сумма: tests/test_01m4axpy1py4ps1yafamd47vby_canary_lifecycle.py — совпадает с передачей ANSWER-7
+Сумма: tests/test_01m3v4zpb6hfdj36mtdaqg5vnt_canary_profile.py — совпадает с передачей ANSWER-7
+Сумма: orchestrator/canary.py — совпадает с передачей ANSWER-7
+Сумма: orchestrator/canary_drive.py — совпадает с передачей ANSWER-7
+Сумма: orchestrator/doctor/orphans.py — совпадает с передачей ANSWER-7
+Сумма: SPEC.md — совпадает с передачей ANSWER-7

@@ -70,8 +70,9 @@ def test_ac5_historical_assertions_and_profile_methods_are_preserved():
     Это факт данной правки; форматирование вне AST не ограничивается.
     """
     assert hasattr(canary, "cleanup_decision"), "адаптация канала ещё не реализована"
+    code_root = Path(CODE_ROOT)
     for filename, class_name, name, digest in PRESERVED:
-        tree = ast.parse((CODE_ROOT / filename).read_text(encoding="utf-8"))
+        tree = ast.parse((code_root / filename).read_text(encoding="utf-8"))
         classes = [n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == class_name]
         assert len(classes) == 1, (filename, class_name)
         nodes = [n for n in classes[0].body if isinstance(n, ast.FunctionDef) and n.name == name]

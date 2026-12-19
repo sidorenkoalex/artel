@@ -1,3 +1,4 @@
+После ANSWER-7. Команда: python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py preflight 01MA6YHDVED2GVQY3H08E8H38Z
 [01MA6YHDVED2GVQY3H08E8H38Z] предпроверка выхода из tests_writing: черновик /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA6YHDVED2GVQY3H08E8H38Z
 профиль тестов: пройдена
 трассируемость AC: пройдена
@@ -16,3 +17,5 @@
 не проверяется предпроверкой (проверит переход): сухой сбор вместе с источником артефактов планки (_tests_writing_dry_collect_gate, _tests_writing_artifact_source_gate)
 не проверяется предпроверкой (проверит переход): перечень долгоживущих файлов (_tests_writing_manifest_gate)
 не проверяется предпроверкой (проверит переход): предел сценариев (scenario_limit.scenario_gate)
+
+Код команды: 0
