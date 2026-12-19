@@ -1449,7 +1449,9 @@ def mutation_outcomes(ids, result: dict, collected_files) -> dict:
 def mutations_diff(mutations: list) -> str:
     """Все патчи с метаданными в числовом порядке."""
     return "".join(
-        f"# mutation-{m['number']:03d} {m['file']}::{m['function']} {m['kind']}\n"
+        f"# mutation-{m['number']:03d} {m['file']}::{m['function']} {m['kind']}"
+        + (" " + m["declared_file"] if m["kind"] == "заявленная" and m.get("declared_file") else "")
+        + "\n"
         + m["patch"] for m in sorted(mutations, key=lambda m: m["number"]))
 
 
@@ -1562,6 +1564,29 @@ def _measure_validate_map(mapping, revision):
             raise ValueError(f"неверный исход {tid}")
 
 
+def _measure_declared_sites(path, source, replacement):
+    """Места изменений по строкам; общий блок сохраняется для каждой его функции."""
+    old, new = source.splitlines(keepends=True), replacement.splitlines(keepends=True)
+    definitions = {qual: node.lineno for qual, node in _defs(ast.parse(source))}
+    sites = []
+    for tag, start, end, new_start, new_end in difflib.SequenceMatcher(
+            None, old, new, autojunk=False).get_opcodes():
+        if tag == "equal":
+            continue
+        # Вставка относится к предыдущей строке, как в patch_targets.
+        targets = list(range(start + 1, end + 1)) if end > start else [start]
+        functions = functions_at(source, targets)
+        for name in sorted(set(functions.values())):
+            site = dict(file=path, function=name, line=start + 1, col=0,
+                        end_line=end + 1, end_col=0,
+                        original="".join(old[start:end]),
+                        replacement="".join(new[new_start:new_end]))
+            if name != MODULE_LEVEL:
+                site["def_offset"] = site["line"] - definitions[name]
+            sites.append(site)
+    return sites
+
+
 def _measure_declared(clone, revision, directory):
     """Частный индекс и объекты: проверка патчей не меняет клон и его ссылки."""
     patches = []
@@ -1592,6 +1617,7 @@ def _measure_declared(clone, revision, directory):
                 raise ValueError(f"--declared {path.name}: путь вне orchestrator/ и scripts/")
             overlay = {}
             functions = []
+            sites = []
             targets = patch_targets(text)
             for name in changed:
                 try:
@@ -1605,8 +1631,11 @@ def _measure_declared(clone, revision, directory):
                     source = ""
                 names = functions_at(source, targets.get(name, [0])).values()
                 functions.extend((name, qual) for qual in sorted(set(names)))
+                sites.extend(_measure_declared_sites(
+                    name, source, (overlay[name] or b"").decode("utf-8")))
             patches.append(dict(name=path.name, patch=text, functions=functions,
-                                overlay=overlay, sha256=hashlib.sha256(data).hexdigest()))
+                                sites=sites, overlay=overlay,
+                                sha256=hashlib.sha256(data).hexdigest()))
     return patches
 
 
@@ -1820,7 +1849,8 @@ class _Measurement:
         for patch in self.declared:
             path, name = patch["functions"][0]
             add(dict(file=path, function=name, kind="заявленная", declared_file=patch["name"],
-                     patch=patch["patch"], overlay={p: b.decode("utf-8") if b is not None else None
+                     sites=patch["sites"], patch=patch["patch"],
+                     overlay={p: b.decode("utf-8") if b is not None else None
                                                    for p, b in patch["overlay"].items()}),
                 patch["functions"])
         for number, mutation in plan["mutations"].items():
