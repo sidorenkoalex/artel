@@ -8,6 +8,7 @@
 и индекс вызовов не строятся: вызывающие ищутся `git grep` по слову,
 ложные срабатывания допустимы — это предупреждение, не отказ.
 """
+import json
 import re
 import subprocess
 from dataclasses import dataclass, field
@@ -51,6 +52,170 @@ NAME_RE = re.compile(rf"{_IDENT}(?:\.{_IDENT})*")
 DOTTED_RE = re.compile(rf"{_IDENT}(?:\.{_IDENT})+")
 DEF_RE = re.compile(r"^([ \t]*)(?:async[ \t]+)?(?:def|class)[ \t]+(" + _IDENT
                     + r")")
+
+
+_FEASIBILITY_ENUMS = {
+    "source": ("tz", "operator"),
+    "executor": ("operator", "operator-session", "analyst", "developer",
+                 "test-author", "reviewer", "unknown"),
+    "authority": ("declared", "absent", "unknown"),
+    "experience": ("required", "not-applicable", "unknown"),
+}
+_FEASIBILITY_REFS = ("requirement", "authority_ref", "basis", "proof")
+_FEASIBILITY_SHAS = ("tree_sha", "proof_pin_sha")
+
+
+def _full_sha(value) -> str | None:
+    if isinstance(value, str) and re.fullmatch(r"[0-9a-fA-F]{40}", value):
+        return value.lower()
+    return None
+
+
+def _unique_facts(pairs: list) -> dict:
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate key")
+        result[key] = value
+    return result
+
+
+def feasibility_facts(tz_text: str) -> dict:
+    """Разбирает только добровольную строку JSON; ошибку отбрасывает целиком."""
+    # splitlines также делит по внутристрочным управляющим символам.
+    lines = re.split(r"\r\n|\r|\n", tz_text)
+    if lines[-1] == "":
+        lines.pop()
+    marker = "Исполнимость:"
+    entries = [line[len(marker):] for line in lines if line.startswith(marker)]
+    if not entries:
+        return {"requested": False, "state": "absent", "values": {}}
+    invalid = {"requested": True, "state": "invalid", "values": {}}
+    if len(entries) != 1:
+        return invalid
+    try:
+        values = json.loads(entries[0], object_pairs_hook=_unique_facts)
+    except (ValueError, RecursionError):
+        return invalid
+    if not isinstance(values, dict):
+        return invalid
+    for key, value in values.items():
+        if key in _FEASIBILITY_ENUMS:
+            if not isinstance(value, str) or value not in _FEASIBILITY_ENUMS[key]:
+                return invalid
+        elif key in _FEASIBILITY_REFS:
+            if type(value) is not int or not 1 <= value <= len(lines):
+                return invalid
+        elif key in _FEASIBILITY_SHAS:
+            sha = _full_sha(value)
+            if sha is None:
+                return invalid
+            values[key] = sha
+        else:
+            return invalid
+    return {"requested": True, "state": "valid", "values": values}
+
+
+def _sha_status(claimed, observed) -> str:
+    claimed, observed = _full_sha(claimed), _full_sha(observed)
+    if claimed is None or observed is None:
+        return "не проверено"
+    return "SHA совпадает" if claimed == observed else "SHA устарел"
+
+
+def _fact_line(value) -> str:
+    return f"строка ТЗ {value}" if type(value) is int and value > 0 else "не проверено"
+
+
+def feasibility_lines(facts: dict, context: dict) -> list[str]:
+    """Подсказка из готовых наблюдений и заявлений, без чтения ресурсов."""
+    route = context.get("route") or {}
+    if (context.get("target") != "artel" or context.get("canary")
+            or not context.get("has_tz") or context.get("refusal") is not None
+            or route.get("refusal") is not None
+            or not (context.get("summary_present") or facts.get("requested"))):
+        return []
+    values = facts["values"] if facts.get("state") == "valid" else {}
+    lines = ["Исполнимость:"]
+    if facts.get("state") == "invalid":
+        lines.append("  Сведения не проверены: ошибка формата")
+    tree_sha = _full_sha(context.get("tree_sha"))
+    pin_sha = _full_sha(context.get("pin_sha"))
+    lines.extend([
+        "  Наблюдённые сведения:",
+        "  Источник дерева: " + ("HEAD главной копии артели" if tree_sha else "не проверено"),
+        "  SHA дерева: " + (tree_sha or "не проверено"),
+        "  Пин исполнения: " + (pin_sha or "не проверено"),
+        "  Дерево ТЗ: " + _sha_status(values.get("tree_sha"), tree_sha),
+        "  Доказательство D1 (пин): " + _sha_status(values.get("proof_pin_sha"), pin_sha),
+    ])
+    manual = []
+    route_bases = {"direct": "прямые зоны",
+                   "mixed": "прямые зоны и непустое приложение",
+                   "unspecified": "форма не задана"}
+    form = route.get("form")
+    if isinstance(form, str) and form in route_bases:
+        lines.extend([f"  Маршрут: {form}", f"  Основание маршрута: {route_bases[form]}"])
+    else:
+        lines.append("  Маршрут: не проверено")
+        manual.append("форма и доступность маршрута")
+
+    source = values.get("source")
+    executor = values.get("executor")
+    lines.extend([
+        "  Заявленные сведения:",
+        "  Источник требования: " + (source if source in _FEASIBILITY_ENUMS["source"] else "не проверено"),
+        "  Требование: " + _fact_line(values.get("requirement")),
+        "  Исполнитель: " + (executor if executor in _FEASIBILITY_ENUMS["executor"]
+                              and executor != "unknown" else "не проверено"),
+    ])
+    if source is None or values.get("requirement") is None:
+        manual.append("источник и строка требования")
+
+    authority = values.get("authority")
+    if authority == "declared":
+        lines.append("  Полномочия: заявлены")
+    elif authority == "absent":
+        lines.append("  Полномочия: явно отсутствуют; требуется отдельное решение Оператора")
+    else:
+        lines.append("  Полномочия: не проверено")
+    authority_ref = values.get("authority_ref")
+    lines.append("  Основание полномочий: " + (
+        _fact_line(authority_ref) if authority_ref is not None else "основание не указано"))
+    manual.append("исполнитель и основание полномочий")
+
+    experience = values.get("experience")
+    basis = values.get("basis")
+    if experience == "not-applicable":
+        lines.append("  Предварительный опыт D1: явно заявлена неприменимость")
+        lines.append("  Основание D1: " + (
+            _fact_line(basis) if basis is not None else "основание неприменимости не указано"))
+        manual.append("основание неприменимости D1")
+    else:
+        lines.append("  Предварительный опыт D1: " + (
+            "требуется (заявлено)" if experience == "required" else "не проверено"))
+        lines.append("  Основание D1: " + (
+            _fact_line(basis) if basis is not None else "основание применимости не указано"))
+        manual.append("меняет ли требование общий путь и основание применимости D1")
+    proof = values.get("proof")
+    lines.append("  Доказательство: " + (
+        _fact_line(proof) if proof is not None else "не проверено; доказательство не указано"))
+    if experience == "required":
+        if executor == "analyst":
+            lines.append("  D1: аналитик не вправе выполнять пробную правку")
+        lines.append("  Исполнитель D1: Оператор либо явно уполномоченная сессия при Операторе")
+        lines.append("  Подсказка не даёт ролям права на пробную правку D1")
+        if executor == "operator-session":
+            lines.append("  D1: явное разрешение Оператора " + (
+                "заявлено; требуется ручная сверка" if authority == "declared"
+                else "не проверено; требуется ручная сверка"))
+    manual.extend(["доказательство и полнота D1", "актуальность SHA дерева и пина исполнения"])
+    lines.extend([
+        "  Ручная сверка: " + "; ".join(manual),
+        "  Совпадение SHA не подтверждает полномочия и полноту D1",
+        "  Подсказка не означает одобрения постановки или полноты доказательства",
+    ])
+    return lines
 
 
 @dataclass
