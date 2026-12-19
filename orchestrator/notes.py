@@ -1530,8 +1530,13 @@ def _fetch_and_build(work_dir: Path, request: dict,
                            config.MAIN_BRANCH)
     if fetch is None or fetch.returncode != 0:
         return None
+    priority_ref = ""
+    if request["kind"] == "set-priority":
+        priority_ref = _blob_sha(work_dir, "FETCH_HEAD")
+        if not priority_ref:
+            return None
     checkout = gitcmd.in_repo(work_dir, "checkout", "-q", "-f", "-B",
-                              config.MAIN_BRANCH, "FETCH_HEAD")
+                              config.MAIN_BRANCH, priority_ref or "FETCH_HEAD")
     if checkout is None or checkout.returncode != 0:
         detail = (checkout.stderr or "").strip() if checkout else "нет ответа"
         print(f"рабочий репозиторий {work_dir} не приведён к "
@@ -1539,8 +1544,7 @@ def _fetch_and_build(work_dir: Path, request: dict,
         return None
     gitcmd.in_repo(work_dir, "clean", "-q", "-f", "--", _target_rel(request))
     if request["kind"] == "set-priority":
-        ref = _blob_sha(work_dir, "FETCH_HEAD")
-        return _prepare_priority(work_dir, request, ref) if ref else None
+        return _prepare_priority(work_dir, request, priority_ref)
     if request["kind"] == DOC_COMMIT_KIND:
         return _PreparedChange(*_build_doc_commit(work_dir, request, known))
     original = _read_backlog(work_dir)
@@ -1590,11 +1594,16 @@ def _commit_and_push(work_dir: Path, request: dict, new_text: str,
         "commit", "-q", "-m", message)
     if commit is None or commit.returncode != 0:
         return None
+    priority_sha = ""
+    if request["kind"] == "set-priority":
+        priority_sha = gitcmd.head_sha(work_dir)
+        if not priority_sha:
+            return None
     push = gitcmd.in_repo(work_dir, "push", "-q", "origin",
-                          f"HEAD:{config.MAIN_BRANCH}")
+                          f"{priority_sha or 'HEAD'}:{config.MAIN_BRANCH}")
     if push is None or push.returncode != 0:
         return None
-    sha = gitcmd.head_sha(work_dir)
+    sha = priority_sha or gitcmd.head_sha(work_dir)
     _journal_commit(request, section_key, observation, rel, sha)
     return sha
 
@@ -1665,7 +1674,7 @@ def _refused_print(exc: SystemExit) -> None:
         print(f"удержанная запись не отправлена: {detail}")
 
 
-def _fresh_main(work_dir: Path) -> str | None:
+def _fresh_main(work_dir: Path, *, pin_priority: bool = False) -> str | None:
     """Fetch+checkout свежего `origin/<MAIN_BRANCH>` для попытки пакета —
     тем же приёмом, что `_fetch_and_build` (принудительный checkout с
     проверкой кода возврата). sha свежей головы; `None` — сетевой отказ
@@ -1675,14 +1684,24 @@ def _fresh_main(work_dir: Path) -> str | None:
                            config.MAIN_BRANCH)
     if fetch is None or fetch.returncode != 0:
         return None
+    # Вложенный вызов может сменить HEAD и FETCH_HEAD во время checkout.
+    # Происхождение базы приоритета удостоверяет полученный заранее SHA.
+    fetched = _blob_sha(work_dir, "FETCH_HEAD") if pin_priority else ""
+    if pin_priority and not fetched:
+        return None
     checkout = gitcmd.in_repo(work_dir, "checkout", "-q", "-f", "-B",
-                              config.MAIN_BRANCH, "FETCH_HEAD")
+                              config.MAIN_BRANCH, fetched or "FETCH_HEAD")
     if checkout is None or checkout.returncode != 0:
         detail = (checkout.stderr or "").strip() if checkout else "нет ответа"
         print(f"рабочий репозиторий {work_dir} не приведён к "
               f"origin/{config.MAIN_BRANCH}: {detail}")
         return None
-    return gitcmd.head_sha(work_dir) or None
+    head = gitcmd.head_sha(work_dir)
+    if pin_priority and head != fetched:
+        print("удержанные записи не отправлены: голова рабочего репозитория "
+              "изменилась после получения origin")
+        return None
+    return fetched or head or None
 
 
 def _build_on_batch(work_dir: Path, request: dict, known: str,
@@ -1799,8 +1818,10 @@ def _flush_batch(held: list[tuple[Path, dict]]) -> None:
     known_first = _known_origin_main(work_dir)
     knowns: dict[Path, str] = {}
     entries = list(held)
+    has_priority = any(request["kind"] == "set-priority"
+                       for _path, request in held)
     for _attempt_no in range(1, MAX_PUSH_ATTEMPTS + 1):
-        head = _fresh_main(work_dir)
+        head = _fresh_main(work_dir, pin_priority=has_priority)
         if head is None:
             return
         origin_text = ""
@@ -1814,6 +1835,9 @@ def _flush_batch(held: list[tuple[Path, dict]]) -> None:
         batch, survivors, mismatched = [], [], []
         repeats = []
         for path, request in entries:
+            if has_priority and gitcmd.head_sha(work_dir) != head:
+                print("удержанные записи не отправлены: голова пакета изменилась")
+                return
             known = knowns.get(path, head if batch else known_first)
             try:
                 prepared = _build_on_batch(
@@ -1863,8 +1887,11 @@ def _flush_batch(held: list[tuple[Path, dict]]) -> None:
             _complete_priority_repeats(repeats, "empty")
             _drop_mismatched(mismatched)
             return
+        # Код 0 должен подтверждать доставку собранного пакета, даже если
+        # другой вызов успел переставить HEAD перед исполнением push.
+        push_ref = head if has_priority else "HEAD"
         push = gitcmd.in_repo(work_dir, "push", "-q", "origin",
-                              f"HEAD:{config.MAIN_BRANCH}")
+                              f"{push_ref}:{config.MAIN_BRANCH}")
         if push is not None and push.returncode == 0:
             for path, request, section_key, observation, sha in batch:
                 path.unlink(missing_ok=True)
