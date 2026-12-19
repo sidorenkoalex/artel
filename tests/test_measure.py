@@ -1599,3 +1599,56 @@ def test_ac7_executor_run_queue_state_continuations_and_group_stop(
     assert [job.key for _rev, job in spy.calls] == ["j1", "j3", "j2"]
     assert out["windows"] == 2
     assert out["lock_seconds"] == 600
+
+
+
+def test_ac3_measure_command_output_formats():
+    """Два патча и четыре исхода сохраняют метаданные и полный id в шапке.
+
+    Группа: долгоживущий
+    Красен до реализации: mutations_diff и outcomes_text ещё отсутствуют.
+    Ловит мутацию: порядок подачи патчей вместо числового меняет 001/002;
+    сортировка id вместо первого появления переставляет t1/t2; полный id
+    в строках данных либо потеря кириллицы расходятся с литералом TSV.
+    """
+    assert hasattr(importlib.import_module("orchestrator.measure"), "mutations_diff")
+    measure = importlib.import_module("orchestrator.measure")
+    assert hasattr(measure, "outcomes_text")
+    mutations = [
+        {"number": 2, "file": "orchestrator/calc.py", "function": "price",
+         "kind": "заявленная mutation-001.diff",
+         "patch": "--- a/orchestrator/calc.py\n+++ b/orchestrator/calc.py\n@@ -1,2 +1,2 @@\n def price(n):\n-    return n * 9\n+    return n * 8\n"},
+        {"number": 1, "file": "orchestrator/calc.py", "function": "price",
+         "kind": "возврат None",
+         "patch": "--- a/orchestrator/calc.py\n+++ b/orchestrator/calc.py\n@@ -1,2 +1,2 @@\n def price(n):\n-    return n * 9\n+    return None\n"},
+    ]
+    expected_diff = (
+        "# mutation-001 orchestrator/calc.py::price возврат None\n"
+        "--- a/orchestrator/calc.py\n+++ b/orchestrator/calc.py\n@@ -1,2 +1,2 @@\n"
+        " def price(n):\n-    return n * 9\n+    return None\n"
+        "# mutation-002 orchestrator/calc.py::price заявленная mutation-001.diff\n"
+        "--- a/orchestrator/calc.py\n+++ b/orchestrator/calc.py\n@@ -1,2 +1,2 @@\n"
+        " def price(n):\n-    return n * 9\n+    return n * 8\n"
+    )
+    assert measure.mutations_diff(mutations) == expected_diff
+    z = "tests/test_z.py::test_price[два слова]"
+    a = "tests/test_a.py::test_note"
+    records = [
+        {"mutation": "control", "scope": "file", "seed": "s1", "run": 1,
+         "id": z, "outcome": "passed"},
+        {"mutation": "control", "scope": "others", "seed": "s1", "run": 1,
+         "id": a, "outcome": "passed"},
+        {"mutation": 1, "scope": "file", "seed": "s1", "run": 1,
+         "id": z, "outcome": "passed"},
+        {"mutation": 1, "scope": "others", "seed": "s1", "run": 1,
+         "id": a, "outcome": "failed"},
+    ]
+    expected_tsv = (
+        "# t1\ttests/test_z.py::test_price[два слова]\n"
+        "# t2\ttests/test_a.py::test_note\n"
+        "control\tfile\ts1\t1\tt1\tpassed\n"
+        "control\tothers\ts1\t1\tt2\tpassed\n"
+        "1\tfile\ts1\t1\tt1\tpassed\n"
+        "1\tothers\ts1\t1\tt2\tfailed\n"
+    )
+    assert measure.outcomes_text(records) == expected_tsv
