@@ -1,3 +1,4 @@
 # Паспорт живой задачи
 
 2026-12-19 04:44:24Z  escalated  actor=fsm
+2026-12-19 06:32:50Z  spec_writing  actor=operator
