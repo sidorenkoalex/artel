@@ -2,8 +2,7 @@
 task: 01MA71W2DY0QB6AX8F1D654HT0
 type: plan
 author_role: developer
-status: escalate
-question: "Нужен результат адресного теста на сдаваемом дереве в среде с доступным kern.maxprocperuid либо решение об отдельном исправлении изоляции теста; вернуть через ANSWER."
+status: ready
 schema_version: 5
 ---
 
@@ -55,17 +54,19 @@ schema_version: 5
 - `python3 -m pytest tests/test_agent_log.py tests/test_agent_failure.py tests/test_agent_failure_cli_isolation.py tests/test_runner_role_model.py -p no:cacheprovider -p timeout -o timeout=120 -q` — **1 failed, 84 passed, 11 subtests passed**, 11.68 s. Единственный отказ описан ниже; результат не объявляется зелёным.
 - `python3 scripts/codebase_map.py` выполнен; `git diff --check` пройден. Постоянные тесты не добавлялись и не менялись, поэтому мутационного прогона собственных сторожей нет. Полный набор не запускался.
 
-## Эскалация
+## Закрытие эскалации по ANSWER-1
 
-**Вопросы**
+Оператор выбрал вариант А и предоставил недостающий адресный опыт С2.1:
+`tests/test_agent_log.py::CmdRunLoggingTest::test_log_path_printed_at_start` —
+**1 passed in 0.66s**, rc=0, на SHA
+`d081a3204ec3b2d1ca4bc0c7a0fd2c168c1cb5d1`.
+Команда: `python3 -m pytest tests/test_agent_log.py::CmdRunLoggingTest::test_log_path_printed_at_start -p no:cacheprovider -p timeout -o timeout=120 -q`.
+Python 3.13.12, darwin; внешний предел 180 с; sysctl вернул 4000,
+предупреждения о недоступности параметра не было. Проверка выполнена в
+чистой временной копии без подмен; подробности — `ANSWER-1.md`.
 
-1. Подтвердить результат `tests/test_agent_log.py::CmdRunLoggingTest::test_log_path_printed_at_start` на текущем сдаваемом дереве в среде, где разрешено чтение `kern.maxprocperuid`, и вернуть результат через ANSWER. Вариант А (рекомендуемый): адресный запуск Оператором с доступным sysctl, затем продолжение developer. Вариант Б: отдельная задача на изоляцию системного лимита в тестовой песочнице и возврат после её решения. Дефолт при отсутствии ответа: оставаться `escalate`, не менять исторический тест и системный лимит.
-
-**Контекст**
-
-Сдаваемое дерево: исходный HEAD `93d2ccb9942a8d71c9e0bd4e7153a747268e7f12` плюс незакоммиченные изменения двух модулей и карты. Приложений PLAN нет. Среда: macOS/darwin, Python 3.13.12, pytest 9.1.1, песочница роли без повышения привилегий.
-
-SHA256 файлов:
+При продолжении developer сверено: текущий HEAD равен указанному SHA,
+рабочее дерево чистое. Все пять SHA256 совпадают со свидетельством:
 
 | Файл | SHA256 |
 |---|---|
@@ -75,34 +76,13 @@ SHA256 файлов:
 | tests/test_runner_cli_journal.py | 305c3021c3ac0b3add286c87ba7bf4ba009c61e4e4c852d82eb0be5383694324 |
 | acceptance_tests/test_ac5_legacy_journal.py | 19007ff751c98d6078e06d82e537c3e044288a76437b099f4b45bbc5b5b5889c |
 
-Диагностика сохранена здесь из stdout адресного прогона; постоянный файл лога этим вызовом pytest не создавался:
+База реализации — `93d2ccb9942a8d71c9e0bd4e7153a747268e7f12`.
+Код предыдущего шага уже сохранён пультом; новых правок кода и тестов,
+приложений, изменений лимитов или предполёта нет. `show` подтвердил
+состояние `in_dev` и ветку задачи; REVIEW отсутствует. Прежний красный
+результат сохранён как факт ограничения среды; его единственный блокер
+закрыт адресным зелёным опытом на той же версии. Повторные прогоны без
+изменений и полный набор в этом шаге не запускались. PLAN переведён в
+`ready`, вопрос эскалации снят.
 
-```text
-FAILED tests/test_agent_log.py::CmdRunLoggingTest::test_log_path_printed_at_start
-AssertionError (tests/test_agent_log.py:502): путь лога не найден в первой строке
-ВНИМАНИЕ: kern.maxprocperuid не прочитан — предел процессов шага 3000 посчитан от значения по умолчанию 4000
-```
-
-Проверка на исходном HEAD: только `orchestrator/agent_log.py` и `orchestrator/runner.py` временно заменены байтами `git show HEAD:<путь>`; затем один pytest-узел с timeout=120, внешний timeout=180. В `finally` восстановлены сохранённые байты обоих файлов; контроль `RESTORED: True`. Результат базы: **1 failed in 0.56s**, rc=1, та же строка предупреждения. Сам тест и остальное дерево не менялись. Таким образом, отказ не порождён изменениями журналирования.
-
-Прямая проверка ограничения один раз:
-
-```text
-/usr/sbin/sysctl -n kern.maxprocperuid
-sysctl: sysctl fmt -1 1024 1: Operation not permitted
-exit 1
-```
-
-Повтор отказа и повышение привилегий не выполнялись. Системный лимит, предполёт и проверки тестов не ослаблялись.
-
-Недостающий опыт на сдаваемом дереве:
-
-```text
-python3 -m pytest tests/test_agent_log.py::CmdRunLoggingTest::test_log_path_printed_at_start -p no:cacheprovider -p timeout -o timeout=120 -q
-```
-
-Ожидается 1 passed без предупреждения недоступности системного параметра. Нужны SHA проверенного дерева, доступность sysctl, команда и результат через ANSWER; при ином результате — решение об отдельном дефекте среды/теста. До такого результата готовность всей адресной проверки не подтверждена.
-
-**Блокирует**
-
-Сдачу PLAN со статусом ready: действующий скил `escalation-rules` требует эскалации проблемы вне задачи, а `docs/operator-session.md#verification-handoff` — передачи недоступного опыта через Оператора. Реализация и результаты доступных проверок сохранены, мержа и самостоятельного коммита нет.
+Проверка артефакта: `python3 scripts/guard.py <каталог документов задачи>/PLAN.md` — **GUARD: ок (1 файлов)**. `git diff --check` — rc=0; рабочее дерево кода осталось чистым.
