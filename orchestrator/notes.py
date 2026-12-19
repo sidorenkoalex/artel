@@ -117,6 +117,7 @@ import time
 import tokenize
 import uuid
 from datetime import date
+from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
 from . import (acceptance, config, gitcmd, knowledge_cards, merge_lock,
@@ -919,22 +920,48 @@ def backlog_link_refusal(keys: list[str]) -> tuple[list[str], str | None]:
 
 
 def _apply_set_priority(original: str, key: str, text: str) -> tuple[str, str]:
-    """Второй путь нормализации приоритета (требование 5): в файл пишется
-    цифра, какая бы из двух допустимых форм ни пришла в `--text`; диапазон
-    1..4 тот же, что был. Колонка — с заголовком «П» по шапке раздела
-    найденной строки (во всех трёх разделах документа она первая, но
-    номер колонки — не правило, а совпадение)."""
-    value = _priority_or_refuse(text)
-    lines = original.split("\n")
-    section_key, idx = _find_unique_row(lines, key)
-    header_cells = _table_header_cells(original, SECTION_HEADINGS[section_key])
-    if header_cells is None or PRIORITY_HEADER not in header_cells:
-        sys.exit(f"раздел «{section_key}» не несёт колонки "
-                 f"«{PRIORITY_HEADER}» — приоритет менять негде")
+    """Штатный отказ построения либо текст решения о смене приоритета."""
+    decision = priority_change(original, key, text)
+    if decision["outcome"] == "refused":
+        sys.exit(decision["message"])
+    return decision["text"], decision["section"]
+
+
+def priority_change(original: str, key: str, value: str) -> dict:
+    """Решение по одной строке проверенной версии, без записи и транспорта.
+
+    Равенство не отменяет валидацию; исходное оформление повтора сохраняем
+    целиком. Настоящая смена пишет цифру прежним способом.
+    """
+    try:
+        value = _priority_or_refuse(value)
+        lines = original.split("\n")
+        section_key, idx = _find_unique_row(lines, key)
+        header_cells = _table_header_cells(original, SECTION_HEADINGS[section_key])
+        if header_cells is None or PRIORITY_HEADER not in header_cells:
+            sys.exit(f"раздел «{section_key}» не несёт колонки "
+                     f"«{PRIORITY_HEADER}» — приоритет менять негде")
+    except SystemExit as exc:
+        return {"outcome": "refused", "text": original, "section": "",
+                "message": str(exc)}
     cells = _row_cells(lines[idx])
-    cells[header_cells.index(PRIORITY_HEADER)] = value
+    column = header_cells.index(PRIORITY_HEADER)
+    if _normalized_priority(cells[column]) == value:
+        return {"outcome": "already", "text": original, "section": section_key,
+                "message": "приоритет уже установлен"}
+    cells[column] = value
     lines[idx] = "| " + " | ".join(cells) + " |"
-    return "\n".join(lines), section_key
+    return {"outcome": "change", "text": "\n".join(lines),
+            "section": section_key, "message": ""}
+
+
+def priority_repeat_completion(origin_confirmed: bool, batch_outcome: str) -> dict:
+    """Повтор исполнен только вместе с успешно завершённым пакетом."""
+    completed = (batch_outcome == "sent"
+                 or (batch_outcome == "empty" and origin_confirmed))
+    return {"completed": completed,
+            "message": ("приоритет уже установлен; удержанная запись исполнена"
+                        if completed else "")}
 
 
 class ExpectedStateMismatch(Exception):
@@ -1449,8 +1476,36 @@ def _write_doc(work_dir: Path, rel: str, text: str) -> None:
     target.write_bytes(text.encode("utf-8"))
 
 
+@dataclass(frozen=True)
+class _PreparedChange:
+    text: str
+    section: str
+    observation: str | None
+    priority_message: str = ""
+    priority_base: str = ""
+
+
+def _priority_source(work_dir: Path, ref: str) -> str | None:
+    """Только blob указанного коммита: checkout/clean не удаляют игнорируемый остаток."""
+    result = gitcmd.in_repo(work_dir, "show", f"{ref}:{BACKLOG_REL}")
+    if result is None or result.returncode != 0:
+        return None
+    return result.stdout
+
+
+def _prepare_priority(work_dir: Path, request: dict, ref: str) -> _PreparedChange:
+    original = _priority_source(work_dir, ref)
+    if original is None:
+        sys.exit(f"{BACKLOG_REL} не прочитан в полученной ревизии {ref}")
+    decision = priority_change(original, request["key"], request["text"])
+    if decision["outcome"] == "refused":
+        sys.exit(decision["message"])
+    return _PreparedChange(decision["text"], decision["section"], None,
+                           decision["message"], ref)
+
+
 def _fetch_and_build(work_dir: Path, request: dict,
-                     known: str = "") -> tuple[str, str, str | None] | None:
+                     known: str = "") -> _PreparedChange | None:
     """Fetch+checkout свежего `origin/<MAIN_BRANCH>` и валидация+построение
     правки (`_build_for`) — общая точка для немедленного push (`_attempt`,
     `_run`) и для решения «push или удержание» при окне тишины (требование
@@ -1475,24 +1530,62 @@ def _fetch_and_build(work_dir: Path, request: dict,
                            config.MAIN_BRANCH)
     if fetch is None or fetch.returncode != 0:
         return None
+    priority_ref = ""
+    if request["kind"] == "set-priority":
+        priority_ref = _blob_sha(work_dir, "FETCH_HEAD")
+        if not priority_ref:
+            return None
     checkout = gitcmd.in_repo(work_dir, "checkout", "-q", "-f", "-B",
-                              config.MAIN_BRANCH, "FETCH_HEAD")
+                              config.MAIN_BRANCH, priority_ref or "FETCH_HEAD")
     if checkout is None or checkout.returncode != 0:
         detail = (checkout.stderr or "").strip() if checkout else "нет ответа"
         print(f"рабочий репозиторий {work_dir} не приведён к "
               f"origin/{config.MAIN_BRANCH}: {detail}")
         return None
     gitcmd.in_repo(work_dir, "clean", "-q", "-f", "--", _target_rel(request))
+    if request["kind"] == "set-priority":
+        return _prepare_priority(work_dir, request, priority_ref)
     if request["kind"] == DOC_COMMIT_KIND:
-        return _build_doc_commit(work_dir, request, known)
+        return _PreparedChange(*_build_doc_commit(work_dir, request, known))
     original = _read_backlog(work_dir)
     if request["kind"] == APPLY_KIND:
-        return _build_apply(work_dir, request, original, known)
-    return _build_for(request, original)
+        return _PreparedChange(*_build_apply(work_dir, request, original, known))
+    return _PreparedChange(*_build_for(request, original))
+
+
+def _commit_matches_change(work_dir: Path, sha: str, base: str,
+                           rel: str, text: str) -> bool:
+    """HEAD после commit может уже принадлежать соседней отправке.
+
+    Проверяем неизменяемый объект: один ожидаемый родитель, только целевой
+    путь и ровно построенный текст. Дальше отправляется этот же SHA.
+    """
+    if not sha or not base:
+        return False
+    parents = gitcmd.in_repo(work_dir, "show", "-s", "--format=%P", sha)
+    if parents is None or parents.returncode != 0 or parents.stdout.strip() != base:
+        return False
+    paths = gitcmd.in_repo(work_dir, "diff-tree", "--no-commit-id", "-r",
+                          "--name-only", "-z", "--no-renames", base, sha)
+    if paths is None or paths.returncode != 0 or paths.stdout != rel + "\0":
+        return False
+    blob = gitcmd.in_repo(work_dir, "show", f"{sha}:{rel}")
+    return blob is not None and blob.returncode == 0 and blob.stdout == text
+
+
+def _commit_result_sha(output: str) -> str:
+    """Полный oid из отчёта самого commit, а не из изменяемой ссылки HEAD.
+
+    core.abbrev=no сохраняет полный oid в строке итога Git. Неоднозначный
+    или отсутствующий итог не удостоверяет собственный коммит.
+    """
+    matches = re.findall(r"^\[[^\n\]]* ([0-9a-f]{40}|[0-9a-f]{64})\]", output, re.M)
+    return matches[0] if len(matches) == 1 else ""
 
 
 def _commit_and_push(work_dir: Path, request: dict, new_text: str,
-                     section_key: str, observation: str | None) -> str | None:
+                     section_key: str, observation: str | None,
+                     *, priority_base: str = "") -> str | None:
     """Коммит+push уже построенной правки. `None` — коммит или push
     отказали (non-fast-forward и подобное) — вызывающий код решает:
     повторить с новым `_fetch_and_build` либо удержать (требование 4/5).
@@ -1526,17 +1619,27 @@ def _commit_and_push(work_dir: Path, request: dict, new_text: str,
         sys.exit(gate)
     message = _commit_message(section_key, request, observation)
     gitcmd.in_repo(work_dir, "add", rel)
+    is_priority = request["kind"] == "set-priority"
+    commit_args = ("-c", "core.abbrev=no", "commit") if is_priority else ("commit", "-q")
     commit = gitcmd.in_repo(
         work_dir, "-c", f"user.name={NOTE_AUTHOR_NAME}",
         "-c", f"user.email={NOTE_AUTHOR_EMAIL}",
-        "commit", "-q", "-m", message)
+        *commit_args, "-m", message)
     if commit is None or commit.returncode != 0:
         return None
+    priority_sha = ""
+    if is_priority:
+        priority_sha = _commit_result_sha(commit.stdout)
+        if not _commit_matches_change(work_dir, priority_sha, priority_base,
+                                      rel, new_text):
+            return None
+        if gitcmd.head_sha(work_dir) != priority_sha:
+            return None
     push = gitcmd.in_repo(work_dir, "push", "-q", "origin",
-                          f"HEAD:{config.MAIN_BRANCH}")
+                          f"{priority_sha or 'HEAD'}:{config.MAIN_BRANCH}")
     if push is None or push.returncode != 0:
         return None
-    sha = gitcmd.head_sha(work_dir)
+    sha = priority_sha or gitcmd.head_sha(work_dir)
     _journal_commit(request, section_key, observation, rel, sha)
     return sha
 
@@ -1593,9 +1696,9 @@ def _attempt(request: dict) -> str | None:
         prepared = _fetch_and_build(work_dir, request, known)
         if prepared is None:
             return None
-        new_text, section_key, observation = prepared
-        sha = _commit_and_push(work_dir, request, new_text, section_key,
-                               observation)
+        sha = _commit_and_push(work_dir, request, prepared.text,
+                               prepared.section, prepared.observation,
+                               priority_base=prepared.priority_base)
         if sha is not None:
             return sha
     return None
@@ -1608,7 +1711,7 @@ def _refused_print(exc: SystemExit) -> None:
         print(f"удержанная запись не отправлена: {detail}")
 
 
-def _fresh_main(work_dir: Path) -> str | None:
+def _fresh_main(work_dir: Path, *, pin_priority: bool = False) -> str | None:
     """Fetch+checkout свежего `origin/<MAIN_BRANCH>` для попытки пакета —
     тем же приёмом, что `_fetch_and_build` (принудительный checkout с
     проверкой кода возврата). sha свежей головы; `None` — сетевой отказ
@@ -1618,33 +1721,46 @@ def _fresh_main(work_dir: Path) -> str | None:
                            config.MAIN_BRANCH)
     if fetch is None or fetch.returncode != 0:
         return None
+    # Вложенный вызов может сменить HEAD и FETCH_HEAD во время checkout.
+    # Происхождение базы приоритета удостоверяет полученный заранее SHA.
+    fetched = _blob_sha(work_dir, "FETCH_HEAD") if pin_priority else ""
+    if pin_priority and not fetched:
+        return None
     checkout = gitcmd.in_repo(work_dir, "checkout", "-q", "-f", "-B",
-                              config.MAIN_BRANCH, "FETCH_HEAD")
+                              config.MAIN_BRANCH, fetched or "FETCH_HEAD")
     if checkout is None or checkout.returncode != 0:
         detail = (checkout.stderr or "").strip() if checkout else "нет ответа"
         print(f"рабочий репозиторий {work_dir} не приведён к "
               f"origin/{config.MAIN_BRANCH}: {detail}")
         return None
-    return gitcmd.head_sha(work_dir) or None
+    head = gitcmd.head_sha(work_dir)
+    if pin_priority and head != fetched:
+        print("удержанные записи не отправлены: голова рабочего репозитория "
+              "изменилась после получения origin")
+        return None
+    return fetched or head or None
 
 
 def _build_on_batch(work_dir: Path, request: dict, known: str,
-                    ref: str) -> tuple[str, str, str | None]:
+                    ref: str) -> _PreparedChange:
     """Валидация+построение записи пакета поверх его текущей головы `ref`
     (рабочее дерево стоит на ней же) — те же `_build_*`, что у одной
     записи, с точкой отсчёта сверки `ref` вместо `FETCH_HEAD` (требование
     2). Отказ — `sys.exit`, как у `_fetch_and_build`."""
     gitcmd.in_repo(work_dir, "clean", "-q", "-f", "--", _target_rel(request))
+    if request["kind"] == "set-priority":
+        return _prepare_priority(work_dir, request, ref)
     if request["kind"] == DOC_COMMIT_KIND:
-        return _build_doc_commit(work_dir, request, known, ref)
+        return _PreparedChange(*_build_doc_commit(work_dir, request, known, ref))
     original = _read_backlog(work_dir)
     if request["kind"] == APPLY_KIND:
-        return _build_apply(work_dir, request, original, known, ref)
-    return _build_for(request, original)
+        return _PreparedChange(*_build_apply(work_dir, request, original, known, ref))
+    return _PreparedChange(*_build_for(request, original))
 
 
 def _commit_on_batch(work_dir: Path, request: dict, new_text: str,
-                     section_key: str, observation: str | None) -> str | None:
+                     section_key: str, observation: str | None,
+                     *, pin_priority: bool = False) -> str | None:
     """Коммит записи пакета поверх его головы, без push: прежнее сообщение
     (`_commit_message`) и прежняя идентичность, что у `_commit_and_push`.
     Гейта полного набора здесь нет — записи, для которых он применим, в
@@ -1656,15 +1772,18 @@ def _commit_on_batch(work_dir: Path, request: dict, new_text: str,
     else:
         _write_backlog(work_dir, new_text)
     gitcmd.in_repo(work_dir, "add", rel)
+    commit_args = ("-c", "core.abbrev=no", "commit") if pin_priority else ("commit", "-q")
     commit = gitcmd.in_repo(
         work_dir, "-c", f"user.name={NOTE_AUTHOR_NAME}",
         "-c", f"user.email={NOTE_AUTHOR_EMAIL}",
-        "commit", "-q", "-m",
+        *commit_args, "-m",
         _commit_message(section_key, request, observation))
     if commit is None or commit.returncode != 0:
         gitcmd.in_repo(work_dir, "reset", "-q", "--", rel)
         _restore_tree(work_dir, rel)
         return None
+    if pin_priority:
+        return _commit_result_sha(commit.stdout) or None
     return gitcmd.head_sha(work_dir) or None
 
 
@@ -1702,6 +1821,16 @@ def _drop_mismatched(mismatched: list[tuple[Path, dict, str]]) -> None:
         print(f"{BACKLOG_NOT_APPLIED_ACTION}: {detail}")
 
 
+def _complete_priority_repeats(repeats: list[tuple[Path, dict, bool]],
+                               batch_outcome: str) -> None:
+    """Снять только исполненные повторы; собственных коммитов у них нет."""
+    for path, request, origin_confirmed in repeats:
+        decision = priority_repeat_completion(origin_confirmed, batch_outcome)
+        if decision["completed"]:
+            path.unlink(missing_ok=True)
+            print(f"ключ «{request['key']}»: {decision['message']}")
+
+
 def _flush_batch(held: list[tuple[Path, dict]]) -> None:
     """Удержанные записи `held` (в порядке удержания) — своими коммитами
     поверх свежего `origin/<MAIN_BRANCH>` и одним push (требования 1-8).
@@ -1730,18 +1859,57 @@ def _flush_batch(held: list[tuple[Path, dict]]) -> None:
     known_first = _known_origin_main(work_dir)
     knowns: dict[Path, str] = {}
     entries = list(held)
+    has_priority = any(request["kind"] == "set-priority"
+                       for _path, request in held)
     for _attempt_no in range(1, MAX_PUSH_ATTEMPTS + 1):
-        head = _fresh_main(work_dir)
+        head = _fresh_main(work_dir, pin_priority=has_priority)
         if head is None:
             return
+        origin_text = ""
+        if any(request["kind"] == "set-priority" for _path, request in entries):
+            try:
+                origin_text = _priority_source(work_dir, head) or ""
+            except (OSError, SystemExit):
+                # Причину каждой записи разберёт её обычное построение;
+                # сбой снимка не отменяет независимые записи пакета.
+                pass
         batch, survivors, mismatched = [], [], []
+        repeats = []
+        rebuild = False
         for path, request in entries:
+            if has_priority and gitcmd.head_sha(work_dir) != head:
+                print("удержанные записи не отправлены: голова пакета изменилась")
+                return
             known = knowns.get(path, head if batch else known_first)
             try:
-                new_text, section_key, observation = _build_on_batch(
+                prepared = _build_on_batch(
                     work_dir, request, known, head)
-                sha = _commit_on_batch(work_dir, request, new_text,
-                                       section_key, observation)
+                if prepared.priority_message:
+                    origin_confirmed = priority_change(
+                        origin_text, request["key"], request["text"]
+                    )["outcome"] == "already"
+                    repeats.append((path, request, origin_confirmed))
+                    knowns.setdefault(path, known)
+                    continue
+                sha = _commit_on_batch(work_dir, request, prepared.text,
+                                       prepared.section, prepared.observation,
+                                       pin_priority=has_priority)
+                if has_priority and sha is not None and not _commit_matches_change(
+                        work_dir, sha, head, _target_rel(request), prepared.text):
+                    print("удержанные записи не отправлены: коммит пакета "
+                          "не подтверждает ожидаемую правку")
+                    return
+                if has_priority and sha is not None:
+                    current = gitcmd.head_sha(work_dir)
+                    if current != sha:
+                        if not _commit_matches_change(
+                                work_dir, current, head, _target_rel(request), prepared.text):
+                            print("удержанные записи не отправлены: голова пакета изменилась")
+                            return
+                        # Эквивалентная смена могла прийти от другого автора.
+                        # Она разрешает только новую сверку, не учёт своего SHA.
+                        rebuild = True
+                        break
             except ExpectedStateMismatch as exc:
                 # Решение — вывод `apply_expected_state` на голове пакета
                 # перед записью; снимается запись только вместе с исходом
@@ -1765,25 +1933,33 @@ def _flush_batch(held: list[tuple[Path, dict]]) -> None:
                 continue
             knowns.setdefault(path, known)
             survivors.append((path, request))
-            batch.append((path, request, section_key, observation, sha))
+            batch.append((path, request, prepared.section, prepared.observation, sha))
             head = sha
+        if rebuild:
+            continue
         # Несовпавшая запись при повторе пересматривается на новой голове —
         # на своём месте в порядке удержания.
         kept = ({path for path, _request in survivors}
-                | {path for path, _request, _found in mismatched})
+                | {path for path, _request, _found in mismatched}
+                | {path for path, _request, _confirmed in repeats})
         entries = [(path, request) for path, request in entries
                    if path in kept]
         if not batch:
+            _complete_priority_repeats(repeats, "empty")
             _drop_mismatched(mismatched)
             return
+        # Код 0 должен подтверждать доставку собранного пакета, даже если
+        # другой вызов успел переставить HEAD перед исполнением push.
+        push_ref = head if has_priority else "HEAD"
         push = gitcmd.in_repo(work_dir, "push", "-q", "origin",
-                              f"HEAD:{config.MAIN_BRANCH}")
+                              f"{push_ref}:{config.MAIN_BRANCH}")
         if push is not None and push.returncode == 0:
             for path, request, section_key, observation, sha in batch:
                 path.unlink(missing_ok=True)
                 _journal_commit(request, section_key, observation,
                                 _target_rel(request), sha)
                 print(sent_line(request, section_key, sha))
+            _complete_priority_repeats(repeats, "sent")
             _drop_mismatched(mismatched)
             return
     print(f"удержанные записи не отправлены: push пакета отказал "
@@ -1892,7 +2068,8 @@ def _run(request: dict, bypass_window: bool = False) -> str | None:
     требование 3/AC-9) и печатает причину, ничего не коммитя и не пушя.
 
     Возвращает sha коммита в origin (его называет вывод `doc-commit`,
-    требование 7 её SPEC) либо `None` при удержании окном. Строку итога
+    требование 7 её SPEC) либо `None` при удержании окном или исполненном
+    повторе приоритета без изменений. Строку итога
     заметки печатает сам `_run` — раздел, в который легла правка, известен
     только здесь; у `doc-commit` и `--apply` её по-прежнему печатает
     вызывающий код. Тексты удержания и финального отказа
@@ -1912,7 +2089,6 @@ def _run(request: dict, bypass_window: bool = False) -> str | None:
         prepared = _fetch_and_build(work_dir, request, known)
         if prepared is None:
             break
-        new_text, section_key, observation = prepared
         if not bypass_window:
             reason = _silence_window_reason()
             if reason is not None:
@@ -1920,11 +2096,20 @@ def _run(request: dict, bypass_window: bool = False) -> str | None:
                 print(f"{held}: {reason}; отправка — {command} --flush "
                       f"либо автоматически следующим {command} вне окна")
                 return None
-        sha = _commit_and_push(work_dir, request, new_text, section_key,
-                               observation)
+        if (prepared.priority_base
+                and gitcmd.head_sha(work_dir) != prepared.priority_base):
+            # Проверка окна может передать управление другому вызову note.
+            # Его неопубликованная голова не является базой нашей отправки.
+            continue
+        if prepared.priority_message:
+            print(f"{prepared.priority_message}; без изменений")
+            return None
+        sha = _commit_and_push(work_dir, request, prepared.text,
+                               prepared.section, prepared.observation,
+                               priority_base=prepared.priority_base)
         if sha is not None:
             if request["kind"] not in (DOC_COMMIT_KIND, APPLY_KIND):
-                print(sent_line(request, section_key, sha))
+                print(sent_line(request, prepared.section, sha))
             return sha
     _hold_pending(request, known)
     sys.exit(
