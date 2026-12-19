@@ -1,0 +1,62 @@
+"""Разовое свидетельство соседнего поведения AC-5 на сдаваемой базе.
+
+Группа: разовый
+Зелёный с рождения: опыт фиксирует прежнее поведение, не новый критерий планки.
+Источник и результат опыта сохраняются как текст; после опыта тест удаляется.
+"""
+import io
+import json
+
+from orchestrator import agent_log, providers
+from orchestrator.providers.base import EMPTY_EVENT
+
+
+def test_neighbor_behaviour_witness(tmp_path, capsys):
+    """Сверка неизменности соседних событий и пустого потока без сети.
+
+    Зелёный с рождения: вложенная ошибка и неизвестный тип молчат;
+    не-JSON проходит дословно, завершение несёт 10/2, Claude не меняется.
+    """
+    codex = providers.get("codex")
+    claude = providers.get("claude")
+    for event in (
+        {"type": "item.completed", "item": {"type": "error", "message": "429"}},
+        {"type": "item.started", "item": {"type": "error", "message": "401"}},
+        {"type": "unknown", "message": "usage limit reached"},
+        {"type": "unrecognized", "message": "connection lost"},
+    ):
+        assert codex.parse_output_line(json.dumps(event)) == EMPTY_EVENT
+    for raw in ("stderr marker\n", "{invalid json\n", "[1, 2]\n"):
+        for provider in (codex, claude):
+            event = provider.parse_output_line(raw)
+            assert event.log_text == raw
+            assert event.text is None
+            assert event.tool_calls == event.tool_results == ()
+            assert event.tokens_by_type is None
+            assert event.run_result is None
+    completed = codex.parse_output_line(json.dumps({
+        "type": "turn.completed", "usage": {"input_tokens": 10, "output_tokens": 2},
+    }))
+    assert completed.log_text == ""
+    assert completed.run_result.is_error is False
+    assert completed.run_result.usd is None
+    assert completed.tokens_by_type == completed.run_result.tokens_by_type == {
+        "input": 10, "output": 2, "cache_write": 0, "cache_read": 0,
+    }
+    for kind in ("error", "turn.failed"):
+        assert claude.parse_output_line(json.dumps({
+            "type": kind, "message": "429", "error": {"message": "401"},
+        })) == EMPTY_EVENT
+    message = claude.parse_output_line(json.dumps({
+        "type": "assistant", "message": {"content": [{"type": "text", "text": "ответ"}]},
+    }))
+    assert message.text == "ответ"
+    assert "ответ" in message.log_text
+    for name, provider in (("codex", codex), ("claude", claude)):
+        received = []
+        path = tmp_path / (name + ".log")
+        agent_log.stream_to_log(io.StringIO(""), path, received.append, provider)
+        assert received == []
+        assert path.read_bytes() == b""
+    captured = capsys.readouterr()
+    assert captured.out == captured.err == ""

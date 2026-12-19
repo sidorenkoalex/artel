@@ -1,0 +1,54 @@
+Свидетельство автора тестов. Задача 01MA6994FVP6N5G9AD0XXQM8CT.
+Код и база: c37b4afaa47dd95b4943924555c338eccf22c758.
+Изменение дерева: только новый tests/test_providers_codex_diagnostics.py.
+SHA256 текущего теста: fa8cfd7845ff51f19575cb16de92573faf244380f02720d8674b6ace0bc785f0.
+SPEC SHA256: df91d89c1f9644d50a9ed4f7c763d5999c718dc0b35fe25e2bb4b20333a42c44.
+Первое создание планки данной задачи; существующие функции и файлы тестов не менялись.
+
+Состав: AC-1 186, AC-2 39, AC-3 20, AC-4 2, AC-5 10 = 257.
+AST-литералы AC-1 и AC-2 сравнены с полными таблицами SPEC: точное равенство,
+93 различных сообщения, 39 различных объектов. D001–D135, N001–N090 сохранены.
+Все функции новые, стиль pytest; долгоживущих сценариев ноль.
+
+Красная фаза текущего хеша:
+python3 -m pytest tests/test_providers_codex_diagnostics.py -p no:cacheprovider -p timeout -o timeout=120 -q --tb=short
+rc=1, 257 failed in 0.82s; red-diagnostics.txt.
+AC-1–AC-4: AssertionError отсутствия error_diagnostic; AC-5: AssertionError пустого log_text.
+Ошибок подготовки/импорта нет. Повтор выполнен после перехода к литералам полных URL.
+
+Зелёная валидация текущего хеша:
+PYTHONPATH=/private/tmp PYTEST_PLUGINS=codex_diagnostic_validation python3 -m pytest tests/test_providers_codex_diagnostics.py -p no:cacheprovider -p timeout -o timeout=120 -q --tb=short
+rc=0, 257 passed in 0.15s; green-stub-diagnostics.txt.
+Временный pytest-плагин подменял только error_diagnostic и публичный parse_output_line
+в памяти процесса; исходники реализации на диске не менялись.
+Источник плагина: validation-stub-source.txt,
+SHA256 975bc6af64b5574d6a7aa3ac83620048e2df6cfca3caaed72e718997b5e1e797.
+После опыта файл /private/tmp/codex_diagnostic_validation.py и его байткод удалены.
+Результат валидирует тесты, не будущую реализацию разработчика.
+
+Разовое свидетельство соседнего поведения AC-5:
+Источник: regression-witness-source.txt,
+SHA256 23bb9e85800b6ab2d12ed52c74dd2c6660dd1fa8aedf8d4cf5956a599e06f452.
+Временно исполнялся как acceptance_tests/test_regression_witness.py командой:
+python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py plank-run 01MA6994FVP6N5G9AD0XXQM8CT test_regression_witness.py
+На базе: rc=0, 1 passed; regression-base.txt.
+Повтор с теми же PYTHONPATH/PYTEST_PLUGINS: rc=0, 1 passed; regression-stub.txt.
+Проверены вложенный item.type=error (started/completed), два неизвестных типа,
+три не-JSON строки, чистое завершение 10/2 с usd=None, пустой поток обоих провайдеров,
+нейтральность обеих форм ошибки для Claude и его обычный текстовый ответ.
+Оба plank-run штатно завершились. Временный тест удалён task-rm по абсолютному пути
+каталога документов; исходник и свидетельства остаются текстом, без зелёного AC.
+Это разовый опыт по SPEC, не дополнительная постоянная регрессия соседей.
+
+Предпроверка:
+python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py preflight 01MA6994FVP6N5G9AD0XXQM8CT
+rc=0; все шесть проверок пройдены; полный вывод preflight.txt.
+Проверки, оставленные переходу, перечислены в том же выводе; сам переход не выполнялся.
+Карта: python3 scripts/codebase_map.py завершилась rc=0. Сгенерированное изменение
+карты восстановлено до исходных байтов, поскольку закрепление автора тестов допускает
+только новый файл тестов; разработчик регенерирует карту вместе со своей реализацией.
+Полный набор tests/ не запускался, коммитов, мержа и сетевых обращений не было.
+
+Границы свидетельства:
+Опыты сборщика канарейки и run_agent_once на сдаваемом SHA относятся к разработчику.
+Исходный DNS-пример относится к сессии Оператора; автор тестов его не воспроизводил.

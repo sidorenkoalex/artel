@@ -1,0 +1,50 @@
+import json
+import re
+
+from orchestrator.providers import codex
+from orchestrator.providers.base import StreamEvent
+
+
+def error_diagnostic(event):
+    kind = event.get("type")
+    if not isinstance(kind, str) or kind not in ("error", "turn.failed"):
+        return ""
+    container = event if kind == "error" else event.get("error")
+    message = container.get("message") if isinstance(container, dict) else None
+    category = "причина неизвестна"
+    if isinstance(message, str):
+        lowered = message.lower()
+        if any(word in lowered for word in ("you've hit your usage limit", "usage limit reached")):
+            category = "квота исчерпана"
+        elif "too many requests" in lowered or re.search(r"(?<![A-Za-z0-9_])429(?![A-Za-z0-9_])", message):
+            category = "частота ограничена"
+        elif "unauthorized" in lowered or re.search(r"(?<![A-Za-z0-9_])401(?![A-Za-z0-9_])", message):
+            category = "вход отклонён"
+        elif any(word in lowered for word in ("connection reset", "connection lost", "stream disconnected", "connection closed")):
+            category = "соединение прервано"
+    return f"Codex [{kind}]: {category}\n"
+
+
+original_parser = codex.CodexProvider.parse_output_line
+
+
+def parse_output_line(self, raw_line):
+    try:
+        event = json.loads(raw_line)
+    except (ValueError, TypeError):
+        return original_parser(self, raw_line)
+    if isinstance(event, dict):
+        diagnostic = error_diagnostic(event)
+        if diagnostic:
+            return StreamEvent(diagnostic, None, (), (), None, None)
+    return original_parser(self, raw_line)
+
+
+def pytest_configure(config):
+    codex.error_diagnostic = error_diagnostic
+    codex.CodexProvider.parse_output_line = parse_output_line
+
+
+def pytest_unconfigure(config):
+    codex.CodexProvider.parse_output_line = original_parser
+    del codex.error_diagnostic

@@ -1,0 +1,1806 @@
+FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF [ 28%]
+FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF [ 56%]
+FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF [ 84%]
+FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF                                [100%]
+=================================== FAILURES ===================================
+_ test_ac1_closed_categories_and_original_ascii_boundaries[You've hit your usage limit-\u043a\u0432\u043e\u0442\u0430 \u0438\u0441\u0447\u0435\u0440\u043f\u0430\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[You've hit your usage limit-\u043a\u0432\u043e\u0442\u0430 \u0438\u0441\u0447\u0435\u0440\u043f\u0430\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[USAGE LIMIT REACHED-\u043a\u0432\u043e\u0442\u0430 \u0438\u0441\u0447\u0435\u0440\u043f\u0430\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[USAGE LIMIT REACHED-\u043a\u0432\u043e\u0442\u0430 \u0438\u0441\u0447\u0435\u0440\u043f\u0430\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[429-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[429-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[TOO MANY REQUESTS-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[TOO MANY REQUESTS-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[HTTP 429: Too Many Requests-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[HTTP 429: Too Many Requests-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[401-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[401-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[Unauthorized-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[Unauthorized-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[Connection reset by peer-\u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u0435 \u043f\u0440\u0435\u0440\u0432\u0430\u043d\u043e-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[Connection reset by peer-\u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u0435 \u043f\u0440\u0435\u0440\u0432\u0430\u043d\u043e-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[CONNECTION LOST-\u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u0435 \u043f\u0440\u0435\u0440\u0432\u0430\u043d\u043e-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[CONNECTION LOST-\u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u0435 \u043f\u0440\u0435\u0440\u0432\u0430\u043d\u043e-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[Stream disconnected-\u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u0435 \u043f\u0440\u0435\u0440\u0432\u0430\u043d\u043e-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[Stream disconnected-\u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u0435 \u043f\u0440\u0435\u0440\u0432\u0430\u043d\u043e-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[CONNECTION CLOSED-\u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u0435 \u043f\u0440\u0435\u0440\u0432\u0430\u043d\u043e-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[CONNECTION CLOSED-\u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u0435 \u043f\u0440\u0435\u0440\u0432\u0430\u043d\u043e-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[Something happened-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[Something happened-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[limit-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[limit-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[14290 job401a-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[14290 job401a-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[429; usage limit reached-\u043a\u0432\u043e\u0442\u0430 \u0438\u0441\u0447\u0435\u0440\u043f\u0430\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[429; usage limit reached-\u043a\u0432\u043e\u0442\u0430 \u0438\u0441\u0447\u0435\u0440\u043f\u0430\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[USAGE LIMIT REACHED; 429-\u043a\u0432\u043e\u0442\u0430 \u0438\u0441\u0447\u0435\u0440\u043f\u0430\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[USAGE LIMIT REACHED; 429-\u043a\u0432\u043e\u0442\u0430 \u0438\u0441\u0447\u0435\u0440\u043f\u0430\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[Unauthorized; 429-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[Unauthorized; 429-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[429; Unauthorized-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[429; Unauthorized-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[Connection reset; 401-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[Connection reset; 401-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[401; Connection reset-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[401; Connection reset-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[Connection closed; 401; 429; usage limit reached-\u043a\u0432\u043e\u0442\u0430 \u0438\u0441\u0447\u0435\u0440\u043f\u0430\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[Connection closed; 401; 429; usage limit reached-\u043a\u0432\u043e\u0442\u0430 \u0438\u0441\u0447\u0435\u0440\u043f\u0430\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[usage limit reached; 429; 401; Connection closed-\u043a\u0432\u043e\u0442\u0430 \u0438\u0441\u0447\u0435\u0440\u043f\u0430\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[usage limit reached; 429; 401; Connection closed-\u043a\u0432\u043e\u0442\u0430 \u0438\u0441\u0447\u0435\u0440\u043f\u0430\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[a429-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[a429-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[429a-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[429a-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[A429-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[A429-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[429A-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[429A-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[0429-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[0429-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[4290-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[4290-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[_429-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[_429-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[429_-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[429_-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[\u0436429-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[\u0436429-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[429\u0436-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[429\u0436-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[\u0661429-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[\u0661429-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[429\u0661-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[429\u0661-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[:429-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[:429-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[429:-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[429:-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[a401-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[a401-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[401a-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[401a-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[A401-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[A401-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[401A-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[401A-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[0401-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[0401-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[4010-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[4010-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[_401-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[_401-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[401_-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[401_-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[\u0436401-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[\u0436401-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[401\u0436-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[401\u0436-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[\u0661401-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[\u0661401-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[401\u0661-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[401\u0661-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[:401-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[:401-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[401:-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[401:-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[Too Many Requests-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[Too Many Requests-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[UNAUTHORIZED-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[UNAUTHORIZED-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[connection reset-\u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u0435 \u043f\u0440\u0435\u0440\u0432\u0430\u043d\u043e-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[connection reset-\u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u0435 \u043f\u0440\u0435\u0440\u0432\u0430\u043d\u043e-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[connection lost-\u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u0435 \u043f\u0440\u0435\u0440\u0432\u0430\u043d\u043e-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[connection lost-\u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u0435 \u043f\u0440\u0435\u0440\u0432\u0430\u043d\u043e-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[stream disconnected-\u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u0435 \u043f\u0440\u0435\u0440\u0432\u0430\u043d\u043e-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[stream disconnected-\u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u0435 \u043f\u0440\u0435\u0440\u0432\u0430\u043d\u043e-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[connection closed-\u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u0435 \u043f\u0440\u0435\u0440\u0432\u0430\u043d\u043e-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[connection closed-\u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u0435 \u043f\u0440\u0435\u0440\u0432\u0430\u043d\u043e-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[unrecognized failure-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[unrecognized failure-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[usage limit reached; 429-\u043a\u0432\u043e\u0442\u0430 \u0438\u0441\u0447\u0435\u0440\u043f\u0430\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[usage limit reached; 429-\u043a\u0432\u043e\u0442\u0430 \u0438\u0441\u0447\u0435\u0440\u043f\u0430\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[401; 429-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[401; 429-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[429; 401-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[429; 401-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[connection lost; unauthorized-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[connection lost; unauthorized-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[unauthorized; connection lost-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[unauthorized; connection lost-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[connection lost; 401; 429; usage limit reached-\u043a\u0432\u043e\u0442\u0430 \u0438\u0441\u0447\u0435\u0440\u043f\u0430\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[connection lost; 401; 429; usage limit reached-\u043a\u0432\u043e\u0442\u0430 \u0438\u0441\u0447\u0435\u0440\u043f\u0430\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[usage limit reached; 429; 401; connection lost-\u043a\u0432\u043e\u0442\u0430 \u0438\u0441\u0447\u0435\u0440\u043f\u0430\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[usage limit reached; 429; 401; connection lost-\u043a\u0432\u043e\u0442\u0430 \u0438\u0441\u0447\u0435\u0440\u043f\u0430\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[(429)-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[(429)-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[:401;-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[:401;-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[x429-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[x429-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[429x-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[429x-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[X429-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[X429-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[429X-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[429X-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[1429-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[1429-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[x401-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[x401-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[401x-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[401x-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[X401-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[X401-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[401X-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[401X-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[1401-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[1401-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[\u044f429\u044f-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[\u044f429\u044f-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[\u044f401\u044f-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[\u044f401\u044f-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[x429; 401-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[x429; 401-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[401x; 429-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[401x; 429-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[preyou've hit your usage limitpost-\u043a\u0432\u043e\u0442\u0430 \u0438\u0441\u0447\u0435\u0440\u043f\u0430\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[preyou've hit your usage limitpost-\u043a\u0432\u043e\u0442\u0430 \u0438\u0441\u0447\u0435\u0440\u043f\u0430\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[preUSAGE LIMIT REACHEDpost-\u043a\u0432\u043e\u0442\u0430 \u0438\u0441\u0447\u0435\u0440\u043f\u0430\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[preUSAGE LIMIT REACHEDpost-\u043a\u0432\u043e\u0442\u0430 \u0438\u0441\u0447\u0435\u0440\u043f\u0430\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[preTOO MANY REQUESTSpost-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[preTOO MANY REQUESTSpost-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[preUNAUTHORIZEDpost-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[preUNAUTHORIZEDpost-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[preconnection lostpost-\u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u0435 \u043f\u0440\u0435\u0440\u0432\u0430\u043d\u043e-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[preconnection lostpost-\u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u0435 \u043f\u0440\u0435\u0440\u0432\u0430\u043d\u043e-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[x429; 429; 401-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[x429; 429; 401-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[429; x429; 401-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[429; x429; 401-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[x401; 401-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[x401; 401-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[401; x401-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[401; x401-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[\u212a429-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[\u212a429-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[429\u212a-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[429\u212a-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[\u212a401-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[\u212a401-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[401\u212a-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-error] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac1_closed_categories_and_original_ascii_boundaries[401\u212a-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-turn.failed] _
+tests/test_providers_codex_diagnostics.py:121: in test_ac1_closed_categories_and_original_ascii_boundaries
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac2_only_the_designated_string_field_is_read[event0-Codex [error]: \u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430\n] _
+tests/test_providers_codex_diagnostics.py:178: in test_ac2_only_the_designated_string_field_is_read
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac2_only_the_designated_string_field_is_read[event1-Codex [error]: \u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430\n] _
+tests/test_providers_codex_diagnostics.py:178: in test_ac2_only_the_designated_string_field_is_read
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac2_only_the_designated_string_field_is_read[event2-Codex [error]: \u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430\n] _
+tests/test_providers_codex_diagnostics.py:178: in test_ac2_only_the_designated_string_field_is_read
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac2_only_the_designated_string_field_is_read[event3-Codex [error]: \u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430\n] _
+tests/test_providers_codex_diagnostics.py:178: in test_ac2_only_the_designated_string_field_is_read
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac2_only_the_designated_string_field_is_read[event4-Codex [error]: \u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430\n] _
+tests/test_providers_codex_diagnostics.py:178: in test_ac2_only_the_designated_string_field_is_read
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac2_only_the_designated_string_field_is_read[event5-Codex [error]: \u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430\n] _
+tests/test_providers_codex_diagnostics.py:178: in test_ac2_only_the_designated_string_field_is_read
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac2_only_the_designated_string_field_is_read[event6-Codex [error]: \u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430\n] _
+tests/test_providers_codex_diagnostics.py:178: in test_ac2_only_the_designated_string_field_is_read
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac2_only_the_designated_string_field_is_read[event7-Codex [error]: \u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430\n] _
+tests/test_providers_codex_diagnostics.py:178: in test_ac2_only_the_designated_string_field_is_read
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac2_only_the_designated_string_field_is_read[event8-Codex [turn.failed]: \u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430\n] _
+tests/test_providers_codex_diagnostics.py:178: in test_ac2_only_the_designated_string_field_is_read
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac2_only_the_designated_string_field_is_read[event9-Codex [turn.failed]: \u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430\n] _
+tests/test_providers_codex_diagnostics.py:178: in test_ac2_only_the_designated_string_field_is_read
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac2_only_the_designated_string_field_is_read[event10-Codex [turn.failed]: \u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430\n] _
+tests/test_providers_codex_diagnostics.py:178: in test_ac2_only_the_designated_string_field_is_read
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac2_only_the_designated_string_field_is_read[event11-Codex [turn.failed]: \u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430\n] _
+tests/test_providers_codex_diagnostics.py:178: in test_ac2_only_the_designated_string_field_is_read
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac2_only_the_designated_string_field_is_read[event12-Codex [turn.failed]: \u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430\n] _
+tests/test_providers_codex_diagnostics.py:178: in test_ac2_only_the_designated_string_field_is_read
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac2_only_the_designated_string_field_is_read[event13-Codex [turn.failed]: \u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430\n] _
+tests/test_providers_codex_diagnostics.py:178: in test_ac2_only_the_designated_string_field_is_read
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac2_only_the_designated_string_field_is_read[event14-Codex [turn.failed]: \u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430\n] _
+tests/test_providers_codex_diagnostics.py:178: in test_ac2_only_the_designated_string_field_is_read
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac2_only_the_designated_string_field_is_read[event15-Codex [turn.failed]: \u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430\n] _
+tests/test_providers_codex_diagnostics.py:178: in test_ac2_only_the_designated_string_field_is_read
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac2_only_the_designated_string_field_is_read[event16-Codex [turn.failed]: \u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430\n] _
+tests/test_providers_codex_diagnostics.py:178: in test_ac2_only_the_designated_string_field_is_read
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac2_only_the_designated_string_field_is_read[event17-Codex [turn.failed]: \u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430\n] _
+tests/test_providers_codex_diagnostics.py:178: in test_ac2_only_the_designated_string_field_is_read
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac2_only_the_designated_string_field_is_read[event18-Codex [turn.failed]: \u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430\n] _
+tests/test_providers_codex_diagnostics.py:178: in test_ac2_only_the_designated_string_field_is_read
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac2_only_the_designated_string_field_is_read[event19-Codex [turn.failed]: \u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430\n] _
+tests/test_providers_codex_diagnostics.py:178: in test_ac2_only_the_designated_string_field_is_read
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac2_only_the_designated_string_field_is_read[event20-Codex [turn.failed]: \u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430\n] _
+tests/test_providers_codex_diagnostics.py:178: in test_ac2_only_the_designated_string_field_is_read
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac2_only_the_designated_string_field_is_read[event21-Codex [turn.failed]: \u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430\n] _
+tests/test_providers_codex_diagnostics.py:178: in test_ac2_only_the_designated_string_field_is_read
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac2_only_the_designated_string_field_is_read[event22-Codex [error]: \u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430\n] _
+tests/test_providers_codex_diagnostics.py:178: in test_ac2_only_the_designated_string_field_is_read
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac2_only_the_designated_string_field_is_read[event23-Codex [turn.failed]: \u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430\n] _
+tests/test_providers_codex_diagnostics.py:178: in test_ac2_only_the_designated_string_field_is_read
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac2_only_the_designated_string_field_is_read[event24-Codex [error]: \u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d\n] _
+tests/test_providers_codex_diagnostics.py:178: in test_ac2_only_the_designated_string_field_is_read
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac2_only_the_designated_string_field_is_read[event25-Codex [turn.failed]: \u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d\n] _
+tests/test_providers_codex_diagnostics.py:178: in test_ac2_only_the_designated_string_field_is_read
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac2_only_the_designated_string_field_is_read[event26-Codex [error]: \u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430\n] _
+tests/test_providers_codex_diagnostics.py:178: in test_ac2_only_the_designated_string_field_is_read
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac2_only_the_designated_string_field_is_read[event27-Codex [turn.failed]: \u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430\n] _
+tests/test_providers_codex_diagnostics.py:178: in test_ac2_only_the_designated_string_field_is_read
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_________ test_ac2_only_the_designated_string_field_is_read[event28-] __________
+tests/test_providers_codex_diagnostics.py:178: in test_ac2_only_the_designated_string_field_is_read
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_________ test_ac2_only_the_designated_string_field_is_read[event29-] __________
+tests/test_providers_codex_diagnostics.py:178: in test_ac2_only_the_designated_string_field_is_read
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_________ test_ac2_only_the_designated_string_field_is_read[event30-] __________
+tests/test_providers_codex_diagnostics.py:178: in test_ac2_only_the_designated_string_field_is_read
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_________ test_ac2_only_the_designated_string_field_is_read[event31-] __________
+tests/test_providers_codex_diagnostics.py:178: in test_ac2_only_the_designated_string_field_is_read
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_________ test_ac2_only_the_designated_string_field_is_read[event32-] __________
+tests/test_providers_codex_diagnostics.py:178: in test_ac2_only_the_designated_string_field_is_read
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_________ test_ac2_only_the_designated_string_field_is_read[event33-] __________
+tests/test_providers_codex_diagnostics.py:178: in test_ac2_only_the_designated_string_field_is_read
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_________ test_ac2_only_the_designated_string_field_is_read[event34-] __________
+tests/test_providers_codex_diagnostics.py:178: in test_ac2_only_the_designated_string_field_is_read
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac2_only_the_designated_string_field_is_read[event35-Codex [error]: \u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430\n] _
+tests/test_providers_codex_diagnostics.py:178: in test_ac2_only_the_designated_string_field_is_read
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac2_only_the_designated_string_field_is_read[event36-Codex [turn.failed]: \u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430\n] _
+tests/test_providers_codex_diagnostics.py:178: in test_ac2_only_the_designated_string_field_is_read
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac2_only_the_designated_string_field_is_read[event37-Codex [error]: \u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430\n] _
+tests/test_providers_codex_diagnostics.py:178: in test_ac2_only_the_designated_string_field_is_read
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac2_only_the_designated_string_field_is_read[event38-Codex [turn.failed]: \u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430\n] _
+tests/test_providers_codex_diagnostics.py:178: in test_ac2_only_the_designated_string_field_is_read
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac3_arbitrary_payload_never_reaches_diagnostics[usage limit reached-\u043a\u0432\u043e\u0442\u0430 \u0438\u0441\u0447\u0435\u0440\u043f\u0430\u043d\u0430-error-https://localhost/private] _
+tests/test_providers_codex_diagnostics.py:216: in test_ac3_arbitrary_payload_never_reaches_diagnostics
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac3_arbitrary_payload_never_reaches_diagnostics[usage limit reached-\u043a\u0432\u043e\u0442\u0430 \u0438\u0441\u0447\u0435\u0440\u043f\u0430\u043d\u0430-error-https://127.0.0.1/private] _
+tests/test_providers_codex_diagnostics.py:216: in test_ac3_arbitrary_payload_never_reaches_diagnostics
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac3_arbitrary_payload_never_reaches_diagnostics[usage limit reached-\u043a\u0432\u043e\u0442\u0430 \u0438\u0441\u0447\u0435\u0440\u043f\u0430\u043d\u0430-turn.failed-https://localhost/private] _
+tests/test_providers_codex_diagnostics.py:216: in test_ac3_arbitrary_payload_never_reaches_diagnostics
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac3_arbitrary_payload_never_reaches_diagnostics[usage limit reached-\u043a\u0432\u043e\u0442\u0430 \u0438\u0441\u0447\u0435\u0440\u043f\u0430\u043d\u0430-turn.failed-https://127.0.0.1/private] _
+tests/test_providers_codex_diagnostics.py:216: in test_ac3_arbitrary_payload_never_reaches_diagnostics
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac3_arbitrary_payload_never_reaches_diagnostics[429-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-error-https://localhost/private] _
+tests/test_providers_codex_diagnostics.py:216: in test_ac3_arbitrary_payload_never_reaches_diagnostics
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac3_arbitrary_payload_never_reaches_diagnostics[429-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-error-https://127.0.0.1/private] _
+tests/test_providers_codex_diagnostics.py:216: in test_ac3_arbitrary_payload_never_reaches_diagnostics
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac3_arbitrary_payload_never_reaches_diagnostics[429-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-turn.failed-https://localhost/private] _
+tests/test_providers_codex_diagnostics.py:216: in test_ac3_arbitrary_payload_never_reaches_diagnostics
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac3_arbitrary_payload_never_reaches_diagnostics[429-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-turn.failed-https://127.0.0.1/private] _
+tests/test_providers_codex_diagnostics.py:216: in test_ac3_arbitrary_payload_never_reaches_diagnostics
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac3_arbitrary_payload_never_reaches_diagnostics[401-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-error-https://localhost/private] _
+tests/test_providers_codex_diagnostics.py:216: in test_ac3_arbitrary_payload_never_reaches_diagnostics
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac3_arbitrary_payload_never_reaches_diagnostics[401-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-error-https://127.0.0.1/private] _
+tests/test_providers_codex_diagnostics.py:216: in test_ac3_arbitrary_payload_never_reaches_diagnostics
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac3_arbitrary_payload_never_reaches_diagnostics[401-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-turn.failed-https://localhost/private] _
+tests/test_providers_codex_diagnostics.py:216: in test_ac3_arbitrary_payload_never_reaches_diagnostics
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac3_arbitrary_payload_never_reaches_diagnostics[401-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-turn.failed-https://127.0.0.1/private] _
+tests/test_providers_codex_diagnostics.py:216: in test_ac3_arbitrary_payload_never_reaches_diagnostics
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac3_arbitrary_payload_never_reaches_diagnostics[connection lost-\u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u0435 \u043f\u0440\u0435\u0440\u0432\u0430\u043d\u043e-error-https://localhost/private] _
+tests/test_providers_codex_diagnostics.py:216: in test_ac3_arbitrary_payload_never_reaches_diagnostics
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac3_arbitrary_payload_never_reaches_diagnostics[connection lost-\u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u0435 \u043f\u0440\u0435\u0440\u0432\u0430\u043d\u043e-error-https://127.0.0.1/private] _
+tests/test_providers_codex_diagnostics.py:216: in test_ac3_arbitrary_payload_never_reaches_diagnostics
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac3_arbitrary_payload_never_reaches_diagnostics[connection lost-\u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u0435 \u043f\u0440\u0435\u0440\u0432\u0430\u043d\u043e-turn.failed-https://localhost/private] _
+tests/test_providers_codex_diagnostics.py:216: in test_ac3_arbitrary_payload_never_reaches_diagnostics
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac3_arbitrary_payload_never_reaches_diagnostics[connection lost-\u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u0435 \u043f\u0440\u0435\u0440\u0432\u0430\u043d\u043e-turn.failed-https://127.0.0.1/private] _
+tests/test_providers_codex_diagnostics.py:216: in test_ac3_arbitrary_payload_never_reaches_diagnostics
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac3_arbitrary_payload_never_reaches_diagnostics[unrecognized failure-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error-https://localhost/private] _
+tests/test_providers_codex_diagnostics.py:216: in test_ac3_arbitrary_payload_never_reaches_diagnostics
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac3_arbitrary_payload_never_reaches_diagnostics[unrecognized failure-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error-https://127.0.0.1/private] _
+tests/test_providers_codex_diagnostics.py:216: in test_ac3_arbitrary_payload_never_reaches_diagnostics
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac3_arbitrary_payload_never_reaches_diagnostics[unrecognized failure-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed-https://localhost/private] _
+tests/test_providers_codex_diagnostics.py:216: in test_ac3_arbitrary_payload_never_reaches_diagnostics
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac3_arbitrary_payload_never_reaches_diagnostics[unrecognized failure-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed-https://127.0.0.1/private] _
+tests/test_providers_codex_diagnostics.py:216: in test_ac3_arbitrary_payload_never_reaches_diagnostics
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac4_stream_preserves_exact_order_in_console_file_and_sink[https://localhost/private] _
+tests/test_providers_codex_diagnostics.py:231: in test_ac4_stream_preserves_exact_order_in_console_file_and_sink
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac4_stream_preserves_exact_order_in_console_file_and_sink[https://127.0.0.1/private] _
+tests/test_providers_codex_diagnostics.py:231: in test_ac4_stream_preserves_exact_order_in_console_file_and_sink
+    assert hasattr(codex, "error_diagnostic"), "функции error_diagnostic ещё нет"
+E   AssertionError: функции error_diagnostic ещё нет
+E   assert False
+E    +  where False = hasattr(codex, 'error_diagnostic')
+_ test_ac5_diagnostic_is_semantically_neutral_through_output_pump[usage limit reached-\u043a\u0432\u043e\u0442\u0430 \u0438\u0441\u0447\u0435\u0440\u043f\u0430\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:308: in test_ac5_diagnostic_is_semantically_neutral_through_output_pump
+    assert diagnostic.log_text == f"Codex [{kind}]: {category}\n"
+E   AssertionError: assert '' == 'Codex [error...а исчерпана\n'
+E     
+E     - Codex [error]: квота исчерпана
+_ test_ac5_diagnostic_is_semantically_neutral_through_output_pump[usage limit reached-\u043a\u0432\u043e\u0442\u0430 \u0438\u0441\u0447\u0435\u0440\u043f\u0430\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:308: in test_ac5_diagnostic_is_semantically_neutral_through_output_pump
+    assert diagnostic.log_text == f"Codex [{kind}]: {category}\n"
+E   AssertionError: assert '' == 'Codex [turn....а исчерпана\n'
+E     
+E     - Codex [turn.failed]: квота исчерпана
+_ test_ac5_diagnostic_is_semantically_neutral_through_output_pump[429-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:308: in test_ac5_diagnostic_is_semantically_neutral_through_output_pump
+    assert diagnostic.log_text == f"Codex [{kind}]: {category}\n"
+E   AssertionError: assert '' == 'Codex [error... ограничена\n'
+E     
+E     - Codex [error]: частота ограничена
+_ test_ac5_diagnostic_is_semantically_neutral_through_output_pump[429-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:308: in test_ac5_diagnostic_is_semantically_neutral_through_output_pump
+    assert diagnostic.log_text == f"Codex [{kind}]: {category}\n"
+E   AssertionError: assert '' == 'Codex [turn.... ограничена\n'
+E     
+E     - Codex [turn.failed]: частота ограничена
+_ test_ac5_diagnostic_is_semantically_neutral_through_output_pump[401-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-error] _
+tests/test_providers_codex_diagnostics.py:308: in test_ac5_diagnostic_is_semantically_neutral_through_output_pump
+    assert diagnostic.log_text == f"Codex [{kind}]: {category}\n"
+E   AssertionError: assert '' == 'Codex [error...од отклонён\n'
+E     
+E     - Codex [error]: вход отклонён
+_ test_ac5_diagnostic_is_semantically_neutral_through_output_pump[401-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-turn.failed] _
+tests/test_providers_codex_diagnostics.py:308: in test_ac5_diagnostic_is_semantically_neutral_through_output_pump
+    assert diagnostic.log_text == f"Codex [{kind}]: {category}\n"
+E   AssertionError: assert '' == 'Codex [turn....од отклонён\n'
+E     
+E     - Codex [turn.failed]: вход отклонён
+_ test_ac5_diagnostic_is_semantically_neutral_through_output_pump[connection lost-\u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u0435 \u043f\u0440\u0435\u0440\u0432\u0430\u043d\u043e-error] _
+tests/test_providers_codex_diagnostics.py:308: in test_ac5_diagnostic_is_semantically_neutral_through_output_pump
+    assert diagnostic.log_text == f"Codex [{kind}]: {category}\n"
+E   AssertionError: assert '' == 'Codex [error...ие прервано\n'
+E     
+E     - Codex [error]: соединение прервано
+_ test_ac5_diagnostic_is_semantically_neutral_through_output_pump[connection lost-\u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u0435 \u043f\u0440\u0435\u0440\u0432\u0430\u043d\u043e-turn.failed] _
+tests/test_providers_codex_diagnostics.py:308: in test_ac5_diagnostic_is_semantically_neutral_through_output_pump
+    assert diagnostic.log_text == f"Codex [{kind}]: {category}\n"
+E   AssertionError: assert '' == 'Codex [turn....ие прервано\n'
+E     
+E     - Codex [turn.failed]: соединение прервано
+_ test_ac5_diagnostic_is_semantically_neutral_through_output_pump[unrecognized failure-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error] _
+tests/test_providers_codex_diagnostics.py:308: in test_ac5_diagnostic_is_semantically_neutral_through_output_pump
+    assert diagnostic.log_text == f"Codex [{kind}]: {category}\n"
+E   AssertionError: assert '' == 'Codex [error... неизвестна\n'
+E     
+E     - Codex [error]: причина неизвестна
+_ test_ac5_diagnostic_is_semantically_neutral_through_output_pump[unrecognized failure-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed] _
+tests/test_providers_codex_diagnostics.py:308: in test_ac5_diagnostic_is_semantically_neutral_through_output_pump
+    assert diagnostic.log_text == f"Codex [{kind}]: {category}\n"
+E   AssertionError: assert '' == 'Codex [turn.... неизвестна\n'
+E     
+E     - Codex [turn.failed]: причина неизвестна
+=========================== short test summary info ============================
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[You've hit your usage limit-\u043a\u0432\u043e\u0442\u0430 \u0438\u0441\u0447\u0435\u0440\u043f\u0430\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[You've hit your usage limit-\u043a\u0432\u043e\u0442\u0430 \u0438\u0441\u0447\u0435\u0440\u043f\u0430\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[USAGE LIMIT REACHED-\u043a\u0432\u043e\u0442\u0430 \u0438\u0441\u0447\u0435\u0440\u043f\u0430\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[USAGE LIMIT REACHED-\u043a\u0432\u043e\u0442\u0430 \u0438\u0441\u0447\u0435\u0440\u043f\u0430\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[429-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[429-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[TOO MANY REQUESTS-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[TOO MANY REQUESTS-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[HTTP 429: Too Many Requests-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[HTTP 429: Too Many Requests-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[401-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[401-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[Unauthorized-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[Unauthorized-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[Connection reset by peer-\u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u0435 \u043f\u0440\u0435\u0440\u0432\u0430\u043d\u043e-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[Connection reset by peer-\u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u0435 \u043f\u0440\u0435\u0440\u0432\u0430\u043d\u043e-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[CONNECTION LOST-\u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u0435 \u043f\u0440\u0435\u0440\u0432\u0430\u043d\u043e-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[CONNECTION LOST-\u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u0435 \u043f\u0440\u0435\u0440\u0432\u0430\u043d\u043e-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[Stream disconnected-\u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u0435 \u043f\u0440\u0435\u0440\u0432\u0430\u043d\u043e-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[Stream disconnected-\u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u0435 \u043f\u0440\u0435\u0440\u0432\u0430\u043d\u043e-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[CONNECTION CLOSED-\u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u0435 \u043f\u0440\u0435\u0440\u0432\u0430\u043d\u043e-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[CONNECTION CLOSED-\u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u0435 \u043f\u0440\u0435\u0440\u0432\u0430\u043d\u043e-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[Something happened-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[Something happened-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[limit-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[limit-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[14290 job401a-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[14290 job401a-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[429; usage limit reached-\u043a\u0432\u043e\u0442\u0430 \u0438\u0441\u0447\u0435\u0440\u043f\u0430\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[429; usage limit reached-\u043a\u0432\u043e\u0442\u0430 \u0438\u0441\u0447\u0435\u0440\u043f\u0430\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[USAGE LIMIT REACHED; 429-\u043a\u0432\u043e\u0442\u0430 \u0438\u0441\u0447\u0435\u0440\u043f\u0430\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[USAGE LIMIT REACHED; 429-\u043a\u0432\u043e\u0442\u0430 \u0438\u0441\u0447\u0435\u0440\u043f\u0430\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[Unauthorized; 429-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[Unauthorized; 429-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[429; Unauthorized-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[429; Unauthorized-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[Connection reset; 401-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[Connection reset; 401-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[401; Connection reset-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[401; Connection reset-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[Connection closed; 401; 429; usage limit reached-\u043a\u0432\u043e\u0442\u0430 \u0438\u0441\u0447\u0435\u0440\u043f\u0430\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[Connection closed; 401; 429; usage limit reached-\u043a\u0432\u043e\u0442\u0430 \u0438\u0441\u0447\u0435\u0440\u043f\u0430\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[usage limit reached; 429; 401; Connection closed-\u043a\u0432\u043e\u0442\u0430 \u0438\u0441\u0447\u0435\u0440\u043f\u0430\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[usage limit reached; 429; 401; Connection closed-\u043a\u0432\u043e\u0442\u0430 \u0438\u0441\u0447\u0435\u0440\u043f\u0430\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[a429-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[a429-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[429a-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[429a-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[A429-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[A429-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[429A-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[429A-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[0429-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[0429-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[4290-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[4290-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[_429-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[_429-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[429_-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[429_-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[\u0436429-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[\u0436429-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[429\u0436-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[429\u0436-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[\u0661429-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[\u0661429-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[429\u0661-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[429\u0661-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[:429-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[:429-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[429:-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[429:-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[a401-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[a401-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[401a-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[401a-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[A401-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[A401-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[401A-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[401A-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[0401-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[0401-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[4010-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[4010-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[_401-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[_401-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[401_-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[401_-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[\u0436401-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[\u0436401-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[401\u0436-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[401\u0436-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[\u0661401-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[\u0661401-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[401\u0661-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[401\u0661-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[:401-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[:401-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[401:-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[401:-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[Too Many Requests-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[Too Many Requests-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[UNAUTHORIZED-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[UNAUTHORIZED-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[connection reset-\u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u0435 \u043f\u0440\u0435\u0440\u0432\u0430\u043d\u043e-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[connection reset-\u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u0435 \u043f\u0440\u0435\u0440\u0432\u0430\u043d\u043e-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[connection lost-\u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u0435 \u043f\u0440\u0435\u0440\u0432\u0430\u043d\u043e-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[connection lost-\u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u0435 \u043f\u0440\u0435\u0440\u0432\u0430\u043d\u043e-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[stream disconnected-\u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u0435 \u043f\u0440\u0435\u0440\u0432\u0430\u043d\u043e-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[stream disconnected-\u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u0435 \u043f\u0440\u0435\u0440\u0432\u0430\u043d\u043e-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[connection closed-\u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u0435 \u043f\u0440\u0435\u0440\u0432\u0430\u043d\u043e-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[connection closed-\u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u0435 \u043f\u0440\u0435\u0440\u0432\u0430\u043d\u043e-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[unrecognized failure-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[unrecognized failure-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[usage limit reached; 429-\u043a\u0432\u043e\u0442\u0430 \u0438\u0441\u0447\u0435\u0440\u043f\u0430\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[usage limit reached; 429-\u043a\u0432\u043e\u0442\u0430 \u0438\u0441\u0447\u0435\u0440\u043f\u0430\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[401; 429-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[401; 429-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[429; 401-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[429; 401-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[connection lost; unauthorized-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[connection lost; unauthorized-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[unauthorized; connection lost-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[unauthorized; connection lost-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[connection lost; 401; 429; usage limit reached-\u043a\u0432\u043e\u0442\u0430 \u0438\u0441\u0447\u0435\u0440\u043f\u0430\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[connection lost; 401; 429; usage limit reached-\u043a\u0432\u043e\u0442\u0430 \u0438\u0441\u0447\u0435\u0440\u043f\u0430\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[usage limit reached; 429; 401; connection lost-\u043a\u0432\u043e\u0442\u0430 \u0438\u0441\u0447\u0435\u0440\u043f\u0430\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[usage limit reached; 429; 401; connection lost-\u043a\u0432\u043e\u0442\u0430 \u0438\u0441\u0447\u0435\u0440\u043f\u0430\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[(429)-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[(429)-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[:401;-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[:401;-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[x429-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[x429-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[429x-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[429x-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[X429-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[X429-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[429X-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[429X-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[1429-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[1429-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[x401-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[x401-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[401x-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[401x-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[X401-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[X401-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[401X-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[401X-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[1401-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[1401-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[\u044f429\u044f-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[\u044f429\u044f-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[\u044f401\u044f-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[\u044f401\u044f-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[x429; 401-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[x429; 401-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[401x; 429-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[401x; 429-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[preyou've hit your usage limitpost-\u043a\u0432\u043e\u0442\u0430 \u0438\u0441\u0447\u0435\u0440\u043f\u0430\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[preyou've hit your usage limitpost-\u043a\u0432\u043e\u0442\u0430 \u0438\u0441\u0447\u0435\u0440\u043f\u0430\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[preUSAGE LIMIT REACHEDpost-\u043a\u0432\u043e\u0442\u0430 \u0438\u0441\u0447\u0435\u0440\u043f\u0430\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[preUSAGE LIMIT REACHEDpost-\u043a\u0432\u043e\u0442\u0430 \u0438\u0441\u0447\u0435\u0440\u043f\u0430\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[preTOO MANY REQUESTSpost-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[preTOO MANY REQUESTSpost-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[preUNAUTHORIZEDpost-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[preUNAUTHORIZEDpost-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[preconnection lostpost-\u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u0435 \u043f\u0440\u0435\u0440\u0432\u0430\u043d\u043e-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[preconnection lostpost-\u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u0435 \u043f\u0440\u0435\u0440\u0432\u0430\u043d\u043e-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[x429; 429; 401-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[x429; 429; 401-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[429; x429; 401-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[429; x429; 401-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[x401; 401-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[x401; 401-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[401; x401-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[401; x401-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[\u212a429-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[\u212a429-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[429\u212a-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[429\u212a-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[\u212a401-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[\u212a401-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[401\u212a-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac1_closed_categories_and_original_ascii_boundaries[401\u212a-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac2_only_the_designated_string_field_is_read[event0-Codex [error]: \u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430\n]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac2_only_the_designated_string_field_is_read[event1-Codex [error]: \u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430\n]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac2_only_the_designated_string_field_is_read[event2-Codex [error]: \u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430\n]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac2_only_the_designated_string_field_is_read[event3-Codex [error]: \u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430\n]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac2_only_the_designated_string_field_is_read[event4-Codex [error]: \u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430\n]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac2_only_the_designated_string_field_is_read[event5-Codex [error]: \u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430\n]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac2_only_the_designated_string_field_is_read[event6-Codex [error]: \u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430\n]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac2_only_the_designated_string_field_is_read[event7-Codex [error]: \u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430\n]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac2_only_the_designated_string_field_is_read[event8-Codex [turn.failed]: \u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430\n]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac2_only_the_designated_string_field_is_read[event9-Codex [turn.failed]: \u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430\n]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac2_only_the_designated_string_field_is_read[event10-Codex [turn.failed]: \u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430\n]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac2_only_the_designated_string_field_is_read[event11-Codex [turn.failed]: \u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430\n]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac2_only_the_designated_string_field_is_read[event12-Codex [turn.failed]: \u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430\n]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac2_only_the_designated_string_field_is_read[event13-Codex [turn.failed]: \u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430\n]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac2_only_the_designated_string_field_is_read[event14-Codex [turn.failed]: \u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430\n]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac2_only_the_designated_string_field_is_read[event15-Codex [turn.failed]: \u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430\n]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac2_only_the_designated_string_field_is_read[event16-Codex [turn.failed]: \u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430\n]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac2_only_the_designated_string_field_is_read[event17-Codex [turn.failed]: \u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430\n]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac2_only_the_designated_string_field_is_read[event18-Codex [turn.failed]: \u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430\n]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac2_only_the_designated_string_field_is_read[event19-Codex [turn.failed]: \u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430\n]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac2_only_the_designated_string_field_is_read[event20-Codex [turn.failed]: \u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430\n]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac2_only_the_designated_string_field_is_read[event21-Codex [turn.failed]: \u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430\n]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac2_only_the_designated_string_field_is_read[event22-Codex [error]: \u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430\n]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac2_only_the_designated_string_field_is_read[event23-Codex [turn.failed]: \u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430\n]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac2_only_the_designated_string_field_is_read[event24-Codex [error]: \u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d\n]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac2_only_the_designated_string_field_is_read[event25-Codex [turn.failed]: \u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d\n]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac2_only_the_designated_string_field_is_read[event26-Codex [error]: \u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430\n]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac2_only_the_designated_string_field_is_read[event27-Codex [turn.failed]: \u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430\n]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac2_only_the_designated_string_field_is_read[event28-]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac2_only_the_designated_string_field_is_read[event29-]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac2_only_the_designated_string_field_is_read[event30-]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac2_only_the_designated_string_field_is_read[event31-]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac2_only_the_designated_string_field_is_read[event32-]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac2_only_the_designated_string_field_is_read[event33-]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac2_only_the_designated_string_field_is_read[event34-]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac2_only_the_designated_string_field_is_read[event35-Codex [error]: \u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430\n]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac2_only_the_designated_string_field_is_read[event36-Codex [turn.failed]: \u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430\n]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac2_only_the_designated_string_field_is_read[event37-Codex [error]: \u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430\n]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac2_only_the_designated_string_field_is_read[event38-Codex [turn.failed]: \u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430\n]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac3_arbitrary_payload_never_reaches_diagnostics[usage limit reached-\u043a\u0432\u043e\u0442\u0430 \u0438\u0441\u0447\u0435\u0440\u043f\u0430\u043d\u0430-error-https://localhost/private]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac3_arbitrary_payload_never_reaches_diagnostics[usage limit reached-\u043a\u0432\u043e\u0442\u0430 \u0438\u0441\u0447\u0435\u0440\u043f\u0430\u043d\u0430-error-https://127.0.0.1/private]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac3_arbitrary_payload_never_reaches_diagnostics[usage limit reached-\u043a\u0432\u043e\u0442\u0430 \u0438\u0441\u0447\u0435\u0440\u043f\u0430\u043d\u0430-turn.failed-https://localhost/private]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac3_arbitrary_payload_never_reaches_diagnostics[usage limit reached-\u043a\u0432\u043e\u0442\u0430 \u0438\u0441\u0447\u0435\u0440\u043f\u0430\u043d\u0430-turn.failed-https://127.0.0.1/private]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac3_arbitrary_payload_never_reaches_diagnostics[429-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-error-https://localhost/private]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac3_arbitrary_payload_never_reaches_diagnostics[429-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-error-https://127.0.0.1/private]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac3_arbitrary_payload_never_reaches_diagnostics[429-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-turn.failed-https://localhost/private]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac3_arbitrary_payload_never_reaches_diagnostics[429-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-turn.failed-https://127.0.0.1/private]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac3_arbitrary_payload_never_reaches_diagnostics[401-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-error-https://localhost/private]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac3_arbitrary_payload_never_reaches_diagnostics[401-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-error-https://127.0.0.1/private]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac3_arbitrary_payload_never_reaches_diagnostics[401-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-turn.failed-https://localhost/private]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac3_arbitrary_payload_never_reaches_diagnostics[401-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-turn.failed-https://127.0.0.1/private]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac3_arbitrary_payload_never_reaches_diagnostics[connection lost-\u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u0435 \u043f\u0440\u0435\u0440\u0432\u0430\u043d\u043e-error-https://localhost/private]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac3_arbitrary_payload_never_reaches_diagnostics[connection lost-\u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u0435 \u043f\u0440\u0435\u0440\u0432\u0430\u043d\u043e-error-https://127.0.0.1/private]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac3_arbitrary_payload_never_reaches_diagnostics[connection lost-\u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u0435 \u043f\u0440\u0435\u0440\u0432\u0430\u043d\u043e-turn.failed-https://localhost/private]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac3_arbitrary_payload_never_reaches_diagnostics[connection lost-\u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u0435 \u043f\u0440\u0435\u0440\u0432\u0430\u043d\u043e-turn.failed-https://127.0.0.1/private]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac3_arbitrary_payload_never_reaches_diagnostics[unrecognized failure-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error-https://localhost/private]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac3_arbitrary_payload_never_reaches_diagnostics[unrecognized failure-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error-https://127.0.0.1/private]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac3_arbitrary_payload_never_reaches_diagnostics[unrecognized failure-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed-https://localhost/private]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac3_arbitrary_payload_never_reaches_diagnostics[unrecognized failure-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed-https://127.0.0.1/private]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac4_stream_preserves_exact_order_in_console_file_and_sink[https://localhost/private]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac4_stream_preserves_exact_order_in_console_file_and_sink[https://127.0.0.1/private]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac5_diagnostic_is_semantically_neutral_through_output_pump[usage limit reached-\u043a\u0432\u043e\u0442\u0430 \u0438\u0441\u0447\u0435\u0440\u043f\u0430\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac5_diagnostic_is_semantically_neutral_through_output_pump[usage limit reached-\u043a\u0432\u043e\u0442\u0430 \u0438\u0441\u0447\u0435\u0440\u043f\u0430\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac5_diagnostic_is_semantically_neutral_through_output_pump[429-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac5_diagnostic_is_semantically_neutral_through_output_pump[429-\u0447\u0430\u0441\u0442\u043e\u0442\u0430 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0430-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac5_diagnostic_is_semantically_neutral_through_output_pump[401-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac5_diagnostic_is_semantically_neutral_through_output_pump[401-\u0432\u0445\u043e\u0434 \u043e\u0442\u043a\u043b\u043e\u043d\u0451\u043d-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac5_diagnostic_is_semantically_neutral_through_output_pump[connection lost-\u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u0435 \u043f\u0440\u0435\u0440\u0432\u0430\u043d\u043e-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac5_diagnostic_is_semantically_neutral_through_output_pump[connection lost-\u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u0435 \u043f\u0440\u0435\u0440\u0432\u0430\u043d\u043e-turn.failed]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac5_diagnostic_is_semantically_neutral_through_output_pump[unrecognized failure-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-error]
+FAILED tests/test_providers_codex_diagnostics.py::test_ac5_diagnostic_is_semantically_neutral_through_output_pump[unrecognized failure-\u043f\u0440\u0438\u0447\u0438\u043d\u0430 \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430-turn.failed]
+257 failed in 0.82s
