@@ -2,9 +2,8 @@
 task: 01MA6P4V5KE6Y3CFAYVDJ9K5YF
 type: plan
 author_role: developer
-status: escalate
+status: ready
 schema_version: 5
-question: Подтвердить SHA штатного автосохранения исправления ANSWER-7 для повторения пяти сценариев на сохранённом коде.
 ---
 
 # PLAN: Повторная установка уже действующего приоритета
@@ -42,7 +41,7 @@ question: Подтвердить SHA штатного автосохранени
 Наблюдение исполнения: plank-run читает PLAN и приложения из refs/artifacts, где они появятся только после автосохранения шага; фактический прогон отказал «PLAN со свидетельством опытов ещё не предоставлен». Нужен штатный прогон проверок документов на снимке текущего шага. Самостоятельный git add/commit отказал до коммита: `index.lock: Operation not permitted` в общем git-каталоге worktree. Песочница разрешает запись исходников, но не индекса репозитория. В первом шаге код оставлен в worktree; тогда привязка AC-5 к SHA реализации была недоступна без автокоммита пульта. Автосохранение подтверждено ANSWER-1, новый опыт описан ниже. Предложение — штатная выдача роли SHA проверяемого снимка либо этап проверки свидетельства после автокоммита.
 
 ## Проверки и свидетельство AC-5
-Результаты ANSWER-6 относятся к прежней реализации. Актуальная доработка причины возврата и её проверки приведены в заключительном разделе «Доработка по ANSWER-7»; далее сохранена история предыдущих шагов.
+Актуальное свидетельство сохранённой реализации — в заключительном разделе «Выполнение ANSWER-8». Правка описана в разделе «Доработка по ANSWER-7»; предыдущие результаты ниже сохранены как история.
 
 Свидетельства этого раздела относятся к предыдущей реализации `7c6639a30235f20e175a300b96b089eacfc36968`. Новые результаты R2 приведены в разделе «Исправление замечаний ревью, итерация 2»; окончательная привязка нового кода к сохранённому SHA ещё необходима. Ниже сохранена история предыдущих прогонов; прежние суммы priority_evidence.json и priority_review_evidence.json относятся к их предыдущим версиям.
 
@@ -371,7 +370,7 @@ AC-1–AC-4 удерживаются прежним tests/test_notes_priority.py
 
 Планка в этом шаге не повторяется: она читает сохранённые документы прежнего кода, поэтому известный отказ по отсутствию соответствующего SHA не даёт нового свидетельства. По ANSWER-7 действует порядок ANSWER-5: штатное автосохранение, фактический повтор пяти сценариев на сохранённой версии, затем обновление свидетельств и штатный `python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py plank-run 01MA6P4V5KE6Y3CFAYVDJ9K5YF test_priority_evidence.py` по сохранённым документам. Результат будущей планки не заявляется. Ручной коммит и мерж не выполнялись.
 
-## Эскалация
+## Предыдущая эскалация (разрешена ANSWER-8)
 **Вопросы**
 
 1. Подтвердить SHA штатного автосохранения исправления ANSWER-7, notes.py SHA256 `b7bb23160fed5329a2d552787ba5977168ef3ad1e39e754a40bcf6908df40532`, и вернуть developer для фактического повторения пяти сохранённых сценариев на этом SHA? Варианты: (а) штатное автосохранение и повторный шаг по ANSWER-5/7; (б) Оператор исполняет пять сценариев на сохранённом коде и передаёт фактические свидетельства через ANSWER. Рекомендуется (а). Дефолт без ответа — сохранять эскалацию, не выдавать прежний HEAD за новую реализацию.
@@ -381,3 +380,43 @@ AC-1–AC-4 удерживаются прежним tests/test_notes_priority.py
 **Блокирует** — только предписанная ANSWER-7 привязка фактических опытов к сохранённому SHA и последующая планка. Реализация и доступные проверки завершены; ручной коммит запрещён ответом Оператора. После подтверждённого сохранения и успешного повтора пяти сценариев можно снять эскалацию и сдать ready в согласованном порядке.
 
 Итоговый guard PLAN (escalate) и REVIEW: `python3 scripts/guard.py <каталог документов>/PLAN.md <каталог документов>/REVIEW.md` — **GUARD: ок (2 файлов)**, exit 0. `git diff --check` — exit 0. Повторно проверены суммы окончательного notes.py и закреплённого tests/test_notes_priority.py — совпадают со свидетельствами.
+
+
+## Выполнение ANSWER-8
+Перед записью `artel.py show` подтвердил in_dev и две ревью-итерации. HEAD чистого дерева — `cedaa44eacf1abac35162cb8e7a1a4bf513edf7e`; SHA256 notes.py — `b7bb23160fed5329a2d552787ba5977168ef3ad1e39e754a40bcf6908df40532`, совпадает с ANSWER-8. Все пять сценариев сверены по суммам предыдущих разделов: неизменны. План шага: фактически повторить AC-5, R1, R2, ANSWER-5 и ANSWER-7 на сохранённом коммите, записать stdout в новые priority_answer8_*.json, сверить SHA и каждый исход; после успеха снять эскалацию и проверить guard. Код и закреплённые проверки не требуют правки. Планку после сохранения документов исполняет Оператор по ANSWER-8.
+
+### Результаты на сохранённом SHA
+Все пять неизменённых сценариев фактически исполнены в текущем шаге из worktree на `cedaa44eacf1abac35162cb8e7a1a4bf513edf7e`. Каждый процесс завершился с exit 0; внешний `subprocess.run(..., timeout=180)`, внутри стендов git ограничен 15 секундами. Полный stdout записан непосредственно в новые файлы, JSON вручную не редактировался. Прежние свидетельства сохранены.
+
+| Сценарий | Новый stdout | Опыты / исполнения PASS | SHA256 stdout |
+|---|---|---|---|
+| [priority_probe.py](priority_probe.py) | [priority_answer8_ac5.json](priority_answer8_ac5.json) | 21 / 22 | `96395ea98eb8af6a1b700849eb514de77062f2a8ad1efd9ea7d02f2dc17a1c7f` |
+| [priority_review_probe.py](priority_review_probe.py) | [priority_answer8_r1.json](priority_answer8_r1.json) | 5 / 5 | `10ba4becd06fd9785d05b99ea75bc4ca7a604600ec5cbc2aa074cb2e75d5f659` |
+| [priority_r2_probe.py](priority_r2_probe.py) | [priority_answer8_r2.json](priority_answer8_r2.json) | 3 / 3 | `fce4c62bd8726ef157cc1346e6668a07b23c545e066bb7a3be926ef200ae6a20` |
+| [priority_answer5_probe.py](priority_answer5_probe.py) | [priority_answer8_answer5.json](priority_answer8_answer5.json) | 6 / 6 | `b434267d42893739abcd1142d2843af6c2bd5f12d0f7217daeace8af0b128af0` |
+| [priority_answer7_probe.py](priority_answer7_probe.py) | [priority_answer8_answer7.json](priority_answer8_answer7.json) | 4 / 4 | `6883821bc8537583f712651dfa5b2bee62229a53338f377ce8ba976a581fe391` |
+
+В каждом JSON `head_sha = code_sha = cedaa44eacf1abac35162cb8e7a1a4bf513edf7e`, `worktree_matches_head: true`; SHA256 notes.py — `b7bb23160fed5329a2d552787ba5977168ef3ad1e39e754a40bcf6908df40532`. После исполнения отдельно сверены метаданные, число случаев и PASS каждой фазы: всего 39 опытов / 40 исполнений. Это фактический повтор на подтверждённом коммите, а не перенос прежних результатов на новый SHA.
+
+Воспроизведение из рабочего каталога задачи (каждый процесс ограничить timeout 180 с):
+
+```sh
+python3 /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA6P4V5KE6Y3CFAYVDJ9K5YF/priority_probe.py > /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA6P4V5KE6Y3CFAYVDJ9K5YF/priority_answer8_ac5.json
+python3 /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA6P4V5KE6Y3CFAYVDJ9K5YF/priority_review_probe.py > /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA6P4V5KE6Y3CFAYVDJ9K5YF/priority_answer8_r1.json
+python3 /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA6P4V5KE6Y3CFAYVDJ9K5YF/priority_r2_probe.py > /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA6P4V5KE6Y3CFAYVDJ9K5YF/priority_answer8_r2.json
+python3 /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA6P4V5KE6Y3CFAYVDJ9K5YF/priority_answer5_probe.py > /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA6P4V5KE6Y3CFAYVDJ9K5YF/priority_answer8_answer5.json
+python3 /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA6P4V5KE6Y3CFAYVDJ9K5YF/priority_answer7_probe.py > /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA6P4V5KE6Y3CFAYVDJ9K5YF/priority_answer8_answer7.json
+```
+
+Изоляция сохранена: временные локальные bare origin и клоны, очередь внутри стенда, SQLite in-memory; git-транспорт ограничен корнем стенда. Настоящие origin и очередь Оператора не использовались. Свидетельства содержат фиксированные входы, файлы до/после, историю с авторством, очередь, журнал, вывод и транспортные вызовы.
+
+Матрица сохранения ANSWER-8 выполнена: AC-1–AC-4 удерживаются прежними закреплёнными проверками; AC-5 сохраняет все 21 опыт / 22 исполнения, R1 — пять, R2 — три, ANSWER-5 — шесть, ANSWER-7 — четыре. В вариантах direct/flush × Competitor/одинаковые автор и сообщение внешние fetch/commit/push равны 2/1/0; история увеличивается только на конкурентную публикацию, очередь пуста, рабочая копия соответствует origin, журнал целиком равен исходному со сторонней записью. Собственный неопубликованный и чужой опубликованный SHA не выдаются за собственную отправку.
+
+### Закрытие эскалации и граница проверки
+Причина возврата закрыта фактическим повтором пяти сценариев и новым свидетельством с подтверждённым SHA. PLAN переведён в ready по ANSWER-8; активных вопросов developer нет. Код, карта, сценарии, REVIEW и закреплённые проверки не менялись. Суммы пяти сценариев совпали с предыдущим разделом; SHA256 REVIEW — `496e5784b9670be6f03958e82c8650f035a7e88973f0fed4f686ffa571ee7cfe`, tests/test_notes_priority.py — `d625da248e8b3f71e35f6b9c43f5e3ece6c2c04179bbb0bb8270e6e315ce8a64`. R1 остаются accepted, R2-F1/R2-F2 — fixed; принятие остаётся за reviewer. Лок и перечни не затрагивались, дополнительных правок tests/ нет.
+
+Модульные результаты предыдущего шага сохранены с их точной границей: 243 passed / 2 subtests до окончательного уточнения regex, затем 26 passed файла priority и все пять сценариев на окончательном исходнике. В этом шаге повторены только предписанные ANSWER-8 сценарии; нового полного или модульного прогона не выполнялось. Регенерация карты не требуется: исходники не менялись.
+
+После штатного сохранения документов Оператор по ANSWER-8 выполнит `python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py plank-run 01MA6P4V5KE6Y3CFAYVDJ9K5YF test_priority_evidence.py`. Будущий результат планки не заявляется. Ручной коммит и мерж не выполнялись.
+
+Итоговая проверка формы `python3 scripts/guard.py <каталог документов>/PLAN.md <каталог документов>/REVIEW.md` — **GUARD: ок (2 файлов)**, exit 0. `git diff --check` — exit 0; `git status --porcelain` пуст. Дерево кода осталось чистым.
