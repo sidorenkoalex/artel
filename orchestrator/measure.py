@@ -1543,6 +1543,9 @@ def _measure_validate_map(mapping, revision):
     for key in ("tests", "outside_tests", "outside_files"):
         if not isinstance(mapping.get(key), dict):
             raise ValueError(f"нет словаря {key}")
+    overlap = mapping["tests"].keys() & mapping["outside_tests"].keys()
+    if overlap:
+        raise ValueError("пересечение tests и outside_tests: " + ", ".join(sorted(overlap)))
     general = mapping.get("general_order_files")
     if not isinstance(general, list) or not all(isinstance(p, str) for p in general):
         raise ValueError("нет перечня общего порядка")
@@ -1747,13 +1750,67 @@ class _Measurement:
         self.records, self.details = [], []
         self.lock_seconds, self.window_count = 0, 0
         self.mapping = None
+        self.out_snapshot = self.snapshot_out()
+        if self.out_snapshot is not None:
+            saved = self.out / "parameters.json"
+            if saved.exists():
+                if _measure_json(saved) != self.parameters:
+                    raise ValueError("--out: параметры изменены после предварительной сверки")
+            elif self.out_snapshot[2]:
+                raise ValueError("--out без параметров предыдущего замера")
+        self.resumed_jobs = set()
+
+    def snapshot_out(self):
+        if not self.out.exists():
+            return None
+        stat = self.out.stat()
+        files = {str(p.relative_to(self.out)): _measure_digest(p)
+                 for p in self.out.rglob("*") if p.is_file()
+                 and not p.is_relative_to(self.state)}
+        return (stat.st_dev, stat.st_ino, files)
+
+    def check_out(self):
+        current = self.snapshot_out()
+        if current == self.out_snapshot:
+            return
+        # Другой совпадающий замер мог создать каталог, пока мы ждали окно.
+        if self.out_snapshot is None and current is not None:
+            path = self.out / "parameters.json"
+            if path.exists() and _measure_json(path) == self.parameters:
+                for key, name in (("map_sha256", "map"), ("plan_sha256", "plan")):
+                    if key in self.parameters:
+                        file = self.out / (name + ".json")
+                        if not file.exists():
+                            file = self.out / (name + ".pending.json")
+                        if _measure_digest(file) != self.parameters[key]:
+                            raise ValueError(f"--out: расхождение суммы {name}")
+                self.out_snapshot = current
+                return
+        raise ValueError("--out изменён во время замера; чужие данные сохранены")
+
+    def write_json(self, path, value):
+        self.check_out()
+        _measure_write(path, value)
+        self.out_snapshot = self.snapshot_out()
+
+    def write_text(self, path, value):
+        self.check_out()
+        path.write_text(value, encoding="utf-8")
+        self.out_snapshot = self.snapshot_out()
+
+    def publish(self, pending, target):
+        self.check_out()
+        pending.replace(target)
+        self.out_snapshot = self.snapshot_out()
 
     def copies_for_jobs(self):
+        self.check_out()
         if self.copies is None:
             self.copies = make_copies(self.clone, self.revision, self.args.procs)
         return self.copies
 
     def save_parameters(self):
+        self.check_out()
         self.out.mkdir(parents=True, exist_ok=True)
         path = self.out / "parameters.json"
         initial = not path.exists()
@@ -1764,6 +1821,7 @@ class _Measurement:
             if initial and not path.exists():
                 path.with_name(path.name + ".tmp").unlink(missing_ok=True)
             raise
+        self.out_snapshot = self.snapshot_out()
         self.state.mkdir(exist_ok=True)
 
     def collect_map(self):
@@ -1833,6 +1891,7 @@ class _Measurement:
                                             _limit_of(pending[0])):
                     job = pending.pop(0)
                     result = run_job(copies[0], self.revision, job, window)
+                    self.check_out()
                     _save(self.state, self.revision, job, result)
                     results[job.key] = result
                     started = True
@@ -1868,7 +1927,11 @@ class _Measurement:
             return rows
         def windows():
             for window in self.windows:
-                self.save_parameters()
+                try:
+                    self.save_parameters()
+                except BaseException:
+                    window.close()
+                    raise
                 yield window
         measurement = self
 
@@ -1883,12 +1946,15 @@ class _Measurement:
             def index(self, copy):
                 return measurement.copies.index(copy)
 
+        self.check_out()
+        saved_before = {j.key for j in jobs if _saved(self.state, self.revision, j) is not None}
         active_windows = windows()
         if not self.state.exists():
             # Очередь создаёт state_dir до запроса окна; первый каталог
             # замера должен появиться только после успешного взятия замка.
             first = next(active_windows)
             active_windows = itertools.chain([first], active_windows)
+        self.resumed_jobs.update(j.key for j in jobs if j.key not in saved_before)
         batch = run_queue(jobs, Copies(), self.revision, self.state, active_windows)
         self.window_count += batch["windows"]
         self.lock_seconds += batch["lock_seconds"]
@@ -1899,7 +1965,32 @@ class _Measurement:
             self.details.append(dict(mutation=mutation, scope=scope, seed=seed,
                                      run=run, group=part.group, key=part.key,
                                      status=result["status"], tests=result.get("tests", {})))
-            values = mutation_outcomes(part.ids, result, {_test_path(t) for t in ids})
+            collected = {_test_path(t) for t in ids}
+            values = mutation_outcomes(part.ids, result, collected)
+            if scope == SCOPE_OTHERS and part.key in saved_before:
+                attempt = 0
+                remaining = [t for t in part.ids if t not in values]
+                while remaining and result["status"] != JOB_STOPPED:
+                    attempt += 1
+                    continuation = dataclasses.replace(
+                        part, key=f"{part.key}~continue-{attempt}", ids=tuple(remaining))
+                    saved = _saved(self.state, self.revision, continuation)
+                    if saved is None and part.key in self.resumed_jobs:
+                        break
+                    if saved is None:
+                        if (self.state / f"{continuation.key}.status.json").exists():
+                            raise ValueError("чужой статус продолжения: " + continuation.key)
+                        self.resumed_jobs.add(part.key)
+                    self.check_out()
+                    resumed = run_queue([continuation], Copies(), self.revision,
+                                        self.state, windows())
+                    self.window_count += resumed["windows"]
+                    self.lock_seconds += resumed["lock_seconds"]
+                    result = resumed["results"][continuation.key]
+                    values.update(mutation_outcomes(remaining, result, collected))
+                    remaining = [t for t in remaining if t not in values]
+                    if saved is None:
+                        break
             rows[index].update(_measure_map_rows(result["records"]))
             self.records.extend(dict(mutation=mutation, scope=scope, seed=seed,
                                      run=run, id=tid, outcome=value)
@@ -1993,14 +2084,15 @@ class _Measurement:
         if plan is None:
             plan = self.build_plan(own, controls)
             pending = self.out / "plan.pending.json"
-            _measure_write(pending, plan)
+            self.write_json(pending, plan)
             self.parameters["plan_sha256"] = _measure_digest(pending)
             self.save_parameters()
-            pending.replace(self.out / "plan.json")
+            self.publish(pending, self.out / "plan.json")
         patches = self.out / "patches"
+        self.check_out()
         patches.mkdir(exist_ok=True)
         for number, mutation in plan["mutations"].items():
-            (patches / f"mutation-{number:03d}.diff").write_text(mutation["patch"], encoding="utf-8")
+            self.write_text(patches / f"mutation-{number:03d}.diff", mutation["patch"])
         self.mutations(plan, plan["mutations"], SCOPE_FILE, self.args.seeds)
         missing = passport(plan, self.records)["not_caught_by_file"]
         others = sorted({tid for number in missing for tid in plan["others"].get(number, [])})
@@ -2144,15 +2236,15 @@ def cmd_measure(argv):
         print(f"measure: процесс {os.getpid()}")
         with guarded():
             if plan is not None and plan_path == pending_plan:
-                pending_plan.replace(out / "plan.json")
+                measurement.publish(pending_plan, out / "plan.json")
             if mapping is None:
                 mapping = measurement.collect_map()
-                _measure_write(pending_map, mapping)
+                measurement.write_json(pending_map, mapping)
                 parameters["map_sha256"] = _measure_digest(pending_map)
                 measurement.save_parameters()
-                pending_map.replace(map_path)
+                measurement.publish(pending_map, map_path)
             elif map_path == pending_map:
-                pending_map.replace(out / "map.json")
+                measurement.publish(pending_map, out / "map.json")
                 map_path = out / "map.json"
             measurement.mapping = mapping
             parameters["map_sha256"] = _measure_digest(map_path)
@@ -2162,10 +2254,10 @@ def cmd_measure(argv):
                 return 0
             plan, result = measurement.full(plan)
             measurement.save_parameters()
-            (out / "outcomes.tsv").write_text(outcomes_text(measurement.records), encoding="utf-8")
-            (out / "mutations.diff").write_text(mutations_diff(list(plan["mutations"].values())), encoding="utf-8")
-            _measure_write(out / "passport.json", dict(parameters=parameters, result=result))
-            (out / "passport.md").write_text(_measure_report(measurement, plan, result), encoding="utf-8")
+            measurement.write_text(out / "outcomes.tsv", outcomes_text(measurement.records))
+            measurement.write_text(out / "mutations.diff", mutations_diff(list(plan["mutations"].values())))
+            measurement.write_json(out / "passport.json", dict(parameters=parameters, result=result))
+            measurement.write_text(out / "passport.md", _measure_report(measurement, plan, result))
             for name in ("plan.json", "outcomes.tsv", "passport.json", "passport.md", "mutations.diff"):
                 source = out / name
                 print(source)
