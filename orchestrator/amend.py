@@ -73,6 +73,22 @@ def _manual_sources(snapshot: dict) -> list[tuple[str, str]]:
                for i, text in enumerate(snapshot["extra_sources"])])
 
 
+def _definition_coverage(sources: list[str]) -> set[int]:
+    """Определения тестов: упоминания в тексте не доказывают сохранение.
+
+    Фрагмент метода общего файла сохраняет отступ: для разбора ему
+    возвращается оболочка класса, без изменения строк внутри литералов.
+    """
+    tested = set()
+    for source in sources:
+        methods = guard.qualified_test_methods(source)
+        if not methods:
+            methods = guard.qualified_test_methods("class _ManualSource:\n" + source)
+        for node in methods.values():
+            tested.update(int(n) for n in guard.TEST_AC.findall(f"def {node.name}("))
+    return tested
+
+
 def preserved_manual_markers(locked, candidate, reference, default_python):
     """Допуск прежних manual из markers.py без изменения правил приёмки.
 
@@ -112,7 +128,7 @@ def preserved_manual_markers(locked, candidate, reference, default_python):
                    [text for path, text in snapshot["files"].items()
                     if path.endswith(".py") and Path(path).name.startswith("test_")]
                    + snapshot["extra_sources"])
-        tested[side] = guard.scan_ac_content(sources)[0]
+        tested[side] = _definition_coverage(sources)
     manual = {}
     for number in sorted(numbers):
         problems = []
@@ -1141,10 +1157,13 @@ def _locked_manual_sources(task_id: str, t, manifest, functions) -> list[str] | 
             return None
         remaining = dict(wanted)
         for sha in history.stdout.split():
-            source, _ = gitcmd.show(sha, path, repo=repo)
-            if source is None:
+            data = acceptance_gates.blob_bytes(sha, path, repo)
+            if data is None:
                 continue
-            found, _ = guard.long_lived_function_digests(path, source.encode("utf-8"))
+            found, _ = guard.long_lived_function_digests(path, data)
+            if found is None:
+                continue
+            source = data.decode("utf-8")
             for ident, digest in list(remaining.items()):
                 if (found or {}).get(ident) == digest:
                     text = guard.qualified_function_text(source, ident)
@@ -1211,12 +1230,23 @@ def _command_manual_markers(t, task_id: str, candidate, rule, *,
 def _worktree_traceability_errors(t, task_id, tdir, disk, extra_sources, rule,
                                   **context):
     manual, errors = _command_manual_markers(t, task_id, disk, rule, **context)
-    # Только доказанные пометки дополняют вход прежнего guard; остальные
-    # диагностики и проверка отступов остаются его ответственностью.
-    additional = "\n".join(f"# AC-{n}: {kind} — {reason}"
-                           for n, (kind, reason) in manual.items())
-    return errors + guard.acceptance_traceability_errors(
-        tdir, list(extra_sources) + ([additional] if additional else []), rule=rule)
+    if not manual:
+        return errors + guard.acceptance_traceability_errors(
+            tdir, list(extra_sources), rule=rule)
+    spec_path = tdir / "SPEC.md"
+    try:
+        text = spec_path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        return errors + [f"{spec_path}: не прочитан: {exc}"]
+    meta = yamlmini.frontmatter(text) or {}
+    tested, markers = guard.scan_acceptance_tests(tdir, rule)
+    extra_tested, extra_markers = guard.scan_ac_content(list(extra_sources), rule)
+    # Причина остаётся данными пометки: повторный разбор её как исходника
+    # мог бы добавить фиктивный тест другого AC из упоминания def.
+    markers = {**manual, **extra_markers, **markers}
+    return (errors + guard.traceability_errors_from_content(
+        text, meta, tested | extra_tested, markers, rule)
+        + guard.scan_indented_ac_markers(tdir, rule))
 
 
 def _deleted_file_text(code_head: str, rel: str, repo: Path) -> str | None:
