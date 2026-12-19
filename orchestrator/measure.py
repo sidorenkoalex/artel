@@ -1565,25 +1565,81 @@ def _measure_validate_map(mapping, revision):
             raise ValueError(f"неверный исход {tid}")
 
 
-def _measure_declared_sites(path, source, replacement):
-    """Места изменений по строкам; общий блок сохраняется для каждой его функции."""
-    old, new = source.splitlines(keepends=True), replacement.splitlines(keepends=True)
+def _measure_declared_sites(path, source, replacement, patch_text):
+    """Координаты берутся из хунков, а не из неоднозначного выравнивания строк."""
+    old = source.splitlines(keepends=True)
     definitions = {qual: node.lineno for qual, node in _defs(ast.parse(source))}
-    sites = []
-    for tag, start, end, new_start, new_end in difflib.SequenceMatcher(
-            None, old, new, autojunk=False).get_opcodes():
-        if tag == "equal":
+    lines = patch_text.splitlines(keepends=True)
+    blocks, rebuilt, cursor = [], [], 0
+    selected = False
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        if line.startswith('--- '):
+            before = line[4:].strip().split('\t')[0]
+            after = lines[i + 1][4:].strip().split('\t')[0]
+            selected = before == 'a/' + path or after == 'b/' + path
+            i += 2
             continue
-        # Вставка относится к предыдущей строке, как в patch_targets.
+        match = re.match(r'@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@', line)
+        if not selected or not match:
+            i += 1
+            continue
+        start, count, new_start, new_count = (int(match[1]), int(match[2] or 1),
+                                             int(match[3]), int(match[4] or 1))
+        start = start - 1 if count else start
+        if start < cursor:
+            raise ValueError('перекрывающиеся хунки declared')
+        rebuilt.extend(old[cursor:start])
+        cursor = start
+        if len(rebuilt) != (new_start - 1 if new_count else new_start):
+            raise ValueError('координаты declared не совпадают с результатом')
+        consumed = produced = 0
+        block_start, removed, added = cursor, [], []
+        def flush():
+            if removed or added:
+                blocks.append((block_start, cursor, ''.join(removed), ''.join(added)))
+        i += 1
+        while consumed < count or produced < new_count:
+            if i >= len(lines) or lines[i][:1] not in (' ', '-', '+'):
+                raise ValueError('неполный хунк declared')
+            mark, text = lines[i][0], lines[i][1:]
+            i += 1
+            if i < len(lines) and lines[i].startswith('\\ No newline'):
+                text = text.removesuffix('\n')
+                i += 1
+            if mark == ' ':
+                flush()
+                removed, added = [], []
+            if mark != '+':
+                if cursor >= len(old) or old[cursor] != text:
+                    raise ValueError('хунк declared не совпадает с исходником')
+                cursor += 1
+                consumed += 1
+            if mark != '-':
+                rebuilt.append(text)
+                produced += 1
+            if mark == '-':
+                removed.append(text)
+            elif mark == '+':
+                added.append(text)
+            else:
+                block_start = cursor
+        flush()
+        if consumed != count or produced != new_count:
+            raise ValueError('неверный размер хунка declared')
+    rebuilt.extend(old[cursor:])
+    if ''.join(rebuilt) != replacement:
+        raise ValueError('хунки declared не совпадают с результатом наложения')
+    sites = []
+    for start, end, original, changed in blocks:
         targets = list(range(start + 1, end + 1)) if end > start else [start]
-        functions = functions_at(source, targets)
-        for name in sorted(set(functions.values())):
+        for name in sorted(set(functions_at(source, targets).values())):
             site = dict(file=path, function=name, line=start + 1, col=0,
                         end_line=end + 1, end_col=0,
-                        original="".join(old[start:end]),
-                        replacement="".join(new[new_start:new_end]))
+                        original=original, replacement=changed)
             if name != MODULE_LEVEL:
-                site["def_offset"] = site["line"] - definitions[name]
+                site['def_offset'] = site['line'] - definitions[name]
             sites.append(site)
     return sites
 
@@ -1633,7 +1689,7 @@ def _measure_declared(clone, revision, directory):
                 names = functions_at(source, targets.get(name, [0])).values()
                 functions.extend((name, qual) for qual in sorted(set(names)))
                 sites.extend(_measure_declared_sites(
-                    name, source, (overlay[name] or b"").decode("utf-8")))
+                    name, source, (overlay[name] or b"").decode("utf-8"), text))
             patches.append(dict(name=path.name, patch=text, functions=functions,
                                 sites=sites, overlay=overlay,
                                 sha256=hashlib.sha256(data).hexdigest()))
@@ -1699,8 +1755,16 @@ class _Measurement:
 
     def save_parameters(self):
         self.out.mkdir(parents=True, exist_ok=True)
+        path = self.out / "parameters.json"
+        initial = not path.exists()
+        try:
+            _measure_write(path, self.parameters)
+        except BaseException:
+            # До первой публикации никаких jobs ещё нет; пустой out возобновим.
+            if initial and not path.exists():
+                path.with_name(path.name + ".tmp").unlink(missing_ok=True)
+            raise
         self.state.mkdir(exist_ok=True)
-        _measure_write(self.out / "parameters.json", self.parameters)
 
     def collect_map(self):
         jobs = [Job(key=f"map-{i}", paths=(path,), select_paths=(path,),
@@ -1709,6 +1773,9 @@ class _Measurement:
         results = self.map_jobs(jobs)
         errors = [path for job, path in zip(jobs, self.paths)
                   if results[job.key]["status"] == JOB_COLLECT_ERROR]
+        known_ids = {path: set(results[job.key].get("tests", {})) |
+                     set(_measure_attempts(results[job.key]["records"]))
+                     for job, path in zip(jobs, self.paths)}
         general = []
         if errors:
             job = Job(key="map-repeat", paths=tuple(self.paths),
@@ -1716,21 +1783,26 @@ class _Measurement:
                       seed=self.args.seeds[0],
                       limit=max_job_limit(suite_hold.limit_bound()))
             repeated = self.map_jobs([job])[job.key]
-            rows = _measure_map_rows(repeated["records"])
             for original, path in zip(jobs, self.paths):
-                if path in errors and any(_test_path(t) == path for t in rows):
+                if path in errors:
                     results[original.key] = repeated
-                    general.append(path)
+                    known = set(repeated.get("tests", {})) | set(_measure_attempts(repeated["records"]))
+                    if any(_test_path(t) == path for t in known):
+                        general.append(path)
         tests, outside, outside_tests = {}, {}, {}
         for job, path in zip(jobs, self.paths):
             result = results[job.key]
             rows = _measure_map_rows(result["records"])
             own = {tid: row for tid, row in rows.items() if _test_path(tid) == path}
             tests.update(own)
-            reason = ("ошибка сбора и при повторе" if path in errors else
+            failed_collection = any(r.get("kind") == "collect-error" and r.get("path") == path
+                                    for r in result["records"])
+            reason = ("ошибка сбора и при повторе" if failed_collection else
                       "предел времени" if result["status"] in (JOB_CUT, JOB_STOPPED)
                       else "нет записей")
-            for tid in result.get("tests", {}):
+            known = (known_ids[path] | set(result.get("tests", {})) |
+                     set(_measure_attempts(result["records"])))
+            for tid in known:
                 if _test_path(tid) == path and tid not in own:
                     outside_tests[tid] = reason
             if not own:
@@ -2034,6 +2106,7 @@ def cmd_measure(argv):
                           no_declared=args.no_declared, map_only=args.map_only)
         saved_path = out / "parameters.json"
         plan = None
+        pending_map = out / "map.pending.json"
         plan_path = out / "plan.json"
         pending_plan = out / "plan.pending.json"
         if saved_path.exists():
@@ -2042,6 +2115,10 @@ def cmd_measure(argv):
                 if saved.get(key) != value:
                     label = "--per-function" if key == "per_function" else key
                     raise ValueError(f"расхождение параметра {label}")
+            if not args.map and not map_path.exists() and "map_sha256" in saved:
+                map_path = pending_map
+            if mapping is not None and "map_sha256" not in saved and not args.map:
+                raise ValueError("карта без сохранённой суммы")
             if not plan_path.exists() and "plan_sha256" in saved:
                 plan_path = pending_plan
             for key, path, name in [("map_sha256", map_path, "карта"),
@@ -2060,6 +2137,9 @@ def cmd_measure(argv):
                     test["functions"] = [tuple(pair) for pair in test["functions"]]
         elif out.exists() and any(out.iterdir()):
             raise ValueError("--out без параметров предыдущего замера")
+        if mapping is None and "map_sha256" in parameters:
+            mapping = _measure_json(map_path)
+            _measure_validate_map(mapping, revision)
         measurement = _Measurement(args, clone, revision, paths, out, parameters, declared)
         print(f"measure: процесс {os.getpid()}")
         with guarded():
@@ -2067,7 +2147,13 @@ def cmd_measure(argv):
                 pending_plan.replace(out / "plan.json")
             if mapping is None:
                 mapping = measurement.collect_map()
-                _measure_write(map_path, mapping)
+                _measure_write(pending_map, mapping)
+                parameters["map_sha256"] = _measure_digest(pending_map)
+                measurement.save_parameters()
+                pending_map.replace(map_path)
+            elif map_path == pending_map:
+                pending_map.replace(out / "map.json")
+                map_path = out / "map.json"
             measurement.mapping = mapping
             parameters["map_sha256"] = _measure_digest(map_path)
             if args.map_only:
