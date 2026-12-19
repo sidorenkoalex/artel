@@ -204,3 +204,140 @@ for boundary in ('pending','parameters','published'):
 
 ### Итог сдачи ANSWER-10
 Штатный итоговый plank-run: **17 passed, 42.26 с**, код 0 (сводка раннера 41.76 с). PLAN ready. Guard: ок. SHA-256 сдаваемого orchestrator/measure.py: `8da504e530989e9a5600ec32f9d5c519c8742bbfed913f5a59b7e4c05aec961d`.
+
+## Возврат ANSWER-11: план
+1. Восстановить начальную запись параметров при сигнале; jobs создавать только после параметров, чужой непустой каталог отклонять.
+2. Публиковать карту через подтверждённый суммой pending-файл и проверять его до замка при продолжении.
+3. Учитывать все известные id общего повтора и причины по каждому файлу.
+4. Строить declared sites по исходным хункам с проверкой исходника и результата.
+Проверки — безопасные опыты в PLAN по мандату ANSWER-11, прежний опыт ANSWER-10, модульные тесты и plank-run. Закреплённые тесты не меняются.
+
+## Выполнение ANSWER-11
+Исходный HEAD — 858cd90e34942460c8e2851d9e179c90004e927e. Изменён только командный слой measure.py и регенерирована карта. Блок прежних правил/исполнителя до mutation_outcomes побайтно совпадает с HEAD. Тесты, SPEC, гейты и лимиты не менялись. Дополнительные постоянные проверки не добавлялись: наблюдения ниже выполняются по прямому мандату ANSWER-11.
+
+1. save_parameters создаёт jobs после публикации параметров; при прерывании первой записи удаляет свой временный файл. Остаётся пустой, пригодный для повтора out. Чужой непустой out по-прежнему отклоняется до ресурсов.
+2. Карта пишется в map.pending.json, её сумма сохраняется в parameters.json, затем файл публикуется. Подтверждённый pending проверяется и возобновляется; неподтверждённый пересобирается из сохранённых итогов. Опубликованная карта без суммы отклоняется. Внешняя --map сохраняет прежнюю проверку суммы.
+3. Результат общего повтора учитывается независимо от наличия завершённых тестов. Известные id объединены из tests и записей обеих попыток; причины вычисляются по ошибке сбора конкретного файла, пределу или отсутствию записей. Признак общего порядка сохраняется и для начатого теста; без teardown тест в карту не входит.
+4. Declared sites вычисляются по исходным хункам: проверяются диапазоны, контекст/удаляемые строки и полное совпадение восстановленного текста с результатом git apply. Повторяющиеся строки больше не сдвигают место. Байты патча, имя, функции и модульные изменения сохранены.
+
+CLI и маршрут роли не меняются: мера доступна Оператору, роль получает отказ; новые правила реализуют прежние требования 3, 5, 7. Инструкции ролей менять не требуется; согласованность подтверждают модульные проверки и планка. Откат — revert штатного checkpoint. AC-8 остаётся сессии Оператора на исправленной версии.
+
+### Проверки ANSWER-11
+- 31 passed, 1.43 с: четыре прежних модульных файла, timeout=120; повтор после уточнения объединения id — результат ниже.
+- Штатная планка: 17 passed, 41.04 с, код 0. После уточнения объединения id адресно проверяется AC-6. Ошибочно названный node test_ac6_map_outside_and_partial_resume отсутствует: код 4, тестов не исполнял; исправлен адрес на существующий test_ac6_incomplete_map_and_interrupted_resume.
+- Безопасный опыт ANSWER-10 повторён из Python-блока этого PLAN: exit 0, все пять прежних исправлений сохранены.
+- Опыт ANSWER-11 ниже: exit 0. Восемь обрывов до/после replace параметров, pending-карты, подтверждения суммы и публикации; повтор; отказ на подмену seed; чужой непустой out; четыре исхода общего сбора; удаление/замена/вставка первой одинаковой строки; несколько файлов/функций, уровень модуля, отсутствие завершающего newline. Отдельный опыт с настоящими _save/_saved подтвердил повтор без нового run_job после обрыва и сохранённую сумму при LockBusy следующего этапа. Все ресурсы заменены безопасными дублёрами, настоящий reset запрещён.
+- scripts/codebase_map.py выполнен; git diff --check чист. SHA-256 measure.py: 24face4ea9de324b7168636075a78cd8a38ac1ca94105470f2f8c25c7893d944.
+
+### Воспроизводимый безопасный опыт ANSWER-11
+Команда: PYTHONPATH=. python3 /tmp/measure-answer11-probe.py. Временный сценарий целиком сохранён здесь, постоянный набор не расширялся. Первая попытка запуска сценария использовала отсутствующий cat (уже известное наблюдение выше); затем /bin/cat. В дублёре окон tuple_iterator заменён закрываемым генератором согласно интерфейсу исполнителя. Эти неудачные попытки не считаются проверкой реализации.
+```python
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from contextlib import ExitStack
+from unittest.mock import patch
+from types import SimpleNamespace
+from orchestrator import measure as m
+A='tests/test_a.py';B='tests/test_b.py';T=B+'::b';U=B+'::c'
+def forbidden(*a,**k): raise AssertionError('real resources forbidden')
+def rows(t): return [dict(kind='start',id=t),dict(kind='stage',id=t,stage='teardown',outcome='passed',duration=1)]
+class Reached(Exception): pass
+for target,occurrence in [('parameters.json',1),('map.pending.json',1),('parameters.json',2),('map.json',1)]:
+ for when in ('before','after'):
+  with TemporaryDirectory() as tmp,ExitStack() as st:
+   root=Path(tmp);out=root/'out';seen=[]
+   for obj,name,value in [(m.runner,'in_role_environment',lambda:False),(m.workspace,'repo',lambda *a:root),(m,'_measure_read',lambda clone,*a,**k:A+'\n' if a[0]=='ls-tree' else 'rev\n'),(m,'lock_windows',lambda *a:(x for x in ())),(m,'make_copies',forbidden),(m,'reset_copy',forbidden)]:st.enter_context(patch.object(obj,name,value))
+   def collect(self):
+    self.save_parameters()
+    return dict(revision='rev',seed='s1',tests={},outside_tests={},outside_files={},general_order_files=[])
+   def full(self,plan):seen.append(1);raise Reached
+   st.enter_context(patch.object(m._Measurement,'collect_map',collect));st.enter_context(patch.object(m._Measurement,'full',full))
+   argv=[A,'--no-declared','--rev','rev','--out',str(out)]
+   replace=Path.replace;hits=[0]
+   def stop(self,dest):
+    hit=Path(dest).name==target
+    if hit:hits[0]+=1
+    trigger=hit and hits[0]==occurrence
+    if trigger and when=='before':raise m.Interrupted(15)
+    result=replace(self,dest)
+    if trigger and when=='after':raise m.Interrupted(15)
+    return result
+   with patch.object(Path,'replace',stop):assert m.cmd_measure(argv)==143
+   try:m.cmd_measure(argv)
+   except Reached:pass
+   else:raise AssertionError('repeat failed')
+   assert len(seen)==1
+   assert m._measure_json(out/'parameters.json')['map_sha256']==m._measure_digest(out/'map.json')
+   data=m._measure_json(out/'map.json');data['seed']='changed';m._measure_write(out/'map.json',data)
+   assert m.cmd_measure(argv)==2 and len(seen)==1
+   print('boundary',target,occurrence,when,'OK')
+with TemporaryDirectory() as tmp,ExitStack() as st:
+ root=Path(tmp);out=root/'out';out.mkdir();(out/'foreign').write_text('keep')
+ for obj,name,value in [(m.runner,'in_role_environment',lambda:False),(m.workspace,'repo',lambda *a:root),(m,'_measure_read',lambda clone,*a,**k:A+'\n' if a[0]=='ls-tree' else 'rev\n'),(m,'lock_windows',forbidden)]:st.enter_context(patch.object(obj,name,value))
+ assert m.cmd_measure([A,'--no-declared','--rev','rev','--out',str(out)])==2
+ assert (out/'foreign').read_text()=='keep'
+ print('foreign out OK')
+for status,records,reason in [(m.JOB_CUT,[dict(kind='start',id=T)],'предел времени'),(m.JOB_CUT,rows(U)+[dict(kind='start',id=T)],'предел времени'),(m.JOB_COLLECT_ERROR,[dict(kind='collect-error',path=B)],'ошибка сбора и при повторе'),(m.JOB_NO_RECORDS,[],'нет записей')]:
+ with patch.object(m,'lock_windows',lambda *a:(x for x in ())):
+  obj=m._Measurement(SimpleNamespace(test_file=B,wait_lock=0,seeds=['s1']),Path('/unused'),'rev',[A,B],Path('/unused'),{},[])
+  def jobs(js):return {j.key:dict(status=status,records=records) if j.key=='map-repeat' else dict(status=m.JOB_COLLECT_ERROR,records=[dict(kind='collect-error',path=B)]) if j.paths==(B,) else dict(status=m.JOB_DONE,records=rows(A+'::a')) for j in js}
+  obj.map_jobs=jobs;result=obj.collect_map();assert T not in result['tests']
+  if any(r.get('id')==T for r in records):assert result['outside_tests'][T]==reason and B in result['general_order_files']
+  if U not in result['tests']:assert result['outside_files'][B]==reason
+  print('repeat',status,len(records),'OK')
+source='def F():\n    observe()\n    observe()\n    return 1\n'
+for change,new,count in [('-    observe()\n','',3),('-    observe()\n+    other()\n','    other()\n',4),('+    added()\n','    added()\n    observe()\n',5)]:
+ body=('     observe()\n' if count==5 else '')+'     observe()\n     return 1\n'
+ text=f'--- a/orchestrator/a.py\n+++ b/orchestrator/a.py\n@@ -1,4 +1,{count} @@\n def F():\n'+change+body
+ replacement='def F():\n'+new+'    observe()\n    return 1\n'
+ sites=m._measure_declared_sites('orchestrator/a.py',source,replacement,text)
+ assert len(sites)==1 and sites[0]['line']==2 and sites[0]['def_offset']==1
+ try:m._measure_declared_sites('orchestrator/a.py',source,replacement+'x',text)
+ except ValueError:pass
+ else:raise AssertionError('bad result accepted')
+ print('hunk',count,'OK')
+class Window:
+ taken_at=0;deadline=10000
+ def clock(self):return 0
+ def close(self):pass
+with TemporaryDirectory() as tmp,ExitStack() as st:
+ root=Path(tmp);out=root/'out';executed=[];entered=[]
+ def windows(*a):
+  while True:yield Window()
+ def run(copy,revision,job,window):
+  executed.append(job.key)
+  return dict(status=m.JOB_DONE,records=rows(A+'::a'))
+ def full(self,plan):entered.append(1);raise m.LockBusy('busy')
+ for obj,name,value in [(m.runner,'in_role_environment',lambda:False),(m.workspace,'repo',lambda *a:root),(m,'_measure_read',lambda clone,*a,**k:A+'\n' if a[0]=='ls-tree' else 'rev\n'),(m,'lock_windows',windows),(m,'make_copies',lambda *a:[root/'copy']),(m,'run_job',run),(m,'reset_copy',forbidden),(m._Measurement,'full',full)]:st.enter_context(patch.object(obj,name,value))
+ argv=[A,'--no-declared','--rev','rev','--out',str(out)]
+ write=m._measure_write
+ def stop(path,value):
+  write(path,value)
+  if Path(path).name=='map.pending.json':raise m.Interrupted(15)
+ with patch.object(m,'_measure_write',stop):assert m.cmd_measure(argv)==143
+ assert len(executed)==1
+ assert m.cmd_measure(argv)==3 and len(executed)==1
+ assert m._measure_json(out/'parameters.json')['map_sha256']==m._measure_digest(out/'map.json')
+ data=m._measure_json(out/'map.json');data['seed']='changed';m._measure_write(out/'map.json',data)
+ assert m.cmd_measure(argv)==2 and len(entered)==1
+ print('saved map jobs reused; busy full; altered map refused before resources OK')
+import difflib
+sources={'orchestrator/a.py':'VALUE = 1\ndef F():\n    return 1\ndef G():\n    return 2\n','scripts/b.py':'def H():\n    return 3'}
+replacements={p:s.replace('1','9').replace('2','8').replace('3','7') for p,s in sources.items()}
+patches=[]
+for p,s in sources.items():
+ old,no_old=m._lines(s);new,no_new=m._lines(replacements[p])
+ text='\n'.join(difflib.unified_diff(old,new,fromfile='a/'+p,tofile='b/'+p,lineterm=''))+'\n'
+ if no_old:
+  text=text.replace('-    return 3\n','-    return 3\n\\ No newline at end of file\n').replace('+    return 7\n','+    return 7\n\\ No newline at end of file\n')
+ patches.append(text)
+combined=''.join(patches)
+found=[site for p,s in sources.items() for site in m._measure_declared_sites(p,s,replacements[p],combined)]
+assert {s['function'] for s in found}=={m.MODULE_LEVEL,'F','G','H'}
+assert all(s['original'] and s['replacement'] for s in found)
+print('multiple files/functions/module/no-final-newline OK')
+
+```
+
+Итоговый модульный повтор: 31 passed, 1.28 с.
+Итоговый адресный AC-6: 1 passed, 2.85 с, код 0. PLAN ready; guard — ок. Полный набор проекта не запускался, коммит и merge не выполнялись.
