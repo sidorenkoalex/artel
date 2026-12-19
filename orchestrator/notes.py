@@ -1573,6 +1573,16 @@ def _commit_matches_change(work_dir: Path, sha: str, base: str,
     return blob is not None and blob.returncode == 0 and blob.stdout == text
 
 
+def _commit_result_sha(output: str) -> str:
+    """Полный oid из отчёта самого commit, а не из изменяемой ссылки HEAD.
+
+    core.abbrev=no сохраняет полный oid в строке итога Git. Неоднозначный
+    или отсутствующий итог не удостоверяет собственный коммит.
+    """
+    matches = re.findall(r"^\[[^\n\]]* ([0-9a-f]{40}|[0-9a-f]{64})\]", output, re.M)
+    return matches[0] if len(matches) == 1 else ""
+
+
 def _commit_and_push(work_dir: Path, request: dict, new_text: str,
                      section_key: str, observation: str | None,
                      *, priority_base: str = "") -> str | None:
@@ -1609,17 +1619,21 @@ def _commit_and_push(work_dir: Path, request: dict, new_text: str,
         sys.exit(gate)
     message = _commit_message(section_key, request, observation)
     gitcmd.in_repo(work_dir, "add", rel)
+    is_priority = request["kind"] == "set-priority"
+    commit_args = ("-c", "core.abbrev=no", "commit") if is_priority else ("commit", "-q")
     commit = gitcmd.in_repo(
         work_dir, "-c", f"user.name={NOTE_AUTHOR_NAME}",
         "-c", f"user.email={NOTE_AUTHOR_EMAIL}",
-        "commit", "-q", "-m", message)
+        *commit_args, "-m", message)
     if commit is None or commit.returncode != 0:
         return None
     priority_sha = ""
-    if request["kind"] == "set-priority":
-        priority_sha = gitcmd.head_sha(work_dir)
+    if is_priority:
+        priority_sha = _commit_result_sha(commit.stdout)
         if not _commit_matches_change(work_dir, priority_sha, priority_base,
                                       rel, new_text):
+            return None
+        if gitcmd.head_sha(work_dir) != priority_sha:
             return None
     push = gitcmd.in_repo(work_dir, "push", "-q", "origin",
                           f"{priority_sha or 'HEAD'}:{config.MAIN_BRANCH}")
@@ -1745,7 +1759,8 @@ def _build_on_batch(work_dir: Path, request: dict, known: str,
 
 
 def _commit_on_batch(work_dir: Path, request: dict, new_text: str,
-                     section_key: str, observation: str | None) -> str | None:
+                     section_key: str, observation: str | None,
+                     *, pin_priority: bool = False) -> str | None:
     """Коммит записи пакета поверх его головы, без push: прежнее сообщение
     (`_commit_message`) и прежняя идентичность, что у `_commit_and_push`.
     Гейта полного набора здесь нет — записи, для которых он применим, в
@@ -1757,15 +1772,18 @@ def _commit_on_batch(work_dir: Path, request: dict, new_text: str,
     else:
         _write_backlog(work_dir, new_text)
     gitcmd.in_repo(work_dir, "add", rel)
+    commit_args = ("-c", "core.abbrev=no", "commit") if pin_priority else ("commit", "-q")
     commit = gitcmd.in_repo(
         work_dir, "-c", f"user.name={NOTE_AUTHOR_NAME}",
         "-c", f"user.email={NOTE_AUTHOR_EMAIL}",
-        "commit", "-q", "-m",
+        *commit_args, "-m",
         _commit_message(section_key, request, observation))
     if commit is None or commit.returncode != 0:
         gitcmd.in_repo(work_dir, "reset", "-q", "--", rel)
         _restore_tree(work_dir, rel)
         return None
+    if pin_priority:
+        return _commit_result_sha(commit.stdout) or None
     return gitcmd.head_sha(work_dir) or None
 
 
@@ -1857,6 +1875,7 @@ def _flush_batch(held: list[tuple[Path, dict]]) -> None:
                 pass
         batch, survivors, mismatched = [], [], []
         repeats = []
+        rebuild = False
         for path, request in entries:
             if has_priority and gitcmd.head_sha(work_dir) != head:
                 print("удержанные записи не отправлены: голова пакета изменилась")
@@ -1873,12 +1892,24 @@ def _flush_batch(held: list[tuple[Path, dict]]) -> None:
                     knowns.setdefault(path, known)
                     continue
                 sha = _commit_on_batch(work_dir, request, prepared.text,
-                                       prepared.section, prepared.observation)
+                                       prepared.section, prepared.observation,
+                                       pin_priority=has_priority)
                 if has_priority and sha is not None and not _commit_matches_change(
                         work_dir, sha, head, _target_rel(request), prepared.text):
                     print("удержанные записи не отправлены: коммит пакета "
                           "не подтверждает ожидаемую правку")
                     return
+                if has_priority and sha is not None:
+                    current = gitcmd.head_sha(work_dir)
+                    if current != sha:
+                        if not _commit_matches_change(
+                                work_dir, current, head, _target_rel(request), prepared.text):
+                            print("удержанные записи не отправлены: голова пакета изменилась")
+                            return
+                        # Эквивалентная смена могла прийти от другого автора.
+                        # Она разрешает только новую сверку, не учёт своего SHA.
+                        rebuild = True
+                        break
             except ExpectedStateMismatch as exc:
                 # Решение — вывод `apply_expected_state` на голове пакета
                 # перед записью; снимается запись только вместе с исходом
@@ -1904,6 +1935,8 @@ def _flush_batch(held: list[tuple[Path, dict]]) -> None:
             survivors.append((path, request))
             batch.append((path, request, prepared.section, prepared.observation, sha))
             head = sha
+        if rebuild:
+            continue
         # Несовпавшая запись при повторе пересматривается на новой голове —
         # на своём месте в порядке удержания.
         kept = ({path for path, _request in survivors}
