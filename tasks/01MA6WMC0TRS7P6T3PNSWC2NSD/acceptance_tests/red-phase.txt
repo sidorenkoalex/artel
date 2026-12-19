@@ -1,0 +1,44 @@
+Команда: python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py plank-run 01MA6WMC0TRS7P6T3PNSWC2NSD acceptance_tests/test_delivery.py
+Предел всей команды: 180 секунд.
+[01MA6WMC0TRS7P6T3PNSWC2NSD] plank-run: черновик /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA6WMC0TRS7P6T3PNSWC2NSD/acceptance_tests, cwd /Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01MA6WMC0TRS7P6T3PNSWC2NSD
+============================= test session starts ==============================
+platform darwin -- Python 3.13.12, pytest-9.1.1, pluggy-1.6.0
+rootdir: /Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01MA6WMC0TRS7P6T3PNSWC2NSD
+configfile: pyproject.toml
+plugins: xdist-3.8.0, timeout-2.4.0
+timeout: 120.0s
+timeout method: signal
+timeout func_only: False
+collected 1 item
+
+tasks/01MA6WMC0TRS7P6T3PNSWC2NSD/acceptance_tests/test_delivery.py F     [100%]
+
+=================================== FAILURES ===================================
+_ test_ac5_saved_delivery_contains_applicable_appendices_and_preserves_plan_form _
+
+    def test_ac5_saved_delivery_contains_applicable_appendices_and_preserves_plan_form():
+        """Сохранённые приложения проверяются вместе с прямой правкой регламента.
+    
+        Ловит мутацию: удаление любого приложения или прямая правка без PLAN
+        дают отказ; неприменимый diff не принимается за поставку. Изменение
+        frontmatter или добавление обязательной секции в приложении шаблона
+        обнаруживается на восстановленном тексте, даже если файл ветки прежний.
+        """
+        direct = [diff for path, diff in _file_diffs(branch_diff())
+                  if path == "docs/operator-gates.md"]
+>       assert any(_has_text_change(diff) for diff in direct), (
+            "В сохранённой кодовой ветке нет текстовой правки docs/operator-gates.md")
+E       AssertionError: В сохранённой кодовой ветке нет текстовой правки docs/operator-gates.md
+E       assert False
+E        +  where False = any(<generator object test_ac5_saved_delivery_contains_applicable_appendices_and_preserves_plan_form.<locals>.<genexpr> at 0x108eacfb0>)
+
+tasks/01MA6WMC0TRS7P6T3PNSWC2NSD/acceptance_tests/test_delivery.py:118: AssertionError
+- generated xml file: /var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-report-yj2znepq/report.xml -
+=========================== short test summary info ============================
+FAILED tasks/01MA6WMC0TRS7P6T3PNSWC2NSD/acceptance_tests/test_delivery.py::test_ac5_saved_delivery_contains_applicable_appendices_and_preserves_plan_form
+============================== 1 failed in 0.11s ===============================
+==================== short test summary info ====================
+FAILED default:tasks/01MA6WMC0TRS7P6T3PNSWC2NSD/acceptance_tests/test_delivery.py::test_ac5_saved_delivery_contains_applicable_appendices_and_preserves_plan_form - AssertionError: В сохранённой кодовой ветке нет текстовой правки docs/operator-gates.md
+==================== 1 failed in 0.01s ====================
+
+[01MA6WMC0TRS7P6T3PNSWC2NSD] plank-run: итог pytest: 1 failed in 0.01s; код выхода pytest: 1

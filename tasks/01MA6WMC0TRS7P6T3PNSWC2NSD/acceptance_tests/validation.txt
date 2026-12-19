@@ -1,0 +1,28 @@
+Команда: python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py plank-run 01MA6WMC0TRS7P6T3PNSWC2NSD acceptance_tests/test_delivery_validation.py
+Предел всей команды: 180 секунд.
+test_delivery.py sha256=118d4f50f10f74b31852aca2562cffbe3d71bede5f6b253bf5a2a28657057a3e
+test_delivery_validation.py sha256=930d6930a726cf75a55deba669f6cdc58302b3fac434b7d01ebfe498db2d806c
+Временный стаб: изолированный git-репозиторий; настоящий _pult читает сохранённую ревизию и проверяет приложения; подменены только адреса входа.
+[01MA6WMC0TRS7P6T3PNSWC2NSD] plank-run: черновик /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA6WMC0TRS7P6T3PNSWC2NSD/acceptance_tests, cwd /Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01MA6WMC0TRS7P6T3PNSWC2NSD
+============================= test session starts ==============================
+platform darwin -- Python 3.13.12, pytest-9.1.1, pluggy-1.6.0
+rootdir: /Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01MA6WMC0TRS7P6T3PNSWC2NSD
+configfile: pyproject.toml
+plugins: xdist-3.8.0, timeout-2.4.0
+timeout: 120.0s
+timeout method: signal
+timeout func_only: False
+collected 19 items
+
+tasks/01MA6WMC0TRS7P6T3PNSWC2NSD/acceptance_tests/test_delivery_validation.py . [  5%]
+..................                                                       [100%]
+
+- generated xml file: /var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-report-nfv00yy7/report.xml -
+============================== 19 passed in 2.84s ==============================
+==================== short test summary info ====================
+==================== 19 passed in 2.74s ====================
+
+[01MA6WMC0TRS7P6T3PNSWC2NSD] plank-run: итог pytest: 19 passed in 2.74s; код выхода pytest: 0
+
+Варианты: valid; already_applied; partly_applied; one_block; successive; missing_plan; empty_plan; missing_reviewer; missing_template; empty_bundle; bad_patch; new_required_section; changed_frontmatter; read_error; no_direct_change; unsaved_plan; optional_section; voluntary_facts; removed_required_section.
+Временный test_delivery_validation.py удалён штатным task-rm по абсолютному адресу.
