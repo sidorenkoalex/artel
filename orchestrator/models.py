@@ -618,6 +618,13 @@ def resolve_role(role: str, catalog: Catalog = None,
     Ярус при этом всё равно читается первым: роль, которой нет в карте
     исполнителей, остаётся прежним отказом, запись слоя её не описывает.
     """
+    return _resolve_role_with_layer(role, catalog, local)[0]
+
+
+def _resolve_role_with_layer(role: str, catalog: Catalog,
+                             local: LocalLayer) -> tuple:
+    """Слой возвращается вместе с моделью, чтобы попытка не перечитывала
+    назначение и источник после успешного разрешения."""
     from . import roles
     try:
         tier = roles.model_tier(role)
@@ -625,7 +632,7 @@ def resolve_role(role: str, catalog: Catalog = None,
         raise RoleTierError(str(exc)) from exc
     local = local or load_local()
     if role in local.role_models:
-        return _resolve_role_model(role, tier, catalog, local)
+        return _resolve_role_model(role, tier, catalog, local), local
     model_id = local.tiers.get(tier)
     if model_id is None:
         raise TierNotMappedError(
@@ -643,7 +650,7 @@ def resolve_role(role: str, catalog: Catalog = None,
     return Resolution(role, tier, model.id, model.provider, model.cli,
                       model.min_cli_version, model.status, model.list_price,
                       effective.tariff, effective.tariff_source,
-                      effective.calibrated_at, effective.source)
+                      effective.calibrated_at, effective.source), local
 
 
 def _resolve_role_model(role: str, tier: str, catalog: Catalog,
@@ -1349,6 +1356,20 @@ SOURCE_TASK_SET = "набор задачи"
 TaskModel = namedtuple("TaskModel", "resolution source from_set withdrawn")
 
 
+class _TaskModelWithLayer(TaskModel):
+    """Четыре прежних поля и слой одной попытки вне позиционного API."""
+
+    def __new__(cls, resolution, source, from_set, withdrawn, *, local=None):
+        result = super().__new__(cls, resolution, source, from_set, withdrawn)
+        result.local = local
+        return result
+
+    def _replace(self, **fields):
+        result = super()._replace(**fields)
+        result.local = self.local
+        return result
+
+
 class TaskSetError(ModelsError):
     """Набор задачи не допущен к `new --set`/`set-models` либо записанный
     состав в строке задачи не читается."""
@@ -1497,19 +1518,12 @@ def admitted_set_members(conn, set_name: str) -> dict:
 
 def _combat_task_model(role: str, catalog: Catalog, local: LocalLayer,
                        withdrawn: str | None = None) -> TaskModel:
-    """Боевая модель роли (`resolve_role`) с подписью источника. Локальный
-    слой для подписи читается после разрешения и без отказа: подпись не
-    вправе остановить шаг, который цепочка роли уже разрешила."""
-    resolved = resolve_role(role, catalog, local)
-    if local is None:
-        try:
-            local = load_local()
-        except ModelsError:
-            local = None
+    """Боевая модель, источник и назначение из одного успешного чтения."""
+    resolved, local = _resolve_role_with_layer(role, catalog, local)
     source = (ROLE_MODELS_KEY
-              if local is not None and role in local.role_models
+              if role in local.role_models
               else f"ярус {resolved.tier}")
-    return TaskModel(resolved, source, False, withdrawn)
+    return _TaskModelWithLayer(resolved, source, False, withdrawn, local=local)
 
 
 def _set_pair_withdrawn(role: str, model_id: str, catalog: Catalog,

@@ -1693,6 +1693,13 @@ def _model_journal_label(model_id: str | None) -> str:
     return model_id if model_id is not None else "дефолт CLI"
 
 
+def executor_journal_fields(provider_name: str, model_id: str | None,
+                            cli_name: str, cli_version: str) -> str:
+    """Выбранный исполнитель; эти сведения не подтверждают запуск процесса."""
+    return (f"provider={provider_name}, model={_model_journal_label(model_id)}, "
+            f"cli={cli_name}, cli_version={cli_version}")
+
+
 def _numbered_with_model(numbered: str, role: str,
                          model_id: str | None, provider=None) -> str:
     """`numbered`, дополненный `model=` и `provider=` — источник для
@@ -1764,9 +1771,6 @@ def run_agent_once(conn, task_id: str, role: str, prompt: str,
     (SPEC 01M6KB0FS809DG55K9A20CYKJE, требование 1); `None` — процесс
     агента без предела, как до этой задачи.
     """
-    # Модель, её источник и провайдер — с учётом набора задачи (SPEC
-    # 01M3YCHS4F08VTV6XX10VF92H3, требования 4, 8). `provider is None` —
-    # провайдер роли, как до набора: его разрешают сами фазы ниже.
     t = store.get_task(conn, task_id)
     if project is None:
         try:
@@ -1780,14 +1784,35 @@ def run_agent_once(conn, task_id: str, role: str, prompt: str,
     step = _resolved_task_model(role, t)
     model_id = step.resolution.model if step is not None else None
     source = step.source if step is not None else None
-    provider = (providers.get(step.resolution.provider)
-                if step is not None and step.from_set else None)
+    local = getattr(step, "local", None)
+    if step is not None and step.from_set:
+        provider = providers.get(step.resolution.provider)
+    elif local is not None:
+        # Ярус сохраняет отдельное назначение роли из того же слоя.
+        # У role_models назначение уже разрешено с учётом role_providers.
+        try:
+            if source == models.ROLE_MODELS_KEY:
+                name = roles.provider(role, local=local,
+                                      resolved_provider=step.resolution.provider)
+            else:
+                name = roles.provider(role, local=local)
+        except roles.RolesError:
+            provider = providers.for_role(role)
+        else:
+            try:
+                provider = providers.get(name)
+            except providers.UnknownProviderError as exc:
+                raise providers.UnknownProviderError(f"{exc}; роль {role}") from None
+    elif step is not None and source == models.ROLE_MODELS_KEY:
+        provider = providers.get(step.resolution.provider)
+    else:
+        provider = providers.for_role(role)
 
     skip, ctx = _prepare_step(conn, task_id, role, prompt, attempt, model_id,
                               project, source, provider)
     if skip is not None:
         return skip
-    log_path, prompt_path, env, cwd, numbered = ctx
+    log_path, prompt_path, env, cwd, numbered, journal_fields = ctx
     # Снимок главной копии пульта до запуска агента — сверка после шага
     # назовёт только появившееся за шаг (SPEC 01M4G8KPP8DVNBCPGCAPSVMAKZ).
     watch = checkpoint.main_copy_watch_start(conn, task_id)
@@ -1827,7 +1852,8 @@ def run_agent_once(conn, task_id: str, role: str, prompt: str,
                                         missing_artifact, cwd, numbered,
                                         spent, watch)
 
-    return _finish_ok(conn, task_id, role, pump, rc, numbered, spent, watch)
+    return _finish_ok(conn, task_id, role, pump, rc, numbered, spent, watch,
+                      journal_fields=journal_fields)
 
 
 def _prepare_step(conn, task_id: str, role: str, prompt: str, attempt: int,
@@ -1839,13 +1865,13 @@ def _prepare_step(conn, task_id: str, role: str, prompt: str, attempt: int,
     рабочий каталог роли не создан), с прежними текстами возврата и
     записями журнала. Возвращает `(skip, ctx)`: `skip` — то, что
     `run_agent_once` обязан вернуть немедленно (`None` при успехе); `ctx`
-    — `(log_path, prompt_path, env, cwd, numbered)` для
-    `_spawn_and_wait`.
+    — `(log_path, prompt_path, env, cwd, numbered, journal_fields)` для
+    запуска и записи завершения с теми же сведениями исполнителя.
 
     `source` — источник модели шага (набор задачи, `role_models` либо
-    ярус) для записи старта шага; `provider` — провайдер модели набора,
-    `None` — провайдер роли (SPEC 01M3YCHS4F08VTV6XX10VF92H3, требования
-    4, 8). `project` — проект задачи шага (`_step_project`)."""
+    ярус) для записи старта шага; `provider` — выбранный исполнитель
+    попытки, `None` — провайдер роли. `project` — проект задачи шага
+    (`_step_project`)."""
     numbered = f"попытка {attempt}/{config.AGENT_ATTEMPTS}"
     log_path = agent_log.new_agent_log(task_id, role)
     # Промпт уходит агенту файлом на stdin, а не аргументом командной строки
@@ -1910,12 +1936,18 @@ def _prepare_step(conn, task_id: str, role: str, prompt: str, attempt: int,
     print(f"[{task_id}] лог шага: {log_path}  (наблюдать: tail -f {log_path})")
     source_text = (f", роль {role}, источник модели: {source}"
                    if source is not None else "")
+    executor = provider if provider is not None else providers.for_role(role)
+    fingerprint, cli_version = agent_log.executor_fingerprint(executor.name)
+    executor_fields = executor_journal_fields(
+        executor.name, model_id, executor.cli_tool().name, cli_version)
+    journal_fields = (f"исполнитель: {executor_fields}, "
+                      f"окружение: {fingerprint}")
     store.journal(conn, task_id, role, "agent run started",
                   f"{numbered}, model={_model_journal_label(model_id)}"
                   f"{source_text}, "
                   f"лог: {log_path}, промпт: {prompt_path}, "
-                  f"окружение: {agent_log.environment_fingerprint()}")
-    return None, (log_path, prompt_path, env, cwd, numbered)
+                  f"{journal_fields}")
+    return None, (log_path, prompt_path, env, cwd, numbered, journal_fields)
 
 
 def _reports_vitest(project: str, task_id: str, conn=None) -> bool:
@@ -1938,7 +1970,7 @@ def _spawn_and_wait(conn, task_id: str, role: str, log_path: Path,
     SKIPPED (промпт не прочитан; claude CLI не найден). Возвращает
     `(skip, ctx)`: `skip` — то, что `run_agent_once` обязан вернуть
     немедленно (`None` при успехе); `ctx` — `(proc, pump, rc, timed_out,
-    killed_group)`. `provider` — провайдер модели набора задачи, `None` —
+    killed_group)`. `provider` — выбранный исполнитель попытки, `None` —
     провайдер роли; `project` — проект задачи шага (`_step_project`)."""
     if provider is None:
         provider = providers.for_role(role)
@@ -2223,7 +2255,8 @@ def _finish_missing_artifact(conn, task_id: str, role: str,
 
 
 def _finish_ok(conn, task_id: str, role: str, pump, rc: int,
-              numbered: str, spent: str, watch=None):
+              numbered: str, spent: str, watch=None, *,
+              journal_fields: str | None = None):
     """Исход «шаг завершён» (rc=0, обязательный артефакт на месте) (SPEC
     01M2CN3ZCSZ54TFJGTDCXTDHXD, AC-1) — перенесённая без изменений ветка
     `run_agent_once`."""
@@ -2247,9 +2280,10 @@ def _finish_ok(conn, task_id: str, role: str, pump, rc: int,
         # артефакт, а `advance` уже проверяет чистоту рабочей копии.
         checkpoint.commit_step_artifacts(conn, task_id, role)
     checkpoint.watch_main_copy(conn, task_id, role, watch)
+    if journal_fields is None:
+        journal_fields = f"окружение: {agent_log.environment_fingerprint()}"
     store.journal(conn, task_id, role, "agent run finished",
-                  f"rc={rc}, {numbered}{spent}, "
-                  f"окружение: {agent_log.environment_fingerprint()}")
+                  f"rc={rc}, {numbered}{spent}, {journal_fields}")
     print(f"[{task_id}] {role} завершил (rc={rc}{spent}); "
           f"дальше: artel.py advance {task_id}")
     return "ok", "", None
