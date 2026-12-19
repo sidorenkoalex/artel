@@ -1987,6 +1987,10 @@ class _Measurement:
                     self.window_count += resumed["windows"]
                     self.lock_seconds += resumed["lock_seconds"]
                     result = resumed["results"][continuation.key]
+                    self.details.append(dict(mutation=mutation, scope=scope, seed=seed,
+                                             run=run, group=continuation.group,
+                                             key=continuation.key, status=result["status"],
+                                             tests=result.get("tests", {})))
                     values.update(mutation_outcomes(remaining, result, collected))
                     remaining = [t for t in remaining if t not in values]
                     if saved is None:
