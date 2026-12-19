@@ -89,14 +89,16 @@ def provider_cli_version(provider_name: str) -> str:
 
 def _tool_version_text(cmd: list) -> str:
     """Сырой вывод `<бинарь> --version`; "недоступно: <причина>" — бинарь
-    не найден, внешний вызов подвис или вернул ненулевой код (SPEC T101,
+    не найден, вывод не декодируется, вызов подвис или вернул ненулевой код (SPEC T101,
     требование 2). Ошибка ЭТОГО поля не мешает снятию остальных."""
     try:
         res = subprocess.run(cmd, capture_output=True, text=True,
                              timeout=ENV_FINGERPRINT_TIMEOUT_SEC)
-    except (OSError, subprocess.TimeoutExpired) as exc:
+    except (OSError, subprocess.TimeoutExpired, UnicodeError) as exc:
         if cmd == ["claude", "--version"]:
             _cli_version_cache[("claude", tuple(cmd))] = CLI_VERSION_UNAVAILABLE
+        if isinstance(exc, UnicodeError):
+            return "недоступно: некорректная кодировка"
         return f"недоступно: {exc}"
     if cmd == ["claude", "--version"]:
         # Legacy-ответ годится для нового журнала только по stdout и rc,
