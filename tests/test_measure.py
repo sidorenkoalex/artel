@@ -1652,3 +1652,175 @@ def test_ac3_measure_command_output_formats():
         "1\tothers\ts1\t1\tt2\tfailed\n"
     )
     assert measure.outcomes_text(records) == expected_tsv
+
+
+def test_ac1_measure_command_role_and_dispatch(monkeypatch, tmp_path, capsys):
+    """Запрет роли предшествует форме, а Оператор получает обработчик и справку.
+
+    Группа: долгоживущий
+    Красен до реализации: cmd_measure отсутствует.
+    Ловит мутацию: разбор procs перед запретом меняет диагностику; потеря
+    регистрации или аргумента меняет журнал успешного вызова диспетчера.
+    """
+    assert hasattr(importlib.import_module("orchestrator.measure"), "cmd_measure")
+    import sys
+    from unittest.mock import Mock
+    from orchestrator import measure, runner, suite_lock, config, artel
+
+    monkeypatch.setattr(runner, "in_role_environment", lambda: True)
+    acquire, holder = Mock(), Mock()
+    monkeypatch.setattr(suite_lock, "acquire", acquire)
+    monkeypatch.setattr(suite_lock, "holder", holder)
+    out = tmp_path / "m"
+    with pytest.raises(SystemExit):
+        measure.cmd_measure(["tests/test_x.py", "--no-declared", "--procs", "9",
+                             "--out", str(out)])
+    error = capsys.readouterr().err
+    assert "рол" in error.lower() and "--procs" not in error
+    acquire.assert_not_called()
+    holder.assert_not_called()
+    assert not out.exists()
+    monkeypatch.setattr(config, "ROOT", tmp_path)
+    handler = Mock(return_value=0)
+    monkeypatch.setattr(measure, "cmd_measure", handler)
+    monkeypatch.setattr(sys, "argv", ["artel.py", "measure", "tests/test_x.py", "--no-declared"])
+    with pytest.raises(SystemExit, match="недоступна процессу роли"):
+        artel.main()
+    handler.assert_not_called()
+    monkeypatch.setattr(runner, "in_role_environment", lambda: False)
+    argv = ["tests/test_x.py", "--no-declared", "--procs", "4"]
+    monkeypatch.setattr(sys, "argv", ["artel.py", "measure", *argv])
+    try:
+        artel.main()
+    except SystemExit as exc:
+        assert exc.code == 0
+    handler.assert_called_once_with(argv)
+    capsys.readouterr()
+    monkeypatch.setattr(sys, "argv", ["artel.py", "--help"])
+    try:
+        artel.main()
+    except SystemExit as exc:
+        assert exc.code == 0
+    assert "measure" in capsys.readouterr().out
+
+
+def test_ac2_measure_command_argument_boundaries(monkeypatch, tmp_path, capsys):
+    """Ошибочная форма не читает клон, допустимые границы достигают его.
+
+    Группа: долгоживущий
+    Красен до реализации: cmd_measure отсутствует.
+    Ловит мутацию: расширение границ или игнорирование спутников map-only
+    вызывает чтение клона; сужение границ отвергает допустимый вход.
+    """
+    assert hasattr(importlib.import_module("orchestrator.measure"), "cmd_measure")
+    from unittest.mock import Mock
+    import subprocess
+    from orchestrator import measure, runner, suite_lock, config, workspace
+
+    class ReachedClone(Exception):
+        pass
+
+    root = tmp_path / "root"
+    root.mkdir()
+    monkeypatch.setattr(config, "ROOT", root)
+    monkeypatch.setattr(config, "LOGS", root / ".artel" / "logs")
+    monkeypatch.setattr(runner, "in_role_environment", lambda: False)
+    repo = Mock(side_effect=ReachedClone)
+    acquire = Mock()
+    process = Mock(side_effect=AssertionError("процесс до проверки формы"))
+    monkeypatch.setattr(workspace, "repo", repo)
+    monkeypatch.setattr(suite_lock, "acquire", acquire)
+    monkeypatch.setattr(subprocess, "Popen", process)
+    base = ["tests/test_x.py", "--no-declared"]
+    cases = [
+        (base + ["--procs", "5"], str(measure.MAX_PROCS)),
+        (base + ["--procs", "0"], str(measure.MAX_PROCS)),
+        (base + ["--seeds", "s1,s1,s2"], "seeds"),
+        (base + ["--per-function", "3"], "4"),
+        (["tests/helper.py", "--no-declared"], "test"),
+        (base + ["--wait-lock", "61"], "wait"),
+        (["tests/test_x.py"], "declared"),
+        (base + ["--declared", str(tmp_path / "patches")], "declared"),
+        (["--map-only", "tests/test_x.py"], "map"),
+        (["--map-only", "--no-declared"], "map"),
+        ([], ""),
+        (base + ["--seeds", "a,b"], "seeds"),
+        (base + ["--seeds", "a,b,c,d"], "seeds"),
+        (base + ["--wait-lock", "-1"], "wait"),
+        (["--map-only", "--map", str(tmp_path / "map.json")], "map"),
+        (["--map-only", "--declared", str(tmp_path / "patches")], "map"),
+    ]
+    for index, (args, reason) in enumerate(cases):
+        out = tmp_path / f"refused-{index}"
+        with pytest.raises(SystemExit) as caught:
+            measure.cmd_measure([*args, "--out", str(out)])
+        assert caught.value.code == measure.EXIT_REFUSAL == 2
+        error = capsys.readouterr().err
+        assert error.strip() and reason in error
+        assert not out.exists()
+        repo.assert_not_called()
+        acquire.assert_not_called()
+        process.assert_not_called()
+    out = root / "forbidden"
+    with pytest.raises(SystemExit) as caught:
+        measure.cmd_measure([*base, "--out", str(out)])
+    assert caught.value.code == measure.EXIT_REFUSAL
+    assert capsys.readouterr().err.strip()
+    assert not out.exists()
+    repo.assert_not_called()
+    acquire.assert_not_called()
+    process.assert_not_called()
+    for procs, wait in [(1, 0), (1, 60), (4, 0), (4, 60)]:
+        with pytest.raises(ReachedClone):
+            measure.cmd_measure([*base, "--seeds", "a,b,c", "--per-function", "4",
+                                 "--procs", str(procs), "--wait-lock", str(wait),
+                                 "--out", str(tmp_path / "valid")])
+    with pytest.raises(ReachedClone):
+        measure.cmd_measure(["--map-only", "--out", str(tmp_path / "map")])
+    with pytest.raises(ReachedClone):
+        measure.cmd_measure([*base, "--out", str(root / ".artel" / "measure")])
+    acquire.assert_not_called()
+    process.assert_not_called()
+
+
+def test_ac4_measure_command_mutation_outcomes():
+    """Ошибка сбора затрагивает только известный контролю файл, обрыв сохраняет исходы.
+
+    Группа: долгоживущий
+    Красен до реализации: mutation_outcomes отсутствует.
+    Ловит мутацию: синтетический failed для чужого файла или timeout вместо
+    завершённого passed меняют словарь; снятое задание не создаёт исходов.
+    """
+    assert hasattr(importlib.import_module("orchestrator.measure"), "mutation_outcomes")
+    from orchestrator import measure
+
+    a, b, c = "tests/test_a.py::test_one", "tests/test_a.py::test_two", "tests/test_b.py::test_three"
+    ids = [a, b, c]
+    stages = [
+        {"kind": "stage", "id": a, "stage": "call", "outcome": "passed"},
+        {"kind": "stage", "id": a, "stage": "teardown", "outcome": "passed"},
+        {"kind": "stage", "id": b, "stage": "call", "outcome": "failed"},
+        {"kind": "stage", "id": b, "stage": "teardown", "outcome": "passed"},
+        {"kind": "stage", "id": c, "stage": "setup", "outcome": "skipped"},
+        {"kind": "stage", "id": c, "stage": "teardown", "outcome": "passed"},
+    ]
+    cases = [
+        ({"status": measure.JOB_DONE, "records": stages,
+          "tests": {a: "passed", b: "failed", c: "skipped"}},
+         {"tests/test_a.py", "tests/test_b.py"}, {a: "passed", b: "failed", c: "skipped"}),
+        ({"status": measure.JOB_COLLECT_ERROR,
+          "records": [{"kind": "collect-error", "path": "tests/test_a.py"}], "tests": {}},
+         {"tests/test_a.py"}, {a: measure.FAILED, b: measure.FAILED}),
+        ({"status": measure.JOB_COLLECT_ERROR,
+          "records": [{"kind": "collect-error", "path": "tests/test_a.py"}], "tests": {}},
+         {"tests/test_b.py"}, {}),
+        ({"status": measure.JOB_STOPPED, "records": [],
+          "tests": {a: measure.TIMEOUT, b: measure.TIMEOUT}},
+         {"tests/test_a.py"}, {a: measure.TIMEOUT, b: measure.TIMEOUT, c: measure.TIMEOUT}),
+        ({"status": measure.JOB_STOPPED, "records": stages[:2], "tests": {a: "passed"}},
+         {"tests/test_a.py"}, {a: "passed", b: measure.TIMEOUT, c: measure.TIMEOUT}),
+        ({"status": measure.JOB_CUT, "records": [], "tests": {}}, set(), {}),
+        ({"status": measure.JOB_NO_RECORDS, "records": [], "tests": {}}, set(), {}),
+    ]
+    for result, collected, expected in cases:
+        assert measure.mutation_outcomes(ids, result, collected) == expected
