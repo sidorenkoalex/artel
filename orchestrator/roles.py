@@ -71,12 +71,15 @@ def skills(role: str) -> list[str]:
     return names
 
 
-def provider(role: str, *, local=None) -> str:
+def provider(role: str, *, local=None, resolved_provider: str | None = None) -> str:
     """Имя провайдера исполнителя роли (поле `provider:` в roles.yaml),
     с приоритетом переопределения локального слоя пульта.
 
     `local` — уже прочитанный слой одной попытки; без него сохраняется
     самостоятельное чтение с прежней обработкой недоступности.
+    `resolved_provider` — готовое назначение из разрешения `role_models`,
+    включая `role_providers`; каталог для него повторно не читается.
+    Проверка карты роли предшествует применению готового назначения.
 
     Поле не задано — `providers.DEFAULT_PROVIDER` (`claude`), в отличие
     от `model()`, где отсутствие поля отдаёт `None`: провайдер обязан
@@ -101,6 +104,8 @@ def provider(role: str, *, local=None) -> str:
     entry = load().get(role)
     if not isinstance(entry, dict):
         raise RolesError(f"{config.ROLES}: роль '{role}' не описана")
+    if resolved_provider is not None:
+        return resolved_provider
     override = (_local_provider_override(role) if local is None
                 else _local_provider_override(role, local=local))
     if override is not None:

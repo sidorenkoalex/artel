@@ -1788,10 +1788,14 @@ def run_agent_once(conn, task_id: str, role: str, prompt: str,
     if step is not None and step.from_set:
         provider = providers.get(step.resolution.provider)
     elif local is not None:
-        # У яруса resolution.provider принадлежит модели каталога.
-        # Назначение роли читаем из того же слоя, что разрешил модель.
+        # Ярус сохраняет отдельное назначение роли из того же слоя.
+        # У role_models назначение уже разрешено с учётом role_providers.
         try:
-            name = roles.provider(role, local=local)
+            if source == models.ROLE_MODELS_KEY:
+                name = roles.provider(role, local=local,
+                                      resolved_provider=step.resolution.provider)
+            else:
+                name = roles.provider(role, local=local)
         except roles.RolesError:
             provider = providers.for_role(role)
         else:
