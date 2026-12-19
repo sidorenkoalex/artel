@@ -9,6 +9,7 @@
 `spend.known_cost_breakdown` — своего разбора здесь нет.
 """
 from dataclasses import dataclass
+from decimal import Decimal
 
 from . import alerts, brief, config, spend, store
 from .advance_gates import spec_audit
@@ -26,6 +27,13 @@ ALERT_SOURCE = "rounds"
 # а не открытое оповещение — `ack` и закрытие оповещений внимания переходом
 # её не снимают.
 ALERT_MARK_ACTION = "круги до кода: оповещение"
+
+_EXPLANATION_LIMIT = 4000
+_TRUNCATED = "Перечень усечён и неполон."
+_ADVICE = ("Сверить с Оператором требование, способ подтверждения и маршрут. "
+           "Это предложение; автоматического решения нет, ответ до следующего "
+           "шага не гарантирован.")
+_UNAVAILABLE = "Разбор недоступен; история неполна, стоимость неполна.\n" + _ADVICE
 
 
 @dataclass(frozen=True)
@@ -79,6 +87,152 @@ def alert_text(task_id: str, rounds: Rounds) -> str:
             f"{rounds.escalations} эскалаций до кода — ТЗ недоопределено?")
 
 
+def explanation_limit() -> int:
+    """Постоянный предел всего пояснения в символах, включая рекомендации."""
+    return _EXPLANATION_LIMIT
+
+
+def _snapshot(task_id: str, steps: list[dict], cutoff_id: int) -> list[dict]:
+    from . import idgen
+
+    if (not isinstance(task_id, str) or not idgen.is_task_id_form(task_id)
+            or type(cutoff_id) is not int or cutoff_id < 0):
+        raise ValueError("invalid snapshot identity")
+    selected = []
+    seen = set()
+    for row in steps:
+        if row["task_id"] != task_id:
+            continue
+        number = row["id"]
+        if type(number) is not int or number <= 0:
+            raise ValueError("invalid event identity")
+        if number > cutoff_id:
+            continue
+        if number in seen:
+            raise ValueError("ambiguous event identity")
+        seen.add(number)
+        selected.append(row)
+    return sorted(selected, key=lambda row: row["id"])
+
+
+def _completion_cost(rows: list[dict]) -> str:
+    import re
+
+    from . import retro
+
+    total = Decimal(0)
+    known = finished = 0
+    for row in rows:
+        if row["action"] != retro.FINISHED_JOURNAL_ACTION:
+            continue
+        finished += 1
+        detail = row["detail"] or ""
+        # runner пишет сумму сразу после rc и номера попытки. Дальше
+        # идёт окружение: его произвольные значения не являются ценой.
+        prefix = re.match(r"rc=-?[0-9]+, попытка [0-9]+/[0-9]+, ", detail)
+        if prefix is None:
+            continue
+        cost_field = detail[prefix.end():].partition(", ")[0]
+        match = retro.COST_RE.fullmatch(cost_field)
+        if match is None:
+            continue
+        total += Decimal(match[1])
+        known += 1
+    # KNOWN — второй носитель той же цены; PARTIAL ещё не завершение.
+    # Единица вклада — событие finished, а не уникальное значение цены.
+    text = (f"Сумма завершений: ${total:f};" if known
+            else "Сумма завершений: неизвестно.")
+    if not known or known < finished:
+        text += " Стоимость неполна."
+    return text + " Это суммы учтённых завершений интервала, не цена возвратов."
+
+
+def _event_explanations(rows: list[dict]):
+    # report сам импортирует rounds: D4 нужен только при вызове разбора.
+    from . import report
+
+    returns_by_label = {}
+    for row in rows:
+        action, detail = row["action"], row["detail"] or ""
+        event = f"Событие {row['id']}: "
+        if (action == SPEC_WRITING_ACTION
+                and row["actor"] == "operator"
+                and detail.startswith(brief.SPEC_GATE_RETURN_PREFIX)):
+            parsed = report.spec_decision_labels(
+                detail.removeprefix(brief.SPEC_GATE_RETURN_PREFIX))
+            yield event + "возврат с гейта."
+            event_labels = set()
+            decisions = parsed["decisions"]
+            for decision in decisions:
+                labels = set(decision["labels"])
+                for family, code in sorted(labels):
+                    yield f"решение {decision['number']} — {family}/{code}."
+                if not labels:
+                    yield f"решение {decision['number']} — причина неизвестна."
+                event_labels.update(labels)
+            if not parsed["known"] or not decisions:
+                yield "Причина неизвестна."
+            if not decisions or not all(d["complete"] for d in decisions):
+                yield "Разметка неполна."
+            for label in event_labels:
+                returns_by_label.setdefault(label, set()).add(row["id"])
+        elif action == spec_audit.RETURN_ACTION:
+            yield event + "возврат аудита. Причина неизвестна."
+        elif action == ESCALATED_ACTION:
+            yield event + "эскалация. Причина неизвестна."
+        elif action == AUDIT_ACTION:
+            yield event + "вход в аудит; это не завершённый аудит и не вердикт."
+        else:
+            early = report._spec_early_event(row)
+            if early is not None:
+                revision = ("версия SPEC неизвестна" if early[3] is None
+                            else "версия SPEC подтверждена")
+                yield event + f"ранний отказ маршрута; {revision}."
+    for (family, code), events in sorted(returns_by_label.items()):
+        if len(events) > 1:
+            yield f"Повтор: {family}/{code}."
+
+
+def _bounded_explanation(header: str, events) -> str:
+    # Резерв под отметку и совет оставляется до добавления каждой привязки:
+    # даже единственная длинная метка не вытеснит их и не обрежется молча.
+    available = explanation_limit() - len(_TRUNCATED) - len(_ADVICE) - 2
+    if len(header) > available:
+        return _TRUNCATED + "\n" + _ADVICE
+    parts = [header]
+    used = len(header)
+    for part in events:
+        if used + 1 + len(part) > available:
+            parts.append(_TRUNCATED)
+            break
+        parts.append(part)
+        used += 1 + len(part)
+    parts.append(_ADVICE)
+    return "\n".join(parts)
+
+
+def explain(task_id: str, steps: list[dict], cutoff_id: int) -> str:
+    """Безопасный разбор доступного префикса журнала одной задачи.
+
+    Произвольная проза и поля событий не выводятся. Отсутствие начала
+    истории или связи с требованием нельзя восполнить текстом решения.
+    """
+    try:
+        rows = _snapshot(task_id, steps, cutoff_id)
+        interval = (f"интервал {rows[0]['id']}–{cutoff_id}" if rows
+                    else "интервал неизвестен: доступных записей нет")
+        header = (f"Задача {task_id}; {interval}, до сигнала.\n"
+                  "История неполна: нижняя граница полной истории неизвестна.\n"
+                  "Требование: неизвестно; исполнитель: неизвестно; "
+                  "полномочия: неизвестно. Для неподтверждённых записей "
+                  "атрибуция неизвестна. Совпадение меток не доказывает "
+                  "тождество требований.\n" + _completion_cost(rows))
+        return _bounded_explanation(header, _event_explanations(rows))
+    except Exception:
+        # Наблюдение не должно срывать оповещение или выдавать текст ошибки.
+        return _UNAVAILABLE
+
+
 def raise_once(conn, task_id: str) -> bool:
     """Сверка задачи с порогом (требования 6-7): при достижении порога и
     без прежней записи «круги до кода: оповещение» поднимает оповещение
@@ -90,7 +244,13 @@ def raise_once(conn, task_id: str) -> bool:
     if not over_threshold(rounds):
         return False
     text = alert_text(task_id, rounds)
+    try:
+        cutoff_id = max(row["id"] for row in steps)
+        explanation = explain(task_id, steps, cutoff_id)
+    except Exception:
+        explanation = _UNAVAILABLE
     alerts.raise_alert(conn, store.task_target(conn, task_id), ALERT_KIND,
                        ALERT_SOURCE, text)
-    store.journal(conn, task_id, "fsm", ALERT_MARK_ACTION, text)
+    store.journal(conn, task_id, "fsm", ALERT_MARK_ACTION, text + "\n" + explanation)
+    print(explanation)
     return True
