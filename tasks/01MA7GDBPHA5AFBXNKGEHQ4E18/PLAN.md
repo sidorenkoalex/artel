@@ -341,3 +341,189 @@ print('multiple files/functions/module/no-final-newline OK')
 
 Итоговый модульный повтор: 31 passed, 1.28 с.
 Итоговый адресный AC-6: 1 passed, 2.85 с, код 0. PLAN ready; guard — ок. Полный набор проекта не запускался, коммит и merge не выполнялись.
+
+## Возврат ANSWER-12: план
+1. Проверять актуальное владение out при записи и после получения окна; сохранить предварительную сверку.
+2. Возобновлять недостающие исходы прочих отдельными заданиями штатной очереди с сохранением готовой части и ограничением одной новой попытки на вызов.
+3. Отклонять пересечение tests/outside_tests до замка.
+Проверки: безопасные опыты по мандату ANSWER-12, модульные тесты, планка. Закреплённые проверки не меняются.
+
+## Выполнение ANSWER-12
+Исходный HEAD: 7bcb9c51ea820e8078f693061ae3e82f79e01b33. Изменён командный слой orchestrator/measure.py; docs/codebase-map.md регенерирован. Весь блок до EXIT_REFUSAL побайтно равен HEAD. Закреплённые тесты, SPEC, гейты, лимиты и исполнитель не менялись; дополнительных постоянных тестов нет. REVIEW approved не редактировался.
+
+1. Каталог проверяется при создании объекта после предварительной сверки, перед записью параметров, публикацией pending и отчётов, после получения окон и перед получением копий. Снимок содержит идентичность каталога и суммы файлов команды; собственные записи обновляют снимок. Каталог jobs остаётся под управлением исполнителя. При появлении совпадающих параметров допустимо продолжение с проверкой сохранённых сумм. При смене каталога/файлов — отказ с сохранением чужих данных. Новый каталог не создаётся до окна. Ошибка сверки после выдачи окна закрывает его. Нового замка или механизма запуска нет.
+2. Сохранённые неполные исходы прочих дополняются заданиями ~continue-N с теми же группой, зерном и наложением, только для недостающих id. Все исполнения идут через run_queue. Готовые исходы объединяются; исходные статусы не удаляются. За один вызов для части допускается одна новая попытка; сохранённые продолжения читаются без ресурсов. Чужой статус на ключе продолжения отклоняется. Учтённые timeout, collect-error и остановки группы не повторяются.
+3. _measure_validate_map отклоняет пересечение tests/outside_tests с причиной и id. Корректные неполные карты и правило зерна сохранены.
+
+С3.2: входы CLI, отказ роли, печать строк doc-commit, владельцы AC-8/9 сохранены. Изменён внутренний способ выполнения требований 3, 7, 8; инструкции ролей из миссии не требуют смены. Согласованность подтверждают прежние модульные проверки и планка. Откат — revert штатного checkpoint. Настоящую конкуренцию и SIGTERM AC-8 выполняет Оператор на итоговой версии; безопасная модель ниже этот опыт не заменяет.
+
+### Проверки ANSWER-12
+- Модульные файлы: tests/test_measure.py, tests/test_measure_executor.py, tests/test_measure_plug.py, tests/test_01m5m0kqpv0fj9nsmdcq3xb76w_help_registry.py; команда прежняя, timeout=120. Первый прогон 31 passed (1.27 с), итоговый после уточнений — 31 passed (1.33 с).
+- Первый штатный plank-run: 17 passed, 40.19 с, код 0. Итоговый прогон после всех правок указан ниже.
+- Безопасный опыт ниже: PYTHONPATH=. python3 /tmp/measure-answer12-probe.py, exit 0. Реальные reset, копии, git и процессы заданий не используются. Проверены пустые исходы NO_RECORDS/CUT без start, смешанное задание, пропущенный второй failed, три последовательных вызова, окончательные passed/failed/timeout, ошибка сбора, остановка группы. Подмена out до выдачи первого окна и в модели паузы не затирается; в паузе первое окно уже закрыто. Проверены совпадающий out, публикация вне окна и ранний отказ команды на пересечение карты.
+- Две первоначальные ошибки дублёра исправлены: смешанный CUT закономерно запускает rest уже в штатной очереди; timeout в записи стадии задаётся failed с timeout=True. Они не выдаются за дефекты реализации.
+- Опыты ANSWER-10 и ANSWER-11 повторены из блоков PLAN, оба exit 0. В опыте ANSWER-10 одна подготовительная запись `m._measure_write(out/'map.json', ...)` заменена на `obj.write_json(out/'map.json', ...)`: собственная запись теперь учитывается снимком. Остальные утверждения сохранены. ANSWER-11 выполнен без изменений.
+- git diff --check чист. SHA-256 measure.py: d0b544e546715c02c4a9c6fe168992c1ff19f1bd313c153513aea96dcd4c4410. Полный набор не запускался; merge и публикация не выполнялись.
+
+### Воспроизводимый безопасный опыт ANSWER-12
+Опыт разрешён ANSWER-12 и сохранён целиком в артефакте; это не дополнительный файл планки или tests/.
+```python
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest.mock import patch
+from contextlib import ExitStack
+from orchestrator import measure as m
+A,B='tests/test_o.py::a','tests/test_o.py::b'
+def rows(t,out='passed'):
+ return [dict(kind='start',id=t),dict(kind='stage',id=t,stage='call',outcome=out,duration=1),dict(kind='stage',id=t,stage='teardown',outcome='passed',duration=0)]
+def forbidden(*a,**k):raise AssertionError('real resources forbidden')
+class Window:
+ taken_at=0;deadline=10000
+ def clock(self):return 0
+ def close(self):pass
+def windows(*a):
+ while True:yield Window()
+def obj(out):
+ x=m._Measurement(SimpleNamespace(test_file='tests/test_a.py',wait_lock=0,procs=1,seeds=['s1']),Path('/unused'),'e'*40,['tests/test_o.py'],out,{'revision':'e'*40},[])
+ x.mapping={'general_order_files':[]};return x
+with TemporaryDirectory() as tmp, ExitStack() as st:
+ root=Path(tmp)
+ for target,name,value in [(m,'lock_windows',windows),(m,'make_copies',lambda *a:[root/'copy']),(m,'reset_copy',forbidden),(m.gitcmd,'read',forbidden),(m.gitcmd,'read_env',forbidden)]:st.enter_context(patch.object(target,name,value))
+ for status in (m.JOB_NO_RECORDS,m.JOB_CUT):
+  for mixed in (False,True):
+   if status==m.JOB_CUT and mixed:continue
+   out=root/(status+str(mixed));calls=[]
+   def run(copy,rev,job,window):
+    calls.append(tuple(job.ids))
+    records=rows(A) if mixed and len(calls)==1 else [] if len(calls)==1 else sum((rows(t) for t in job.ids),[])
+    return dict(status=status if len(calls)==1 else m.JOB_DONE,records=records,tests=m.job_status(job.ids,records,len(calls)==1 and status==m.JOB_CUT)['tests'])
+   with patch.object(m,'run_job',run):
+    request=([A,B],1,m.SCOPE_OTHERS,'s1',1,{A:1,B:1})
+    first=obj(out);first.execute(*request)
+    assert len(calls)==1
+    second=obj(out);second.execute(*request)
+    assert {r['id'] for r in second.records}=={A,B}
+    assert calls==[(A,B),(B,) if mixed else (A,B)]
+    third=obj(out);third.execute(*request)
+    assert len(calls)==2 and third.records==second.records
+    assert third.window_count==0
+   print('resume',status,mixed,'OK')
+ for outcome in (m.PASSED,m.TIMEOUT,m.FAILED):
+  out=root/outcome;calls=[]
+  def run(copy,rev,job,window):
+   calls.append(1);records=rows(A,m.FAILED if outcome==m.TIMEOUT else outcome)
+   if outcome==m.TIMEOUT:records[1]['timeout']=True
+   return dict(status=m.JOB_DONE,records=records,tests={A:outcome})
+  with patch.object(m,'run_job',run):
+   for _ in range(3):obj(out).execute([A],2,m.SCOPE_OTHERS,'s1',2,{A:1})
+   assert len(calls)==1
+ print('final outcomes unchanged OK')
+ for moment in ('before-window','pause','publish'):
+  out=root/moment;x=obj(out)
+  if moment!='before-window':x.save_parameters()
+  original={'revision':'b'*40};out.mkdir(exist_ok=True);m._measure_write(out/'parameters.json',original)
+  try:x.save_parameters() if moment!='publish' else x.write_text(out/'passport.md','wrong')
+  except ValueError:pass
+  else:raise AssertionError('foreign state accepted')
+  assert m._measure_json(out/'parameters.json')==original and not (out/'passport.md').exists()
+ print('foreign parameters at all three boundaries preserved OK')
+ out=root/'matching';x=obj(out);out.mkdir();m._measure_write(out/'parameters.json',x.parameters);x.save_parameters();obj(out).save_parameters()
+ print('matching out and unchanged repeat OK')
+ mapping=dict(revision='rev',seed='any',tests={A:dict(cost=1,functions=[],processes=0,python_processes=0,outcome=m.PASSED)},outside_tests={B:'нет записей'},outside_files={},general_order_files=[])
+ m._measure_validate_map(mapping,'rev');mapping['outside_tests'][A]='нет записей'
+ try:m._measure_validate_map(mapping,'rev')
+ except ValueError as e:assert 'пересечение' in str(e)
+ else:raise AssertionError('overlap accepted')
+ print('map overlap refused; incomplete map and seed preserved OK')
+with TemporaryDirectory() as tmp,ExitStack() as st:
+ root=Path(tmp);out=root/'out';closed=[]
+ class CheckedWindow(Window):
+  def close(self):closed.append(1)
+ def inject(*a):
+  assert not out.exists()
+  out.mkdir();m._measure_write(out/'parameters.json',{'revision':'b'*40})
+  yield CheckedWindow()
+ for target,name,value in [(m,'lock_windows',inject),(m,'make_copies',forbidden),(m,'run_job',forbidden),(m,'reset_copy',forbidden)]:st.enter_context(patch.object(target,name,value))
+ x=obj(out)
+ try:x.execute([A],1,m.SCOPE_OTHERS,'s1',1,{A:1})
+ except ValueError:pass
+ else:raise AssertionError('window replacement accepted')
+ assert closed==[1] and m._measure_json(out/'parameters.json')=={'revision':'b'*40}
+ print('replacement before first yield refused, acquired window closed OK')
+with TemporaryDirectory() as tmp,ExitStack() as st:
+ root=Path(tmp);calls=[]
+ for target,name,value in [(m,'lock_windows',windows),(m,'make_copies',lambda *a:[root/'copy']),(m,'reset_copy',forbidden)]:st.enter_context(patch.object(target,name,value))
+ def run(copy,rev,job,window):
+  calls.append(job.key)
+  empty='-2-' in job.key and '~continue' not in job.key
+  records=[] if empty else rows(A,m.FAILED)
+  return dict(status=m.JOB_NO_RECORDS if empty else m.JOB_DONE,records=records,tests=m.job_status(job.ids,records,False)['tests'])
+ st.enter_context(patch.object(m,'run_job',run))
+ for n in range(3):
+  x=obj(root/'out')
+  x.execute([A],1,m.SCOPE_OTHERS,'s1',1,{A:1})
+  x.execute([A],1,m.SCOPE_OTHERS,'s1',2,{A:1})
+  assert len(calls)==(2 if n==0 else 3)
+  if n:assert [r['outcome'] for r in x.records]==[m.FAILED,m.FAILED]
+ print('missing second failed confirmation resumes; third call no work OK')
+with TemporaryDirectory() as tmp,ExitStack() as st:
+ root=Path(tmp);path=root/'map.json';out=root/'out';seen=[]
+ m._measure_write(path,mapping)
+ for target,name,value in [(m.runner,'in_role_environment',lambda:False),(m.workspace,'repo',lambda *a:root),(m,'_measure_read',lambda clone,*a,**k:'tests/test_o.py\n' if a[0]=='ls-tree' else 'rev\n'),(m,'lock_windows',forbidden)]:st.enter_context(patch.object(target,name,value))
+ assert m.cmd_measure(['tests/test_o.py','--no-declared','--rev','rev','--map',str(path),'--out',str(out)])==2
+ assert not out.exists()
+ print('contradictory external map: command exit 2 before lock/out OK')
+with TemporaryDirectory() as tmp,ExitStack() as st:
+ root=Path(tmp);out=root/'out';calls=[];closed=[]
+ class PauseWindow(Window):
+  now=0
+  def clock(self):return self.now
+  def close(self):closed.append(1)
+ def paused(*a):
+  yield PauseWindow()
+  assert closed==[1]
+  m._measure_write(out/'parameters.json',{'revision':'b'*40})
+  yield PauseWindow()
+ def run(copy,rev,job,window):
+  calls.append(job.key);window.now=10000
+  return dict(status=m.JOB_DONE,records=rows(A),tests={A:m.PASSED})
+ for target,name,value in [(m,'lock_windows',paused),(m,'make_copies',lambda *a:[root/'copy']),(m,'run_job',run),(m,'reset_copy',forbidden)]:st.enter_context(patch.object(target,name,value))
+ x=obj(out)
+ try:x.map_jobs([m.Job(key=str(n),paths=('tests/test_o.py',),limit=300) for n in (1,2)])
+ except ValueError:pass
+ else:raise AssertionError('pause replacement accepted')
+ assert calls==['1'] and closed==[1,1]
+ assert m._measure_json(out/'parameters.json')=={'revision':'b'*40}
+ print('pause after closed window: replacement refused, no second job OK')
+with TemporaryDirectory() as tmp,ExitStack() as st:
+ root=Path(tmp);calls=[]
+ for target,name,value in [(m,'lock_windows',windows),(m,'make_copies',lambda *a:[root/'copy']),(m,'reset_copy',forbidden)]:st.enter_context(patch.object(target,name,value))
+ def run(copy,rev,job,window):
+  calls.append(job.key)
+  records=[dict(kind='collect-error',path='tests/test_o.py')]
+  return dict(status=m.JOB_COLLECT_ERROR,records=records,tests={A:m.NOT_RUN})
+ st.enter_context(patch.object(m,'run_job',run))
+ for _ in range(3):
+  x=obj(root/'out');x.execute([A],1,m.SCOPE_OTHERS,'s1',1,{A:1})
+  assert x.records[0]['outcome']==m.FAILED
+ assert len(calls)==1
+ print('accounted collection error never rerun OK')
+with TemporaryDirectory() as tmp,ExitStack() as st:
+ root=Path(tmp);calls=[];C='tests/test_o.py::c'
+ for target,name,value in [(m,'lock_windows',windows),(m,'make_copies',lambda *a:[root/'copy']),(m,'reset_copy',forbidden),(m.suite_hold,'limit_bound',lambda:600)]:st.enter_context(patch.object(target,name,value))
+ def run(copy,rev,job,window):
+  calls.append(job.key);records=[]
+  for tid in job.ids:
+   r=rows(tid,m.FAILED);r[1]['timeout']=True;records+=r
+  return dict(status=m.JOB_DONE,records=records,tests={t:m.TIMEOUT for t in job.ids})
+ st.enter_context(patch.object(m,'run_job',run))
+ for _ in range(3):
+  x=obj(root/'out');x.execute([A,B,C],1,m.SCOPE_OTHERS,'s1',1,{t:300 for t in (A,B,C)})
+  assert any(d['status']==m.JOB_STOPPED for d in x.details)
+ assert len(calls)==2
+ print('group stop retained through three invocations OK')
+
+```
+
+Итоговый plank-run ANSWER-12: **17 passed, 40.99 с**, код 0 (сводка раннера 40.15 с). PLAN ready.
