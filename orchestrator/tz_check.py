@@ -82,7 +82,10 @@ def _unique_facts(pairs: list) -> dict:
 
 def feasibility_facts(tz_text: str) -> dict:
     """Разбирает только добровольную строку JSON; ошибку отбрасывает целиком."""
-    lines = tz_text.splitlines()
+    # splitlines также делит по внутристрочным управляющим символам.
+    lines = re.split(r"\r\n|\r|\n", tz_text)
+    if lines[-1] == "":
+        lines.pop()
     marker = "Исполнимость:"
     entries = [line[len(marker):] for line in lines if line.startswith(marker)]
     if not entries:
