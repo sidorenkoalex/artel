@@ -161,8 +161,10 @@ import time
 import traceback
 from collections import namedtuple
 from contextlib import contextmanager, nullcontext
+from contextvars import ContextVar
 from datetime import datetime, timezone
 from pathlib import Path
+from uuid import uuid4
 
 from scripts import guard
 
@@ -310,13 +312,14 @@ class CanaryDriveFailed(Exception):
     диагностика к этому моменту уже сохранена."""
 
     def __init__(self, title: str, expected: bool | None, reason: str,
-                 diag_dir: Path, task_id: str | None = None):
+                 diag_dir: Path, task_id: str | None = None, *, timed_out=False):
         super().__init__(reason)
         self.title = title
         self.expected = expected
         self.reason = reason
         self.diag_dir = diag_dir
         self.task_id = task_id
+        self.timed_out = timed_out
 
 # Origin эфемерного клона (требование 2, AC-2) — заглушка ЯВНО, не то,
 # что `git clone` подставил бы сам (локальный путь до `config.ROOT`,
@@ -1092,14 +1095,199 @@ def _pult_home_login_confirmed(role: str, pult_role_home: Path,
         codex_provider.set_codex_home_override(saved_override)
 
 
+def _cleanup_identity(value) -> bool:
+    if not isinstance(value, dict):
+        return False
+    if not all(isinstance(value.get(key), str) and value[key]
+               for key in ("run_id", "clone", "origin")):
+        return False
+    return all(os.path.isabs(value[key])
+               and not value[key].startswith("//")
+               and os.path.normpath(value[key]) == value[key]
+               for key in ("clone", "origin"))
+
+
+def cleanup_decision(run, confirmation) -> dict:
+    """Окончательное разрешение относится только к своему запуску и паре."""
+    denied = {"remove": False, "reason": "unconfirmed"}
+    if (not _cleanup_identity(run)
+            or run.get("process_state") not in ("not_started", "started", "unknown")):
+        return denied
+    if run["process_state"] == "not_started":
+        return {"remove": True, "reason": "not_started"}
+    if (not _cleanup_identity(confirmation)
+            or confirmation.get("source_run_id") != run["run_id"]
+            or any(confirmation[key] != run[key]
+                   for key in ("run_id", "clone", "origin"))
+            or confirmation.get("final") is not True
+            or confirmation.get("role_state") not in ("never_started", "stopped")):
+        return denied
+    return {"remove": True, "reason": "confirmed"}
+
+
+_CLEANUP_RUN = ContextVar("canary_cleanup_run", default=None)
+_CLEANUP_SPAWN = ContextVar("canary_cleanup_spawn", default=None)
+
+
+def _cleanup_registration_path(candidate: Path) -> Path:
+    # Слот адресуется без обхода реестра и вне дерева кандидата. Все Пульты,
+    # убирающие этот временный корень, видят одну и ту же регистрацию.
+    candidate = candidate.resolve()
+    return candidate.with_name(".artel-cleanup-" + candidate.name + ".json")
+
+
+def _cleanup_json_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate cleanup field")
+        result[key] = value
+    return result
+
+
+def _cleanup_spawn_audit(event, args):
+    # subprocess сообщает событие ДО системного создания. Исключение после
+    # него уже не доказывает отсутствие ребёнка, даже если proc не возвращён.
+    attempt = _CLEANUP_SPAWN.get()
+    if event == "subprocess.Popen" and attempt is not None:
+        env = args[3]
+        if isinstance(env, dict) and env.get("ARTEL_CANARY_RUN_ID") == attempt.run["run_id"]:
+            attempt.run["process_state"] = "unknown"
+
+
+sys.addaudithook(_cleanup_spawn_audit)
+
+
+class _CleanupRun:
+    """Pipe принадлежит попытке; реестр вне клона переживает смерть владельца."""
+
+    def __init__(self, clone: Path, origin: Path, outer_root: Path):
+        self.run = {"run_id": uuid4().hex, "clone": str(clone.resolve()),
+                    "origin": str(origin.resolve()), "process_state": "not_started"}
+        self.record = (outer_root / ".artel" / "canary-cleanup" /
+                       (self.run["run_id"] + ".json"))
+        self.confirmation = None
+        self._registrations = {}
+
+    def _register(self, path: Path, encoded: str):
+        try:
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            if path.read_text(encoding="utf-8") != encoded:
+                raise ValueError(f"cleanup registration already exists: {path}")
+        else:
+            with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                identity = os.fstat(stream.fileno())
+                self._registrations[path] = (identity.st_dev, identity.st_ino,
+                                              encoded)
+                stream.write(encoded)
+
+    def _release_registration(self, path: Path):
+        owned = self._registrations.get(path)
+        if owned is None:
+            return
+        try:
+            current = path.lstat()
+            # Существовавший до retain или заменённый файл нам не принадлежит.
+            # Даже тот же inode с чужим содержимым нельзя снимать.
+            if ((current.st_dev, current.st_ino) == owned[:2]
+                    and path.read_text(encoding="utf-8") == owned[2]):
+                path.unlink()
+        except (OSError, UnicodeError):
+            # Ошибка проверки оставляет резерв, не разрешает unlink вслепую.
+            pass
+
+    def retain(self):
+        # Запись предшествует возможному созданию: смерть владельца даже
+        # внутри Popen оставляет doctor консервативную защиту обоих адресов.
+        identity = {key: self.run[key] for key in ("run_id", "clone", "origin")}
+        data = {"registered_run": identity,
+                "retained_pair": {**identity, "unconfirmed": True}}
+        encoded = json.dumps(data, ensure_ascii=False)
+        self.record.parent.mkdir(parents=True, exist_ok=True)
+        self._register(self.record, encoded)
+        # Две внешние адресные регистрации остаются доступны даже при
+        # недоступности каталога диагностического реестра outer_root.
+        # Создание обоих слотов обязательно ДО возможного запуска процесса.
+        for key in ("clone", "origin"):
+            slot = _cleanup_registration_path(Path(self.run[key]))
+            self._register(slot, encoded)
+
+    @contextmanager
+    def channel(self, env):
+        read_fd, write_fd = os.pipe()
+        try:
+            if write_fd <= 2:
+                replacement = fcntl.fcntl(write_fd, fcntl.F_DUPFD_CLOEXEC, 3)
+                os.close(write_fd)
+                write_fd = replacement
+            os.set_blocking(read_fd, False)
+            env.update({"ARTEL_CANARY_CLEANUP_FD": str(write_fd),
+                        "ARTEL_CANARY_RUN_ID": self.run["run_id"],
+                        "ARTEL_CANARY_CLONE": self.run["clone"],
+                        "ARTEL_CANARY_ORIGIN": self.run["origin"]})
+            self.retain()
+            try:
+                yield {"pass_fds": (write_fd,)}
+            finally:
+                self.confirmation = self.receive(read_fd)
+        finally:
+            os.close(write_fd)
+            os.close(read_fd)
+
+    def receive(self, read_fd):
+        # Не ждём EOF: старый ведущий либо его потомок может держать pipe.
+        # Один ограниченный JSON с LF; неполное/противоречивое сообщение
+        # остаётся неизвестностью, а не разрешением по части полей.
+        data = bytearray()
+        try:
+            while len(data) <= 4096:
+                chunk = os.read(read_fd, 4097 - len(data))
+                if not chunk:
+                    break
+                data.extend(chunk)
+        except BlockingIOError:
+            pass
+        if len(data) > 4096 or not data.endswith(b"\n"):
+            return None
+        try:
+            message = json.loads(data.decode("utf-8"),
+                                 object_pairs_hook=_cleanup_json_object)
+        except (ValueError, UnicodeError):
+            return None
+        if (not isinstance(message, dict)
+                or message.get("source_run_id") != self.run["run_id"]):
+            return None
+        # Источник назначает принимающий конец, декларация его не выбирает.
+        return {**message, "source_run_id": self.run["run_id"]}
+
+    def cleanup(self):
+        decision = cleanup_decision(self.run, self.confirmation)
+        if decision["remove"]:
+            for key in ("clone", "origin"):
+                shutil.rmtree(self.run[key], ignore_errors=True)
+                # Не теряем адресную регистрацию, если rmtree не смог убрать
+                # каталог: ignore_errors не является свидетельством удаления.
+                if not os.path.lexists(self.run[key]):
+                    self._release_registration(
+                        _cleanup_registration_path(Path(self.run[key])))
+            if not any(os.path.lexists(self.run[key]) for key in ("clone", "origin")):
+                self._release_registration(self.record)
+        else:
+            print(f"[canary] безопасная уборка неизвестна (unconfirmed); "
+                  f"удаление запрещено: {self.run['clone']}; {self.run['origin']}; "
+                  f"сведения: {self.record}")
+
+
 @contextmanager
 def _ephemeral_clone(target_sha: str | None = None,
                     local_layer_text: str | None = None,
                     codex_auth: CodexCloneAuth | None = None):
     """Заводит эфемерный клон пульта на время блока: собственный рабочий
     каталог, собственная БД состояния, собственный origin-заглушка
-    (требование 2, AC-2) — и убирает его по выходу из блока, включая
-    исключение (требование 4, AC-4). Патчит МОДУЛЬНЫЕ атрибуты
+    (требование 2, AC-2). При выходе, включая исключение, удаление пары
+    требует доказанной безопасности; неизвестность сохраняет оба адреса.
+    Патчит МОДУЛЬНЫЕ атрибуты
     `config.py`, через которые весь FSM-код читает пути пульта — не сам
     код FSM (см. модульный докстринг).
 
@@ -1185,6 +1373,8 @@ def _ephemeral_clone(target_sha: str | None = None,
     saved = {attr: getattr(config, attr) for attr in _CLONE_CONFIG_ATTRS}
     saved_codex_home = codex_provider.codex_home_override()
     saved_skip_full_suite = config.CANARY_SKIP_FULL_SUITE
+    cleanup_run = _CleanupRun(dest, origin_dir, outer_root)
+    cleanup_token = _CLEANUP_RUN.set(cleanup_run)
     config.CANARY_SKIP_FULL_SUITE = True
     try:
         clone = _clone_into_owned(["git", "clone", "-q"], outer_root, dest)
@@ -1241,21 +1431,23 @@ def _ephemeral_clone(target_sha: str | None = None,
                              f"восстановлен: {codex_auth.profile}: {exc}")
         yield dest
     finally:
-        # suite-run создаёт собственную сессию и не входит в группу ведения.
-        # Его pid сохраняется в хозяйстве именно этого клона.
-        for run_path in (dest / ".artel" / "logs" / "suite-run").glob("*/run.json"):
-            try:
-                pid = int(json.loads(run_path.read_text(encoding="utf-8"))["pid"])
-            except (OSError, ValueError, KeyError, TypeError):
-                continue
-            if pid > 0:
-                liveness.terminate_process_group(pid)
-        config.CANARY_SKIP_FULL_SUITE = saved_skip_full_suite
-        codex_provider.set_codex_home_override(saved_codex_home)
-        for attr, value in saved.items():
-            setattr(config, attr, value)
-        shutil.rmtree(dest, ignore_errors=True)
-        shutil.rmtree(origin_dir, ignore_errors=True)
+        try:
+            # suite-run имеет отдельную сессию; её снятие не доказывает
+            # остановку роли и не даёт разрешения удалить пару.
+            for run_path in (dest / ".artel" / "logs" / "suite-run").glob("*/run.json"):
+                try:
+                    pid = int(json.loads(run_path.read_text(encoding="utf-8"))["pid"])
+                except (OSError, ValueError, KeyError, TypeError):
+                    continue
+                if pid > 0:
+                    liveness.terminate_process_group(pid)
+        finally:
+            config.CANARY_SKIP_FULL_SUITE = saved_skip_full_suite
+            codex_provider.set_codex_home_override(saved_codex_home)
+            for attr, value in saved.items():
+                setattr(config, attr, value)
+            _CLEANUP_RUN.reset(cleanup_token)
+            cleanup_run.cleanup()
 
 
 # Каталог клонирования внутри временного каталога канарейки: `git clone`
@@ -2246,8 +2438,8 @@ def _run_task_in_ephemeral_clone(
     не `green`, диагностика сохраняется, базовая линия не трогается.
 
     Сбой процесса клона (требование 7) — `CanaryDriveFailed` после
-    сохранения его вывода в каталог диагностики, изнутри блока клона: клон
-    и origin-заглушку убирает тот же `finally`, что и всегда. Коммит без
+    сохранения его вывода в каталог диагностики, изнутри блока клона:
+    `finally` отдельно решает, безопасно ли удалять клон и origin. Коммит без
     входа `CANARY_DRIVE_ENTRY` (требование 6) — именованный отказ до
     заведения задачи.
 
@@ -2305,7 +2497,8 @@ def _run_task_in_ephemeral_clone(
             diag_dir = _save_drive_failure(outer_root, run_stamp,
                                            task_id or title, log_text,
                                            problem)
-            raise CanaryDriveFailed(title, expected, problem, diag_dir, task_id)
+            raise CanaryDriveFailed(title, expected, problem, diag_dir, task_id,
+                                    timed_out=returncode is None)
 
         task_id = result["task_id"]
         steps = result["steps"]
@@ -2372,15 +2565,34 @@ class _SignalDeferral:
             signal.raise_signal(signum)
 
 
+def _wait_for_drive(proc, timeout: float):
+    """Доставляет сигнал вне wait, где тот уже освободил свои блокировки."""
+    deadline = time.monotonic() + timeout
+    while True:
+        deferral = _SignalDeferral()
+        try:
+            # Исключение из обработчика может попасть между захватом
+            # блокировки Popen и его try/finally. Короткий wait ограничивает
+            # отсрочку сигнала, а единый deadline — всё ожидание ведущего.
+            remaining = max(0.0, deadline - time.monotonic())
+            try:
+                return proc.wait(timeout=min(0.1, remaining))
+            except subprocess.TimeoutExpired:
+                if time.monotonic() >= deadline:
+                    raise
+        finally:
+            deferral.release()
+
+
 def _drive_in_clone(dest: Path, template_path: Path) -> tuple:
     """Запускает процесс ведения из клона `dest` и ждёт его не дольше
     `CANARY_DRIVE_TIMEOUT_SEC` (SPEC 01M3PKSWPETC49WFTFZ69GH3F2, требования
     1, 7). Возвращает `(код выхода | None, вывод процесса, путь файла
     результата)`; `None` — процесс снят по времени.
 
-    Своя группа процессов (`start_new_session`): шаги ролей — потомки
-    процесса клона, и по таймауту снимается вся группа, а не один родитель,
-    оставивший бы агентов работать на удалённый клон. Интерпретатор —
+    Своя группа процессов (`start_new_session`) снимается по таймауту.
+    Отдельные сессии ролей в неё не входят: отсутствие подтверждения об
+    их остановке запрещает последующее удаление пары. Интерпретатор —
     интерпретатор пульта (`sys.executable`), venv — значение процесса пульта
     внутри блока клона. Адрес отдельного `CODEX_HOME` передаётся процессу
     клона явно, только когда выбран набор с Codex.
@@ -2404,25 +2616,34 @@ def _drive_in_clone(dest: Path, template_path: Path) -> tuple:
     env = {**os.environ, "PYTHONUNBUFFERED": "1",
            config.CANARY_SKIP_FULL_SUITE_ENV:
                "1" if config.CANARY_SKIP_FULL_SUITE else "0"}
-    with open(log_path, "w", encoding="utf-8") as log:
+    cleanup_run = _CLEANUP_RUN.get()
+    if cleanup_run is not None and cleanup_run.run["clone"] != str(dest.resolve()):
+        cleanup_run = None
+    channel = cleanup_run.channel(env) if cleanup_run is not None else nullcontext({})
+    with open(log_path, "w", encoding="utf-8") as log, channel as launch_options:
         # Сигнал между созданием процесса и `proc =` ушёл бы наверх мимо
         # снятия группы ниже, оставив ведение сиротой удалённого клона
         # (SPEC 01M583RM59DHDRDH877AERAVMD): он откладывается до места, где
         # группа уже известна.
         deferral = _SignalDeferral()
+        spawn_token = _CLEANUP_SPAWN.set(cleanup_run)
         try:
             proc = subprocess.Popen(argv, cwd=dest, stdin=subprocess.DEVNULL,
                                     stdout=log, stderr=subprocess.STDOUT,
-                                    env=env, start_new_session=True)
+                                    env=env, start_new_session=True, **launch_options)
+            if cleanup_run is not None:
+                cleanup_run.run["process_state"] = "started"
         except OSError as exc:
             deferral.release()
             return 127, f"canary: процесс клона не запущен: {exc}\n", result_path
         except BaseException:
             deferral.release()
             raise
+        finally:
+            _CLEANUP_SPAWN.reset(spawn_token)
         try:
             deferral.release()
-            returncode = proc.wait(timeout=CANARY_DRIVE_TIMEOUT_SEC)
+            returncode = _wait_for_drive(proc, CANARY_DRIVE_TIMEOUT_SEC)
         except subprocess.TimeoutExpired:
             liveness.terminate_process_group(proc.pid)
             proc.wait()
@@ -2705,6 +2926,8 @@ def _run_one_task(template_path: Path, run_stamp: str, ratio: float,
             plan.layer_text, **phase_one_extra)
     except CanaryDriveFailed as failure:
         _report_drive_failure(failure, run_stamp, plan)
+        if failure.timed_out:
+            raise SystemExit(1)
         return
 
     print(f"[canary] {task_id} заведена из {template_path.name}")
