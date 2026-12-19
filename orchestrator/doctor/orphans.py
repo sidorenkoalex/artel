@@ -10,7 +10,7 @@ import os
 import re
 import tempfile
 
-from orchestrator import doctor, fsm
+from orchestrator import canary, doctor, fsm
 
 
 # --- сироты (требование 8) ----------------------------------------------
@@ -142,7 +142,34 @@ def _temp_owner_alive(path: Path, cleanup: bool = True) -> bool:
     return False
 
 
-def _orphan_temp_dirs() -> list[Path]:
+def cleanup_protected(candidate, registered_run, retained_pair) -> bool:
+    """Адресная защита своей зарегистрированной неподтверждённой пары."""
+    return (isinstance(candidate, str)
+            and canary._cleanup_identity(registered_run)
+            and canary._cleanup_identity(retained_pair)
+            and retained_pair.get("unconfirmed") is True
+            and all(registered_run[key] == retained_pair[key]
+                    for key in ("run_id", "clone", "origin"))
+            and candidate in (registered_run["clone"], registered_run["origin"]))
+
+
+def _retained_cleanup_pair(path: Path) -> bool:
+    # Источник — собственный реестр внешнего пульта. Маркеры внутри
+    # кандидата никогда не становятся регистрацией запуска.
+    registry = doctor.config.ROOT / ".artel" / "canary-cleanup"
+    for entry in registry.glob("*.json"):
+        try:
+            record = json.loads(entry.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(record, dict) and cleanup_protected(
+                str(path.resolve()), record.get("registered_run"),
+                record.get("retained_pair")):
+            return True
+    return False
+
+
+def orphan_temp_dirs() -> list[Path]:
     root = Path(tempfile.gettempdir())
     try:
         entries = sorted(root.iterdir())
@@ -152,7 +179,12 @@ def _orphan_temp_dirs() -> list[Path]:
             if entry.is_dir() and not entry.is_symlink()
             and entry.name.startswith(("artel-canary-", "artel-suite-base-",
                                        *GATE_TEMP_PREFIXES))
-            and not _temp_owner_alive(entry)]
+            and not _temp_owner_alive(entry)
+            and not _retained_cleanup_pair(entry)]
+
+
+def _orphan_temp_dirs() -> list[Path]:
+    return orphan_temp_dirs()
 
 
 def _warn_unrecognized_suite_bases() -> None:
@@ -187,7 +219,7 @@ def _fix_orphan_temp_dirs() -> None:
     gate_removed = False
     for entry in entries:
         # Повторная проверка сужает окно между наблюдением и удалением.
-        if not _temp_owner_alive(entry):
+        if not _temp_owner_alive(entry) and not _retained_cleanup_pair(entry):
             doctor.shutil.rmtree(entry, ignore_errors=True)
             print(f"  [FIX] временный каталог-сирота удалён: {entry}")
             gate_removed |= entry.name.startswith(GATE_TEMP_PREFIXES)

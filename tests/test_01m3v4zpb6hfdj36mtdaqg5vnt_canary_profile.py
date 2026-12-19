@@ -95,7 +95,14 @@ class CanaryProfileTest(RealGitSandbox):
             if self.raise_at_step:
                 raise RuntimeError("fixture: запуск клона оборван")
             self.fake_step(words)
-            return real_popen([sys.executable, "-c", "pass"], *args, **kwargs)
+            script = (
+                "import json, os\n"
+                "message = {key: os.environ['ARTEL_CANARY_' + name] for key, name in\n"
+                "           [('run_id', 'RUN_ID'), ('clone', 'CLONE'), ('origin', 'ORIGIN')]}\n"
+                "message.update(source_run_id=message['run_id'], final=True, role_state='never_started')\n"
+                "os.write(int(os.environ['ARTEL_CANARY_CLEANUP_FD']), (json.dumps(message) + '\\n').encode())\n"
+                "os.close(int(os.environ['ARTEL_CANARY_CLEANUP_FD']))\n")
+            return real_popen([sys.executable, "-c", script], *args, **kwargs)
 
         self.patch(subprocess, "Popen", launch)
 
