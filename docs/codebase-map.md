@@ -1,5 +1,5 @@
 ---
-built_at_sha: 575ae22133d0bf7a1130d223d7e8a54e7ccefc22
+built_at_sha: ee258b7018f779e466e1a0b38459f2ddbc114f89
 ---
 
 # Codebase-map пульта
@@ -370,7 +370,7 @@ built_at_sha: 575ae22133d0bf7a1130d223d7e8a54e7ccefc22
 
 **Импортирует:** `orchestrator/config.py`, `orchestrator/spend.py`
 
-**Импортируется:** `orchestrator/acceptance.py`, `orchestrator/advance_gates/acceptance.py`, `orchestrator/auto.py`, `orchestrator/pause.py`, `orchestrator/plank_run.py`, `orchestrator/report.py`, `orchestrator/runner.py`, `orchestrator/watch.py`, `tests/test_01m48wr0hkzw8kjcbwdztfc4zy_retry_pause.py`, `tests/test_01m4nz5w9ztkgtw7dgzqgmp2gp_test_author_report.py`, `tests/test_01m4rzb9287pxz4y7zjg7hdr6y_short_log_path.py`, `tests/test_01m5enwtdd8np9smpfx3jn08j9_vitest_summary.py`, `tests/test_01m5enwtdd8np9smpfx3jn08j9_watch_report.py`, `tests/test_01m5s6m2mzv68qh9qhwy0xp0ya_vitest4.py`, `tests/test_01m5tbcy7wtn121s136xp2c6sr_epic_alert.py`, `tests/test_01m6tr3q3sqss1znga4t7v39rw_role_requests.py`, `tests/test_acceptance_tests_flow.py`, `tests/test_agent_failure.py`, `tests/test_agent_failure_cli_isolation.py`, `tests/test_agent_log.py`, `tests/test_auto_cycle.py`, `tests/test_docs_dir_layout.py`, `tests/test_fsm_map_conflict_autoresolve.py`, `tests/test_kill_cleanup.py`, `tests/test_observation_acceptance_return.py`, `tests/test_pause_now.py`, `tests/test_providers_codex.py`, `tests/test_pytest_summary_pump.py`, `tests/test_report.py`, `tests/test_step_cost.py`, `tests/test_vitest_summary_pump.py`
+**Импортируется:** `orchestrator/acceptance.py`, `orchestrator/advance_gates/acceptance.py`, `orchestrator/auto.py`, `orchestrator/pause.py`, `orchestrator/plank_run.py`, `orchestrator/report.py`, `orchestrator/runner.py`, `orchestrator/watch.py`, `tests/test_01m48wr0hkzw8kjcbwdztfc4zy_retry_pause.py`, `tests/test_01m4nz5w9ztkgtw7dgzqgmp2gp_test_author_report.py`, `tests/test_01m4rzb9287pxz4y7zjg7hdr6y_short_log_path.py`, `tests/test_01m5enwtdd8np9smpfx3jn08j9_vitest_summary.py`, `tests/test_01m5enwtdd8np9smpfx3jn08j9_watch_report.py`, `tests/test_01m5s6m2mzv68qh9qhwy0xp0ya_vitest4.py`, `tests/test_01m5tbcy7wtn121s136xp2c6sr_epic_alert.py`, `tests/test_01m6tr3q3sqss1znga4t7v39rw_role_requests.py`, `tests/test_acceptance_tests_flow.py`, `tests/test_agent_failure.py`, `tests/test_agent_failure_cli_isolation.py`, `tests/test_agent_log.py`, `tests/test_auto_cycle.py`, `tests/test_docs_dir_layout.py`, `tests/test_fsm_map_conflict_autoresolve.py`, `tests/test_kill_cleanup.py`, `tests/test_observation_acceptance_return.py`, `tests/test_pause_now.py`, `tests/test_providers_codex.py`, `tests/test_providers_codex_diagnostics.py`, `tests/test_pytest_summary_pump.py`, `tests/test_report.py`, `tests/test_step_cost.py`, `tests/test_vitest_summary_pump.py`
 
 ## orchestrator/alerts.py
 
@@ -1437,7 +1437,7 @@ built_at_sha: 575ae22133d0bf7a1130d223d7e8a54e7ccefc22
 
 **Импортирует:** `orchestrator/alerts.py`, `orchestrator/config.py`, `orchestrator/store.py`
 
-**Импортируется:** `orchestrator/alerts.py`, `orchestrator/models.py`, `orchestrator/runner.py`, `tests/test_01m484rnv3qbdy3b0m16j916zp_wave_breaker_projects.py`, `tests/test_01m48wr0hkzw8kjcbwdztfc4zy_retry_pause.py`, `tests/test_alerts_wave_breaker.py`, `tests/test_failure_classification.py`, `tests/test_providers.py`, `tests/test_providers_codex.py`, `tests/test_runner_model_preflight.py`
+**Импортируется:** `orchestrator/alerts.py`, `orchestrator/models.py`, `orchestrator/runner.py`, `tests/test_01m484rnv3qbdy3b0m16j916zp_wave_breaker_projects.py`, `tests/test_01m48wr0hkzw8kjcbwdztfc4zy_retry_pause.py`, `tests/test_alerts_wave_breaker.py`, `tests/test_failure_classification.py`, `tests/test_providers.py`, `tests/test_providers_codex.py`, `tests/test_providers_codex_diagnostics.py`, `tests/test_runner_model_preflight.py`
 
 ## orchestrator/fixation.py
 
@@ -2254,11 +2254,12 @@ built_at_sha: 575ae22133d0bf7a1130d223d7e8a54e7ccefc22
 
 **Публичные функции:**
 - `codex_home_override`
+- `error_diagnostic`
 - `set_codex_home_override`
 
 **Импортирует:** `orchestrator/config.py`, `orchestrator/models.py`, `orchestrator/providers/base.py`, `orchestrator/runner.py`, `orchestrator/stack.py`, `orchestrator/suite_lock.py`
 
-**Импортируется:** `orchestrator/canary.py`, `orchestrator/canary_drive.py`, `orchestrator/doctor/__init__.py`, `orchestrator/explore_metric.py`, `orchestrator/providers/__init__.py`, `tests/test_01m4rzayh3swjw4wfbw4qw15fp_summarize.py`, `tests/test_01m4rzb9287pxz4y7zjg7hdr6y_short_log_path.py`, `tests/test_canary_codex_clone_auth.py`, `tests/test_canary_drive.py`, `tests/test_canary_profile_safety.py`, `tests/test_codex_login_shell_path.py`, `tests/test_doctor_agent_roles.py`, `tests/test_providers_codex.py`, `tests/test_stack_codex_section.py`
+**Импортируется:** `orchestrator/canary.py`, `orchestrator/canary_drive.py`, `orchestrator/doctor/__init__.py`, `orchestrator/explore_metric.py`, `orchestrator/providers/__init__.py`, `tests/test_01m4rzayh3swjw4wfbw4qw15fp_summarize.py`, `tests/test_01m4rzb9287pxz4y7zjg7hdr6y_short_log_path.py`, `tests/test_canary_codex_clone_auth.py`, `tests/test_canary_drive.py`, `tests/test_canary_profile_safety.py`, `tests/test_codex_login_shell_path.py`, `tests/test_doctor_agent_roles.py`, `tests/test_providers_codex.py`, `tests/test_providers_codex_diagnostics.py`, `tests/test_stack_codex_section.py`
 
 ## orchestrator/prune.py
 
@@ -17172,6 +17173,22 @@ built_at_sha: 575ae22133d0bf7a1130d223d7e8a54e7ccefc22
 **Импортирует:** `orchestrator/agent_log.py`, `orchestrator/catalog.py`, `orchestrator/config.py`, `orchestrator/failure_classification.py`, `orchestrator/keychain.py`, `orchestrator/models.py`, `orchestrator/providers/codex.py`, `orchestrator/runner.py`, `orchestrator/spend.py`, `orchestrator/stack.py`, `orchestrator/store.py`, `tests/sandbox.py`
 
 **Импортируется:** `tests/test_doctor_agent_roles.py`
+
+## tests/test_providers_codex_diagnostics.py
+
+**Назначение:** Закрытый словарь диагностики Codex и его нейтральная доставка потребителю.
+
+**Публичные функции:**
+- `marked_event`
+- `test_ac1_closed_categories_and_original_ascii_boundaries`
+- `test_ac2_only_the_designated_string_field_is_read`
+- `test_ac3_arbitrary_payload_never_reaches_diagnostics`
+- `test_ac4_stream_preserves_exact_order_in_console_file_and_sink`
+- `test_ac5_diagnostic_is_semantically_neutral_through_output_pump`
+
+**Импортирует:** `orchestrator/agent_log.py`, `orchestrator/failure_classification.py`, `orchestrator/providers/codex.py`
+
+**Импортируется:** —
 
 ## tests/test_prune.py
 
