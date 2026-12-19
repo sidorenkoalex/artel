@@ -363,6 +363,40 @@ def set_codex_home_override(path):
     return previous
 
 
+def error_diagnostic(event):
+    """Безопасная диагностика верхнеуровневой ошибки без семантики отказа."""
+    kind = event.get("type")
+    if not isinstance(kind, str):
+        return ""
+    if kind == "error":
+        message = event.get("message")
+    elif kind == "turn.failed":
+        error = event.get("error")
+        message = error.get("message") if isinstance(error, dict) else None
+    else:
+        return ""
+
+    category = "причина неизвестна"
+    if isinstance(message, str):
+        lowered = message.lower()
+        # Границы чисел относятся к исходному ASCII-тексту: lower() и
+        # IGNORECASE превратили бы знак кельвина в букву класса [A-Za-z].
+        if ("you've hit your usage limit" in lowered or
+                "usage limit reached" in lowered):
+            category = "квота исчерпана"
+        elif ("too many requests" in lowered or
+              re.search(r"(?<![A-Za-z0-9_])429(?![A-Za-z0-9_])", message)):
+            category = "частота ограничена"
+        elif ("unauthorized" in lowered or
+              re.search(r"(?<![A-Za-z0-9_])401(?![A-Za-z0-9_])", message)):
+            category = "вход отклонён"
+        elif any(phrase in lowered for phrase in (
+                "connection reset", "connection lost",
+                "stream disconnected", "connection closed")):
+            category = "соединение прервано"
+    return f"Codex [{kind}]: {category}\n"
+
+
 class CodexProvider(RoleExecutorProvider):
     """OpenAI Codex CLI как исполнитель роли."""
 
@@ -661,7 +695,7 @@ class CodexProvider(RoleExecutorProvider):
     def parse_output_line(self, raw_line):
         """Строка `codex exec --json` -> `StreamEvent` (требование 1).
 
-        Пять видов события образца 0.155.1 разбираются, остальные дают
+        Известные виды событий образца 0.155.1 разбираются, остальные дают
         пустое событие: незнакомое имя — не ошибка и не исключение, иначе
         первая же строка вида, которого не было в образцах (`item.updated`
         живого потока), роняла бы разбор шага либо помечала бы шаг
@@ -683,6 +717,9 @@ class CodexProvider(RoleExecutorProvider):
         if not isinstance(event, dict):
             return self._passthrough(raw_line)
 
+        diagnostic = error_diagnostic(event)
+        if diagnostic:
+            return StreamEvent(diagnostic, None, (), (), None, None)
         kind = event.get("type")
         if kind in SILENT_EVENTS:
             return EMPTY_EVENT
