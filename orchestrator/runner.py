@@ -1771,9 +1771,9 @@ def run_agent_once(conn, task_id: str, role: str, prompt: str,
     (SPEC 01M6KB0FS809DG55K9A20CYKJE, требование 1); `None` — процесс
     агента без предела, как до этой задачи.
     """
-    # Модель, её источник и провайдер — с учётом набора задачи (SPEC
-    # 01M3YCHS4F08VTV6XX10VF92H3, требования 4, 8). `provider is None` —
-    # провайдер роли, как до набора: его разрешают сами фазы ниже.
+    # Разрешённая модель уже несёт провайдера, включая локальный выбор
+    # роли и набор задачи. Повторное чтение настроек ради журнала может
+    # временно деградировать к другому CLI и изменить назначенного исполнителя.
     t = store.get_task(conn, task_id)
     if project is None:
         try:
@@ -1788,7 +1788,7 @@ def run_agent_once(conn, task_id: str, role: str, prompt: str,
     model_id = step.resolution.model if step is not None else None
     source = step.source if step is not None else None
     provider = (providers.get(step.resolution.provider)
-                if step is not None and step.from_set else None)
+                if step is not None else providers.for_role(role))
 
     skip, ctx = _prepare_step(conn, task_id, role, prompt, attempt, model_id,
                               project, source, provider)
@@ -1851,9 +1851,9 @@ def _prepare_step(conn, task_id: str, role: str, prompt: str, attempt: int,
     запуска и записи завершения с теми же сведениями исполнителя.
 
     `source` — источник модели шага (набор задачи, `role_models` либо
-    ярус) для записи старта шага; `provider` — провайдер модели набора,
-    `None` — провайдер роли (SPEC 01M3YCHS4F08VTV6XX10VF92H3, требования
-    4, 8). `project` — проект задачи шага (`_step_project`)."""
+    ярус) для записи старта шага; `provider` — выбранный исполнитель
+    попытки, `None` — провайдер роли. `project` — проект задачи шага
+    (`_step_project`)."""
     numbered = f"попытка {attempt}/{config.AGENT_ATTEMPTS}"
     log_path = agent_log.new_agent_log(task_id, role)
     # Промпт уходит агенту файлом на stdin, а не аргументом командной строки
@@ -1952,7 +1952,7 @@ def _spawn_and_wait(conn, task_id: str, role: str, log_path: Path,
     SKIPPED (промпт не прочитан; claude CLI не найден). Возвращает
     `(skip, ctx)`: `skip` — то, что `run_agent_once` обязан вернуть
     немедленно (`None` при успехе); `ctx` — `(proc, pump, rc, timed_out,
-    killed_group)`. `provider` — провайдер модели набора задачи, `None` —
+    killed_group)`. `provider` — выбранный исполнитель попытки, `None` —
     провайдер роли; `project` — проект задачи шага (`_step_project`)."""
     if provider is None:
         provider = providers.for_role(role)
