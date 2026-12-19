@@ -29,7 +29,9 @@ review`, который сверяет лок с АРТЕФАКТНОЙ ветк
 на HEAD именно этой ветки — ту же, с которой сверяет лок гейт.
 """
 import ast
+import io
 import sys
+import tokenize
 from collections import Counter
 from pathlib import Path
 from typing import NamedTuple
@@ -49,6 +51,122 @@ DEVALUATION_ALERT_SOURCE = "amend_tests.window_threshold"
 # больше WINDOW_THRESHOLD правок в этом окне поднимает алерт.
 WINDOW_SIZE = 5
 WINDOW_THRESHOLD = 1
+
+
+def _comment_markers(source: str) -> list[tuple[int, tuple[str, str]]]:
+    """Все настоящие пометки, включая повторы: словарь скрыл бы конфликт."""
+    result = []
+    for token in tokenize.generate_tokens(io.StringIO(source).readline):
+        if token.type != tokenize.COMMENT or token.start[1] != 0:
+            continue
+        match = guard.AC_MARKER.match(token.string)
+        if match:
+            number, kind, reason = match.groups()
+            result.append((int(number), (kind, (reason or "").strip())))
+    return result
+
+
+def _manual_sources(snapshot: dict) -> list[tuple[str, str]]:
+    sources = (sorted((path, text) for path, text in snapshot["files"].items()
+                      if path.endswith(".py"))
+               + [(f"extra_sources[{i}]", text)
+                  for i, text in enumerate(snapshot["extra_sources"])])
+    # Приёмка читает git-тексты с universal newlines. Сырые байты снимка
+    # остаются для фиксации; допуск проверяется в представлении приёмки.
+    return [(path, text.replace("\r\n", "\n").replace("\r", "\n"))
+            for path, text in sources]
+
+
+def _definition_coverage(sources: list[str]) -> set[int]:
+    """Определения тестов: упоминания в тексте не доказывают сохранение.
+
+    Фрагмент метода общего файла сохраняет отступ: для разбора ему
+    возвращается оболочка класса, без изменения строк внутри литералов.
+    """
+    tested = set()
+    for source in sources:
+        methods = guard.qualified_test_methods(source)
+        if not methods:
+            methods = guard.qualified_test_methods("class _ManualSource:\n" + source)
+        for node in methods.values():
+            tested.update(int(n) for n in guard.TEST_AC.findall(f"def {node.name}("))
+    return tested
+
+
+def preserved_manual_markers(locked, candidate, reference, default_python):
+    """Допуск прежних manual из markers.py без изменения правил приёмки.
+
+    Снимки содержат относительные files и упорядоченные extra_sources.
+    tokenize доказывает подлинность; штатный текстовый разбор независимо
+    проверяет, что предлагаемое дерево всё ещё требует ручной отметки.
+    """
+    if not default_python:
+        return {}, []
+    snapshots = {"locked": locked, "candidate": candidate, "reference": reference}
+    roots = {}
+    comments = {}
+    errors = []
+    for side, snapshot in snapshots.items():
+        roots[side] = []
+        comments[side] = []
+        if snapshot is None:
+            continue
+        for path, source in _manual_sources(snapshot):
+            try:
+                records = _comment_markers(source)
+            except (tokenize.TokenError, SyntaxError) as exc:
+                errors.append(f"{side}/{path}: не разобраны ручные пометки: {exc}")
+                continue
+            comments[side].extend((n, value, path) for n, value in records)
+            if path == "markers.py":
+                roots[side] = records
+    numbers = {n for records in roots.values() for n, (kind, reason) in records
+               if kind == "manual" and reason}
+    if not numbers:
+        return {}, []
+    if errors:
+        return {}, errors
+    tested = {}
+    for side, snapshot in snapshots.items():
+        sources = ([] if snapshot is None else
+                   [text for path, text in snapshot["files"].items()
+                    if path.endswith(".py") and Path(path).name.startswith("test_")]
+                   + snapshot["extra_sources"])
+        tested[side] = _definition_coverage(sources)
+    manual = {}
+    for number in sorted(numbers):
+        problems = []
+        previous = {value for n, value in roots["locked"] if n == number}
+        if len(previous) != 1 or not any(
+                kind == "manual" and reason for kind, reason in previous):
+            problems.append(f"AC-{number}: markers.py — прежнее ручное основание "
+                            "не подтверждено локом")
+        for side, snapshot in snapshots.items():
+            values = {value for n, value, _ in comments[side] if n == number}
+            if len(values) > 1:
+                paths = sorted({path for n, _, path in comments[side] if n == number})
+                problems.append(f"AC-{number}: конфликт пометок {side}: {', '.join(paths)}")
+            present = {value for n, value in roots[side] if n == number}
+            if snapshot is None or present != previous:
+                problems.append(f"AC-{number}: {side}/markers.py — ручное основание "
+                                "изменено, удалено или не прочитано")
+        if number in tested["locked"] and number not in tested["candidate"]:
+            problems.append(f"AC-{number}: markers.py — утрата прежнего тестового покрытия")
+        if candidate is not None:
+            effective = {}
+            origins = {}
+            for path, source in _manual_sources(candidate):
+                _, markers = guard.scan_ac_content([source])
+                effective.update(markers)
+                origins.update({n: path for n in markers})
+            if effective.get(number, (None, ""))[0] != "manual":
+                problems.append(f"AC-{number}: {origins.get(number, 'markers.py')} — "
+                                "утрата обязательной ручной проверки")
+        if problems:
+            errors.extend(problems)
+        else:
+            manual[number] = next(iter(previous))
+    return manual, errors
 
 
 def cmd_amend_tests(task_id: str, reason: str | None,
@@ -130,13 +248,11 @@ def _materialize_tests_if_missing(task_id: str, tdir: Path) -> None:
     tests_dir = tdir / "acceptance_tests"
     if tests_dir.is_dir():
         return
-    prefix = f"tasks/{task_id}/acceptance_tests/"
-    for rel, text in artifact_branch.read_tree(task_id).items():
-        if not rel.startswith(prefix):
-            continue
+    snapshot = _artifact_tests_snapshot(task_id, f"tasks/{task_id}/acceptance_tests")
+    for rel, data in snapshot.items():
         dest = tdir / rel[len(f"tasks/{task_id}/"):]
         dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_text(text, encoding="utf-8")
+        dest.write_bytes(data)
 
 
 def _materialize_spec_if_missing(task_id: str, tdir: Path) -> Path | None:
@@ -459,15 +575,26 @@ def _tests_snapshot(wt_path: Path, rel_tests_dir: str) -> dict[str, bytes] | Non
 
 
 def _artifact_tests_snapshot(task_id: str, rel_tests_dir: str) -> dict[str, bytes]:
-    """{путь: байты} текущего содержимого `rel_tests_dir` на артефактной
-    ветке — baseline для сверки AC-2 (UTF-8: `acceptance_tests/` всегда
-    текстовый python-код, тот же приём, что `artifact_branch.read_tree`
-    уже применяет для чтения)."""
+    """Исходные байты для выкладки и сверки правки: текстовое чтение
+    нормализует CRLF/CR и не годится ни для записи, ни для сравнения.
+    Весь снимок читается до выкладки, по одной зафиксированной голове."""
+    head = artifact_branch.ref_head(task_id)
+    paths = artifact_branch.ls_tree(task_id, head, rel_tests_dir) if head else None
+    if paths is None:
+        sys.exit(f"[{task_id}] amend-tests: отказ — не прочитан снимок "
+                 f"{rel_tests_dir}/ ссылки документов")
+    repo = artifact_branch.task_repo(task_id)
     prefix = f"{rel_tests_dir}/"
-    return {rel: text.encode("utf-8")
-           for rel, text in artifact_branch.read_tree(task_id).items()
-           if rel.startswith(prefix)
-           and not _is_plank_helper(rel, rel_tests_dir)}
+    files = {}
+    for rel in paths:
+        if not rel.startswith(prefix) or _is_plank_helper(rel, rel_tests_dir):
+            continue
+        data = acceptance_gates.blob_bytes(head, rel, repo=repo)
+        if data is None:
+            sys.exit(f"[{task_id}] amend-tests: отказ — не прочитаны байты {rel} "
+                     "из ссылки документов")
+        files[rel] = data
+    return files
 
 
 def _is_plank_helper(rel: str, rel_tests_dir: str) -> bool:
@@ -1022,6 +1149,119 @@ def _text_with_digest(code_head: str, rel: str, digest: str,
     return None
 
 
+def _locked_manual_sources(task_id: str, t, manifest, functions) -> list[str] | None:
+    """Прежнее покрытие — только тексты, сверенные с суммами старого лока."""
+    if manifest is None:
+        return None
+    repo = workspace.task_repo(task_id)
+    sources = {}
+    for path, digest in manifest.items():
+        source = _text_with_digest(t["branch"], path, digest, repo)
+        if source is None:
+            return None
+        sources[path] = source
+    by_path = {}
+    for ident, digest in (functions or {}).items():
+        if _ident_path(ident) not in manifest:
+            by_path.setdefault(_ident_path(ident), {})[ident] = digest
+    for path, wanted in by_path.items():
+        history = gitcmd.in_repo(repo, "log", "--format=%H", t["branch"], "--", path)
+        if history is None or history.returncode:
+            return None
+        remaining = dict(wanted)
+        for sha in history.stdout.split():
+            data = acceptance_gates.blob_bytes(sha, path, repo)
+            if data is None:
+                continue
+            found, _ = guard.long_lived_function_digests(path, data)
+            if found is None:
+                continue
+            source = data.decode("utf-8")
+            for ident, digest in list(remaining.items()):
+                if (found or {}).get(ident) == digest:
+                    text = guard.qualified_function_text(source, ident)
+                    if text is None:
+                        return None
+                    sources[ident] = text
+                    del remaining[ident]
+            if not remaining:
+                break
+        if remaining:
+            return None
+    return [sources[ident] for ident in sorted(sources)]
+
+
+def _manual_snapshot(snapshot, prefix: str, extra_sources):
+    if snapshot is None or extra_sources is None:
+        return None
+    try:
+        files = {path[len(prefix):]: (text.decode("utf-8") if isinstance(text, bytes)
+                                     else text)
+                 for path, text in snapshot.items()
+                 if path.startswith(prefix) and path.endswith(".py")}
+    except UnicodeDecodeError:
+        return None
+    return {"files": files, "extra_sources": extra_sources}
+
+
+def _command_manual_markers(t, task_id: str, candidate, rule, *,
+                            files=None, shared=None, manifest=None, functions=None,
+                            locked=None, reference=None, from_branch=False):
+    """Подтверждение исключения на тех источниках, которые попадут в лок."""
+    if _by_rule(rule):
+        return {}, []
+    rel = f"tasks/{task_id}/acceptance_tests"
+    if locked is None:
+        locked = _branch_tests_snapshot(t["tests_locked_sha"], rel, task_id)
+    if not from_branch:
+        reference = _branch_tests_snapshot(artifact_branch.branch_name(task_id), rel, task_id)
+    prefix = rel + "/"
+    # У задач без markers.py сохраняется прежний путь без чтения истории кода.
+    if not any(snapshot is not None and prefix + "markers.py" in snapshot
+               for snapshot in (locked, candidate, reference)):
+        return {}, []
+    sources = dict(files or {})
+    if shared is not None:
+        for ident, text in shared.nodes.items():
+            source = guard.qualified_function_text(text, ident)
+            if source is None:
+                return {}, [f"{ident}: не прочитан источник ручной проверки markers.py"]
+            sources[ident] = source
+    candidate_extra = [sources[ident] for ident in sorted(sources)]
+    locked_extra = _locked_manual_sources(task_id, t, manifest, functions)
+    if from_branch:
+        reference_extra = candidate_extra
+    else:
+        pairs, _ = acceptance_gates.long_lived_texts(task_id, t, t["target"])
+        reference_extra = None if pairs is None else [text for _, text in pairs]
+    return preserved_manual_markers(
+        _manual_snapshot(locked, prefix, locked_extra),
+        _manual_snapshot(candidate, prefix, candidate_extra),
+        _manual_snapshot(reference, prefix, reference_extra), True)
+
+
+def _worktree_traceability_errors(t, task_id, tdir, disk, extra_sources, rule,
+                                  **context):
+    manual, errors = _command_manual_markers(t, task_id, disk, rule, **context)
+    if not manual:
+        return errors + guard.acceptance_traceability_errors(
+            tdir, list(extra_sources), rule=rule)
+    spec_path = tdir / "SPEC.md"
+    try:
+        text = spec_path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        return errors + [f"{spec_path}: не прочитан: {exc}"]
+    meta = yamlmini.frontmatter(text) or {}
+    tested, markers = guard.scan_acceptance_tests(tdir, rule)
+    extra_tested, extra_markers = guard.scan_ac_content(list(extra_sources), rule)
+    # Причина остаётся данными пометки: повторный разбор её как исходника
+    # мог бы добавить фиктивный тест другого AC из упоминания def.
+    markers = {**manual, **extra_markers, **markers}
+    return (errors + guard.traceability_errors_from_content(
+        text, meta, tested | extra_tested, markers, rule)
+        + guard.scan_indented_ac_markers(tdir, rule))
+
+
 def _deleted_file_text(code_head: str, rel: str, repo: Path) -> str | None:
     """Текст удаляемого файла перечня: с головы кодовой ветки, а если там
     его уже нет — с родителя коммита, который его удалил. `repo` — клон
@@ -1349,8 +1589,9 @@ def _amend_plank_only(conn, t, task_id: str, reason: str, wt_path: Path,
     # коммит 33aeb202: `amend-tests` сдвигал лок мимо этой проверки).
     created_spec = _materialize_spec_if_missing(task_id, tdir)
     try:
-        trace_errors = guard.acceptance_traceability_errors(
-            tdir, shared.trace if shared else (), rule=rule)
+        trace_errors = _worktree_traceability_errors(
+            t, task_id, tdir, disk, shared.trace if shared else (), rule,
+            shared=shared, manifest={}, functions=functions)
     finally:
         if created_spec is not None:
             created_spec.unlink(missing_ok=True)
@@ -1496,9 +1737,10 @@ def _amend_with_long_lived(conn, t, task_id: str, reason: str, wt_path: Path,
 
     created_spec = _materialize_spec_if_missing(task_id, tdir)
     try:
-        trace_errors = guard.acceptance_traceability_errors(
-            tdir, _trace_sources(files, rule) + (shared.trace if shared else []),
-            rule=rule)
+        trace_errors = _worktree_traceability_errors(
+            t, task_id, tdir, disk,
+            _trace_sources(files, rule) + (shared.trace if shared else []), rule,
+            files=files, shared=shared, manifest=manifest, functions=functions)
     finally:
         if created_spec is not None:
             created_spec.unlink(missing_ok=True)
@@ -1650,7 +1892,7 @@ def _branch_tests_snapshot(rev: str, rel_tests_dir: str,
 def _branch_traceability_errors(task_id: str, rev: str,
                                 tests_snapshot: dict[str, str],
                                 extra_sources: list[str] = (),
-                                rule=None) -> list[str] | None:
+                                rule=None, *, manual=None) -> list[str] | None:
     """Ошибки трассируемости AC (SPEC требование 2, AC-3) по SPEC.md и
     `acceptance_tests/` ГОЛОВЫ артефактной ветки — тем же ядром, что
     рабочая копия использует через `guard.acceptance_traceability_errors`
@@ -1684,6 +1926,7 @@ def _branch_traceability_errors(task_id: str, rev: str,
                    if rel.startswith(prefix) and rule.is_test(rel[len(prefix):])]
     tested, markers = guard.scan_ac_content(sources + list(extra_sources),
                                             rule=rule)
+    markers = {**(manual or {}), **markers}
     return guard.traceability_errors_from_content(spec_text, meta, tested,
                                                    markers, rule=rule)
 
@@ -1814,13 +2057,18 @@ def _cmd_amend_tests_from_branch(conn, task_id: str, reason: str | None, *,
     # у worktree-пути AC-1).
     # Функции задачи общих файлов — тот же источник текста, что в форме из
     # рабочей копии (SPEC 01M8RVD3ATST7NS041NSE3WMXF, требование 5).
+    manual, manual_errors = _command_manual_markers(
+        t, task_id, new_snapshot, rule, files=head_files, shared=review,
+        manifest=manifest, functions=functions, locked=old_snapshot,
+        reference=new_snapshot, from_branch=True)
     trace_errors = _branch_traceability_errors(
         task_id, new_sha, new_snapshot,
         _trace_sources(head_files, rule) + (review.trace if review else []),
-        rule)
+        rule, manual=manual)
     if trace_errors is None:
         sys.exit(f"[{task_id}] amend-tests: отказ — git не ответил на "
                  f"tasks/{task_id}/SPEC.md")
+    trace_errors = manual_errors + trace_errors
     if trace_errors:
         _refuse_traceability(conn, task_id, trace_errors)
     plank_files = _test_files(new_snapshot)
