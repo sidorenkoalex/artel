@@ -161,7 +161,7 @@ def test_ac5_old_and_extended_rows_remain_readable(tmp_root, monkeypatch, extend
     conn.close()
 
 
-def test_ac5_existing_compatibility_owners():
+def test_ac5_existing_compatibility_owners(tmp_path):
     """Адресный прогон владельцев прежней регрессии без чтения их исходников.
 
     Зелёный с рождения: сохраняются legacy-API, приёмка, изоляция Claude, учёт и ретро; это разовое исполнение существующих проверок.
@@ -181,7 +181,16 @@ def test_ac5_existing_compatibility_owners():
         "tests/test_acceptance_tests_flow.py::AcceptanceRunTest::test_environment_fingerprint_lands_in_the_green_journal_entry",
     ]
     cmd = [sys.executable, "-m", "pytest", *nodes, "-p", "no:cacheprovider", "-p", "timeout", "-o", "timeout=120", "-q"]
-    proc = subprocess.Popen(cmd, cwd=config.ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+    # Исторические проверки запускают опрос версии через PATH дочернего pytest.
+    for name, version in (("claude", "2.1.283 (Claude Code)"), ("codex", "codex-cli 0.155.1")):
+        tool = tmp_path / name
+        tool.write_text(
+            '#!/bin/sh\n[ "$#" = 1 ] && [ "$1" = --version ] || exit 2\n'
+            f"echo '{version}'\n", encoding="utf-8")
+        tool.chmod(0o700)
+    env = os.environ.copy()
+    env["PATH"] = os.pathsep.join((str(tmp_path), env.get("PATH", os.defpath)))
+    proc = subprocess.Popen(cmd, cwd=config.ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                             text=True, start_new_session=True)
     try:
         output, _ = proc.communicate(timeout=100)
