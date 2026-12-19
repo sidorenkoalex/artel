@@ -1,0 +1,82 @@
+# Рецепт валидации тестов временным стабом; не реализация задачи.
+# Запуск из worktree: python3 <абсолютный путь к этому файлу>
+import hashlib
+import os
+from pathlib import Path
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+
+STUB = r'''import re
+from orchestrator import doctor, lease
+
+
+def warnings(tasks, steps, live_lease_task_ids):
+    result = []
+    for task in tasks:
+        tid = task["id"]
+        if task["target"] not in (None, "artel") or task["state"] != "in_dev" or task["paused"] or tid in live_lease_task_ids:
+            continue
+        active = False
+        starts = []
+        for step in sorted((s for s in steps if s["task_id"] == tid), key=lambda s: int(s["id"])):
+            action = step["action"]
+            if action == "auto остановлен":
+                active = step["detail"] == "in_dev: потолок ожидания зоны исчерпан"
+            elif action in ("auto старт", "цикл оборван") or action.startswith("state -> "):
+                active = False
+            elif action == "agent run started":
+                active = False
+                starts.append(step)
+            elif action in ("agent run finished", "agent run FAILED", "agent run TIMEOUT", "agent run SKIPPED"):
+                starts = [s for s in starts if s["actor"] != step["actor"]]
+            elif action.startswith("шаг оборван смертью сессии ") and step["actor"] == "doctor":
+                address = re.search(r"шаг id=(\d+)\b", step["detail"])
+                if address:
+                    starts = [s for s in starts if s["id"] != int(address.group(1))]
+        if active and not starts:
+            result.append(dict(task_id=tid, status="warn", detail=(
+                f"{tid} (in_dev): auto остановлен — потолок ожидания зоны исчерпан. "
+                "По журналу и арендам на момент проверки продолжение не подтверждено. "
+                "Проверьте занятость зоны и примите решение о возобновлении")))
+    return result
+
+
+def check(conn):
+    tasks = [dict(row) for row in conn.execute("SELECT * FROM tasks")]
+    steps = [dict(row) for row in conn.execute("SELECT * FROM steps")]
+    live = [t["id"] for t in tasks if lease.is_live(conn, t["id"])]
+    return [doctor.Check("idle-after-zone", r["status"], r["detail"]) for r in warnings(tasks, steps, live)]
+'''
+
+root = Path.cwd()
+test_rel = Path("tests/test_doctor_idle_after_zone.py")
+print("test sha256", hashlib.sha256((root / test_rel).read_bytes()).hexdigest(), flush=True)
+print("stub sha256", hashlib.sha256(STUB.encode()).hexdigest(), flush=True)
+with tempfile.TemporaryDirectory(prefix="idle-zone-validation-") as directory:
+    tree = Path(directory)
+    for name in ("orchestrator", "scripts"):
+        shutil.copytree(root / name, tree / name, ignore=shutil.ignore_patterns("__pycache__"))
+    (tree / "tests").mkdir()
+    for name in ("__init__.py", "fixtures.py", test_rel.name):
+        shutil.copy2(root / "tests" / name, tree / "tests" / name)
+    for name in ("conftest.py", "pyproject.toml"):
+        shutil.copy2(root / name, tree / name)
+    (tree / "orchestrator/doctor/idle_after_zone.py").write_text(STUB)
+    cli_path = tree / "orchestrator/doctor/cli.py"
+    source = cli_path.read_text()
+    source = source.replace("    return checks\n", "    from orchestrator.doctor import idle_after_zone\n    checks.extend(idle_after_zone.check(conn))\n    return checks\n", 1)
+    cli_path.write_text(source)
+    command = [sys.executable, "-m", "pytest", str(test_rel), "-p", "no:cacheprovider", "-p", "timeout", "-o", "timeout=120", "--tb=short", "-q"]
+    print("command", command, flush=True)
+    proc = subprocess.Popen(command, cwd=tree, env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}, start_new_session=True)
+    try:
+        result = proc.wait(timeout=120)
+    except subprocess.TimeoutExpired:
+        os.killpg(proc.pid, signal.SIGKILL)
+        proc.wait()
+        raise
+print("temporary copy removed; pytest exit", result, flush=True)
+sys.exit(result)
