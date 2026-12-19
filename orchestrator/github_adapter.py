@@ -82,9 +82,17 @@ def _publication_read(repo, *args) -> str | None:
 
 
 def _publication_destination(repo, entry: dict) -> bool:
-    """get-url раскрывает insteadOf/pushInsteadOf; проверяются ВСЕ адреса."""
+    """URL и команды транспорта должны подтверждать одно назначение."""
     allowed = entry.get("url")
     if not isinstance(allowed, str) or not allowed:
+        return False
+    # get-url не раскрывает команды, способные игнорировать переданный URL.
+    # Полный успешный список отличает отсутствие ключа от ошибки чтения;
+    # значения команд не исполняются и не попадают в диагностику.
+    keys = _publication_read(repo, "config", "--null", "--list", "--name-only")
+    if keys is None or set(keys.split("\0")) & {
+            "remote.origin.uploadpack", "remote.origin.receivepack",
+            "remote.origin.vcs", "core.sshcommand", "core.gitproxy"}:
         return False
     for options in (("--all",), ("--push", "--all")):
         urls = _publication_read(repo, "remote", "get-url", *options, "origin")
