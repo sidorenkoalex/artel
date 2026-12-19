@@ -1784,10 +1784,22 @@ def run_agent_once(conn, task_id: str, role: str, prompt: str,
     step = _resolved_task_model(role, t)
     model_id = step.resolution.model if step is not None else None
     source = step.source if step is not None else None
-    # Набор и role_models уже разрешили исполнителя; повторное чтение
-    # настроек может потерять этот выбор при временном сбое. У яруса
-    # provider относится к модели каталога, а исполнитель назначен роли.
-    if step is not None and (step.from_set or source == models.ROLE_MODELS_KEY):
+    local = getattr(step, "local", None)
+    if step is not None and step.from_set:
+        provider = providers.get(step.resolution.provider)
+    elif local is not None:
+        # У яруса resolution.provider принадлежит модели каталога.
+        # Назначение роли читаем из того же слоя, что разрешил модель.
+        try:
+            name = roles.provider(role, local=local)
+        except roles.RolesError:
+            provider = providers.for_role(role)
+        else:
+            try:
+                provider = providers.get(name)
+            except providers.UnknownProviderError as exc:
+                raise providers.UnknownProviderError(f"{exc}; роль {role}") from None
+    elif step is not None and source == models.ROLE_MODELS_KEY:
         provider = providers.get(step.resolution.provider)
     else:
         provider = providers.for_role(role)
