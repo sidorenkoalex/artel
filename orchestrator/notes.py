@@ -117,6 +117,7 @@ import time
 import tokenize
 import uuid
 from datetime import date
+from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
 from . import (acceptance, config, gitcmd, knowledge_cards, merge_lock,
@@ -1475,8 +1476,36 @@ def _write_doc(work_dir: Path, rel: str, text: str) -> None:
     target.write_bytes(text.encode("utf-8"))
 
 
+@dataclass(frozen=True)
+class _PreparedChange:
+    text: str
+    section: str
+    observation: str | None
+    priority_message: str = ""
+    priority_base: str = ""
+
+
+def _priority_source(work_dir: Path, ref: str) -> str | None:
+    """Только blob указанного коммита: checkout/clean не удаляют игнорируемый остаток."""
+    result = gitcmd.in_repo(work_dir, "show", f"{ref}:{BACKLOG_REL}")
+    if result is None or result.returncode != 0:
+        return None
+    return result.stdout
+
+
+def _prepare_priority(work_dir: Path, request: dict, ref: str) -> _PreparedChange:
+    original = _priority_source(work_dir, ref)
+    if original is None:
+        sys.exit(f"{BACKLOG_REL} не прочитан в полученной ревизии {ref}")
+    decision = priority_change(original, request["key"], request["text"])
+    if decision["outcome"] == "refused":
+        sys.exit(decision["message"])
+    return _PreparedChange(decision["text"], decision["section"], None,
+                           decision["message"], ref)
+
+
 def _fetch_and_build(work_dir: Path, request: dict,
-                     known: str = "") -> tuple[str, str, str | None] | None:
+                     known: str = "") -> _PreparedChange | None:
     """Fetch+checkout свежего `origin/<MAIN_BRANCH>` и валидация+построение
     правки (`_build_for`) — общая точка для немедленного push (`_attempt`,
     `_run`) и для решения «push или удержание» при окне тишины (требование
@@ -1509,12 +1538,15 @@ def _fetch_and_build(work_dir: Path, request: dict,
               f"origin/{config.MAIN_BRANCH}: {detail}")
         return None
     gitcmd.in_repo(work_dir, "clean", "-q", "-f", "--", _target_rel(request))
+    if request["kind"] == "set-priority":
+        ref = _blob_sha(work_dir, "FETCH_HEAD")
+        return _prepare_priority(work_dir, request, ref) if ref else None
     if request["kind"] == DOC_COMMIT_KIND:
-        return _build_doc_commit(work_dir, request, known)
+        return _PreparedChange(*_build_doc_commit(work_dir, request, known))
     original = _read_backlog(work_dir)
     if request["kind"] == APPLY_KIND:
-        return _build_apply(work_dir, request, original, known)
-    return _build_for(request, original)
+        return _PreparedChange(*_build_apply(work_dir, request, original, known))
+    return _PreparedChange(*_build_for(request, original))
 
 
 def _commit_and_push(work_dir: Path, request: dict, new_text: str,
@@ -1619,9 +1651,8 @@ def _attempt(request: dict) -> str | None:
         prepared = _fetch_and_build(work_dir, request, known)
         if prepared is None:
             return None
-        new_text, section_key, observation = prepared
-        sha = _commit_and_push(work_dir, request, new_text, section_key,
-                               observation)
+        sha = _commit_and_push(work_dir, request, prepared.text,
+                               prepared.section, prepared.observation)
         if sha is not None:
             return sha
     return None
@@ -1655,18 +1686,20 @@ def _fresh_main(work_dir: Path) -> str | None:
 
 
 def _build_on_batch(work_dir: Path, request: dict, known: str,
-                    ref: str) -> tuple[str, str, str | None]:
+                    ref: str) -> _PreparedChange:
     """Валидация+построение записи пакета поверх его текущей головы `ref`
     (рабочее дерево стоит на ней же) — те же `_build_*`, что у одной
     записи, с точкой отсчёта сверки `ref` вместо `FETCH_HEAD` (требование
     2). Отказ — `sys.exit`, как у `_fetch_and_build`."""
     gitcmd.in_repo(work_dir, "clean", "-q", "-f", "--", _target_rel(request))
+    if request["kind"] == "set-priority":
+        return _prepare_priority(work_dir, request, ref)
     if request["kind"] == DOC_COMMIT_KIND:
-        return _build_doc_commit(work_dir, request, known, ref)
+        return _PreparedChange(*_build_doc_commit(work_dir, request, known, ref))
     original = _read_backlog(work_dir)
     if request["kind"] == APPLY_KIND:
-        return _build_apply(work_dir, request, original, known, ref)
-    return _build_for(request, original)
+        return _PreparedChange(*_build_apply(work_dir, request, original, known, ref))
+    return _PreparedChange(*_build_for(request, original))
 
 
 def _commit_on_batch(work_dir: Path, request: dict, new_text: str,
@@ -1773,7 +1806,7 @@ def _flush_batch(held: list[tuple[Path, dict]]) -> None:
         origin_text = ""
         if any(request["kind"] == "set-priority" for _path, request in entries):
             try:
-                origin_text = _read_backlog(work_dir)
+                origin_text = _priority_source(work_dir, head) or ""
             except (OSError, SystemExit):
                 # Причину каждой записи разберёт её обычное построение;
                 # сбой снимка не отменяет независимые записи пакета.
@@ -1783,20 +1816,17 @@ def _flush_batch(held: list[tuple[Path, dict]]) -> None:
         for path, request in entries:
             known = knowns.get(path, head if batch else known_first)
             try:
-                new_text, section_key, observation = _build_on_batch(
+                prepared = _build_on_batch(
                     work_dir, request, known, head)
-                if (request["kind"] == "set-priority"
-                        and new_text == _read_backlog(work_dir)):
-                    # Построение уже прошло priority_change. Равный текст
-                    # означает повтор, но ещё не подтверждает его доставку.
+                if prepared.priority_message:
                     origin_confirmed = priority_change(
                         origin_text, request["key"], request["text"]
                     )["outcome"] == "already"
                     repeats.append((path, request, origin_confirmed))
                     knowns.setdefault(path, known)
                     continue
-                sha = _commit_on_batch(work_dir, request, new_text,
-                                       section_key, observation)
+                sha = _commit_on_batch(work_dir, request, prepared.text,
+                                       prepared.section, prepared.observation)
             except ExpectedStateMismatch as exc:
                 # Решение — вывод `apply_expected_state` на голове пакета
                 # перед записью; снимается запись только вместе с исходом
@@ -1820,7 +1850,7 @@ def _flush_batch(held: list[tuple[Path, dict]]) -> None:
                 continue
             knowns.setdefault(path, known)
             survivors.append((path, request))
-            batch.append((path, request, section_key, observation, sha))
+            batch.append((path, request, prepared.section, prepared.observation, sha))
             head = sha
         # Несовпавшая запись при повторе пересматривается на новой голове —
         # на своём месте в порядке удержания.
@@ -1971,7 +2001,6 @@ def _run(request: dict, bypass_window: bool = False) -> str | None:
         prepared = _fetch_and_build(work_dir, request, known)
         if prepared is None:
             break
-        new_text, section_key, observation = prepared
         if not bypass_window:
             reason = _silence_window_reason()
             if reason is not None:
@@ -1979,16 +2008,19 @@ def _run(request: dict, bypass_window: bool = False) -> str | None:
                 print(f"{held}: {reason}; отправка — {command} --flush "
                       f"либо автоматически следующим {command} вне окна")
                 return None
-        if (request["kind"] == "set-priority"
-                and new_text == _read_backlog(work_dir)):
-            decision = priority_change(new_text, request["key"], request["text"])
-            print(f"{decision['message']}; без изменений")
+        if (prepared.priority_base
+                and gitcmd.head_sha(work_dir) != prepared.priority_base):
+            # Проверка окна может передать управление другому вызову note.
+            # Его неопубликованная голова не является базой нашей отправки.
+            continue
+        if prepared.priority_message:
+            print(f"{prepared.priority_message}; без изменений")
             return None
-        sha = _commit_and_push(work_dir, request, new_text, section_key,
-                               observation)
+        sha = _commit_and_push(work_dir, request, prepared.text,
+                               prepared.section, prepared.observation)
         if sha is not None:
             if request["kind"] not in (DOC_COMMIT_KIND, APPLY_KIND):
-                print(sent_line(request, section_key, sha))
+                print(sent_line(request, prepared.section, sha))
             return sha
     _hold_pending(request, known)
     sys.exit(
