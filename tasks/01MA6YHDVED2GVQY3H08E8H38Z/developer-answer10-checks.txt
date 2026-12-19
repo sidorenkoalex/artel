@@ -1,0 +1,23 @@
+{
+  "head": "b2b7b398bfad12aca7b60999569b799690653fa8",
+  "base": "42774f087d2fa0af742163643918e105f92cbd0e",
+  "tests_locked_sha": "50b621c4c3deff58233f44fde90075c788a4be6e",
+  "form_findings": [],
+  "profile_changed_methods": [
+    "setUp"
+  ],
+  "profile_unchanged_test_methods": 9,
+  "locked_functions": [
+    {
+      "tests/test_canary_cleanup_contract.py::test_ac1_cleanup_requires_complete_final_confirmation": "d7ac98f562d5c110658068f7c3b0a18e2d97789781ee4b882b59151d233e9f51",
+      "tests/test_canary_cleanup_contract.py::test_ac2_only_registered_retained_pair_is_protected": "63400ee8f75efac95953cf9902096785180f123f7064f406f39445a064767b94",
+      "tests/test_canary_cleanup_contract.py::test_ac3_timeout_retains_pair_across_owner_death_and_stale_doctor_search": "f8b01cd22fc28221d3a57b42ac68c0aba34dd62a39af8a247c63e8ecfed78ff8"
+    },
+    ""
+  ],
+  "locked_module": [
+    "965417416cea2103ed03d9bb17921f9558fe934e574e254cbe4bf8e4d42b8313",
+    ""
+  ],
+  "profile_sha256": "8d39b3fcde61d2a107dfdd7cfae774291ff4bc379d1d36dff38394f8b119b431"
+}

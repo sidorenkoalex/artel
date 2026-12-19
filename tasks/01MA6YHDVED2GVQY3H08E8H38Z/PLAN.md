@@ -4,14 +4,16 @@ type: plan
 author_role: developer
 status: escalate
 schema_version: 5
-question: Нужны решение конфликта формы неизменяемого setUp profile и актуальное свидетельство недоступных проверок по С2.1.
+question: Подтвердить актуальный опыт С2.1 и уборку на новом комплекте после разрешённой правки setUp profile; форма исправлена.
 ---
 
 # PLAN: Подготовка П1 — подтверждённая безопасность уборки канарейки
 
 ## Подход
 
-Реализация подготовлена в worktree, прежняя блокировка сверки лока снята ANSWER-9. Сдача ready заблокирована двумя новыми обстоятельствами: форма целого setUp profile конфликтует с точечным мандатом на вложенный launch; песочница запрещает ps, необходимый ранним историческим сценариям. Доступные проверки выполнены, ниже — их границы и пакет передачи. Ни код модели test_author, ни её зелёный результат доказательством реализации не считались.
+Причина возврата по форме исправлена строго по ANSWER-10: `CanaryProfileTest.setUp` использует литерал 51746253 в обоих местах зерна и создаёт три непустых файла изолированного референса вместо чтения живого репозитория. `config.toml` содержит `forced_login_method = "chatgpt"` и `cli_auth_credentials_store = "keyring"`; AGENTS.md непуст, .zshenv содержит `unsetopt GLOBAL_RCS`. Доверенные проекты, история и auth.json в исходный референс не добавлены. Копирование в self.pult_codex, снимки байтов, Git-ревизии, fake_step, launch и все девять тестовых методов сохранены. Рабочая реализация предыдущего шага не менялась.
+
+Форма всего фактического тестового diff теперь зелёная; девять методов profile отдельно зелёные. Полный повтор AC-5 дал 16 passed и пять отказов ps в ранних сценариях. ANSWER-10, вопрос 1, требует при этом передать точный новый комплект на сверку С2.1. Поэтому текущая эскалация относится только к актуализации недоступного опыта и подтверждению уборки; прежний вопрос разрешения правки формы закрыт. Полные прежние свидетельства из ANSWER-10 приняты с версией и сверкой применимости ниже.
 
 `orchestrator/canary.py:1110` реализует чистое `cleanup_decision`: валидная идентичность и достоверное `not_started` разрешают удаление с причиной `not_started`; после возможного старта требуются оба ID, оба канонических абсолютных пути, `final is True`, состояние `never_started` либо `stopped`. Во всех остальных случаях `unconfirmed`. Успешный старый результат принимается независимо от разрешения удаления.
 
@@ -27,23 +29,24 @@ question: Нужны решение конфликта формы неизмен
 
 ## Шаги
 
-1. Сверить ANSWER-9 с HEAD, базой и доставленными перечнями; сохранить неизменность закреплённого модуля. Выполнено.
-2. Реализовать чистые правила, выделенный pipe и переживающую владельца адресную защиту на обоих рубежах doctor. Выполнено; AC-1/2/3 прошли.
-3. Адаптировать только три разрешённых имитатора и timeout-ветку исторического AC-4. Выполнено; сохранность методов подтверждена AST-планкой. Обнаружен конфликт формы родительского setUp, дальнейшая правка остановлена.
-4. Проверить доступные сценарии и совместимость, мутацию нового ожидания, регенерировать карту и проверить артефакты guard. Выполнено в доступной части; недостающий опыт передаётся по С2.1. Полный tests/ не запускался.
+1. Сверить версию и действующий лок по ANSWER-9/10. Выполнено: перед записью show подтвердил in_dev и собственную ветку; все 34 прежние суммы совпали. REVIEW.md отсутствует.
+2. Реализовать правила уборки, канал и адресную защиту пары на обоих рубежах doctor, остановить очередь при timeout. Выполнено предыдущим шагом; код неизменен, С2.1 на нём подтверждён ANSWER-10.
+3. Адаптировать три разрешённых имитатора и только timeout-ожидание AC-4. Выполнено ранее. В этом шаге дополнительно закрыть два места формы profile по точечному ANSWER-10. Выполнено без иных изменений тестов.
+4. Проверить форму, закрепление и доступные тесты; регенерировать карту и проверить артефакты. Выполнено; отдельные девять методов и все profile-входы AC-5 зелёные. Полный набор не запускался.
+5. Передать новое дерево на актуальную сверку С2.1 по условию ANSWER-10 о запрете ps. Пакет подготовлен; до ANSWER статус escalate.
 
 ## Покрытие требований
 
 | Требование SPEC | Шаг | Реализация и свидетельство |
 |---|---|---|
-| 1 | 2 | cleanup_decision, 44 малых входа AC-1, собственная принимающая граница AC-3 |
-| 2 | 2 | cleanup_protected, 30 малых входов AC-2, AC-3 с умершим владельцем и контрольной сиротой |
-| 3 | 2–4 | AC-3, точный SystemExit(1) в AC-4; мутация возврата поймана |
-| 4 | 1,3,4 | Три имитатора, неизменные исторические утверждения; ранняя живость блокирована ps |
-| 5 | 1,3,4 | Только timeout-ветка AC-4, normal/exception/suite сохранены |
-| 6 | 2,4 | Планка AC-6 зелёная на четырёх входах; 53 теста соседних модулей зелёные; полные печатные значения AC-6 ещё нужны |
-| 7 | 1,4 | Все три закреплённые функции и код вне функций совпали; новых постоянных функций нет |
-| 8 | 4 | Точный контракт и граница П1 здесь; результаты AC-3/4/6 доступны, полный AC-5/7 и разовые значения передаются Оператору |
+| 1 | 2 | cleanup_decision; 44 входа AC-1 и действительная принимающая граница AC-3; ANSWER-10 |
+| 2 | 2 | cleanup_protected; 30 входов AC-2, умерший владелец, повторный барьер и контрольная сирота AC-3 |
+| 3 | 2–4 | AC-3, точный SystemExit(1) AC-4; мутация возврата поймана в прошлом шаге |
+| 4 | 3–5 | Три имитатора; новые разрешённые строки setUp; девять методов и profile-входы AC-5 прошли; ранний ps недоступен |
+| 5 | 3–4 | Только timeout-ветка исторического AC-4; normal/exception/suite сохранены |
+| 6 | 2,4 | Четыре полных входа AC-6 доставлены ANSWER-10; рабочие файлы и планка не менялись |
+| 7 | 1,4 | Три функции и код вне функций совпадают с действующим локом; новых функций нет |
+| 8 | 4–5 | Контракт, матрица, версии, прежние AC-3/5/6/7 и новый пакет С2.1 записаны здесь |
 
 ## Влияние на систему
 
@@ -51,11 +54,11 @@ question: Нужны решение конфликта формы неизмен
 
 Реальный `canary_drive` без поддержки канала остаётся неподтверждённым, даже при коде 0 и валидном результате. Такая пара сохраняется; это может увеличивать объём временных данных. Подготовка не доказывает снятие живой роли. Управление её группой, затраты и история остаются основной П1. При интеграции необходимо повторить различающие наблюдения: чужой источник, точное число строк (в том числе отдельно контроль/SIG_IGN), опасная пара после смерти владельца, повторный барьер doctor, удаление обычной сироты и живость соседней группы. Интеграция П1 не объявляется проверенной.
 
-Откат — отмена кодового коммита задачи силами Оператора. Откат сам по себе не разрешает удалять уже оставленные пары; для них нужно отдельное доказательство безопасности. Код оставлен незакоммиченным для штатного автокоммита пульта. Бюджет и merge_after не менялись.
+Откат — отмена кодового коммита задачи силами Оператора. Откат сам по себе не разрешает удалять уже оставленные пары; для них нужно отдельное доказательство безопасности. В текущем шаге незакоммичены только профиль и заголовок карты; прежние шесть файлов сохранены автокоммитом `b2b7b398bfad12aca7b60999569b799690653fa8`. Новый код оставлен для штатного автокоммита. Бюджет $100 задан Оператором в ANSWER-10; developer его не переоценивает. merge_after не менялся.
 
 ## Сверка версий и закрепления
 
-Источник С2.2 — ANSWER-9. Действующий `tests_locked_sha`: `50b621c4c3deff58233f44fde90075c788a4be6e`; документы снимка `cda7f521e77b0bc78dbe4ff63b72f5eb6393e8e5`; HEAD кода `b3ee6d6e947c062c9b28cc2194f361c5876d24e5`; база Пульта `42774f087d2fa0af742163643918e105f92cbd0e`. HEAD не менялся. База SPEC `f3129a1cc61b1dd7ae42a601f768c96989593395` — историческая; старый парсер пина `533f26e604cbcb618f385f0c410ecb98dd14c4ce` зафиксирован в `_legacy_entry.py` планки.
+Источник С2.2 — ANSWER-9, актуальность подтверждена ANSWER-10. Дерево на входе шага чистое. Действующий `tests_locked_sha`: `50b621c4c3deff58233f44fde90075c788a4be6e`; документы снимка `cda7f521e77b0bc78dbe4ff63b72f5eb6393e8e5`; HEAD кода `b2b7b398bfad12aca7b60999569b799690653fa8`; база Пульта `42774f087d2fa0af742163643918e105f92cbd0e`. HEAD не менялся. База SPEC `f3129a1cc61b1dd7ae42a601f768c96989593395` — историческая; старый парсер пина `533f26e604cbcb618f385f0c410ecb98dd14c4ce` зафиксирован в `_legacy_entry.py` планки.
 
 Полные перечни лока, подтверждённые ANSWER-9 и совпавшие с доставленными файлами:
 
@@ -74,22 +77,24 @@ f8b01cd22fc28221d3a57b42ac68c0aba34dd62a39af8a247c63e8ecfed78ff8  tests/test_can
 965417416cea2103ed03d9bb17921f9558fe934e574e254cbe4bf8e4d42b8313 -  tests/test_canary_cleanup_contract.py
 ```
 
-В базе нового модуля нет. Все четыре суммы исходника повторно вычислены штатными функциями guard после реализации и совпали; см. `developer-checks.txt`. Полная сумма нового модуля `7c30c6fa7008c38971de2711e1ba2975f817d1b2795f8f04aa3465e821287e19`. Исторических файлов нет ни в одном перечне текущего лока. Исторические локи из подтверждённой выписки: early `6b3e6b2794d2092b8f0c3709450852c1bd60c821`, lifecycle `647310db13332a65dc03b3716fe17885a2d6e68a`, profile `aa388fd9331a203087c92b923ed5633405cc478d`. Усиление lifecycle `db9617711` сохранено. Прямой доступ к БД/ссылкам Пульта не использовался; состояние in_dev и ветка сверялись штатным show.
+В базе нового модуля нет. Все четыре суммы исходника повторно вычислены штатными функциями guard в текущем шаге и совпали; см. `developer-answer10-checks.txt`. Полная сумма нового модуля `7c30c6fa7008c38971de2711e1ba2975f817d1b2795f8f04aa3465e821287e19`. Исторических файлов нет ни в одном перечне текущего лока. Исторические локи из подтверждённой выписки: early `6b3e6b2794d2092b8f0c3709450852c1bd60c821`, lifecycle `647310db13332a65dc03b3716fe17885a2d6e68a`, profile `aa388fd9331a203087c92b923ed5633405cc478d`. Усиление lifecycle `db9617711` сохранено. Прямой доступ к БД/ссылкам Пульта не использовался; состояние in_dev и ветка сверялись штатным show.
 
 ## Матрица фактического неослабления
 
 | Область | Что изменилось | Сохранение свойств / подтверждение |
 |---|---|---|
-| early_signal | Только строка `_EARLY_CHILD`: созданный DRIVE отправляет окончательное сообщение до прежнего отчёта готовности | Все методы и помощники AST-идентичны базе; доставку/порядок сигналов не переносили. Полный результат живости требует ps |
+| early_signal | Только строка `_EARLY_CHILD`: созданный DRIVE отправляет окончательное сообщение до прежнего отчёта готовности | Все методы и помощники AST-идентичны базе; доставку/порядок сигналов не переносили. Результат на прежней идентичной версии подтверждён ANSWER-10; новый повтор упёрся в ps |
 | lifecycle | `_CHILD` отправляет сообщение из самого ведущего, ограниченный pipe-барьер перед публикацией прежнего наблюдения; только timeout-ветка AC-4 требует SystemExit и code 1 | Прежние alive_before_signal, assert_signal_cleanup, normal/exception и suite во всех исходах сохранены; файл прошёл |
-| profile | Только вложенный `setUp.launch`: после прежнего fake_step создаётся безролевая заглушка, сама отправляющая сообщение | raise_at_step остаётся до создания; все девять методов, fake_step и setUp вне launch AST-идентичны базе; все девять методов прошли |
+| profile | Вложенный `setUp.launch` прежнего шага и два разрешённых ANSWER-10 места подготовки: фиксированное зерно и изолированный референс | raise_at_step остаётся до создания; все девять методов, fake_step и прочие помощники AST-идентичны базе. Остальной setUp изменён только по ANSWER-10; 9 passed отдельно, все девять входов AC-5 прошли |
 | Общие утверждения | Не изменялись | Разовая AST-планка test_historical_adaptation: 1 passed; `developer-checks.txt` не обнаружил добавленных/удалённых методов |
 | drive/parallel/doctor/origin | Не изменялись | 53 passed, 16 subtests passed; файл `developer-compat.txt` |
 | Новый контрактный модуль | Не изменялся | 75 входов прошли, включая реальный AC-3; все суммы лока совпали |
 
 AC-3 исполнил одну пару A: настоящий поиск doctor получил A/origin/C до регистрации, остановился на барьере; команда создала клон и собственную запись, ведущий молчал; сторонний отправитель имел только fd B и установил EBADF для фактического fd A, предъявив на B полную декларацию A. Рабочий приёмник передал в cleanup_decision отсутствие подтверждения; timeout дал код 1, один запуск и одну не-green строку. После действительной смерти владельца повторная проверка сохранила A/origin, удалила C с подложным файлом; новый поиск исключил A. Отдельный возможный исполнитель и соседняя группа были живы до уборки стенда. Эти утверждения исполнены неизменённым тестом, а не заменены готовыми словарями. Численные fd/ID в stdout успешного теста не опубликованы; не выдумываются.
 
-## Проверки и результаты
+## Проверки предыдущего шага
+
+Ниже сохранена история до ANSWER-10; её отказы и недостающие выписки закрыты внешним опытом, описанным в следующем разделе. Это не результаты повторного запуска в текущем шаге.
 
 Среда: Darwin, Python 3.13.12, pytest 9.1.1, pytest-timeout 2.4.0. Команды исполнялись в переднем плане с timeout 120 с на тест. Никаких моделей, сети и рабочей канарейки; процессы/БД/клоны — изолированные стенды.
 
@@ -105,34 +110,80 @@ AC-3 исполнил одну пару A: настоящий поиск doctor 
 
 Полный tests/ не запускался. После подтверждённого EPERM ранние сценарии, полный AC-5 и AC-7 повторно не запускались, ps не подменялся. Снятие записанных групп в teardown вызывается до ps, но успешное ожидание их отсутствия данным опытом не доказано. Повышение привилегий не запрашивалось.
 
+## Применимость ANSWER-10 и результаты текущего шага
+
+ANSWER-10 проверил код `b2b7b398bfad12aca7b60999569b799690653fa8`, дерево `1056224755afd6980c0fbe4d78b26e2e52120fc8`, документы `162937eed8e5dfb12e1a8491f1f66dc27bfd4118`, пин `533f26e604cbcb618f385f0c410ecb98dd14c4ce`. На этой версии четырёхфайловый прогон: 96 passed, 11 subtests passed; AC-5 21 passed, AC-6 1 passed на четырёх входах, AC-7 11 passed, AC-4 1 passed, все rc 0. Исполнитель использовал настоящий ps, изолированные HOME/TMPDIR и временные копии без внешнего origin; после каждой команды не осталось участников её группы, копии удалены. Эти свидетельства больше не считаются недоставленными.
+
+На входе текущего шага совпали все 34 суммы. После правки изменены только `code/tests/test_01m3v4zpb6hfdj36mtdaqg5vnt_canary_profile.py` и `code/docs/codebase-map.md`; у карты только built_at_sha. Остальные 32 суммы, включая рабочие модули, ранний/lifecycle стенды, закреплённый модуль и всю планку, совпали. Поэтому прежние наблюдения AC-3/4/6/7 и незатронутые части AC-5 имеют неизменный код; новый целостный опыт/уборка после правки передаётся по прямому условию ANSWER-10. Его готовность не выводится из зелёности прежней версии.
+
+1. `python3 -m pytest tests/test_01m3v4zpb6hfdj36mtdaqg5vnt_canary_profile.py -p no:cacheprovider -p timeout -o timeout=120 -q --tb=short`: **9 passed, 10.50 с**, rc 0. Лог `developer-answer10-profile.txt`.
+2. `form_findings` по четырём тестовым файлам фактического diff от базы `42774f087d2fa0af742163643918e105f92cbd0e`: **[]**. AST всех девяти методов и остальных помощников profile совпадает с HEAD; единственный изменённый метод — setUp. Суммы закреплённого модуля совпали. Отчёт `developer-answer10-checks.txt`. Первая диагностическая заготовка передала str вместо bytes двум функциям guard и завершилась TypeError; после исправления входа проверка выполнена успешно, код guard не менялся.
+3. `python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py preflight 01MA6YHDVED2GVQY3H08E8H38Z`: rc 2, «preflight проверяет только выход из tests_writing». Это отказ применимости команды при in_dev, не красная проверка формы и не разрешение менять состояние. Лог `developer-answer10-preflight.txt`.
+4. `PYTEST_ADDOPTS='-k profile' python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py plank-run 01MA6YHDVED2GVQY3H08E8H38Z test_historical_adaptation.py`: фактически собраны **все 21**, **5 failed, 16 passed, 42.03 с**, rc 1. Лог `developer-answer10-ac5.txt`. Все девять profile, четыре lifecycle, два ранних случая без проверки ps и статическая сверка AST прошли. Пять отказов — параметры early AC-1, AC-2, AC-3, AC-8, AC-11 функции `test_ac5_adapted_consumers_keep_old_assertions_and_receive_own_confirmation`: `/bin/ps`, PermissionError/EPERM, в том числе teardown. Фильтр окружения не применился; это не выборочный результат 10 passed. Повтор и подмена ps не делались. Сигналы снятия групп вызваны стендом, ожидание их отсутствия не доказано.
+5. `python3 scripts/codebase_map.py` и `git diff --check`: rc 0. Выкладку планки убрал Пульт; каталог задачи в worktree отсутствует. Полный tests/ и мерж не выполнялись. `python3 scripts/guard.py <каталог документов>/PLAN.md <каталог документов>/NOTE-developer.md`: rc 0, `GUARD: ок (2 файлов)`; записка штатно пропущена как свободный текст.
+
+### Разовые наблюдения AC-3/5/6/7, доставленные ANSWER-10
+
+AC-3: настоящий поиск A/origin/C до регистрации; регистрация команды до запуска; отдельные каналы A/B, фактический A недоступен стороннему отправителю (EBADF), B принимает его декларацию A. Приёмник A не получил подтверждения. Timeout — SystemExit(1), одна красная строка, ноль запусков второго задания. После смерти владельца повторная проверка сохранила оба каталога A и удалила C с подложным файлом; новый поиск исключил A. Живость возможного отдельного исполнителя и соседней группы удержана до уборки. Основание — выполненные утверждения на идентичном рабочем коде и закреплённом AC-3, а не реконструкция численных fd/ID, которых этот тест не печатает.
+
+AC-5: прежние подтверждения своего канала и ошибки до создания доставлены в полном разделе ANSWER-10 «Свидетельства test_historical_adaptation.py». В том числе profile AC-9: `a5d21f1a08cc49a3903633b06b16c7be` — started, собственное final/never_started, confirmed, удаление; `1b13737052c541b7aaef6b5fb7f42837` — not_started, confirmation null, прежнее удаление и RuntimeError. На новом профиле оба пути снова прошли в AC-5, вместе с восемью остальными методами; новые ID успешных проверок раннер не опубликовал.
+
+AC-7: все значения ниже — из ANSWER-10, не из повторного запуска. Полные строки БД, адреса и состояния находятся там же; рабочий код и стенды не менялись.
+
+| Вход | run_stamp | До → после | Исход |
+|---|---|---|---|
+| after_fork TERM | 20261219T132739Z | 0 → 1 | 143, SIGTERM, red |
+| after_fork HUP | 20261219T132742Z | 0 → 1 | 129, SIGHUP, red |
+| before_fork TERM | 20261219T132746Z | 0 → 1 | 143, SIGTERM, red |
+| before_fork HUP | 20261219T132750Z | 0 → 1 | 129, SIGHUP, red |
+| raise_oserror TERM | 20261219T132753Z | 0 → 1 | 143, SIGTERM, red |
+| raise_runtime TERM | 20261219T132754Z | 0 → 1 | 143, SIGTERM, red |
+| after_fork SIGINT | 20261219T132754Z | 0 → 0 | -2, без строки |
+| Контроль без сигнала | 20261219T132758Z | 0 → 1 | 0, drive_failed, red |
+| Унаследованный SIG_IGN + SIGINT | 20261219T132758Z | 1 → 2 | 0, drive_failed, red; равен контролю |
+| lifecycle TERM | 20261219T132759Z | 0 → 1 | SIGTERM, red |
+| lifecycle HUP | 20261219T132803Z | 0 → 1 | SIGHUP, red |
+| sequential timeout | 20261219T132806Z | 0 → 1 | 1, drive_failed, red; второй запуск 0 |
+
+AC-6: четыре старых строгих argv приняты без нового флага, каждый реальный процесс завершился кодом 0. SHA всех четырёх `90b5a402923334082476105dbb46bf5f2986daa9`, task_id `01LEGACYFIXTURE`; принятый старый payload и metrics неизменны: outcome killed, escalated false, steps [], metrics steps 1/cost_usd 0.0/review_iterations 0/escalations []/dev_retries 0/outcome killed/kill_note «штатно»/test_author_visited false/ceiling_exhausted false/ceiling_raise null. JSON сохранён/прочитан и принят без problem. Полные исходные объекты со всеми фактическими путями/argv/result/confirmation и диагностикой — ANSWER-10, раздел «Свидетельства test_legacy_compatibility.py». Фактические argv и решения перенесены ниже без сортировки/усечения:
+
+```json
+{"profile": false, "confirmed": false, "argv": ["/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-p1-study-z251krtl/ctrl/.artel/venv/bin/python3", "-m", "orchestrator.canary_drive", "--template", "/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-p1-study-z251krtl/tmp/tmp9mx08910/.artel/compat-home/legacy.md", "--result", "/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-p1-study-z251krtl/tmp/tmp9mx08910/.artel/compat-tmp/artel-canary-hkldne54/.artel/canary-drive-result.json", "--venv-dir", "/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-p1-study-z251krtl/ctrl/.artel/projects/artel/worktrees/01MA6YHDVED2GVQY3H08E8H38Z/.artel/venv"], "run_id": "6e307034188449f2a6fc65c5e4a0b8ba", "sha": "90b5a402923334082476105dbb46bf5f2986daa9", "code": 0, "decisions": [{"run": {"run_id": "6e307034188449f2a6fc65c5e4a0b8ba", "clone": "/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-p1-study-z251krtl/tmp/tmp9mx08910/.artel/compat-tmp/artel-canary-hkldne54", "origin": "/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-p1-study-z251krtl/tmp/tmp9mx08910/.artel/compat-tmp/artel-canary-origin-8hlue668", "process_state": "started"}, "confirmation": null, "result": {"remove": false, "reason": "unconfirmed"}}], "clone_exists": true, "origin_exists": true, "diagnostics": "[canary] безопасная уборка неизвестна (unconfirmed); удаление запрещено: /private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-p1-study-z251krtl/tmp/tmp9mx08910/.artel/compat-tmp/artel-canary-hkldne54; /private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-p1-study-z251krtl/tmp/tmp9mx08910/.artel/compat-tmp/artel-canary-origin-8hlue668; сведения: /private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-p1-study-z251krtl/tmp/tmp9mx08910/.artel/canary-cleanup/6e307034188449f2a6fc65c5e4a0b8ba.json\n"}
+```
+
+```json
+{"profile": false, "confirmed": true, "argv": ["/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-p1-study-z251krtl/ctrl/.artel/venv/bin/python3", "-m", "orchestrator.canary_drive", "--template", "/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-p1-study-z251krtl/tmp/tmp9mx08910/.artel/compat-home/legacy.md", "--result", "/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-p1-study-z251krtl/tmp/tmp9mx08910/.artel/compat-tmp/artel-canary-hqvyevxu/.artel/canary-drive-result.json", "--venv-dir", "/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-p1-study-z251krtl/ctrl/.artel/projects/artel/worktrees/01MA6YHDVED2GVQY3H08E8H38Z/.artel/venv"], "run_id": "9acf7d5016064c178f647d044ef0037a", "sha": "90b5a402923334082476105dbb46bf5f2986daa9", "code": 0, "decisions": [{"run": {"run_id": "9acf7d5016064c178f647d044ef0037a", "clone": "/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-p1-study-z251krtl/tmp/tmp9mx08910/.artel/compat-tmp/artel-canary-hqvyevxu", "origin": "/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-p1-study-z251krtl/tmp/tmp9mx08910/.artel/compat-tmp/artel-canary-origin-9r79kem2", "process_state": "started"}, "confirmation": {"source_run_id": "9acf7d5016064c178f647d044ef0037a", "run_id": "9acf7d5016064c178f647d044ef0037a", "clone": "/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-p1-study-z251krtl/tmp/tmp9mx08910/.artel/compat-tmp/artel-canary-hqvyevxu", "origin": "/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-p1-study-z251krtl/tmp/tmp9mx08910/.artel/compat-tmp/artel-canary-origin-9r79kem2", "final": true, "role_state": "never_started"}, "result": {"remove": true, "reason": "confirmed"}}], "clone_exists": false, "origin_exists": false, "diagnostics": ""}
+```
+
+```json
+{"profile": true, "confirmed": false, "argv": ["/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-p1-study-z251krtl/ctrl/.artel/venv/bin/python3", "-m", "orchestrator.canary_drive", "--template", "/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-p1-study-z251krtl/tmp/tmp9mx08910/.artel/compat-home/legacy.md", "--result", "/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-p1-study-z251krtl/tmp/tmp9mx08910/.artel/compat-tmp/artel-canary-78islntr/.artel/canary-drive-result.json", "--venv-dir", "/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-p1-study-z251krtl/ctrl/.artel/projects/artel/worktrees/01MA6YHDVED2GVQY3H08E8H38Z/.artel/venv", "--codex-home", "/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-p1-study-z251krtl/tmp/tmp9mx08910/.artel/compat-home/.artel-canary-codex/.codex"], "run_id": "67fb13aeda00495abb8ad35e9b231fc1", "sha": "90b5a402923334082476105dbb46bf5f2986daa9", "code": 0, "decisions": [{"run": {"run_id": "67fb13aeda00495abb8ad35e9b231fc1", "clone": "/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-p1-study-z251krtl/tmp/tmp9mx08910/.artel/compat-tmp/artel-canary-78islntr", "origin": "/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-p1-study-z251krtl/tmp/tmp9mx08910/.artel/compat-tmp/artel-canary-origin-ydqt1zr2", "process_state": "started"}, "confirmation": null, "result": {"remove": false, "reason": "unconfirmed"}}], "clone_exists": true, "origin_exists": true, "diagnostics": "[canary] безопасная уборка неизвестна (unconfirmed); удаление запрещено: /private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-p1-study-z251krtl/tmp/tmp9mx08910/.artel/compat-tmp/artel-canary-78islntr; /private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-p1-study-z251krtl/tmp/tmp9mx08910/.artel/compat-tmp/artel-canary-origin-ydqt1zr2; сведения: /private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-p1-study-z251krtl/tmp/tmp9mx08910/.artel/canary-cleanup/67fb13aeda00495abb8ad35e9b231fc1.json\n"}
+```
+
+```json
+{"profile": true, "confirmed": true, "argv": ["/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-p1-study-z251krtl/ctrl/.artel/venv/bin/python3", "-m", "orchestrator.canary_drive", "--template", "/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-p1-study-z251krtl/tmp/tmp9mx08910/.artel/compat-home/legacy.md", "--result", "/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-p1-study-z251krtl/tmp/tmp9mx08910/.artel/compat-tmp/artel-canary-7peqnpwf/.artel/canary-drive-result.json", "--venv-dir", "/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-p1-study-z251krtl/ctrl/.artel/projects/artel/worktrees/01MA6YHDVED2GVQY3H08E8H38Z/.artel/venv", "--codex-home", "/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-p1-study-z251krtl/tmp/tmp9mx08910/.artel/compat-home/.artel-canary-codex/.codex"], "run_id": "f2b23e15fb5b49f49a7b7e164c9e8676", "sha": "90b5a402923334082476105dbb46bf5f2986daa9", "code": 0, "decisions": [{"run": {"run_id": "f2b23e15fb5b49f49a7b7e164c9e8676", "clone": "/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-p1-study-z251krtl/tmp/tmp9mx08910/.artel/compat-tmp/artel-canary-7peqnpwf", "origin": "/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-p1-study-z251krtl/tmp/tmp9mx08910/.artel/compat-tmp/artel-canary-origin-chqdpq33", "process_state": "started"}, "confirmation": {"source_run_id": "f2b23e15fb5b49f49a7b7e164c9e8676", "run_id": "f2b23e15fb5b49f49a7b7e164c9e8676", "clone": "/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-p1-study-z251krtl/tmp/tmp9mx08910/.artel/compat-tmp/artel-canary-7peqnpwf", "origin": "/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-p1-study-z251krtl/tmp/tmp9mx08910/.artel/compat-tmp/artel-canary-origin-chqdpq33", "final": true, "role_state": "never_started"}, "result": {"remove": true, "reason": "confirmed"}}], "clone_exists": false, "origin_exists": false, "diagnostics": ""}
+```
+
 ## Риски
 
-Нет самостоятельного зелёного результата всех обязательных наблюдений: недоступны полные AC-5/7 и их уборка, не доставлены печатные значения AC-6. Обычный успешный исход теста и отсутствие полной выписки различаются. Вне пульта реестр не является универсальной защитой от произвольного ручного rmtree; doctor читает собственный реестр своего пульта. Аварийный выход до завершения уборки может оставить консервативную запись даже для безопасной пары — смерть владельца не снимает её автоматически.
+Для итогового комплекта недоступно подтверждённое ожидание уборки ранних групп через ps. Прежний внешний опыт принят по ANSWER-10 и сверке сумм, но его новая актуализация по условию этого ответа ещё не получена. Реальный ведущий без протокола остаётся неподтверждённым. Вне Пульта реестр не защищает от произвольного ручного rmtree; авария может оставить консервативную запись. Ни отказ среды, ни смерть владельца не дают права удалить пару.
 
 ## Предложения системе
 
 1. Бриф первого developer не нёс подтверждённый tests_locked_sha/базу/перечни после фиксации, что вызвало отдельный круг; ANSWER-9 закрыл его. Включать выписку С2.2 в бриф.
 2. Доступные роли процессные стенды требуют ps, запрещённого песочницей. Нужен штатный маршрут опыта с версией дерева и подтверждённой уборкой вне ограничения.
-3. `plank-run` не публикует stdout успешных тестов и удаляет временный XML; попытка `PYTEST_ADDOPTS=-rP` результата не изменила. Нужен флаг сохранения полного свидетельства без внедрения плагина.
+3. `plank-run` не публикует stdout успешных тестов и удаляет временный XML; прежняя попытка `PYTEST_ADDOPTS=-rP` результата не изменила. В этом шаге `PYTEST_ADDOPTS=-k profile` также не дошёл до выбора: собрались все 21 проверки и повторился EPERM в ранних сценариях. Нужны штатные выбор параметров и сохранение полного свидетельства без внедрения плагина.
 4. Мандат на вложенный `setUp.launch` затрагивает целый setUp для `test_form.form_findings`; неизменяемые по мандату строки становятся находками. Сверять эту совместимость до approve.
+5. ANSWER-10 требует preflight после правки developer, но `artel.py preflight` допускает только tests_writing: на in_dev получен код 2. Нужна штатная предпроверка дерева developer; состояние и сам гейт не обходились. Доступная проверка формы выполняется чистой штатной функцией form_findings.
+
 
 ## Эскалация
 
-**Вопросы**, одним батчем:
+**Вопросы.** Один блокирующий вопрос: подтвердить через новый ANSWER актуальный опыт С2.1 и уборку на комплекте после разрешённой правки setUp. Вариант A (рекомендуемый): уполномоченный исполнитель вне запрета ps сверяет новый manifest и diff, исполняет полный `test_historical_adaptation.py` на итоговом дереве и подтверждает отсутствие оставшихся участников групп; подтверждает применимость прежних AC-3/4/6/7 по неизменным файлам либо повторяет нужные ему наблюдения. Вариант B: оставить задачу остановленной до доступной среды. По молчанию — остановка, ready не объявляется. Отдельного разрешения на правку формы больше не требуется; оно реализовано.
 
-1. Как закрыть конфликт формы `tests/test_01m3v4zpb6hfdj36mtdaqg5vnt_canary_profile.py::CanaryProfileTest::setUp`? Вариант A (рекомендуемый): дать отдельный точечный маршрут/мандат на закрепление зерна и чтение референса через утверждённый помощник песочницы, при необходимости с отдельной зоной, сохранив все прежние свойства и девять методов. Вариант B: подготовить это отдельной задачей и вернуть подготовку после её интеграции. Автоматический обход формы или расширение текущего мандата не предлагаются. По молчанию — остановка без правки этих строк.
-2. Передать уполномоченному исполнителю недостающий опыт С2.1 на подготовленном дереве и вернуть актуальный результат через ANSWER. Вариант A (рекомендуемый): вне запрета ps выполнить ранний файл и полные AC-5/7, подтвердить уборку; получить полный вывод разовых AC-3/5/6/7, включая фактические ID/адреса/argv и точные счётчики. Вариант B: оставить задачу остановленной до доступной среды/канала отчёта. По молчанию — не считать проверки выполненными.
+**Контекст.** Прямое основание — ANSWER-10, вопрос 1: «При запрете ps передать на сверку С2.1 точный новый комплект и результаты доступных проверок», и docs/operator-session.md, раздел «Доступный опыт, запрет среды и устаревшее доказательство». Новое дерево: worktree из миссии, HEAD `b2b7b398bfad12aca7b60999569b799690653fa8` плюс только две незакоммиченные правки: profile (две разрешённые области setUp) и built_at_sha карты. База `42774f087d2fa0af742163643918e105f92cbd0e`, старый пин `533f26e604cbcb618f385f0c410ecb98dd14c4ce`, лок `50b621c4c3deff58233f44fde90075c788a4be6e`. Приложений/правок защищённых путей нет. Девять методов и форма проверены успешно, новая проверка не добавлялась.
 
-**Контекст.** Реализация и доступные проверки описаны выше. Непосредственный контрпример формы: замена только тела вложенного launch делает setUp изменённым; правило отмечает прежний путь референса на строке 56 (четыре вложенные формы) и random на строках 28/30. ANSWER-2/9 запрещает их правку. Ожидаемый безопасный результат — сохранить проверку референса проверяемого SHA, все проверки окружения/изоляции/удаления и повторные запуски, одновременно соблюдая форму, а не ослабляя гейт. Предлагаемая матрица решения:
+**Пакет С2.1.** `developer-answer10-sha256.txt`: 34 строки, SHA256 `3a2c6e3e6c8ad0e0ecf3fee4efa955058d059f11f99845d1d3cbd2c5fcaa0eb3`. Полный новый profile SHA256 `8d39b3fcde61d2a107dfdd7cfae774291ff4bc379d1d36dff38394f8b119b431`. Подперечень планки (строки acceptance_tests/, LF) прежний: `8e2f8818ce1bb7c0e117a8e9cbf355006c9af65bd9f68638f09f2579dbb3ddfa`. 32 суммы, кроме profile/карты, совпали с проверенным ANSWER-10; полный кодовый diff доступен в worktree. После автокоммита сверять фактические суммы, а не только изменившийся HEAD. Логи нового шага: developer-answer10-profile.txt, developer-answer10-checks.txt, developer-answer10-preflight.txt, developer-answer10-ac5.txt. Среда Darwin, Python 3.13.12, pytest 9.1.1, timeout 2.4.0. Прямая ошибка — `/bin/ps: PermissionError: [Errno 1] Operation not permitted`; положительное ожидание конца групп не установлено. Выкладка планки убрана штатно, каталог задачи в worktree отсутствует.
 
-| Полезная проверка | Предлагаемая правка после отдельного разрешения | Кто удерживает свойство | Сохранение сейчас |
-|---|---|---|---|
-| Референс профиля и код своего SHA | Перенос чтения живого референса через утверждённый помощник | Неизменные девять методов profile, особенно AC-8; автор мандата и reviewer сверяют helper | Девять методов зелёные, AST неизменен |
-| Различающиеся имена/адреса повторных запусков | Закреплённое зерно с прежней последовательностью наблюдений | Прежние profile AC-1/7/8; Оператор согласует конкретный вход | Исходное зерно и утверждения не менялись |
-| Реальная живость/уборка групп | Только исполнение текущих тестов в доступной среде | Старый early_signal и планка AC-5/7, без подмены ps | EPERM, положительного результата нет |
+Недостающая команда: `python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py plank-run 01MA6YHDVED2GVQY3H08E8H38Z test_historical_adaptation.py` на итоговом дереве, без PYTEST_ADDOPTS. Штатный предел 120 с на тест и общий предел раннера, внешний предел уполномоченного опыта 600 с, как в ANSWER-10. Ожидается 21 passed, rc 0, неизменные ранние TERM/HUP/INT и ошибки, собственные окончательные подтверждения; profile AC-9 — successful confirmed и raise_at_step not_started без сообщения. Нужен отдельный факт отсутствия оставшихся участников всех собственных групп после команды, а не только уборки выкладки. Раннер/гейты/лимиты/наблюдение живости не изменять. Подмена ps и повышение привилегий роли не предлагаются.
 
-**Пакет С2.1.** Worktree из миссии, HEAD `b3ee6d6e947c062c9b28cc2194f361c5876d24e5` плюс незакоммиченные шесть файлов. Перечень сумм всех изменённых файлов, закреплённого модуля и доставленной планки — `developer-handoff-sha256.txt`, SHA256 `45f1008e9550b691900d378b6474c1bcaf071a325438ce35fc1c7c35eeffb8d8`. SHA256 подперечня планки (строки acceptance_tests/, LF) `8e2f8818ce1bb7c0e117a8e9cbf355006c9af65bd9f68638f09f2579dbb3ddfa`. Приложений к коду/защищённым путям нет. Автокоммит изменит HEAD — применимость сверяется по этим суммам и фактическому diff, зелёная модель не подходит.
-
-Команды недостающего опыта: приведённый в проверке 2 адресный pytest для раннего файла; `python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py plank-run 01MA6YHDVED2GVQY3H08E8H38Z test_historical_adaptation.py`; та же команда с `test_signal_row_matrix.py` и `test_legacy_compatibility.py`. Использовать штатные сроки: 120 с на тест и общий предел plank-run; свойств/лимитов/планки не менять. Для AC-7 обязательны SIGTERM/SIGHUP после и до создания, SIGTERM с OSError/RuntimeError, lifecycle-сигналы, ноль строк раннего SIGINT, отдельно ровно одна строка контроля и SIG_IGN, ровно одна строка timeout и ноль второго запуска. Для AC-6 вернуть полные четыре напечатанных объекта с argv/ID/SHA/result/confirmation/состоянием обоих каталогов; зелёная краткая строка уже имеется. Для AC-3 подтвердить фактические канал/приём, реестр и порядок поиска/регистрации/повторного удаления на том же дереве. После любого изменения по вопросу 1 заново проверить применимость и суммы.
-
-**Блокирует.** Статус ready и самостоятельная доказанная сдача совместимого изменения. До ответа существующие изменения сохраняются; закреплённые тесты, непозволенные части setUp и гейты не правятся. Полный набор и мерж остаются пульту.
+**Блокирует.** Только доказанная сдача итогового комплекта (ready). Существующие исправления сохранены. После ответа — сверка применимости и смена статуса; полный набор, приёмка и мерж остаются Пульту.

@@ -1,0 +1,1 @@
+Задача 01MA6YHDVED2GVQY3H08E8H38Z в состоянии in_dev — preflight проверяет только выход из tests_writing
