@@ -527,3 +527,99 @@ with TemporaryDirectory() as tmp,ExitStack() as st:
 ```
 
 Итоговый plank-run ANSWER-12: **17 passed, 40.99 с**, код 0 (сводка раннера 40.15 с). PLAN ready.
+
+## Возврат R5-F1: план
+1. Сохранять в details результаты каждого продолжения с его ключом и группой, включая чтение сохранённого состояния.
+2. Проверить три вызова безопасным опытом: пустой исход, остановка продолжения по группе, повтор без исполнения; сверить таблицу групп и причины Markdown/JSON.
+3. Прогнать модульные проверки и штатную планку, регенерировать карту и проверить guard. Закреплённые тесты не меняются; опыт выполняется в рамках ANSWER-12.
+
+## Выполнение R5-F1
+Исходный HEAD `fdd0360935e6961f19eac2725f79adae84628d00`. В execute_batch после получения агрегата run_queue для каждого продолжения сохраняются mutation, scope, seed, run, group, key, status и tests. Это общий путь нового и сохранённого результата: Markdown-таблица остановленных групп, причины неисполнения и JSON details получают фактические сведения. Исходная запись остаётся историей первой попытки.
+
+Изменены четыре строки командного слоя measure.py и метка генерируемой карты. Прежние правила, исполнитель, закреплённые тесты, лимиты и гейты не изменены. Новых тестовых функций нет: безопасный опыт по мандату ANSWER-12 сохранён ниже. CLI, отказ роли и печать doc-commit сохранены; инструкции conventions-core/coding-standards из миссии не требуют смены. Модульные проверки подтверждают прежние входы и маршрут роли. AC-8 остаётся Оператору на итоговой версии; откат — revert штатного checkpoint.
+
+Проверки:
+- Четыре модульных файла прежней команды с timeout=120: 31 passed, 1.26 с.
+- Безопасный опыт R5-F1: exit 0. Настоящие run_queue/job_status/сохранение, дублёры окон, копий и run_job; Git/reset запрещены. Первый вызов пустой; второй даёт остановку продолжения; третий сохраняет исходы и details, не запускает заданий и не открывает окон. Проверены ключ и группа продолжения, таблица остановок, причина неисполнения и JSON отчёта.
+- Первое ожидание опыта ошибочно исключало третий id из исходов mutation_outcomes: действующее правило JOB_STOPPED присваивает ему timeout, сохраняя NOT_RUN в tests очереди. Уточнено ожидание опыта; реализация исходов не менялась.
+- Опыты ANSWER-10/11/12 повторены из PLAN, все exit 0; адаптация подготовительной записи ANSWER-10 ровно прежняя.
+- scripts/codebase_map.py выполнен; git diff --check чист. Полный набор tests/ не запускался.
+
+### Воспроизводимый безопасный опыт R5-F1
+Команда: `PYTHONPATH=. python3 /tmp/measure-r5-probe.py`. Временный сценарий полностью приведён ниже; он не добавлен в tests/ или планку.
+```python
+from contextlib import ExitStack
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest.mock import patch
+from orchestrator import measure as m
+
+IDS = tuple('tests/test_o.py::' + name for name in 'abc')
+def forbidden(*args, **kwargs):
+    raise AssertionError('real resources forbidden')
+class Window:
+    taken_at = 0
+    deadline = 10000
+    def clock(self): return 0
+    def close(self): pass
+def windows(*args):
+    while True: yield Window()
+def rows(tid):
+    return [dict(kind='start', id=tid),
+            dict(kind='stage', id=tid, stage='call', outcome='failed', timeout=True, duration=1),
+            dict(kind='stage', id=tid, stage='teardown', outcome='passed', duration=0)]
+
+with TemporaryDirectory() as temp, ExitStack() as stack:
+    root = Path(temp)
+    calls = []
+    resources = []
+    def copies(*args):
+        resources.append('copies')
+        return [root / 'copy']
+    def run(copy, revision, job, window):
+        calls.append(job.key)
+        records = [] if len(calls) == 1 else rows(IDS[0]) + rows(IDS[1])
+        return dict(m.job_status(job.ids, records, len(calls) > 1), records=records)
+    for target, name, value in [(m, 'lock_windows', windows), (m, 'make_copies', copies),
+                                (m, 'run_job', run), (m, 'reset_copy', forbidden),
+                                (m.gitcmd, 'read', forbidden), (m.gitcmd, 'read_env', forbidden)]:
+        stack.enter_context(patch.object(target, name, value))
+    previous = None
+    for invocation in range(3):
+        obj = m._Measurement(SimpleNamespace(test_file='tests/test_a.py', wait_lock=0,
+                             procs=1, seeds=['s1'], sample_seed=1, no_declared=True),
+                             Path('/unused'), 'e'*40, ['tests/test_o.py'], root/'out',
+                             {'revision': 'e'*40}, [])
+        obj.mapping = dict(general_order_files=[], outside_tests={}, outside_files={})
+        obj.execute(IDS, 1, m.SCOPE_OTHERS, 's1', 1, dict.fromkeys(IDS, 1))
+        if invocation == 0:
+            assert obj.records == [] and len(calls) == 1
+            continue
+        assert len(calls) == 2
+        assert {r['id']: r['outcome'] for r in obj.records} == dict.fromkeys(IDS, m.TIMEOUT)
+        assert [d['status'] for d in obj.details] == [m.JOB_NO_RECORDS, m.JOB_STOPPED]
+        detail = obj.details[-1]
+        assert detail['key'].endswith('~continue-1')
+        assert detail['group'] == obj.details[0]['group']
+        assert detail['tests'][IDS[0]] == m.TIMEOUT
+        assert detail['tests'][IDS[2]] == m.NOT_RUN
+        plan = dict(tests={}, functions=[], skipped=[], mutations={1: dict(kind='mechanical', functions=[], tests=list(IDS))})
+        result = dict(tests={}, not_executed_vs_others=[1], not_caught_by_anyone=[],
+                      partial=[], timeout=[], not_executed=[1], unfit_others=[])
+        report = m._measure_report(obj, plan, result)
+        assert f"| {detail['group']} | {m.JOB_STOPPED} |" in report
+        assert f"| 1 |  | mechanical | {m.JOB_STOPPED}; {m.JOB_NO_RECORDS} |" in report or f"| 1 |  | mechanical | {m.JOB_NO_RECORDS}; {m.JOB_STOPPED} |" in report
+        import json
+        serialized = report.split('## Причины исполнения и остановки групп\n', 1)[1].split('\n', 1)[0]
+        assert json.loads(serialized) == obj.details
+        if previous is not None:
+            assert (obj.records, obj.details) == previous
+            assert obj.window_count == 0 and len(resources) == 2
+        previous = (obj.records, obj.details)
+    print('R5-F1: continuation stop, report reasons/JSON, saved repeat without work OK')
+
+```
+SHA-256 measure.py: `a440ec705afaf73d1b68573701e62fb927d172c4f61e474a782b69a02bde2241`.
+
+Итог R5-F1: штатный plank-run — **17 passed, 40.74 с**, код 0 (сводка раннера 39.97 с). PLAN ready; замечание R5-F1 размечено fixed для подтверждения ревьювером.
