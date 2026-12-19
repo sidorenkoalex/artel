@@ -14,3 +14,4 @@
 2026-12-19 09:09:17Z  verifying  actor=fsm
 2026-12-19 09:19:37Z  review  actor=fsm
 2026-12-19 09:23:56Z  in_dev  actor=fsm
+2026-12-19 09:30:33Z  escalated  actor=fsm
