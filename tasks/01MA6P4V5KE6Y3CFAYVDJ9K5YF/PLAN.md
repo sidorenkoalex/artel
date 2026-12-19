@@ -2,9 +2,8 @@
 task: 01MA6P4V5KE6Y3CFAYVDJ9K5YF
 type: plan
 author_role: developer
-status: escalate
+status: ready
 schema_version: 5
-question: "Подтвердить SHA автосохранения исправления ANSWER-5 (notes.py SHA256 28fbbeface6f2442d49f7b3db771f1f78d46cdde4b0badd377be362cf7a487c3) и вернуть шаг для повторения четырёх сохранённых сценариев."
 ---
 
 # PLAN: Повторная установка уже действующего приоритета
@@ -42,6 +41,8 @@ question: "Подтвердить SHA автосохранения исправ�
 Наблюдение исполнения: plank-run читает PLAN и приложения из refs/artifacts, где они появятся только после автосохранения шага; фактический прогон отказал «PLAN со свидетельством опытов ещё не предоставлен». Нужен штатный прогон проверок документов на снимке текущего шага. Самостоятельный git add/commit отказал до коммита: `index.lock: Operation not permitted` в общем git-каталоге worktree. Песочница разрешает запись исходников, но не индекса репозитория. В первом шаге код оставлен в worktree; тогда привязка AC-5 к SHA реализации была недоступна без автокоммита пульта. Автосохранение подтверждено ANSWER-1, новый опыт описан ниже. Предложение — штатная выдача роли SHA проверяемого снимка либо этап проверки свидетельства после автокоммита.
 
 ## Проверки и свидетельство AC-5
+Актуальные результаты сохранённого кода `ee258b7018f779e466e1a0b38459f2ddbc114f89` приведены в заключительном разделе «Выполнение ANSWER-6»; активных блокеров developer нет. Далее сохранена история проверок.
+
 Свидетельства этого раздела относятся к предыдущей реализации `7c6639a30235f20e175a300b96b089eacfc36968`. Новые результаты R2 приведены в разделе «Исправление замечаний ревью, итерация 2»; окончательная привязка нового кода к сохранённому SHA ещё необходима. Ниже сохранена история предыдущих прогонов; прежние суммы priority_evidence.json и priority_review_evidence.json относятся к их предыдущим версиям.
 
 
@@ -272,7 +273,7 @@ R2-F2 дополнен исправлением ANSWER-5 и остаётся `fi
 
 Планка в этом шаге не повторялась: она читает прежние сохранённые документы, которые ещё не свидетельствуют о новой правке. Известный отказ по несовпадению SHA без нового сохранения не повторяется. Зелёный прогон прежнего коммита не объявляется результатом ANSWER-5. По обновлённым сохранённым документам нужен штатный `python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py plank-run 01MA6P4V5KE6Y3CFAYVDJ9K5YF test_priority_evidence.py`.
 
-## Эскалация
+## Предыдущая эскалация (разрешена ANSWER-6)
 **Вопросы**
 
 1. Подтвердить SHA штатного автосохранения исправления ANSWER-5, notes.py SHA256 `28fbbeface6f2442d49f7b3db771f1f78d46cdde4b0badd377be362cf7a487c3`, и вернуть developer для фактического повторения четырёх сценариев на сохранённой версии? Варианты: (а) автосохранение и повторный шаг — выбранный ANSWER-5 порядок; (б) Оператор исполняет сценарии и передаёт пакет фактических свидетельств через ANSWER. Рекомендуется (а). Дефолт без ответа — сохранять эскалацию, прежний HEAD не выдавать за SHA новой реализации.
@@ -282,3 +283,37 @@ R2-F2 дополнен исправлением ANSWER-5 и остаётся `fi
 **Блокирует** — только требуемая ANSWER-5 итоговая привязка фактического исполнения исправленного кода к сохранённому SHA и проверка планки после сохранения новых документов. Изменения реализации завершены; ready с SHA прежнего кода был бы недостоверен. После подтверждения сохранения и успешного повтора четырёх сценариев статус можно снять в ready в согласованном порядке.
 
 Итоговый guard для PLAN `escalate` и REVIEW с дополнением R2-F2: `python3 scripts/guard.py <каталог документов>/PLAN.md <каталог документов>/REVIEW.md` — **GUARD: ок (2 файлов)**, код 0.
+
+
+## Выполнение ANSWER-6
+Перед записью карточка БД подтверждает in_dev и две ревью-итерации. HEAD чистого дерева — `ee258b7018f779e466e1a0b38459f2ddbc114f89`; SHA256 notes.py — `28fbbeface6f2442d49f7b3db771f1f78d46cdde4b0badd377be362cf7a487c3`, совпадает с ANSWER-6. Суммы всех четырёх сценариев совпадают с предыдущим разделом. План текущего шага: фактически повторить неизменённые AC-5, R1, R2 и ANSWER-5 на сохранённом коммите, записать новые stdout отдельно от исторических, сверить SHA и все исходы, затем снять эскалацию и проверить guard. Правки реализации и закреплённых проверок не требуются. Планку по сохранённым документам проверяет Оператор после шага по ANSWER-6.
+
+### Результаты на сохранённом SHA
+Все четыре неизменённых сценария фактически исполнены в этом шаге, каждый завершился с кодом 0. Каждый запуск ограничен `subprocess.run(..., timeout=180)`, git внутри стендов — 15 секундами. Полный stdout записан непосредственно в новые файлы без ручного редактирования JSON; прежние свидетельства не перезаписывались.
+
+| Сценарий | Новый stdout | Результат | SHA256 stdout |
+|---|---|---|---|
+| [priority_probe.py](priority_probe.py) | [priority_answer6_ac5.json](priority_answer6_ac5.json) | 21 опыт / 22 исполнения PASS | `08fb766a45c1218454adc06e93ba791382bcf66f3b0ab925824bc18dfc9a072c` |
+| [priority_review_probe.py](priority_review_probe.py) | [priority_answer6_r1.json](priority_answer6_r1.json) | 5 PASS | `acdaeef3b305c872849fdaa46a08904d12c7ef7cb8d381f72070b5c57a0d64df` |
+| [priority_r2_probe.py](priority_r2_probe.py) | [priority_answer6_r2.json](priority_answer6_r2.json) | 3 PASS | `fa7e71c72ff308e81e381f3cb9f0323bb30d02e48aff7a2d4994625d954761db` |
+| [priority_answer5_probe.py](priority_answer5_probe.py) | [priority_answer6_answer5.json](priority_answer6_answer5.json) | 6 PASS | `923ce6aadd6a869622790d0302bb220e88d66726843e7bf8cacb0e5e8e457303` |
+
+В каждом новом JSON `head_sha = code_sha = ee258b7018f779e466e1a0b38459f2ddbc114f89`, `worktree_matches_head: true`, сумма notes.py — `28fbbeface6f2442d49f7b3db771f1f78d46cdde4b0badd377be362cf7a487c3`. Число случаев и PASS каждого исхода дополнительно сверены после исполнения. Снимки сохраняют фиксированные входы, вывод, файлы до/после, историю с авторством, очередь, журнал и argv/исходы транспорта. Новые результаты относятся к сохранённому исправлению; прежние `code_sha: null` остаются только историческими свидетельствами рабочего дерева.
+
+Воспроизведение из рабочего каталога задачи (каждую команду ограничить timeout 180 с):
+
+```sh
+python3 /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA6P4V5KE6Y3CFAYVDJ9K5YF/priority_probe.py > /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA6P4V5KE6Y3CFAYVDJ9K5YF/priority_answer6_ac5.json
+python3 /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA6P4V5KE6Y3CFAYVDJ9K5YF/priority_review_probe.py > /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA6P4V5KE6Y3CFAYVDJ9K5YF/priority_answer6_r1.json
+python3 /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA6P4V5KE6Y3CFAYVDJ9K5YF/priority_r2_probe.py > /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA6P4V5KE6Y3CFAYVDJ9K5YF/priority_answer6_r2.json
+python3 /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA6P4V5KE6Y3CFAYVDJ9K5YF/priority_answer5_probe.py > /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA6P4V5KE6Y3CFAYVDJ9K5YF/priority_answer6_answer5.json
+```
+
+Изоляция неизменна: временные локальные bare origin и клоны, очередь внутри стенда, SQLite in-memory; транспорт допускает git только в корне соответствующего стенда. Живые origin, очередь и БД не использовались сценариями. AC-5 сохранил все 21 опыт и 22 исполнения, включая исчезновение равенства после конфликта, порядок 2→3→2, отказы fetch/checkout и восстановление транспорта. Пять R1, три R2 и шесть ANSWER-5 прошли с прежними утверждениями. В частности, перестановка после commit оставляет запрос flush удержанным без сообщения об отправке; однократная перестановка в direct завершается настоящей отправкой после повторной сверки, постоянная — удержанием без push.
+
+### Закрытие эскалации и граница проверки
+Причина возврата по ANSWER-6 закрыта фактическим повтором четырёх сценариев и привязкой новых свидетельств к подтверждённому сохранённому SHA. PLAN — ready; активных вопросов developer нет. Код, карта, сценарии, REVIEW и закреплённые проверки в этом шаге не менялись. R1 остаются accepted, R2-F1/R2-F2 — fixed до решения reviewer. AC-1–AC-4 удерживаются прежними проверками; сумма tests/test_notes_priority.py — `d625da248e8b3f71e35f6b9c43f5e3ece6c2c04179bbb0bb8270e6e315ce8a64`. Дополнительных правок tests/ нет; лок и перечни не затрагивались.
+
+Прежний модульный результат **243 passed, 2 subtests passed in 218.72s** относится к тому же содержимому notes.py; повтор без изменения реализации не запускался. Полный набор также не запускался. По ANSWER-6 Оператор после штатного сохранения документов выполнит `python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py plank-run 01MA6P4V5KE6Y3CFAYVDJ9K5YF test_priority_evidence.py`. Результат этой будущей проверки здесь не заявляется. Ручной коммит, мерж и расширение доступа не выполнялись.
+
+Итоговая проверка формы: `python3 scripts/guard.py <каталог документов>/PLAN.md <каталог документов>/REVIEW.md` — **GUARD: ок (2 файлов)**, код 0. `git diff --check` — код 0, `git status --porcelain` пуст. После опытов повторно сверены суммы notes.py, tests/test_notes_priority.py, четырёх сценариев и REVIEW — совпадают с исходными. Дерево кода осталось чистым.
