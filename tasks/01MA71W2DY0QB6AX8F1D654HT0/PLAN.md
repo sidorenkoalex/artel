@@ -86,3 +86,35 @@ Python 3.13.12, darwin; внешний предел 180 с; sysctl вернул 
 `ready`, вопрос эскалации снят.
 
 Проверка артефакта: `python3 scripts/guard.py <каталог документов задачи>/PLAN.md` — **GUARD: ок (1 файлов)**. `git diff --check` — rc=0; рабочее дерево кода осталось чистым.
+
+## Доработка по ANSWER-2
+
+Текущий HEAD — `d081a3204ec3b2d1ca4bc0c7a0fd2c168c1cb5d1`, дерево чистое; `show` подтвердил `in_dev` и ветку задачи, REVIEW отсутствует. План продолжения: воспроизвести UnicodeDecodeError на реальном `executor_fingerprint` для Codex и Claude; безопасно обработать сбой декодирования в общем помощнике опроса, сохранив старую обработку остальных ошибок; повторить разовый опыт, закреплённые и адресные проверки, регенерировать карту. Постоянные тесты и планка не меняются: разовое подтверждение явно заказано ANSWER-2.
+
+До исправления: новый процесс Python, реальный `executor_fingerprint`, последовательность Codex → Claude. Единственный дублёр `subprocess.run` возвращает git version 2.49.0; на обоих CLI бросает `UnicodeDecodeError` с `diagnostic-secret`, проверяя text=True и 0 < timeout <= 10. Результат: Codex — `недоступно: версия CLI`, Claude — `RAISED UnicodeDecodeError`. Команды: git, codex, git, claude (каждая с --version). Реальные CLI и сеть не использовались.
+
+После исправления `_tool_version_text` ловит UnicodeError, кэширует недоступность Claude и возвращает литерал `недоступно: некорректная кодировка`, не включая исходную ошибку. Прежние OSError/TimeoutExpired и штатные ответы сохраняют обработку. Изменён только agent_log.py; runner и тесты не правились.
+
+Повтор прямого опыта: Codex → Claude → Codex → Claude — четыре безопасных результата `недоступно: версия CLI`. Каждый CLI опрошен один раз, text=True и 0 < timeout <= 10. Нулеаргументный API возвращает прежние Python/git/Claude и конечную принадлежность пульту, поле Claude содержит безопасную недоступность. stdout/stderr и результат без diagnostic-secret.
+
+Разовый опыт на реальном `run_agent_once`: использована неизменённая изолирующая фикстура `tests/test_runner_cli_journal.py::journal_attempt` через `__wrapped__`, `TmpRootTest` и `pytest.MonkeyPatch.context`; после установки фикстуры заменён только её дублёр subprocess.run на описанный выше. Четыре попытки Codex → Claude → Codex → Claude без набора, с моделями gpt-6-astra / claude-opus-5: все `ok`, в каждой ровно один started и finished с собственными provider/model/cli и безопасной недоступностью версии. На границе запуска проверено имя программы. На последовательность один опрос каждого CLI; в журнале и stdout/stderr нет diagnostic-secret, prompt-secret, environment-secret. ExitStack выполнил закрытие фикстуры, восстановление подмен и cleanup песочницы. Реальные провайдерные CLI, сеть, модели и рабочие данные не использовались; постоянных проверок не добавлено. Оба опыта выполнены командами `python3 - <<'PY'` в переднем плане, rc=0.
+
+### Итог проверки ANSWER-2
+
+- `python3 -m pytest tests/test_runner_cli_journal.py tests/test_agent_log.py::EnvironmentFingerprintTest tests/test_agent_log.py::CmdRunLoggingTest::test_environment_fingerprint_is_journaled_on_start_and_finish tests/test_agent_log.py::CmdRunLoggingTest::test_missing_git_during_fingerprint_does_not_change_the_step_outcome tests/test_agent_failure.py tests/test_agent_failure_cli_isolation.py -p no:cacheprovider -p timeout -o timeout=120 -q` — **74 passed, 4 subtests passed in 6.18s**, rc=0.
+- `python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py plank-run 01MA71W2DY0QB6AX8F1D654HT0` — **9 passed**, rc=0; итог пульта 3.02 s, внешний pytest 3.48 s. Выкладка убрана штатно.
+- `python3 scripts/codebase_map.py` — rc=0; `git diff --check` — rc=0. Полный набор не запускался. Известный отказ доступа к sysctl не повторялся; свидетельство ANSWER-1 относится к предыдущей версии и не выдаётся за проверку нового свойства.
+
+Сдаваемая версия — HEAD `d081a3204ec3b2d1ca4bc0c7a0fd2c168c1cb5d1` плюс изменения `orchestrator/agent_log.py:92–103` и регенерированная карта. SHA256:
+
+| Файл | SHA256 |
+|---|---|
+| orchestrator/agent_log.py | bb4ce72e089f2ec6685196253bd1d3d74b08664c47b9ac134b6fba77c0862c81 |
+| orchestrator/runner.py | 8459ff098245d452db18eea280c108b255298e7cb0de3c09a3de4579d102f319 |
+| docs/codebase-map.md | f7f40e6b37d176d9e661f4b388c419893b904eb4accd9b7474789238721ad79d |
+| tests/test_runner_cli_journal.py | 305c3021c3ac0b3add286c87ba7bf4ba009c61e4e4c852d82eb0be5383694324 |
+| acceptance_tests/test_ac5_legacy_journal.py | 19007ff751c98d6078e06d82e537c3e044288a76437b099f4b45bbc5b5b5889c |
+
+Таким образом, причина ANSWER-2 устранена кодом и подтверждена разовым опытом до/после. Закреплённые и исторические проверки не менялись, новые постоянные тесты не добавлялись; отдельной сверки лока для дополнительных правок тестов не требуется. Ревьюверу переданы факты и версия для независимой проверки через этот PLAN; REVIEW разработчиком не создавался. PLAN возвращён в `ready`. Мержа, самостоятельного коммита и изменения ограничений среды нет.
+
+Guard итогового PLAN: `python3 scripts/guard.py <каталог документов задачи>/PLAN.md` — **GUARD: ок (1 файлов)**, rc=0.
