@@ -1,0 +1,13 @@
+Code SHA: 575ae22133d0bf7a1130d223d7e8a54e7ccefc22
+notes.py SHA256: 2e7d9590c7f112e26f10329885b7d9d09721eddfb43c7cb451ffe0135d113719
+Scenario SHA256: f850ae3cbf0cb1a624113a9c0bddeaef6a13856ed055eff4f7724aff9a7b6398
+Traceback (most recent call last):
+  File "/Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA6P4V5KE6Y3CFAYVDJ9K5YF/priority_answer5_probe.py", line 194, in <module>
+    "cases": [reproduce(mode) for mode in ("flush-reset-once", "direct-reset-once", "direct-reset-always",
+              ~~~~~~~~~^^^^^^
+  File "/Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA6P4V5KE6Y3CFAYVDJ9K5YF/priority_answer5_probe.py", line 163, in reproduce
+    assert after["journal"] == before["journal"]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError
+
+Exit: 1
