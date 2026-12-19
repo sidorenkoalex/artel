@@ -50,6 +50,11 @@ def note(**fields):
     observation.write_text(json.dumps(seen))
 DRIVE = (
     "import json, os, signal, sys, time\n"
+    "cleanup = {key: os.environ['ARTEL_CANARY_' + name] for key, name in\n"
+    "           [('run_id', 'RUN_ID'), ('clone', 'CLONE'), ('origin', 'ORIGIN')]}\n"
+    "cleanup.update(source_run_id=cleanup['run_id'], final=True, role_state='never_started')\n"
+    "os.write(int(os.environ['ARTEL_CANARY_CLEANUP_FD']), (json.dumps(cleanup) + '\\n').encode())\n"
+    "os.close(int(os.environ['ARTEL_CANARY_CLEANUP_FD']))\n"
     "fd = int(sys.argv[1])\n"
     "report = {name: signal.getsignal(getattr(signal, name)) == signal.SIG_IGN\n"
     "          for name in ('SIGTERM', 'SIGHUP')}\n"

@@ -10,7 +10,7 @@ import os
 import re
 import tempfile
 
-from orchestrator import doctor, fsm
+from orchestrator import canary, doctor, fsm
 
 
 # --- сироты (требование 8) ----------------------------------------------
@@ -142,7 +142,78 @@ def _temp_owner_alive(path: Path, cleanup: bool = True) -> bool:
     return False
 
 
-def _orphan_temp_dirs() -> list[Path]:
+def cleanup_protected(candidate, registered_run, retained_pair) -> bool:
+    """Адресная защита своей зарегистрированной неподтверждённой пары."""
+    return (isinstance(candidate, str)
+            and canary._cleanup_identity(registered_run)
+            and canary._cleanup_identity(retained_pair)
+            and retained_pair.get("unconfirmed") is True
+            and all(registered_run[key] == retained_pair[key]
+                    for key in ("run_id", "clone", "origin"))
+            and candidate in (registered_run["clone"], registered_run["origin"]))
+
+
+def _cleanup_registration(entry: Path):
+    """Отсутствующий слот — None; недостоверный — исключение."""
+    try:
+        record = json.loads(entry.read_text(encoding="utf-8"),
+                            object_pairs_hook=canary._cleanup_json_object)
+    except FileNotFoundError:
+        try:
+            entry.lstat()
+        except FileNotFoundError:
+            return None
+        raise ValueError("dangling cleanup registration")
+    registered = record.get("registered_run") if isinstance(record, dict) else None
+    retained = record.get("retained_pair") if isinstance(record, dict) else None
+    if (not canary._cleanup_identity(registered)
+            or not cleanup_protected(registered["clone"], registered, retained)):
+        raise ValueError("invalid cleanup registration")
+    return record
+
+
+def _retained_cleanup_pair(path: Path) -> bool:
+    # Ошибка своего слота оставляет адресный резерв. Полная чужая запись
+    # отличается от повреждения: её пути явно не относятся к кандидату.
+    candidate = str(path.resolve())
+    entry = canary._cleanup_registration_path(path)
+    try:
+        record = _cleanup_registration(entry)
+    except (OSError, ValueError):
+        print(f"  [WARN] регистрация безопасной уборки недостоверна: {entry}; "
+              f"удаление запрещено: {path}")
+        return True
+    if record and cleanup_protected(candidate, record["registered_run"],
+                                    record["retained_pair"]):
+        return True
+    # Каждая копия содержит оба адреса. Потеря одного слота не отменяет
+    # доступную регистрацию второго; ROOT другого Пульта здесь не нужен.
+    try:
+        with os.scandir(entry.parent) as entries:
+            siblings = [Path(item.path) for item in entries
+                        if item.name.startswith(".artel-cleanup-")
+                        and item.name.endswith(".json") and item.name != entry.name]
+    except OSError:
+        print(f"  [WARN] поиск регистрации безопасной уборки недоступен: "
+              f"{entry.parent}; удаление запрещено: {path}")
+        return True
+    for sibling in siblings:
+        try:
+            record = _cleanup_registration(sibling)
+        except (OSError, ValueError):
+            continue
+        if record is None:
+            continue
+        registered = record["registered_run"]
+        # Скопированный файл на чужом адресе не становится регистрацией.
+        if (sibling in (canary._cleanup_registration_path(Path(registered[key]))
+                        for key in ("clone", "origin"))
+                and cleanup_protected(candidate, registered, record["retained_pair"])):
+            return True
+    return False
+
+
+def orphan_temp_dirs() -> list[Path]:
     root = Path(tempfile.gettempdir())
     try:
         entries = sorted(root.iterdir())
@@ -152,7 +223,12 @@ def _orphan_temp_dirs() -> list[Path]:
             if entry.is_dir() and not entry.is_symlink()
             and entry.name.startswith(("artel-canary-", "artel-suite-base-",
                                        *GATE_TEMP_PREFIXES))
-            and not _temp_owner_alive(entry)]
+            and not _temp_owner_alive(entry)
+            and not _retained_cleanup_pair(entry)]
+
+
+def _orphan_temp_dirs() -> list[Path]:
+    return orphan_temp_dirs()
 
 
 def _warn_unrecognized_suite_bases() -> None:
@@ -187,7 +263,7 @@ def _fix_orphan_temp_dirs() -> None:
     gate_removed = False
     for entry in entries:
         # Повторная проверка сужает окно между наблюдением и удалением.
-        if not _temp_owner_alive(entry):
+        if not _temp_owner_alive(entry) and not _retained_cleanup_pair(entry):
             doctor.shutil.rmtree(entry, ignore_errors=True)
             print(f"  [FIX] временный каталог-сирота удалён: {entry}")
             gate_removed |= entry.name.startswith(GATE_TEMP_PREFIXES)

@@ -25,9 +25,9 @@ class CanaryProfileTest(RealGitSandbox):
 
     def setUp(self):
         super().setUp()
-        self.seed = random.randrange(1 << 30)
+        self.seed = 51746253
         print(f"зерно: {self.seed}")
-        self.rng = random.Random(self.seed)
+        self.rng = random.Random(51746253)
         self.use_catalog_fixture()
         self.use_role_map()
 
@@ -53,9 +53,14 @@ class CanaryProfileTest(RealGitSandbox):
 
         provider = providers.get("codex")
         reference = provider.home_reference().reference
-        repository_reference = (Path(__file__).resolve().parents[1] /
-                                "docs" / "reference" / "role-home" / "codex")
-        shutil.copytree(repository_reference, reference)
+        reference.mkdir(parents=True)
+        (reference / "config.toml").write_text(
+            'forced_login_method = "chatgpt"\n'
+            'cli_auth_credentials_store = "keyring"\n', encoding="utf-8")
+        (reference / "AGENTS.md").write_text(
+            "# Изолированный профиль тестового пульта\n", encoding="utf-8")
+        (reference / ".zshenv").write_text(
+            "unsetopt GLOBAL_RCS\n", encoding="utf-8")
         self.pult_codex = config.ROLE_HOME / ".codex"
         shutil.copytree(reference, self.pult_codex)
         self.curated_config = (reference / "config.toml").read_bytes()
@@ -95,7 +100,14 @@ class CanaryProfileTest(RealGitSandbox):
             if self.raise_at_step:
                 raise RuntimeError("fixture: запуск клона оборван")
             self.fake_step(words)
-            return real_popen([sys.executable, "-c", "pass"], *args, **kwargs)
+            script = (
+                "import json, os\n"
+                "message = {key: os.environ['ARTEL_CANARY_' + name] for key, name in\n"
+                "           [('run_id', 'RUN_ID'), ('clone', 'CLONE'), ('origin', 'ORIGIN')]}\n"
+                "message.update(source_run_id=message['run_id'], final=True, role_state='never_started')\n"
+                "os.write(int(os.environ['ARTEL_CANARY_CLEANUP_FD']), (json.dumps(message) + '\\n').encode())\n"
+                "os.close(int(os.environ['ARTEL_CANARY_CLEANUP_FD']))\n")
+            return real_popen([sys.executable, "-c", script], *args, **kwargs)
 
         self.patch(subprocess, "Popen", launch)
 

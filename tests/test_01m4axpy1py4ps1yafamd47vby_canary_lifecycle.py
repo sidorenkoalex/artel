@@ -21,7 +21,7 @@ from tests.sandbox import ALL_CONFIG_ATTRS, RealGitSandbox, capture
 
 
 _CHILD = r'''
-import json, os, signal, subprocess, sys
+import json, os, select, signal, subprocess, sys
 from pathlib import Path
 from unittest import mock
 from orchestrator import artel, canary, catalog, config, runner
@@ -41,8 +41,29 @@ def launch(argv, *args, **kwargs):
     run.write_text(json.dumps({"pid": suite.pid}))
     origin = subprocess.run(["git", "remote", "get-url", "origin"],
                             cwd=clone, capture_output=True, text=True).stdout.strip()
-    drive = real_popen([sys.executable, "-c", "import time; time.sleep(90)"],
-                       *args, **kwargs)
+    ready_read, ready_write = os.pipe()
+    script = (
+        "import json, os, sys, time\n"
+        "message = {key: os.environ['ARTEL_CANARY_' + name] for key, name in\n"
+        "           [('run_id', 'RUN_ID'), ('clone', 'CLONE'), ('origin', 'ORIGIN')]}\n"
+        "message.update(source_run_id=message['run_id'], final=True, role_state='never_started')\n"
+        "os.write(int(os.environ['ARTEL_CANARY_CLEANUP_FD']), (json.dumps(message) + '\\n').encode())\n"
+        "os.close(int(os.environ['ARTEL_CANARY_CLEANUP_FD']))\n"
+        "os.write(int(sys.argv[1]), b'R')\n"
+        "os.close(int(sys.argv[1]))\n"
+        "time.sleep(90)\n")
+    try:
+        drive_kwargs = {**kwargs, "pass_fds": (*kwargs.get("pass_fds", ()), ready_write)}
+        drive = real_popen([sys.executable, "-c", script, str(ready_write)],
+                          *args, **drive_kwargs)
+        ready, _, _ = select.select([ready_read], [], [], 10)
+        if not ready or os.read(ready_read, 1) != b"R":
+            drive.kill()
+            drive.wait(timeout=5)
+            raise RuntimeError("имитатор не подтвердил готовность")
+    finally:
+        os.close(ready_read)
+        os.close(ready_write)
     Path(settings["observation"]).write_text(json.dumps({
         "clone": str(clone), "origin": origin, "suite_pid": suite.pid,
         "drive_pid": drive.pid,
@@ -237,6 +258,11 @@ class CanaryLifecycleTest(RealGitSandbox):
                         with self.assertRaises(RuntimeError):
                             capture(lambda: canary.cmd_canary(k=1, sha=self.sha,
                                                                templates=["fixture"]))
+                    elif outcome == "timeout":
+                        with self.assertRaises(SystemExit) as raised:
+                            capture(lambda: canary.cmd_canary(k=1, sha=self.sha,
+                                                               templates=["fixture"]))
+                        self.assertEqual(raised.exception.code, 1)
                     else:
                         capture(lambda: canary.cmd_canary(k=1, sha=self.sha,
                                                            templates=["fixture"]))
