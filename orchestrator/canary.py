@@ -2565,6 +2565,25 @@ class _SignalDeferral:
             signal.raise_signal(signum)
 
 
+def _wait_for_drive(proc, timeout: float):
+    """Доставляет сигнал вне wait, где тот уже освободил свои блокировки."""
+    deadline = time.monotonic() + timeout
+    while True:
+        deferral = _SignalDeferral()
+        try:
+            # Исключение из обработчика может попасть между захватом
+            # блокировки Popen и его try/finally. Короткий wait ограничивает
+            # отсрочку сигнала, а единый deadline — всё ожидание ведущего.
+            remaining = max(0.0, deadline - time.monotonic())
+            try:
+                return proc.wait(timeout=min(0.1, remaining))
+            except subprocess.TimeoutExpired:
+                if time.monotonic() >= deadline:
+                    raise
+        finally:
+            deferral.release()
+
+
 def _drive_in_clone(dest: Path, template_path: Path) -> tuple:
     """Запускает процесс ведения из клона `dest` и ждёт его не дольше
     `CANARY_DRIVE_TIMEOUT_SEC` (SPEC 01M3PKSWPETC49WFTFZ69GH3F2, требования
@@ -2624,7 +2643,7 @@ def _drive_in_clone(dest: Path, template_path: Path) -> tuple:
             _CLEANUP_SPAWN.reset(spawn_token)
         try:
             deferral.release()
-            returncode = proc.wait(timeout=CANARY_DRIVE_TIMEOUT_SEC)
+            returncode = _wait_for_drive(proc, CANARY_DRIVE_TIMEOUT_SEC)
         except subprocess.TimeoutExpired:
             liveness.terminate_process_group(proc.pid)
             proc.wait()
