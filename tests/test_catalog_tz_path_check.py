@@ -420,5 +420,232 @@ class CmdNewRefusesBeforeSideEffectsTest(InitializedTmpRootTest):
         row.assert_called_once()
 
 
+    def test_ac6_new_feasibility_before_id_preserves_creation_and_report(self):
+        """Новый mixed проходит проверку один раз и печатает подсказку до выдачи ID.
+
+        Группа: долгоживущий
+        Красен до реализации: команда не печатает Исполнимость до ID на явном запросе и сводке.
+        Ловит мутацию: вывод после ID, потеря SHA пустого отчёта, bool(report)
+        вместо непустой сводки, повторное открытие дерева или включение
+        подсказки в журнал меняют stdout, счётчики и запись изолированной БД.
+        Связка: cmd_new — проверка дерева — маршрут — ID — БД и документы.
+        """
+        import io
+        import json
+        import sqlite3
+        import subprocess
+        from contextlib import ExitStack, redirect_stdout
+        from orchestrator import doctor, idgen, plan_route, runner, store, tz_check, workspace
+        from tests.sandbox import SpyRun, strip_dash_c
+
+        a, b = "a" * 40, "b" * 40  # дерево и исполняемый код намеренно различаются.
+        task_id = "01J000000000000000000000001"  # один начальный ID в каждой свежей БД.
+        sections = "\nЗоны: orchestrator/catalog.py\nПриложением: изменение регламента.\n"
+        explicit = {"executor": "analyst", "authority": "unknown", "experience": "required",
+                    "tree_sha": a, "proof_pin_sha": a}
+        cases = [
+            ("Проверить `mod.main`.", explicit, "marks"),
+            ("Проверить `mod.main`.", None, "marks"),
+            ("Проверить `mod.py:1`.", None, "empty"),
+            ("Проверить `mod.py:1`.", {"tree_sha": a, "proof_pin_sha": a}, "empty"),
+            ("Проверить поведение.", explicit, "none"),
+            ("Проверить поведение.", None, "none"),
+        ]
+        (self.root / ".git").mkdir(exist_ok=True)
+        for strict in [False, True]:
+            for first, values, report_kind in cases:
+                with self.subTest(strict=strict, first=first, values=values):
+                    raw = first + sections
+                    if values is not None:
+                        raw += "Исполнимость: " + json.dumps(values) + "\n"
+                    conn = sqlite3.connect(":memory:")
+                    conn.row_factory = sqlite3.Row
+                    source = store.db()
+                    source.backup(conn)
+                    source.close()
+                    output, before_id, reports, decisions, tree_reads, blobs = io.StringIO(), [], [], [], [], []
+                    spy = SpyRun()
+                    real_check, real_route = tz_check.check, plan_route.evaluate
+
+                    def observe_check(*args, **kwargs):
+                        report = real_check(*args, **kwargs)
+                        reports.append(report)
+                        return report
+
+                    def observe_route(*args, **kwargs):
+                        decision = real_route(*args, **kwargs)
+                        decisions.append(decision.copy())
+                        return decision
+
+                    def issue_id():
+                        before_id.append(output.getvalue())
+                        return task_id
+
+                    def resource(cmd, *args, **kwargs):
+                        parts = strip_dash_c(cmd[1:])
+                        cwd = Path(cmd[2]) if len(cmd) > 2 and cmd[1] == "-C" else Path(kwargs.get("cwd", self.root))
+                        out, code = None, 0
+                        if parts and parts[0] == "rev-parse" and parts[-1] in ["HEAD", "HEAD^{commit}"]:
+                            out = a if cwd == self.root else b
+                        elif parts and parts[0] == "ls-tree" and a in parts:
+                            tree_reads.append(tuple(parts))
+                            out = "mod.py\0"
+                        elif parts and parts[0] == "show" and parts[-1] == a + ":mod.py":
+                            out = "STATUS = 1\ndef main():\n    return STATUS\n"
+                        elif parts and parts[0] == "hash-object":
+                            blobs.append(kwargs.get("input", b""))
+                        if out is None:
+                            return spy(cmd, *args, **kwargs)
+                        if not kwargs.get("text") and not kwargs.get("encoding"):
+                            out = out.encode()
+                        return subprocess.CompletedProcess(cmd, code, out, "" if isinstance(out, str) else b"")
+
+                    try:
+                        with ExitStack() as stack, redirect_stdout(output):
+                            stack.enter_context(mock.patch.object(store, "db", return_value=conn))
+                            stack.enter_context(mock.patch.object(subprocess, "run", side_effect=resource))
+                            stack.enter_context(mock.patch.object(subprocess, "Popen", side_effect=AssertionError("неимитированный процесс")))
+                            stack.enter_context(mock.patch.object(doctor, "fetch_origin_main_sha", return_value=("", "имитация")))
+                            ensure = stack.enter_context(mock.patch.object(workspace, "ensure", return_value=(self.root / "work", None)))
+                            run = stack.enter_context(mock.patch.object(runner, "cmd_run"))
+                            check = stack.enter_context(mock.patch.object(tz_check, "check", side_effect=observe_check))
+                            route = stack.enter_context(mock.patch.object(plan_route, "evaluate", side_effect=observe_route))
+                            new_id = stack.enter_context(mock.patch.object(idgen, "new_task_id", side_effect=issue_id))
+                            result = catalog.cmd_new("Проверка исполнимости", "fixture.txt", tz_text=raw, strict_tz=strict)
+                        new_id.assert_called_once_with()
+                        check.assert_called_once()
+                        route.assert_called_once()
+                        assert decisions == [{"form": "mixed", "refusal": None}]
+                        assert len(tree_reads) == (0 if report_kind == "none" else 1)
+                        assert len(reports) == 1
+                        report = reports[0]
+                        if report_kind == "none":
+                            assert report is None
+                            summary = ""
+                        else:
+                            assert report.sha == a
+                            assert report.warnings == report.refusals == []
+                            assert report.marks == (["общее имя — не проверено: `main`"] if report_kind == "marks" else [])
+                            summary = "\n".join(report.lines()) if report_kind == "marks" else ""
+                        visible = values is not None or report_kind == "marks"
+                        assert len(before_id) == 1
+                        if visible:
+                            assert "Исполнимость:\n" in before_id[0], "подсказки до выдачи ID ещё нет"
+                        else:
+                            assert before_id[0] == ""
+                        assert hasattr(tz_check, "feasibility_facts"), "функции разбора ещё нет"
+                        assert hasattr(tz_check, "feasibility_lines"), "функции подсказки ещё нет"
+                        facts = tz_check.feasibility_facts(raw)
+                        context = dict(target="artel", canary=False, has_tz=True,
+                                       summary_present=bool(summary), strict=strict, refusal=None,
+                                       tree_sha=a if report is not None else None,
+                                       pin_sha=b, route=decisions[0])
+                        lines = tz_check.feasibility_lines(facts, context)
+                        expected = (summary + "\n" if summary else "") + ("\n".join(lines) + "\n" if lines else "")
+                        assert before_id[0] == expected
+                        if visible:
+                            assert "Пин исполнения: " + b in before_id[0]
+                            assert "Маршрут: mixed" in before_id[0]
+                            assert "Совпадение SHA не подтверждает полномочия и полноту D1" in before_id[0]
+                            if report is not None:
+                                assert any(a in line and "дерев" in line.lower() for line in lines)
+                            if values is not None:
+                                assert "Доказательство D1 (пин): SHA устарел" in before_id[0]
+                                assert "Дерево ТЗ: " + ("не проверено" if report is None else "SHA совпадает") in before_id[0]
+                            else:
+                                assert "Дерево ТЗ: не проверено" in before_id[0]
+                                assert "Доказательство D1 (пин): не проверено" in before_id[0]
+                        assert output.getvalue().startswith(expected + "[" + task_id + "]")
+                        assert result == task_id
+                        row = store.get_task(conn, task_id)
+                        assert row["state"] == "spec_writing" and row["target"] == "artel"
+                        assert row["branch"].startswith("task/" + task_id.lower() + "-")
+                        ensure.assert_called_once_with(task_id, row["branch"])
+                        run.assert_not_called()
+                        details = [r["detail"] for r in store.task_steps(conn, task_id)
+                                   if r["action"] == tz_check.ACTION]
+                        assert details == ([summary] if summary else [])
+                        assert any(raw in (blob.decode() if isinstance(blob, bytes) else blob) for blob in blobs)
+                        assert any("update-ref" in call and any(str(part).endswith(task_id) for part in call)
+                                   for call in spy.calls)
+                    finally:
+                        conn.close()
+
+    def test_ac7_explicit_feasibility_keeps_prior_refusals_and_no_effects(self):
+        """Явный запрос не печатается при прежних отказах и не расходует ID.
+
+        Группа: долгоживущий
+        Зелёный с рождения: прежние ранние отказы уже не создают задачу, новая строка пока игнорируется.
+        Ловит мутацию: подсказка печатается до отказа, форма проверяется раньше
+        содержания или выдача ID и запись переносятся выше отказа.
+        Связка: cmd_new — прежний отказ — неизменная БД и имитированные записи.
+        """
+        import io
+        import sqlite3
+        import subprocess
+        from contextlib import ExitStack, redirect_stdout
+        from orchestrator import idgen, plan_route, store, tz_check, workspace
+        from tests.sandbox import SpyRun
+
+        # Разные основания и их пересечения: путь раньше содержания, содержание раньше формы.
+        for raw, strict, kind, expected_checks, expected_routes in [
+            ("Зоны: templates/SPEC.md\n", False, "refusal", 0, 0),
+            ("Приложением: изменение регламента.\n", False, "empty", 1, 1),
+            ("Приложением: изменение регламента.\n", False, "refusal", 1, 0),
+            ("Зоны: orchestrator/catalog.py\n", False, "refusal", 1, 0),
+            ("Приложением: изменение регламента.\n", True, "warning", 1, 0),
+        ]:
+            reports = {
+                "empty": tz_check.Report(),
+                "refusal": tz_check.Report(sha="a" * 40, refusals=["mod.py:12 — за концом файла"]),
+                "warning": tz_check.Report(sha="a" * 40, warnings=["вызывающий вне зон"]),
+            }
+            outcomes = []
+            for marker in ["", "Исполнимость: {}\n"]:
+                with self.subTest(raw=raw, strict=strict, kind=kind, marker=marker):
+                    conn = sqlite3.connect(":memory:")
+                    conn.row_factory = sqlite3.Row
+                    source = store.db()
+                    source.backup(conn)
+                    source.close()
+                    before = list(conn.iterdump())
+                    output = io.StringIO()
+                    spy = SpyRun()
+                    try:
+                        with ExitStack() as stack, redirect_stdout(output):
+                            stack.enter_context(mock.patch.object(store, "db", return_value=conn))
+                            stack.enter_context(mock.patch.object(subprocess, "run", side_effect=spy))
+                            stack.enter_context(mock.patch.object(subprocess, "Popen", side_effect=AssertionError("неимитированный процесс")))
+                            new_id = stack.enter_context(mock.patch.object(idgen, "new_task_id"))
+                            insert = stack.enter_context(mock.patch.object(store, "insert_task"))
+                            ensure = stack.enter_context(mock.patch.object(workspace, "ensure"))
+                            check = stack.enter_context(mock.patch.object(tz_check, "check", return_value=reports[kind]))
+                            route = stack.enter_context(mock.patch.object(plan_route, "evaluate", wraps=plan_route.evaluate))
+                            with self.assertRaises(SystemExit) as refused:
+                                catalog.cmd_new("Отказ", "fixture.txt", tz_text=raw + marker, strict_tz=strict)
+                        text = str(refused.exception.code)
+                        outcomes.append((text, output.getvalue()))
+                        assert "Исполнимость" not in text + output.getvalue()
+                        assert check.call_count == expected_checks
+                        assert route.call_count == expected_routes
+                        if expected_checks == 0:
+                            assert guard.PROTECTED_ZONE_REFUSAL in text
+                        elif kind == "refusal":
+                            assert text == "\n".join(reports[kind].lines()) + "\nnew: ссылки ТЗ не сходятся с деревом проекта — задача не заведена"
+                        elif kind == "warning":
+                            assert text == "\n".join(reports[kind].lines()) + "\nnew: --strict-tz — предупреждения проверки ТЗ отказывают, задача не заведена"
+                        else:
+                            assert "форма «только приложением»" in text
+                        new_id.assert_not_called()
+                        insert.assert_not_called()
+                        ensure.assert_not_called()
+                        assert list(conn.iterdump()) == before
+                        assert not any(command in call for call in spy.calls for command in
+                                       ["update-ref", "commit-tree", "hash-object", "branch", "worktree"])
+                    finally:
+                        conn.close()
+            assert outcomes[0] == outcomes[1]
+
+
 if __name__ == "__main__":
     unittest.main()

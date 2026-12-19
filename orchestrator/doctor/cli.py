@@ -248,6 +248,7 @@ def all_checks(conn) -> list[doctor.Check]:
     checks.extend(doctor.check_merge_queue(conn))
     checks.extend(doctor.check_hung_test_runs(conn))
     checks.extend(doctor.check_zone_waits(conn))
+    checks.extend(doctor.check_idle_after_zone(conn))
     checks.extend(doctor.check_branch_freshness(conn))
     # Кодовые ветки незакрытых задач против origin (SPEC
     # 01M8NKD6GPKEXYKSN6N7GSSGPY, требование 1) — после свежести ветки:
