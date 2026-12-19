@@ -71,9 +71,15 @@ def skills(role: str) -> list[str]:
     return names
 
 
-def provider(role: str) -> str:
+def provider(role: str, *, local=None, resolved_provider: str | None = None) -> str:
     """Имя провайдера исполнителя роли (поле `provider:` в roles.yaml),
     с приоритетом переопределения локального слоя пульта.
+
+    `local` — уже прочитанный слой одной попытки; без него сохраняется
+    самостоятельное чтение с прежней обработкой недоступности.
+    `resolved_provider` — готовое назначение из разрешения `role_models`,
+    включая `role_providers`; каталог для него повторно не читается.
+    Проверка карты роли предшествует применению готового назначения.
 
     Поле не задано — `providers.DEFAULT_PROVIDER` (`claude`), в отличие
     от `model()`, где отсутствие поля отдаёт `None`: провайдер обязан
@@ -98,7 +104,10 @@ def provider(role: str) -> str:
     entry = load().get(role)
     if not isinstance(entry, dict):
         raise RolesError(f"{config.ROLES}: роль '{role}' не описана")
-    override = _local_provider_override(role)
+    if resolved_provider is not None:
+        return resolved_provider
+    override = (_local_provider_override(role) if local is None
+                else _local_provider_override(role, local=local))
     if override is not None:
         return override
     value = entry.get("provider")
@@ -110,7 +119,7 @@ def provider(role: str) -> str:
     return value
 
 
-def _local_provider_override(role: str) -> str | None:
+def _local_provider_override(role: str, *, local=None) -> str | None:
     """Провайдер роли из `role_providers:` локального слоя пульта; `None`
     — записи нет, слоя нет или он не разобран (SPEC
     01M3FQ2Z2PY0E9T5F5WQ207NP5, требование 5).
@@ -135,10 +144,11 @@ def _local_provider_override(role: str) -> str | None:
     именованный отказ `resolve_role` самого шага.
     """
     from . import models
-    try:
-        local = models.load_local()
-    except models.ModelsError:
-        return None
+    if local is None:
+        try:
+            local = models.load_local()
+        except models.ModelsError:
+            return None
     if role in local.role_providers:
         return local.role_providers[role]
     if role not in local.role_models:
