@@ -1,0 +1,14 @@
+## Выяснено
+Планка покрывает AC-1–AC-6: tests/test_amend_manual_markers.py — 55 вариантов; acceptance_tests/test_amend_manual_markers_stand.py и _manual_stand.py — 44 варианта разового опыта. Только два долгоживущих сценария AC-4/AC-5 по два варианта; scenario_findings: findings=[], функций 10. Малые AC-1–AC-3 обходятся без песочницы. Проверяются R1/R2/R3, порядок extra_sources, ложные комментарии, сохранение каждого manual, утрата тестового покрытия, обе формы amend-tests, оба вида лока общего файла, D4 без разового test_*.py.
+AC-6 каждый раз содержит контроль «база отказывает → результат принимает», затем соответствующий отрицательный/положительный вход. На временном стенде вызываются фактические acceptance_manual_numbers и manual_check.pending. JSON в tmp_path содержит команды/исходы, SHA, сохранённый diff, деревья и тексты лока/кода, фиксацию, журнал и manual/pending. База — 8e5a2295e6ad79c75bf99ddf7a299a5d4fd66d25 (DIFF_BASE помощника).
+## Не сработало
+PYTEST_ADDOPTS/PYTHONPATH не подключили стаб через plank-run: раннер очистил окружение, повтор был красным, не зелёным свидетельством. В черновике unconfirmed подготовка сначала поглощала правку AC-1; исправлено до фиксации. cat недоступен, чтение через pathlib (уже отмечено в SPEC).
+## Где остановился
+Финальные файлы проверены временным стабом: долгоживущий — 55 passed за 15.82s; AC-6 через plank-run — 44 passed, итог раннера 182.12s, exit 0. Для AC-6 стаб временно подключался в amend.py; исходные байты восстановлены, git diff --exit-code -- orchestrator/amend.py = 0, временные файлы стаба удалены. Это валидация тестов, не реализация задачи. SHA256 исходного amend.py: 68a6533c367298cbfa4a4c85cf7b85fd16f844fa8535195aadb9bd7f2fa49185.
+SHA256 финальных тестов:
+- test_amend_manual_markers.py: bc2287012f804859a6b5c25499dba943d33c7116649fe5af72572333d4b75638
+- _manual_stand.py: 7104182e116cbbac9a03037ff668dc903c6a71f8adb70a349fed7c720f9b5ed3
+- test_amend_manual_markers_stand.py: 48085cb666cf0ea18bdee5540846ee953a995a724015d40c95021507c9077fbe
+После удаления стаба: pytest tests/test_amend_manual_markers.py с -p no:cacheprovider -p timeout -o timeout=120 — 55 failed за 11.42s; plank-run этой задачи test_amend_manual_markers_stand.py — 44 failed за 81.94s. Только AssertionError / DID NOT RAISE, краснота из-за отсутствующей поверхности, ложного отказа AC-2 либо принятого конфликта. preflight: все 6 проверок пройдены, exit 0. codebase_map.py выполнен, git diff --check чист. Коммитов не делал, SPEC и прежние тесты не менялись; production amend.py без diff. Планка готова к фиксации.
+## Чего не хватило
+Особенности окружения plank-run для временного pytest-плагина; каждый параметризованный вариант, включая прежние отказы, должен иметь свой красный положительный контроль по AC. Для сценариев использована общая RealGitSandbox без импорта помощников старых тестов.
