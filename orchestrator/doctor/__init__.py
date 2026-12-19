@@ -97,7 +97,7 @@ from pathlib import Path
 from .. import (acceptance, alerts, artifact_branch, brief, canary, ci, coldstart,
                 config, conventions,
                 cycle_hint,
-                fixation, forge, gitcmd, keychain, liveness, merge_lock, models,
+                fixation, forge, gitcmd, keychain, lease, liveness, merge_lock, models,
                 notes, parallel_limit, pool_seal, project_profile,
                 projects, providers, reference_cache,
                 repo_context, roles,
@@ -187,6 +187,7 @@ from .hung_test_watchdog import (_HUNG_TEST_CMD_RE, _ETIME_RE,
                                  _hung_test_run_alert_live,
                                  check_hung_test_runs, _fix_hung_test_runs,
                                  _fix_dead_lease_groups, check_zone_waits)
+from .idle_after_zone import check_idle_after_zone
 from .misc_checks import (check_backup_age, check_pending_notes,
                           check_backlog_task_rows, backlog_task_rows_verdict,
                           check_task_counters, gh_env, check_base_branch,
