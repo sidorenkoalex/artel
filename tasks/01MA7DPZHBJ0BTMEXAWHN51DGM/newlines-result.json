@@ -1,9 +1,9 @@
 {
   "mode": "result",
   "base": "fe260fc39322a9f54ba7589445e6e1595be7f483",
-  "head": "fe260fc39322a9f54ba7589445e6e1595be7f483",
-  "diff": "diff --git a/orchestrator/amend.py b/orchestrator/amend.py\nindex eed1ac09c..e995f0095 100644\n--- a/orchestrator/amend.py\n+++ b/orchestrator/amend.py\n@@ -67,10 +67,14 @@ def _comment_markers(source: str) -> list[tuple[int, tuple[str, str]]]:\n \n \n def _manual_sources(snapshot: dict) -> list[tuple[str, str]]:\n-    return (sorted((path, text) for path, text in snapshot[\"files\"].items()\n-                   if path.endswith(\".py\"))\n-            + [(f\"extra_sources[{i}]\", text)\n-               for i, text in enumerate(snapshot[\"extra_sources\"])])\n+    sources = (sorted((path, text) for path, text in snapshot[\"files\"].items()\n+                      if path.endswith(\".py\"))\n+               + [(f\"extra_sources[{i}]\", text)\n+                  for i, text in enumerate(snapshot[\"extra_sources\"])])\n+    # Приёмка читает git-тексты с universal newlines. Сырые байты снимка\n+    # остаются для фиксации; допуск проверяется в представлении приёмки.\n+    return [(path, text.replace(\"\\r\\n\", \"\\n\").replace(\"\\r\", \"\\n\"))\n+            for path, text in sources]\n \n \n def _definition_coverage(sources: list[str]) -> set[int]:\n",
-  "source_sha256": "7ac094cde2a8a0b997b543b8468e60643d1774da9644ebbbf8b19adfefd86c37",
+  "head": "083df95bc91861f456e3a7fbde783064ca1704a6",
+  "diff": "diff --git a/orchestrator/amend.py b/orchestrator/amend.py\nindex e995f0095..dc1dd1621 100644\n--- a/orchestrator/amend.py\n+++ b/orchestrator/amend.py\n@@ -248,13 +248,11 @@ def _materialize_tests_if_missing(task_id: str, tdir: Path) -> None:\n     tests_dir = tdir / \"acceptance_tests\"\n     if tests_dir.is_dir():\n         return\n-    prefix = f\"tasks/{task_id}/acceptance_tests/\"\n-    for rel, text in artifact_branch.read_tree(task_id).items():\n-        if not rel.startswith(prefix):\n-            continue\n+    snapshot = _artifact_tests_snapshot(task_id, f\"tasks/{task_id}/acceptance_tests\")\n+    for rel, data in snapshot.items():\n         dest = tdir / rel[len(f\"tasks/{task_id}/\"):]\n         dest.parent.mkdir(parents=True, exist_ok=True)\n-        dest.write_text(text, encoding=\"utf-8\")\n+        dest.write_bytes(data)\n \n \n def _materialize_spec_if_missing(task_id: str, tdir: Path) -> Path | None:\n@@ -577,15 +575,26 @@ def _tests_snapshot(wt_path: Path, rel_tests_dir: str) -> dict[str, bytes] | Non\n \n \n def _artifact_tests_snapshot(task_id: str, rel_tests_dir: str) -> dict[str, bytes]:\n-    \"\"\"{путь: байты} текущего содержимого `rel_tests_dir` на артефактной\n-    ветке — baseline для сверки AC-2 (UTF-8: `acceptance_tests/` всегда\n-    текстовый python-код, тот же приём, что `artifact_branch.read_tree`\n-    уже применяет для чтения).\"\"\"\n+    \"\"\"Исходные байты для выкладки и сверки правки: текстовое чтение\n+    нормализует CRLF/CR и не годится ни для записи, ни для сравнения.\n+    Весь снимок читается до выкладки, по одной зафиксированной голове.\"\"\"\n+    head = artifact_branch.ref_head(task_id)\n+    paths = artifact_branch.ls_tree(task_id, head, rel_tests_dir) if head else None\n+    if paths is None:\n+        sys.exit(f\"[{task_id}] amend-tests: отказ — не прочитан снимок \"\n+                 f\"{rel_tests_dir}/ ссылки документов\")\n+    repo = artifact_branch.task_repo(task_id)\n     prefix = f\"{rel_tests_dir}/\"\n-    return {rel: text.encode(\"utf-8\")\n-           for rel, text in artifact_branch.read_tree(task_id).items()\n-           if rel.startswith(prefix)\n-           and not _is_plank_helper(rel, rel_tests_dir)}\n+    files = {}\n+    for rel in paths:\n+        if not rel.startswith(prefix) or _is_plank_helper(rel, rel_tests_dir):\n+            continue\n+        data = acceptance_gates.blob_bytes(head, rel, repo=repo)\n+        if data is None:\n+            sys.exit(f\"[{task_id}] amend-tests: отказ — не прочитаны байты {rel} \"\n+                     \"из ссылки документов\")\n+        files[rel] = data\n+    return files\n \n \n def _is_plank_helper(rel: str, rel_tests_dir: str) -> bool:\n",
+  "source_sha256": "8b1ae38b8544099884d98bc65ab8396197e2c362446eef862698d31ca46efc6d",
   "runs": [
     {
       "kind": "shadow",
@@ -24,7 +24,7 @@
         "pending": [
           2
         ],
-        "head": "b20856a65009a4471c1e796b167b877a598c8e76",
+        "head": "d912ffaa307c650f7e39b969e1de1a624aa7f6c3",
         "reason": null,
         "pending_reason": null
       },
@@ -41,10 +41,10 @@
         "code": 1,
         "output": "[T902] amend-tests: отказ — трассируемость AC нарушена: AC-2: test_ac1.py — утрата обязательной ручной проверки\n",
         "before": {
-          "locked": "f06251bfdf450082e81a28ff62995ca06a74a646",
-          "fixed": "f06251bfdf450082e81a28ff62995ca06a74a646",
-          "docs": "f06251bfdf450082e81a28ff62995ca06a74a646",
-          "code": "b20856a65009a4471c1e796b167b877a598c8e76",
+          "locked": "c5583417b87e744f88ea1c84ed2c001654d0003b",
+          "fixed": "c5583417b87e744f88ea1c84ed2c001654d0003b",
+          "docs": "c5583417b87e744f88ea1c84ed2c001654d0003b",
+          "code": "d912ffaa307c650f7e39b969e1de1a624aa7f6c3",
           "code_files": {},
           "locked_tree": "100644 blob f9e828b8062d7b687319619eaff1460cd76d0e27\ttasks/T902/SPEC.md\n100644 blob 164d9346478c2f7f1a00038be61d1f11f8f4a7ab\ttasks/T902/acceptance_tests/markers.py\n100644 blob dd6bc78dcc5994485b3745499c0e7805c449d5d0\ttasks/T902/acceptance_tests/test_ac1.py\n",
           "locked_files": {
@@ -53,10 +53,10 @@
           }
         },
         "after": {
-          "locked": "f06251bfdf450082e81a28ff62995ca06a74a646",
-          "fixed": "f06251bfdf450082e81a28ff62995ca06a74a646",
-          "docs": "f06251bfdf450082e81a28ff62995ca06a74a646",
-          "code": "b20856a65009a4471c1e796b167b877a598c8e76",
+          "locked": "c5583417b87e744f88ea1c84ed2c001654d0003b",
+          "fixed": "c5583417b87e744f88ea1c84ed2c001654d0003b",
+          "docs": "c5583417b87e744f88ea1c84ed2c001654d0003b",
+          "code": "d912ffaa307c650f7e39b969e1de1a624aa7f6c3",
           "code_files": {},
           "locked_tree": "100644 blob f9e828b8062d7b687319619eaff1460cd76d0e27\ttasks/T902/SPEC.md\n100644 blob 164d9346478c2f7f1a00038be61d1f11f8f4a7ab\ttasks/T902/acceptance_tests/markers.py\n100644 blob dd6bc78dcc5994485b3745499c0e7805c449d5d0\ttasks/T902/acceptance_tests/test_ac1.py\n",
           "locked_files": {
@@ -69,51 +69,51 @@
             "id": 1,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:51:42Z",
+            "ts": "2026-12-19 17:04:51Z",
             "actor": "fsm",
             "action": "sha зафиксирован",
-            "detail": "target=artel, sha=f06251bfdf450082e81a28ff62995ca06a74a646, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=f06251bfdf450082e81a28ff62995ca06a74a646",
-            "session_id": "ppid-12134"
+            "detail": "target=artel, sha=c5583417b87e744f88ea1c84ed2c001654d0003b, чисто=True, код=d912ffaa307c650f7e39b969e1de1a624aa7f6c3, артефакты=c5583417b87e744f88ea1c84ed2c001654d0003b",
+            "session_id": "ppid-4962"
           },
           {
             "id": 2,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:51:43Z",
+            "ts": "2026-12-19 17:04:52Z",
             "actor": "fsm",
             "action": "sha зафиксирован",
-            "detail": "target=artel, sha=3b4fdc98bac8a4607327bbfecaac82f7e048f193, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=3b4fdc98bac8a4607327bbfecaac82f7e048f193",
-            "session_id": "ppid-12134"
+            "detail": "target=artel, sha=5f8e0f2950223fc48109edb5d0a5db7943bd9ac8, чисто=True, код=d912ffaa307c650f7e39b969e1de1a624aa7f6c3, артефакты=5f8e0f2950223fc48109edb5d0a5db7943bd9ac8",
+            "session_id": "ppid-4962"
           },
           {
             "id": 3,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:51:44Z",
+            "ts": "2026-12-19 17:04:53Z",
             "actor": "fsm",
             "action": "sha зафиксирован",
-            "detail": "target=artel, sha=f06251bfdf450082e81a28ff62995ca06a74a646, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=f06251bfdf450082e81a28ff62995ca06a74a646",
-            "session_id": "ppid-12134"
+            "detail": "target=artel, sha=c5583417b87e744f88ea1c84ed2c001654d0003b, чисто=True, код=d912ffaa307c650f7e39b969e1de1a624aa7f6c3, артефакты=c5583417b87e744f88ea1c84ed2c001654d0003b",
+            "session_id": "ppid-4962"
           },
           {
             "id": 4,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:51:45Z",
+            "ts": "2026-12-19 17:04:54Z",
             "actor": "lease",
             "action": "lease взят",
-            "detail": "взят сессией ppid-12134",
-            "session_id": "ppid-12134"
+            "detail": "взят сессией ppid-4962",
+            "session_id": "ppid-4962"
           },
           {
             "id": 5,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:51:46Z",
+            "ts": "2026-12-19 17:04:55Z",
             "actor": "operator",
             "action": "amend-tests отклонён",
             "detail": "трассируемость AC нарушена: AC-2: test_ac1.py — утрата обязательной ручной проверки",
-            "session_id": "ppid-12134"
+            "session_id": "ppid-4962"
           }
         ]
       },
@@ -124,7 +124,7 @@
         "pending": [
           2
         ],
-        "head": "b20856a65009a4471c1e796b167b877a598c8e76",
+        "head": "d912ffaa307c650f7e39b969e1de1a624aa7f6c3",
         "reason": null,
         "pending_reason": null
       },
@@ -149,7 +149,7 @@
         "pending": [
           2
         ],
-        "head": "b20856a65009a4471c1e796b167b877a598c8e76",
+        "head": "d912ffaa307c650f7e39b969e1de1a624aa7f6c3",
         "reason": null,
         "pending_reason": null
       },
@@ -166,10 +166,10 @@
         "code": 1,
         "output": "[T902] amend-tests: отказ — трассируемость AC нарушена: AC-2: test_ac1.py — утрата обязательной ручной проверки\n",
         "before": {
-          "locked": "8533622c1bd9aa7527ba146f9691c79aa1076a10",
-          "fixed": "c3ab9a6263886396af13cc5d642e09a6b9e1f335",
-          "docs": "c3ab9a6263886396af13cc5d642e09a6b9e1f335",
-          "code": "b20856a65009a4471c1e796b167b877a598c8e76",
+          "locked": "f402966b3921bb0721b6defdc1ee5bc2ee31abbc",
+          "fixed": "b600cb3c85d4b195e1c40a73a94e4835dfda4579",
+          "docs": "b600cb3c85d4b195e1c40a73a94e4835dfda4579",
+          "code": "d912ffaa307c650f7e39b969e1de1a624aa7f6c3",
           "code_files": {},
           "locked_tree": "100644 blob f9e828b8062d7b687319619eaff1460cd76d0e27\ttasks/T902/SPEC.md\n100644 blob 164d9346478c2f7f1a00038be61d1f11f8f4a7ab\ttasks/T902/acceptance_tests/markers.py\n100644 blob dd6bc78dcc5994485b3745499c0e7805c449d5d0\ttasks/T902/acceptance_tests/test_ac1.py\n",
           "locked_files": {
@@ -178,10 +178,10 @@
           }
         },
         "after": {
-          "locked": "8533622c1bd9aa7527ba146f9691c79aa1076a10",
-          "fixed": "c3ab9a6263886396af13cc5d642e09a6b9e1f335",
-          "docs": "c3ab9a6263886396af13cc5d642e09a6b9e1f335",
-          "code": "b20856a65009a4471c1e796b167b877a598c8e76",
+          "locked": "f402966b3921bb0721b6defdc1ee5bc2ee31abbc",
+          "fixed": "b600cb3c85d4b195e1c40a73a94e4835dfda4579",
+          "docs": "b600cb3c85d4b195e1c40a73a94e4835dfda4579",
+          "code": "d912ffaa307c650f7e39b969e1de1a624aa7f6c3",
           "code_files": {},
           "locked_tree": "100644 blob f9e828b8062d7b687319619eaff1460cd76d0e27\ttasks/T902/SPEC.md\n100644 blob 164d9346478c2f7f1a00038be61d1f11f8f4a7ab\ttasks/T902/acceptance_tests/markers.py\n100644 blob dd6bc78dcc5994485b3745499c0e7805c449d5d0\ttasks/T902/acceptance_tests/test_ac1.py\n",
           "locked_files": {
@@ -194,51 +194,51 @@
             "id": 1,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:51:47Z",
+            "ts": "2026-12-19 17:04:56Z",
             "actor": "fsm",
             "action": "sha зафиксирован",
-            "detail": "target=artel, sha=8533622c1bd9aa7527ba146f9691c79aa1076a10, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=8533622c1bd9aa7527ba146f9691c79aa1076a10",
-            "session_id": "ppid-12134"
+            "detail": "target=artel, sha=f402966b3921bb0721b6defdc1ee5bc2ee31abbc, чисто=True, код=d912ffaa307c650f7e39b969e1de1a624aa7f6c3, артефакты=f402966b3921bb0721b6defdc1ee5bc2ee31abbc",
+            "session_id": "ppid-4962"
           },
           {
             "id": 2,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:51:48Z",
+            "ts": "2026-12-19 17:04:57Z",
             "actor": "fsm",
             "action": "sha зафиксирован",
-            "detail": "target=artel, sha=581d356b9cba11787b2142904bba74b9a59deee0, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=581d356b9cba11787b2142904bba74b9a59deee0",
-            "session_id": "ppid-12134"
+            "detail": "target=artel, sha=791e6b57af0df6ac619fbdefc7151a0c19f30fc5, чисто=True, код=d912ffaa307c650f7e39b969e1de1a624aa7f6c3, артефакты=791e6b57af0df6ac619fbdefc7151a0c19f30fc5",
+            "session_id": "ppid-4962"
           },
           {
             "id": 3,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:51:49Z",
+            "ts": "2026-12-19 17:04:58Z",
             "actor": "fsm",
             "action": "sha зафиксирован",
-            "detail": "target=artel, sha=c3ab9a6263886396af13cc5d642e09a6b9e1f335, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=c3ab9a6263886396af13cc5d642e09a6b9e1f335",
-            "session_id": "ppid-12134"
+            "detail": "target=artel, sha=b600cb3c85d4b195e1c40a73a94e4835dfda4579, чисто=True, код=d912ffaa307c650f7e39b969e1de1a624aa7f6c3, артефакты=b600cb3c85d4b195e1c40a73a94e4835dfda4579",
+            "session_id": "ppid-4962"
           },
           {
             "id": 4,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:51:50Z",
+            "ts": "2026-12-19 17:04:59Z",
             "actor": "lease",
             "action": "lease взят",
-            "detail": "взят сессией ppid-12134",
-            "session_id": "ppid-12134"
+            "detail": "взят сессией ppid-4962",
+            "session_id": "ppid-4962"
           },
           {
             "id": 5,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:51:51Z",
+            "ts": "2026-12-19 17:05:00Z",
             "actor": "operator",
             "action": "amend-tests отклонён",
             "detail": "трассируемость AC нарушена: AC-2: test_ac1.py — утрата обязательной ручной проверки",
-            "session_id": "ppid-12134"
+            "session_id": "ppid-4962"
           }
         ]
       },
@@ -270,7 +270,7 @@
         "pending": [
           2
         ],
-        "head": "b20856a65009a4471c1e796b167b877a598c8e76",
+        "head": "d912ffaa307c650f7e39b969e1de1a624aa7f6c3",
         "reason": null,
         "pending_reason": null
       },
@@ -287,10 +287,10 @@
         "code": 1,
         "output": "[T902] amend-tests: отказ — трассируемость AC нарушена: AC-2: test_ac1.py — утрата обязательной ручной проверки\n",
         "before": {
-          "locked": "8eff28f5da9bf528b2e9822153315dacf711e6d4",
-          "fixed": "8eff28f5da9bf528b2e9822153315dacf711e6d4",
-          "docs": "8eff28f5da9bf528b2e9822153315dacf711e6d4",
-          "code": "b20856a65009a4471c1e796b167b877a598c8e76",
+          "locked": "d30528f214d33e251d27286e344fbfbc83b083a5",
+          "fixed": "d30528f214d33e251d27286e344fbfbc83b083a5",
+          "docs": "d30528f214d33e251d27286e344fbfbc83b083a5",
+          "code": "d912ffaa307c650f7e39b969e1de1a624aa7f6c3",
           "code_files": {},
           "locked_tree": "100644 blob f9e828b8062d7b687319619eaff1460cd76d0e27\ttasks/T902/SPEC.md\n100644 blob 164d9346478c2f7f1a00038be61d1f11f8f4a7ab\ttasks/T902/acceptance_tests/markers.py\n100644 blob dd6bc78dcc5994485b3745499c0e7805c449d5d0\ttasks/T902/acceptance_tests/test_ac1.py\n",
           "locked_files": {
@@ -299,10 +299,10 @@
           }
         },
         "after": {
-          "locked": "8eff28f5da9bf528b2e9822153315dacf711e6d4",
-          "fixed": "8eff28f5da9bf528b2e9822153315dacf711e6d4",
-          "docs": "8eff28f5da9bf528b2e9822153315dacf711e6d4",
-          "code": "b20856a65009a4471c1e796b167b877a598c8e76",
+          "locked": "d30528f214d33e251d27286e344fbfbc83b083a5",
+          "fixed": "d30528f214d33e251d27286e344fbfbc83b083a5",
+          "docs": "d30528f214d33e251d27286e344fbfbc83b083a5",
+          "code": "d912ffaa307c650f7e39b969e1de1a624aa7f6c3",
           "code_files": {},
           "locked_tree": "100644 blob f9e828b8062d7b687319619eaff1460cd76d0e27\ttasks/T902/SPEC.md\n100644 blob 164d9346478c2f7f1a00038be61d1f11f8f4a7ab\ttasks/T902/acceptance_tests/markers.py\n100644 blob dd6bc78dcc5994485b3745499c0e7805c449d5d0\ttasks/T902/acceptance_tests/test_ac1.py\n",
           "locked_files": {
@@ -315,51 +315,51 @@
             "id": 1,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:51:52Z",
+            "ts": "2026-12-19 17:05:02Z",
             "actor": "fsm",
             "action": "sha зафиксирован",
-            "detail": "target=artel, sha=8eff28f5da9bf528b2e9822153315dacf711e6d4, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=8eff28f5da9bf528b2e9822153315dacf711e6d4",
-            "session_id": "ppid-12134"
+            "detail": "target=artel, sha=d30528f214d33e251d27286e344fbfbc83b083a5, чисто=True, код=d912ffaa307c650f7e39b969e1de1a624aa7f6c3, артефакты=d30528f214d33e251d27286e344fbfbc83b083a5",
+            "session_id": "ppid-4962"
           },
           {
             "id": 2,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:51:54Z",
+            "ts": "2026-12-19 17:05:03Z",
             "actor": "fsm",
             "action": "sha зафиксирован",
-            "detail": "target=artel, sha=cf5506a035fd90db494801c01d7b5053fbcaa35c, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=cf5506a035fd90db494801c01d7b5053fbcaa35c",
-            "session_id": "ppid-12134"
+            "detail": "target=artel, sha=2eded7ae73a49d7aa4e490a8cbbdc1c2eead1f97, чисто=True, код=d912ffaa307c650f7e39b969e1de1a624aa7f6c3, артефакты=2eded7ae73a49d7aa4e490a8cbbdc1c2eead1f97",
+            "session_id": "ppid-4962"
           },
           {
             "id": 3,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:51:54Z",
+            "ts": "2026-12-19 17:05:04Z",
             "actor": "fsm",
             "action": "sha зафиксирован",
-            "detail": "target=artel, sha=8eff28f5da9bf528b2e9822153315dacf711e6d4, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=8eff28f5da9bf528b2e9822153315dacf711e6d4",
-            "session_id": "ppid-12134"
+            "detail": "target=artel, sha=d30528f214d33e251d27286e344fbfbc83b083a5, чисто=True, код=d912ffaa307c650f7e39b969e1de1a624aa7f6c3, артефакты=d30528f214d33e251d27286e344fbfbc83b083a5",
+            "session_id": "ppid-4962"
           },
           {
             "id": 4,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:51:55Z",
+            "ts": "2026-12-19 17:05:04Z",
             "actor": "lease",
             "action": "lease взят",
-            "detail": "взят сессией ppid-12134",
-            "session_id": "ppid-12134"
+            "detail": "взят сессией ppid-4962",
+            "session_id": "ppid-4962"
           },
           {
             "id": 5,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:51:56Z",
+            "ts": "2026-12-19 17:05:05Z",
             "actor": "operator",
             "action": "amend-tests отклонён",
             "detail": "трассируемость AC нарушена: AC-2: test_ac1.py — утрата обязательной ручной проверки",
-            "session_id": "ppid-12134"
+            "session_id": "ppid-4962"
           }
         ]
       },
@@ -370,7 +370,7 @@
         "pending": [
           2
         ],
-        "head": "b20856a65009a4471c1e796b167b877a598c8e76",
+        "head": "d912ffaa307c650f7e39b969e1de1a624aa7f6c3",
         "reason": null,
         "pending_reason": null
       },
@@ -395,7 +395,7 @@
         "pending": [
           2
         ],
-        "head": "b20856a65009a4471c1e796b167b877a598c8e76",
+        "head": "d912ffaa307c650f7e39b969e1de1a624aa7f6c3",
         "reason": null,
         "pending_reason": null
       },
@@ -412,10 +412,10 @@
         "code": 1,
         "output": "[T902] amend-tests: отказ — трассируемость AC нарушена: AC-2: test_ac1.py — утрата обязательной ручной проверки\n",
         "before": {
-          "locked": "b81f3ea5abf92b7eb6d0e128331311bcd9225d4a",
-          "fixed": "fb91b001cb42e8ee8b3d352e16849e42e5d7bb65",
-          "docs": "fb91b001cb42e8ee8b3d352e16849e42e5d7bb65",
-          "code": "b20856a65009a4471c1e796b167b877a598c8e76",
+          "locked": "8ee0ac1392ed3f55220e1d6b6e2a750e1ac1fdc8",
+          "fixed": "5309a16d93eec1a5f1f4e49fa307055b5769c69f",
+          "docs": "5309a16d93eec1a5f1f4e49fa307055b5769c69f",
+          "code": "d912ffaa307c650f7e39b969e1de1a624aa7f6c3",
           "code_files": {},
           "locked_tree": "100644 blob f9e828b8062d7b687319619eaff1460cd76d0e27\ttasks/T902/SPEC.md\n100644 blob 164d9346478c2f7f1a00038be61d1f11f8f4a7ab\ttasks/T902/acceptance_tests/markers.py\n100644 blob dd6bc78dcc5994485b3745499c0e7805c449d5d0\ttasks/T902/acceptance_tests/test_ac1.py\n",
           "locked_files": {
@@ -424,10 +424,10 @@
           }
         },
         "after": {
-          "locked": "b81f3ea5abf92b7eb6d0e128331311bcd9225d4a",
-          "fixed": "fb91b001cb42e8ee8b3d352e16849e42e5d7bb65",
-          "docs": "fb91b001cb42e8ee8b3d352e16849e42e5d7bb65",
-          "code": "b20856a65009a4471c1e796b167b877a598c8e76",
+          "locked": "8ee0ac1392ed3f55220e1d6b6e2a750e1ac1fdc8",
+          "fixed": "5309a16d93eec1a5f1f4e49fa307055b5769c69f",
+          "docs": "5309a16d93eec1a5f1f4e49fa307055b5769c69f",
+          "code": "d912ffaa307c650f7e39b969e1de1a624aa7f6c3",
           "code_files": {},
           "locked_tree": "100644 blob f9e828b8062d7b687319619eaff1460cd76d0e27\ttasks/T902/SPEC.md\n100644 blob 164d9346478c2f7f1a00038be61d1f11f8f4a7ab\ttasks/T902/acceptance_tests/markers.py\n100644 blob dd6bc78dcc5994485b3745499c0e7805c449d5d0\ttasks/T902/acceptance_tests/test_ac1.py\n",
           "locked_files": {
@@ -440,51 +440,51 @@
             "id": 1,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:51:57Z",
+            "ts": "2026-12-19 17:05:07Z",
             "actor": "fsm",
             "action": "sha зафиксирован",
-            "detail": "target=artel, sha=b81f3ea5abf92b7eb6d0e128331311bcd9225d4a, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=b81f3ea5abf92b7eb6d0e128331311bcd9225d4a",
-            "session_id": "ppid-12134"
+            "detail": "target=artel, sha=8ee0ac1392ed3f55220e1d6b6e2a750e1ac1fdc8, чисто=True, код=d912ffaa307c650f7e39b969e1de1a624aa7f6c3, артефакты=8ee0ac1392ed3f55220e1d6b6e2a750e1ac1fdc8",
+            "session_id": "ppid-4962"
           },
           {
             "id": 2,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:51:58Z",
+            "ts": "2026-12-19 17:05:08Z",
             "actor": "fsm",
             "action": "sha зафиксирован",
-            "detail": "target=artel, sha=d02d732bad7415d6cd7a1f3c36960435da873b69, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=d02d732bad7415d6cd7a1f3c36960435da873b69",
-            "session_id": "ppid-12134"
+            "detail": "target=artel, sha=4fe6e4f2bcebe62e9e7b0629339d1e1296d7bb85, чисто=True, код=d912ffaa307c650f7e39b969e1de1a624aa7f6c3, артефакты=4fe6e4f2bcebe62e9e7b0629339d1e1296d7bb85",
+            "session_id": "ppid-4962"
           },
           {
             "id": 3,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:51:59Z",
+            "ts": "2026-12-19 17:05:09Z",
             "actor": "fsm",
             "action": "sha зафиксирован",
-            "detail": "target=artel, sha=fb91b001cb42e8ee8b3d352e16849e42e5d7bb65, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=fb91b001cb42e8ee8b3d352e16849e42e5d7bb65",
-            "session_id": "ppid-12134"
+            "detail": "target=artel, sha=5309a16d93eec1a5f1f4e49fa307055b5769c69f, чисто=True, код=d912ffaa307c650f7e39b969e1de1a624aa7f6c3, артефакты=5309a16d93eec1a5f1f4e49fa307055b5769c69f",
+            "session_id": "ppid-4962"
           },
           {
             "id": 4,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:52:00Z",
+            "ts": "2026-12-19 17:05:10Z",
             "actor": "lease",
             "action": "lease взят",
-            "detail": "взят сессией ppid-12134",
-            "session_id": "ppid-12134"
+            "detail": "взят сессией ppid-4962",
+            "session_id": "ppid-4962"
           },
           {
             "id": 5,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:52:01Z",
+            "ts": "2026-12-19 17:05:10Z",
             "actor": "operator",
             "action": "amend-tests отклонён",
             "detail": "трассируемость AC нарушена: AC-2: test_ac1.py — утрата обязательной ручной проверки",
-            "session_id": "ppid-12134"
+            "session_id": "ppid-4962"
           }
         ]
       },
@@ -516,7 +516,7 @@
         "pending": [
           2
         ],
-        "head": "b20856a65009a4471c1e796b167b877a598c8e76",
+        "head": "d912ffaa307c650f7e39b969e1de1a624aa7f6c3",
         "reason": null,
         "pending_reason": null
       },
@@ -533,10 +533,10 @@
         "code": 1,
         "output": "[T902] amend-tests: отказ — трассируемость AC нарушена: AC-2: test_ac1.py — утрата обязательной ручной проверки\n",
         "before": {
-          "locked": "ef16f7fb9eac04256f84b354add8187388c95f6a",
-          "fixed": "ef16f7fb9eac04256f84b354add8187388c95f6a",
-          "docs": "ef16f7fb9eac04256f84b354add8187388c95f6a",
-          "code": "b20856a65009a4471c1e796b167b877a598c8e76",
+          "locked": "e40375cc0e589a9e7a7c0151b39cf5d1008e3ad7",
+          "fixed": "e40375cc0e589a9e7a7c0151b39cf5d1008e3ad7",
+          "docs": "e40375cc0e589a9e7a7c0151b39cf5d1008e3ad7",
+          "code": "d912ffaa307c650f7e39b969e1de1a624aa7f6c3",
           "code_files": {},
           "locked_tree": "100644 blob f9e828b8062d7b687319619eaff1460cd76d0e27\ttasks/T902/SPEC.md\n100644 blob 164d9346478c2f7f1a00038be61d1f11f8f4a7ab\ttasks/T902/acceptance_tests/markers.py\n100644 blob dd6bc78dcc5994485b3745499c0e7805c449d5d0\ttasks/T902/acceptance_tests/test_ac1.py\n",
           "locked_files": {
@@ -545,10 +545,10 @@
           }
         },
         "after": {
-          "locked": "ef16f7fb9eac04256f84b354add8187388c95f6a",
-          "fixed": "ef16f7fb9eac04256f84b354add8187388c95f6a",
-          "docs": "ef16f7fb9eac04256f84b354add8187388c95f6a",
-          "code": "b20856a65009a4471c1e796b167b877a598c8e76",
+          "locked": "e40375cc0e589a9e7a7c0151b39cf5d1008e3ad7",
+          "fixed": "e40375cc0e589a9e7a7c0151b39cf5d1008e3ad7",
+          "docs": "e40375cc0e589a9e7a7c0151b39cf5d1008e3ad7",
+          "code": "d912ffaa307c650f7e39b969e1de1a624aa7f6c3",
           "code_files": {},
           "locked_tree": "100644 blob f9e828b8062d7b687319619eaff1460cd76d0e27\ttasks/T902/SPEC.md\n100644 blob 164d9346478c2f7f1a00038be61d1f11f8f4a7ab\ttasks/T902/acceptance_tests/markers.py\n100644 blob dd6bc78dcc5994485b3745499c0e7805c449d5d0\ttasks/T902/acceptance_tests/test_ac1.py\n",
           "locked_files": {
@@ -561,51 +561,51 @@
             "id": 1,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:52:02Z",
+            "ts": "2026-12-19 17:05:12Z",
             "actor": "fsm",
             "action": "sha зафиксирован",
-            "detail": "target=artel, sha=ef16f7fb9eac04256f84b354add8187388c95f6a, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=ef16f7fb9eac04256f84b354add8187388c95f6a",
-            "session_id": "ppid-12134"
+            "detail": "target=artel, sha=e40375cc0e589a9e7a7c0151b39cf5d1008e3ad7, чисто=True, код=d912ffaa307c650f7e39b969e1de1a624aa7f6c3, артефакты=e40375cc0e589a9e7a7c0151b39cf5d1008e3ad7",
+            "session_id": "ppid-4962"
           },
           {
             "id": 2,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:52:03Z",
+            "ts": "2026-12-19 17:05:13Z",
             "actor": "fsm",
             "action": "sha зафиксирован",
-            "detail": "target=artel, sha=575dcc1020e87745c092f5d0b4803f37c69593b0, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=575dcc1020e87745c092f5d0b4803f37c69593b0",
-            "session_id": "ppid-12134"
+            "detail": "target=artel, sha=9bb7a9bedf8990549c5eb104b5b21d93228d3ae4, чисто=True, код=d912ffaa307c650f7e39b969e1de1a624aa7f6c3, артефакты=9bb7a9bedf8990549c5eb104b5b21d93228d3ae4",
+            "session_id": "ppid-4962"
           },
           {
             "id": 3,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:52:04Z",
+            "ts": "2026-12-19 17:05:14Z",
             "actor": "fsm",
             "action": "sha зафиксирован",
-            "detail": "target=artel, sha=ef16f7fb9eac04256f84b354add8187388c95f6a, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=ef16f7fb9eac04256f84b354add8187388c95f6a",
-            "session_id": "ppid-12134"
+            "detail": "target=artel, sha=e40375cc0e589a9e7a7c0151b39cf5d1008e3ad7, чисто=True, код=d912ffaa307c650f7e39b969e1de1a624aa7f6c3, артефакты=e40375cc0e589a9e7a7c0151b39cf5d1008e3ad7",
+            "session_id": "ppid-4962"
           },
           {
             "id": 4,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:52:04Z",
+            "ts": "2026-12-19 17:05:15Z",
             "actor": "lease",
             "action": "lease взят",
-            "detail": "взят сессией ppid-12134",
-            "session_id": "ppid-12134"
+            "detail": "взят сессией ppid-4962",
+            "session_id": "ppid-4962"
           },
           {
             "id": 5,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:52:05Z",
+            "ts": "2026-12-19 17:05:16Z",
             "actor": "operator",
             "action": "amend-tests отклонён",
             "detail": "трассируемость AC нарушена: AC-2: test_ac1.py — утрата обязательной ручной проверки",
-            "session_id": "ppid-12134"
+            "session_id": "ppid-4962"
           }
         ]
       },
@@ -616,7 +616,7 @@
         "pending": [
           2
         ],
-        "head": "b20856a65009a4471c1e796b167b877a598c8e76",
+        "head": "d912ffaa307c650f7e39b969e1de1a624aa7f6c3",
         "reason": null,
         "pending_reason": null
       },
@@ -641,7 +641,7 @@
         "pending": [
           2
         ],
-        "head": "b20856a65009a4471c1e796b167b877a598c8e76",
+        "head": "d912ffaa307c650f7e39b969e1de1a624aa7f6c3",
         "reason": null,
         "pending_reason": null
       },
@@ -658,10 +658,10 @@
         "code": 1,
         "output": "[T902] amend-tests: отказ — трассируемость AC нарушена: AC-2: test_ac1.py — утрата обязательной ручной проверки\n",
         "before": {
-          "locked": "5d0417b3e46b3ada2ca722f8016c69144be58518",
-          "fixed": "b569077936e596411e26cd35bff5a65f1ef9ef24",
-          "docs": "b569077936e596411e26cd35bff5a65f1ef9ef24",
-          "code": "b20856a65009a4471c1e796b167b877a598c8e76",
+          "locked": "5f00449eae4635c8cc67da1aeec2c2e0bd5a77cf",
+          "fixed": "c6053008bf7adff2b66c1e39a2a2aef18bc003cf",
+          "docs": "c6053008bf7adff2b66c1e39a2a2aef18bc003cf",
+          "code": "d912ffaa307c650f7e39b969e1de1a624aa7f6c3",
           "code_files": {},
           "locked_tree": "100644 blob f9e828b8062d7b687319619eaff1460cd76d0e27\ttasks/T902/SPEC.md\n100644 blob 164d9346478c2f7f1a00038be61d1f11f8f4a7ab\ttasks/T902/acceptance_tests/markers.py\n100644 blob dd6bc78dcc5994485b3745499c0e7805c449d5d0\ttasks/T902/acceptance_tests/test_ac1.py\n",
           "locked_files": {
@@ -670,10 +670,10 @@
           }
         },
         "after": {
-          "locked": "5d0417b3e46b3ada2ca722f8016c69144be58518",
-          "fixed": "b569077936e596411e26cd35bff5a65f1ef9ef24",
-          "docs": "b569077936e596411e26cd35bff5a65f1ef9ef24",
-          "code": "b20856a65009a4471c1e796b167b877a598c8e76",
+          "locked": "5f00449eae4635c8cc67da1aeec2c2e0bd5a77cf",
+          "fixed": "c6053008bf7adff2b66c1e39a2a2aef18bc003cf",
+          "docs": "c6053008bf7adff2b66c1e39a2a2aef18bc003cf",
+          "code": "d912ffaa307c650f7e39b969e1de1a624aa7f6c3",
           "code_files": {},
           "locked_tree": "100644 blob f9e828b8062d7b687319619eaff1460cd76d0e27\ttasks/T902/SPEC.md\n100644 blob 164d9346478c2f7f1a00038be61d1f11f8f4a7ab\ttasks/T902/acceptance_tests/markers.py\n100644 blob dd6bc78dcc5994485b3745499c0e7805c449d5d0\ttasks/T902/acceptance_tests/test_ac1.py\n",
           "locked_files": {
@@ -686,51 +686,51 @@
             "id": 1,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:52:07Z",
+            "ts": "2026-12-19 17:05:17Z",
             "actor": "fsm",
             "action": "sha зафиксирован",
-            "detail": "target=artel, sha=5d0417b3e46b3ada2ca722f8016c69144be58518, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=5d0417b3e46b3ada2ca722f8016c69144be58518",
-            "session_id": "ppid-12134"
+            "detail": "target=artel, sha=5f00449eae4635c8cc67da1aeec2c2e0bd5a77cf, чисто=True, код=d912ffaa307c650f7e39b969e1de1a624aa7f6c3, артефакты=5f00449eae4635c8cc67da1aeec2c2e0bd5a77cf",
+            "session_id": "ppid-4962"
           },
           {
             "id": 2,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:52:07Z",
+            "ts": "2026-12-19 17:05:18Z",
             "actor": "fsm",
             "action": "sha зафиксирован",
-            "detail": "target=artel, sha=1ad260c87b22b29bcad2ceb75fd92ea6d38fab37, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=1ad260c87b22b29bcad2ceb75fd92ea6d38fab37",
-            "session_id": "ppid-12134"
+            "detail": "target=artel, sha=0ee42d39ed51c753c55aa022409fa6ccff2d53c4, чисто=True, код=d912ffaa307c650f7e39b969e1de1a624aa7f6c3, артефакты=0ee42d39ed51c753c55aa022409fa6ccff2d53c4",
+            "session_id": "ppid-4962"
           },
           {
             "id": 3,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:52:09Z",
+            "ts": "2026-12-19 17:05:19Z",
             "actor": "fsm",
             "action": "sha зафиксирован",
-            "detail": "target=artel, sha=b569077936e596411e26cd35bff5a65f1ef9ef24, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=b569077936e596411e26cd35bff5a65f1ef9ef24",
-            "session_id": "ppid-12134"
+            "detail": "target=artel, sha=c6053008bf7adff2b66c1e39a2a2aef18bc003cf, чисто=True, код=d912ffaa307c650f7e39b969e1de1a624aa7f6c3, артефакты=c6053008bf7adff2b66c1e39a2a2aef18bc003cf",
+            "session_id": "ppid-4962"
           },
           {
             "id": 4,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:52:10Z",
+            "ts": "2026-12-19 17:05:20Z",
             "actor": "lease",
             "action": "lease взят",
-            "detail": "взят сессией ppid-12134",
-            "session_id": "ppid-12134"
+            "detail": "взят сессией ppid-4962",
+            "session_id": "ppid-4962"
           },
           {
             "id": 5,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:52:10Z",
+            "ts": "2026-12-19 17:05:21Z",
             "actor": "operator",
             "action": "amend-tests отклонён",
             "detail": "трассируемость AC нарушена: AC-2: test_ac1.py — утрата обязательной ручной проверки",
-            "session_id": "ppid-12134"
+            "session_id": "ppid-4962"
           }
         ]
       },
@@ -762,19 +762,19 @@
         "pending": [
           2
         ],
-        "head": "b20856a65009a4471c1e796b167b877a598c8e76",
+        "head": "d912ffaa307c650f7e39b969e1de1a624aa7f6c3",
         "reason": null,
         "pending_reason": null
       },
       "result": {
         "command": "amend-tests T902 --reason 'независимая правка стенда'",
         "code": 0,
-        "output": "[T902] правка планки: 3c3812f43a4f3ad90ec1afc4272e39e2eefe13d9 -> b7ec47426ca27dcf7c13fa5b1cae87feb8fb12e7 (ветка refs/artifacts/T902)\n",
+        "output": "[T902] правка планки: 9409e2b27c1f500d142f982292c3bbc34b39c86d -> eebdbdb6f9ea96f007276980ec1b2a7a1ea07356 (ветка refs/artifacts/T902)\n",
         "before": {
-          "locked": "3c3812f43a4f3ad90ec1afc4272e39e2eefe13d9",
-          "fixed": "3c3812f43a4f3ad90ec1afc4272e39e2eefe13d9",
-          "docs": "3c3812f43a4f3ad90ec1afc4272e39e2eefe13d9",
-          "code": "b20856a65009a4471c1e796b167b877a598c8e76",
+          "locked": "9409e2b27c1f500d142f982292c3bbc34b39c86d",
+          "fixed": "9409e2b27c1f500d142f982292c3bbc34b39c86d",
+          "docs": "9409e2b27c1f500d142f982292c3bbc34b39c86d",
+          "code": "d912ffaa307c650f7e39b969e1de1a624aa7f6c3",
           "code_files": {},
           "locked_tree": "100644 blob f9e828b8062d7b687319619eaff1460cd76d0e27\ttasks/T902/SPEC.md\n100644 blob 164d9346478c2f7f1a00038be61d1f11f8f4a7ab\ttasks/T902/acceptance_tests/markers.py\n100644 blob dd6bc78dcc5994485b3745499c0e7805c449d5d0\ttasks/T902/acceptance_tests/test_ac1.py\n",
           "locked_files": {
@@ -783,10 +783,10 @@
           }
         },
         "after": {
-          "locked": "b7ec47426ca27dcf7c13fa5b1cae87feb8fb12e7",
-          "fixed": "b7ec47426ca27dcf7c13fa5b1cae87feb8fb12e7",
-          "docs": "b7ec47426ca27dcf7c13fa5b1cae87feb8fb12e7",
-          "code": "b20856a65009a4471c1e796b167b877a598c8e76",
+          "locked": "eebdbdb6f9ea96f007276980ec1b2a7a1ea07356",
+          "fixed": "eebdbdb6f9ea96f007276980ec1b2a7a1ea07356",
+          "docs": "eebdbdb6f9ea96f007276980ec1b2a7a1ea07356",
+          "code": "d912ffaa307c650f7e39b969e1de1a624aa7f6c3",
           "code_files": {},
           "locked_tree": "100644 blob f9e828b8062d7b687319619eaff1460cd76d0e27\ttasks/T902/SPEC.md\n100644 blob 164d9346478c2f7f1a00038be61d1f11f8f4a7ab\ttasks/T902/acceptance_tests/markers.py\n100644 blob 2ff80bb037b8a19fd2e18a5051ce8a4a38898c6b\ttasks/T902/acceptance_tests/test_ac1.py\n",
           "locked_files": {
@@ -799,41 +799,41 @@
             "id": 1,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:52:12Z",
+            "ts": "2026-12-19 17:05:22Z",
             "actor": "fsm",
             "action": "sha зафиксирован",
-            "detail": "target=artel, sha=3c3812f43a4f3ad90ec1afc4272e39e2eefe13d9, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=3c3812f43a4f3ad90ec1afc4272e39e2eefe13d9",
-            "session_id": "ppid-12134"
+            "detail": "target=artel, sha=9409e2b27c1f500d142f982292c3bbc34b39c86d, чисто=True, код=d912ffaa307c650f7e39b969e1de1a624aa7f6c3, артефакты=9409e2b27c1f500d142f982292c3bbc34b39c86d",
+            "session_id": "ppid-4962"
           },
           {
             "id": 2,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:52:13Z",
+            "ts": "2026-12-19 17:05:23Z",
             "actor": "lease",
             "action": "lease взят",
-            "detail": "взят сессией ppid-12134",
-            "session_id": "ppid-12134"
+            "detail": "взят сессией ppid-4962",
+            "session_id": "ppid-4962"
           },
           {
             "id": 3,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:52:16Z",
+            "ts": "2026-12-19 17:05:26Z",
             "actor": "operator",
             "action": "правка планки",
-            "detail": "старый sha=3c3812f43a4f3ad90ec1afc4272e39e2eefe13d9, новый sha=b7ec47426ca27dcf7c13fa5b1cae87feb8fb12e7, основание: независимая правка стенда\nприёмочные тесты: 1 passed in 0.01s",
-            "session_id": "ppid-12134"
+            "detail": "старый sha=9409e2b27c1f500d142f982292c3bbc34b39c86d, новый sha=eebdbdb6f9ea96f007276980ec1b2a7a1ea07356, основание: независимая правка стенда\nприёмочные тесты: 1 passed in 0.01s",
+            "session_id": "ppid-4962"
           },
           {
             "id": 4,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:52:16Z",
+            "ts": "2026-12-19 17:05:26Z",
             "actor": "fsm",
             "action": "sha зафиксирован",
-            "detail": "target=artel, sha=b7ec47426ca27dcf7c13fa5b1cae87feb8fb12e7, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=b7ec47426ca27dcf7c13fa5b1cae87feb8fb12e7",
-            "session_id": "ppid-12134"
+            "detail": "target=artel, sha=eebdbdb6f9ea96f007276980ec1b2a7a1ea07356, чисто=True, код=d912ffaa307c650f7e39b969e1de1a624aa7f6c3, артефакты=eebdbdb6f9ea96f007276980ec1b2a7a1ea07356",
+            "session_id": "ppid-4962"
           }
         ]
       },
@@ -844,7 +844,7 @@
         "pending": [
           2
         ],
-        "head": "b20856a65009a4471c1e796b167b877a598c8e76",
+        "head": "d912ffaa307c650f7e39b969e1de1a624aa7f6c3",
         "reason": null,
         "pending_reason": null
       },
@@ -871,19 +871,19 @@
         "pending": [
           2
         ],
-        "head": "b20856a65009a4471c1e796b167b877a598c8e76",
+        "head": "d912ffaa307c650f7e39b969e1de1a624aa7f6c3",
         "reason": null,
         "pending_reason": null
       },
       "result": {
         "command": "amend-tests T902 --reason 'независимая правка стенда' --from-branch",
         "code": 0,
-        "output": "[T902] правка планки: bf6e2c6eac6b496ee91614771d6b93a119875168 -> dd1396d03bc718ea95e68e349544b4831c1c1d93 (ветка refs/artifacts/T902, источник — голова артефактной ветки)\n",
+        "output": "[T902] правка планки: 3ba366ad16e2f035e70fc871eef61b7ba93dede5 -> 73979b50d8119d52407de3b2b6102b5befa0989d (ветка refs/artifacts/T902, источник — голова артефактной ветки)\n",
         "before": {
-          "locked": "bf6e2c6eac6b496ee91614771d6b93a119875168",
-          "fixed": "dd1396d03bc718ea95e68e349544b4831c1c1d93",
-          "docs": "dd1396d03bc718ea95e68e349544b4831c1c1d93",
-          "code": "b20856a65009a4471c1e796b167b877a598c8e76",
+          "locked": "3ba366ad16e2f035e70fc871eef61b7ba93dede5",
+          "fixed": "73979b50d8119d52407de3b2b6102b5befa0989d",
+          "docs": "73979b50d8119d52407de3b2b6102b5befa0989d",
+          "code": "d912ffaa307c650f7e39b969e1de1a624aa7f6c3",
           "code_files": {},
           "locked_tree": "100644 blob f9e828b8062d7b687319619eaff1460cd76d0e27\ttasks/T902/SPEC.md\n100644 blob 164d9346478c2f7f1a00038be61d1f11f8f4a7ab\ttasks/T902/acceptance_tests/markers.py\n100644 blob dd6bc78dcc5994485b3745499c0e7805c449d5d0\ttasks/T902/acceptance_tests/test_ac1.py\n",
           "locked_files": {
@@ -892,10 +892,10 @@
           }
         },
         "after": {
-          "locked": "dd1396d03bc718ea95e68e349544b4831c1c1d93",
-          "fixed": "dd1396d03bc718ea95e68e349544b4831c1c1d93",
-          "docs": "dd1396d03bc718ea95e68e349544b4831c1c1d93",
-          "code": "b20856a65009a4471c1e796b167b877a598c8e76",
+          "locked": "73979b50d8119d52407de3b2b6102b5befa0989d",
+          "fixed": "73979b50d8119d52407de3b2b6102b5befa0989d",
+          "docs": "73979b50d8119d52407de3b2b6102b5befa0989d",
+          "code": "d912ffaa307c650f7e39b969e1de1a624aa7f6c3",
           "code_files": {},
           "locked_tree": "100644 blob f9e828b8062d7b687319619eaff1460cd76d0e27\ttasks/T902/SPEC.md\n100644 blob 164d9346478c2f7f1a00038be61d1f11f8f4a7ab\ttasks/T902/acceptance_tests/markers.py\n100644 blob 2ff80bb037b8a19fd2e18a5051ce8a4a38898c6b\ttasks/T902/acceptance_tests/test_ac1.py\n",
           "locked_files": {
@@ -908,51 +908,51 @@
             "id": 1,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:52:18Z",
+            "ts": "2026-12-19 17:05:28Z",
             "actor": "fsm",
             "action": "sha зафиксирован",
-            "detail": "target=artel, sha=bf6e2c6eac6b496ee91614771d6b93a119875168, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=bf6e2c6eac6b496ee91614771d6b93a119875168",
-            "session_id": "ppid-12134"
+            "detail": "target=artel, sha=3ba366ad16e2f035e70fc871eef61b7ba93dede5, чисто=True, код=d912ffaa307c650f7e39b969e1de1a624aa7f6c3, артефакты=3ba366ad16e2f035e70fc871eef61b7ba93dede5",
+            "session_id": "ppid-4962"
           },
           {
             "id": 2,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:52:18Z",
+            "ts": "2026-12-19 17:05:29Z",
             "actor": "fsm",
             "action": "sha зафиксирован",
-            "detail": "target=artel, sha=dd1396d03bc718ea95e68e349544b4831c1c1d93, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=dd1396d03bc718ea95e68e349544b4831c1c1d93",
-            "session_id": "ppid-12134"
+            "detail": "target=artel, sha=73979b50d8119d52407de3b2b6102b5befa0989d, чисто=True, код=d912ffaa307c650f7e39b969e1de1a624aa7f6c3, артефакты=73979b50d8119d52407de3b2b6102b5befa0989d",
+            "session_id": "ppid-4962"
           },
           {
             "id": 3,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:52:19Z",
+            "ts": "2026-12-19 17:05:29Z",
             "actor": "lease",
             "action": "lease взят",
-            "detail": "взят сессией ppid-12134",
-            "session_id": "ppid-12134"
+            "detail": "взят сессией ppid-4962",
+            "session_id": "ppid-4962"
           },
           {
             "id": 4,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:52:20Z",
+            "ts": "2026-12-19 17:05:30Z",
             "actor": "operator",
             "action": "правка планки",
-            "detail": "старый sha=bf6e2c6eac6b496ee91614771d6b93a119875168, новый sha=dd1396d03bc718ea95e68e349544b4831c1c1d93, основание: независимая правка стенда\nотличаются файлы: tasks/T902/acceptance_tests/test_ac1.py",
-            "session_id": "ppid-12134"
+            "detail": "старый sha=3ba366ad16e2f035e70fc871eef61b7ba93dede5, новый sha=73979b50d8119d52407de3b2b6102b5befa0989d, основание: независимая правка стенда\nотличаются файлы: tasks/T902/acceptance_tests/test_ac1.py",
+            "session_id": "ppid-4962"
           },
           {
             "id": 5,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:52:20Z",
+            "ts": "2026-12-19 17:05:30Z",
             "actor": "fsm",
             "action": "sha зафиксирован",
-            "detail": "target=artel, sha=dd1396d03bc718ea95e68e349544b4831c1c1d93, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=dd1396d03bc718ea95e68e349544b4831c1c1d93",
-            "session_id": "ppid-12134"
+            "detail": "target=artel, sha=73979b50d8119d52407de3b2b6102b5befa0989d, чисто=True, код=d912ffaa307c650f7e39b969e1de1a624aa7f6c3, артефакты=73979b50d8119d52407de3b2b6102b5befa0989d",
+            "session_id": "ppid-4962"
           }
         ]
       },
@@ -963,7 +963,7 @@
         "pending": [
           2
         ],
-        "head": "b20856a65009a4471c1e796b167b877a598c8e76",
+        "head": "d912ffaa307c650f7e39b969e1de1a624aa7f6c3",
         "reason": null,
         "pending_reason": null
       },
@@ -990,19 +990,19 @@
         "pending": [
           2
         ],
-        "head": "b20856a65009a4471c1e796b167b877a598c8e76",
+        "head": "d912ffaa307c650f7e39b969e1de1a624aa7f6c3",
         "reason": null,
         "pending_reason": null
       },
       "result": {
         "command": "amend-tests T902 --reason 'независимая правка стенда'",
         "code": 0,
-        "output": "[T902] правка планки: c70936d13b3b2ba49a6bfb81592e55ff5d24c4ba -> 966fa0e2380e1d6b17404923ae792926139d647e (ветка refs/artifacts/T902)\n",
+        "output": "[T902] правка планки: fadc2b93c017445dd56f523a68ff5f54fd844604 -> 691f8bade2c8c79899d970c1cb1d786de71fba81 (ветка refs/artifacts/T902)\n",
         "before": {
-          "locked": "c70936d13b3b2ba49a6bfb81592e55ff5d24c4ba",
-          "fixed": "c70936d13b3b2ba49a6bfb81592e55ff5d24c4ba",
-          "docs": "c70936d13b3b2ba49a6bfb81592e55ff5d24c4ba",
-          "code": "b20856a65009a4471c1e796b167b877a598c8e76",
+          "locked": "fadc2b93c017445dd56f523a68ff5f54fd844604",
+          "fixed": "fadc2b93c017445dd56f523a68ff5f54fd844604",
+          "docs": "fadc2b93c017445dd56f523a68ff5f54fd844604",
+          "code": "d912ffaa307c650f7e39b969e1de1a624aa7f6c3",
           "code_files": {},
           "locked_tree": "100644 blob f9e828b8062d7b687319619eaff1460cd76d0e27\ttasks/T902/SPEC.md\n100644 blob d0c3e4fc68bee392cac1f6d3d08b861a24a1a4f7\ttasks/T902/acceptance_tests/markers.py\n100644 blob dd6bc78dcc5994485b3745499c0e7805c449d5d0\ttasks/T902/acceptance_tests/test_ac1.py\n",
           "locked_files": {
@@ -1011,10 +1011,10 @@
           }
         },
         "after": {
-          "locked": "966fa0e2380e1d6b17404923ae792926139d647e",
-          "fixed": "966fa0e2380e1d6b17404923ae792926139d647e",
-          "docs": "966fa0e2380e1d6b17404923ae792926139d647e",
-          "code": "b20856a65009a4471c1e796b167b877a598c8e76",
+          "locked": "691f8bade2c8c79899d970c1cb1d786de71fba81",
+          "fixed": "691f8bade2c8c79899d970c1cb1d786de71fba81",
+          "docs": "691f8bade2c8c79899d970c1cb1d786de71fba81",
+          "code": "d912ffaa307c650f7e39b969e1de1a624aa7f6c3",
           "code_files": {},
           "locked_tree": "100644 blob f9e828b8062d7b687319619eaff1460cd76d0e27\ttasks/T902/SPEC.md\n100644 blob d0c3e4fc68bee392cac1f6d3d08b861a24a1a4f7\ttasks/T902/acceptance_tests/markers.py\n100644 blob 9d1b4fcb5aa3b45baf13f32a041987e410d3d9fe\ttasks/T902/acceptance_tests/test_ac1.py\n",
           "locked_files": {
@@ -1027,41 +1027,41 @@
             "id": 1,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:52:22Z",
+            "ts": "2026-12-19 17:05:32Z",
             "actor": "fsm",
             "action": "sha зафиксирован",
-            "detail": "target=artel, sha=c70936d13b3b2ba49a6bfb81592e55ff5d24c4ba, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=c70936d13b3b2ba49a6bfb81592e55ff5d24c4ba",
-            "session_id": "ppid-12134"
+            "detail": "target=artel, sha=fadc2b93c017445dd56f523a68ff5f54fd844604, чисто=True, код=d912ffaa307c650f7e39b969e1de1a624aa7f6c3, артефакты=fadc2b93c017445dd56f523a68ff5f54fd844604",
+            "session_id": "ppid-4962"
           },
           {
             "id": 2,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:52:23Z",
+            "ts": "2026-12-19 17:05:33Z",
             "actor": "lease",
             "action": "lease взят",
-            "detail": "взят сессией ppid-12134",
-            "session_id": "ppid-12134"
+            "detail": "взят сессией ppid-4962",
+            "session_id": "ppid-4962"
           },
           {
             "id": 3,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:52:25Z",
+            "ts": "2026-12-19 17:05:35Z",
             "actor": "operator",
             "action": "правка планки",
-            "detail": "старый sha=c70936d13b3b2ba49a6bfb81592e55ff5d24c4ba, новый sha=966fa0e2380e1d6b17404923ae792926139d647e, основание: независимая правка стенда\nприёмочные тесты: 1 passed in 0.01s",
-            "session_id": "ppid-12134"
+            "detail": "старый sha=fadc2b93c017445dd56f523a68ff5f54fd844604, новый sha=691f8bade2c8c79899d970c1cb1d786de71fba81, основание: независимая правка стенда\nприёмочные тесты: 1 passed in 0.01s",
+            "session_id": "ppid-4962"
           },
           {
             "id": 4,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:52:25Z",
+            "ts": "2026-12-19 17:05:35Z",
             "actor": "fsm",
             "action": "sha зафиксирован",
-            "detail": "target=artel, sha=966fa0e2380e1d6b17404923ae792926139d647e, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=966fa0e2380e1d6b17404923ae792926139d647e",
-            "session_id": "ppid-12134"
+            "detail": "target=artel, sha=691f8bade2c8c79899d970c1cb1d786de71fba81, чисто=True, код=d912ffaa307c650f7e39b969e1de1a624aa7f6c3, артефакты=691f8bade2c8c79899d970c1cb1d786de71fba81",
+            "session_id": "ppid-4962"
           }
         ]
       },
@@ -1072,7 +1072,7 @@
         "pending": [
           2
         ],
-        "head": "b20856a65009a4471c1e796b167b877a598c8e76",
+        "head": "d912ffaa307c650f7e39b969e1de1a624aa7f6c3",
         "reason": null,
         "pending_reason": null
       },
@@ -1099,19 +1099,19 @@
         "pending": [
           2
         ],
-        "head": "b20856a65009a4471c1e796b167b877a598c8e76",
+        "head": "d912ffaa307c650f7e39b969e1de1a624aa7f6c3",
         "reason": null,
         "pending_reason": null
       },
       "result": {
         "command": "amend-tests T902 --reason 'независимая правка стенда' --from-branch",
         "code": 0,
-        "output": "[T902] правка планки: 62cd9184e1f4457c8672137bd81daf3153a1b739 -> ec0cb0b5eabe2d4bfc3fbbe09dfe2fd3512525e0 (ветка refs/artifacts/T902, источник — голова артефактной ветки)\n",
+        "output": "[T902] правка планки: 4689841c35d0bdc9a4b7e061abf3796a27f8aeb4 -> d7fd53779e5ef3a73e1a0592770de54424f18bfa (ветка refs/artifacts/T902, источник — голова артефактной ветки)\n",
         "before": {
-          "locked": "62cd9184e1f4457c8672137bd81daf3153a1b739",
-          "fixed": "ec0cb0b5eabe2d4bfc3fbbe09dfe2fd3512525e0",
-          "docs": "ec0cb0b5eabe2d4bfc3fbbe09dfe2fd3512525e0",
-          "code": "b20856a65009a4471c1e796b167b877a598c8e76",
+          "locked": "4689841c35d0bdc9a4b7e061abf3796a27f8aeb4",
+          "fixed": "d7fd53779e5ef3a73e1a0592770de54424f18bfa",
+          "docs": "d7fd53779e5ef3a73e1a0592770de54424f18bfa",
+          "code": "d912ffaa307c650f7e39b969e1de1a624aa7f6c3",
           "code_files": {},
           "locked_tree": "100644 blob f9e828b8062d7b687319619eaff1460cd76d0e27\ttasks/T902/SPEC.md\n100644 blob d0c3e4fc68bee392cac1f6d3d08b861a24a1a4f7\ttasks/T902/acceptance_tests/markers.py\n100644 blob dd6bc78dcc5994485b3745499c0e7805c449d5d0\ttasks/T902/acceptance_tests/test_ac1.py\n",
           "locked_files": {
@@ -1120,10 +1120,10 @@
           }
         },
         "after": {
-          "locked": "ec0cb0b5eabe2d4bfc3fbbe09dfe2fd3512525e0",
-          "fixed": "ec0cb0b5eabe2d4bfc3fbbe09dfe2fd3512525e0",
-          "docs": "ec0cb0b5eabe2d4bfc3fbbe09dfe2fd3512525e0",
-          "code": "b20856a65009a4471c1e796b167b877a598c8e76",
+          "locked": "d7fd53779e5ef3a73e1a0592770de54424f18bfa",
+          "fixed": "d7fd53779e5ef3a73e1a0592770de54424f18bfa",
+          "docs": "d7fd53779e5ef3a73e1a0592770de54424f18bfa",
+          "code": "d912ffaa307c650f7e39b969e1de1a624aa7f6c3",
           "code_files": {},
           "locked_tree": "100644 blob f9e828b8062d7b687319619eaff1460cd76d0e27\ttasks/T902/SPEC.md\n100644 blob d0c3e4fc68bee392cac1f6d3d08b861a24a1a4f7\ttasks/T902/acceptance_tests/markers.py\n100644 blob 9d1b4fcb5aa3b45baf13f32a041987e410d3d9fe\ttasks/T902/acceptance_tests/test_ac1.py\n",
           "locked_files": {
@@ -1136,61 +1136,61 @@
             "id": 1,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:52:27Z",
+            "ts": "2026-12-19 17:05:37Z",
             "actor": "fsm",
             "action": "sha зафиксирован",
-            "detail": "target=artel, sha=62cd9184e1f4457c8672137bd81daf3153a1b739, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=62cd9184e1f4457c8672137bd81daf3153a1b739",
-            "session_id": "ppid-12134"
+            "detail": "target=artel, sha=4689841c35d0bdc9a4b7e061abf3796a27f8aeb4, чисто=True, код=d912ffaa307c650f7e39b969e1de1a624aa7f6c3, артефакты=4689841c35d0bdc9a4b7e061abf3796a27f8aeb4",
+            "session_id": "ppid-4962"
           },
           {
             "id": 2,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:52:27Z",
+            "ts": "2026-12-19 17:05:38Z",
             "actor": "fsm",
             "action": "sha зафиксирован",
-            "detail": "target=artel, sha=da3b5d2b6547ded309c3994276d9b2a190664104, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=da3b5d2b6547ded309c3994276d9b2a190664104",
-            "session_id": "ppid-12134"
+            "detail": "target=artel, sha=83c8418edee8d8bc6c4a74b701dfc8bed76ba3d8, чисто=True, код=d912ffaa307c650f7e39b969e1de1a624aa7f6c3, артефакты=83c8418edee8d8bc6c4a74b701dfc8bed76ba3d8",
+            "session_id": "ppid-4962"
           },
           {
             "id": 3,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:52:29Z",
+            "ts": "2026-12-19 17:05:39Z",
             "actor": "fsm",
             "action": "sha зафиксирован",
-            "detail": "target=artel, sha=ec0cb0b5eabe2d4bfc3fbbe09dfe2fd3512525e0, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=ec0cb0b5eabe2d4bfc3fbbe09dfe2fd3512525e0",
-            "session_id": "ppid-12134"
+            "detail": "target=artel, sha=d7fd53779e5ef3a73e1a0592770de54424f18bfa, чисто=True, код=d912ffaa307c650f7e39b969e1de1a624aa7f6c3, артефакты=d7fd53779e5ef3a73e1a0592770de54424f18bfa",
+            "session_id": "ppid-4962"
           },
           {
             "id": 4,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:52:29Z",
+            "ts": "2026-12-19 17:05:39Z",
             "actor": "lease",
             "action": "lease взят",
-            "detail": "взят сессией ppid-12134",
-            "session_id": "ppid-12134"
+            "detail": "взят сессией ppid-4962",
+            "session_id": "ppid-4962"
           },
           {
             "id": 5,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:52:30Z",
+            "ts": "2026-12-19 17:05:40Z",
             "actor": "operator",
             "action": "правка планки",
-            "detail": "старый sha=62cd9184e1f4457c8672137bd81daf3153a1b739, новый sha=ec0cb0b5eabe2d4bfc3fbbe09dfe2fd3512525e0, основание: независимая правка стенда\nотличаются файлы: tasks/T902/acceptance_tests/test_ac1.py",
-            "session_id": "ppid-12134"
+            "detail": "старый sha=4689841c35d0bdc9a4b7e061abf3796a27f8aeb4, новый sha=d7fd53779e5ef3a73e1a0592770de54424f18bfa, основание: независимая правка стенда\nотличаются файлы: tasks/T902/acceptance_tests/test_ac1.py",
+            "session_id": "ppid-4962"
           },
           {
             "id": 6,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:52:30Z",
+            "ts": "2026-12-19 17:05:40Z",
             "actor": "fsm",
             "action": "sha зафиксирован",
-            "detail": "target=artel, sha=ec0cb0b5eabe2d4bfc3fbbe09dfe2fd3512525e0, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=ec0cb0b5eabe2d4bfc3fbbe09dfe2fd3512525e0",
-            "session_id": "ppid-12134"
+            "detail": "target=artel, sha=d7fd53779e5ef3a73e1a0592770de54424f18bfa, чисто=True, код=d912ffaa307c650f7e39b969e1de1a624aa7f6c3, артефакты=d7fd53779e5ef3a73e1a0592770de54424f18bfa",
+            "session_id": "ppid-4962"
           }
         ]
       },
@@ -1201,7 +1201,7 @@
         "pending": [
           2
         ],
-        "head": "b20856a65009a4471c1e796b167b877a598c8e76",
+        "head": "d912ffaa307c650f7e39b969e1de1a624aa7f6c3",
         "reason": null,
         "pending_reason": null
       },
@@ -1228,19 +1228,19 @@
         "pending": [
           2
         ],
-        "head": "b20856a65009a4471c1e796b167b877a598c8e76",
+        "head": "d912ffaa307c650f7e39b969e1de1a624aa7f6c3",
         "reason": null,
         "pending_reason": null
       },
       "result": {
         "command": "amend-tests T902 --reason 'независимая правка стенда'",
         "code": 0,
-        "output": "[T902] правка планки: 01a4ad7e11794483cd9f9947f56d04200a101875 -> 13afe99ced231368bbdd4edbbcd4ee5d9527add3 (ветка refs/artifacts/T902)\n",
+        "output": "[T902] правка планки: af34daacfd1483daff14d514fece1a87fcc86f69 -> a4b6a943aab72f2973c7e1bb7125676dded54242 (ветка refs/artifacts/T902)\n",
         "before": {
-          "locked": "01a4ad7e11794483cd9f9947f56d04200a101875",
-          "fixed": "01a4ad7e11794483cd9f9947f56d04200a101875",
-          "docs": "01a4ad7e11794483cd9f9947f56d04200a101875",
-          "code": "b20856a65009a4471c1e796b167b877a598c8e76",
+          "locked": "af34daacfd1483daff14d514fece1a87fcc86f69",
+          "fixed": "af34daacfd1483daff14d514fece1a87fcc86f69",
+          "docs": "af34daacfd1483daff14d514fece1a87fcc86f69",
+          "code": "d912ffaa307c650f7e39b969e1de1a624aa7f6c3",
           "code_files": {},
           "locked_tree": "100644 blob f9e828b8062d7b687319619eaff1460cd76d0e27\ttasks/T902/SPEC.md\n100644 blob e69b13cfba035dc1aef16a843c84aba088f9826c\ttasks/T902/acceptance_tests/markers.py\n100644 blob dd6bc78dcc5994485b3745499c0e7805c449d5d0\ttasks/T902/acceptance_tests/test_ac1.py\n",
           "locked_files": {
@@ -1249,10 +1249,10 @@
           }
         },
         "after": {
-          "locked": "13afe99ced231368bbdd4edbbcd4ee5d9527add3",
-          "fixed": "13afe99ced231368bbdd4edbbcd4ee5d9527add3",
-          "docs": "13afe99ced231368bbdd4edbbcd4ee5d9527add3",
-          "code": "b20856a65009a4471c1e796b167b877a598c8e76",
+          "locked": "a4b6a943aab72f2973c7e1bb7125676dded54242",
+          "fixed": "a4b6a943aab72f2973c7e1bb7125676dded54242",
+          "docs": "a4b6a943aab72f2973c7e1bb7125676dded54242",
+          "code": "d912ffaa307c650f7e39b969e1de1a624aa7f6c3",
           "code_files": {},
           "locked_tree": "100644 blob f9e828b8062d7b687319619eaff1460cd76d0e27\ttasks/T902/SPEC.md\n100644 blob e69b13cfba035dc1aef16a843c84aba088f9826c\ttasks/T902/acceptance_tests/markers.py\n100644 blob b3923eb4576b91eb40a04d49516334f35a66eda4\ttasks/T902/acceptance_tests/test_ac1.py\n",
           "locked_files": {
@@ -1265,41 +1265,41 @@
             "id": 1,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:52:31Z",
+            "ts": "2026-12-19 17:05:41Z",
             "actor": "fsm",
             "action": "sha зафиксирован",
-            "detail": "target=artel, sha=01a4ad7e11794483cd9f9947f56d04200a101875, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=01a4ad7e11794483cd9f9947f56d04200a101875",
-            "session_id": "ppid-12134"
+            "detail": "target=artel, sha=af34daacfd1483daff14d514fece1a87fcc86f69, чисто=True, код=d912ffaa307c650f7e39b969e1de1a624aa7f6c3, артефакты=af34daacfd1483daff14d514fece1a87fcc86f69",
+            "session_id": "ppid-4962"
           },
           {
             "id": 2,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:52:32Z",
+            "ts": "2026-12-19 17:05:42Z",
             "actor": "lease",
             "action": "lease взят",
-            "detail": "взят сессией ppid-12134",
-            "session_id": "ppid-12134"
+            "detail": "взят сессией ppid-4962",
+            "session_id": "ppid-4962"
           },
           {
             "id": 3,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:52:34Z",
+            "ts": "2026-12-19 17:05:45Z",
             "actor": "operator",
             "action": "правка планки",
-            "detail": "старый sha=01a4ad7e11794483cd9f9947f56d04200a101875, новый sha=13afe99ced231368bbdd4edbbcd4ee5d9527add3, основание: независимая правка стенда\nприёмочные тесты: 1 passed in 0.01s",
-            "session_id": "ppid-12134"
+            "detail": "старый sha=af34daacfd1483daff14d514fece1a87fcc86f69, новый sha=a4b6a943aab72f2973c7e1bb7125676dded54242, основание: независимая правка стенда\nприёмочные тесты: 1 passed in 0.01s",
+            "session_id": "ppid-4962"
           },
           {
             "id": 4,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:52:34Z",
+            "ts": "2026-12-19 17:05:45Z",
             "actor": "fsm",
             "action": "sha зафиксирован",
-            "detail": "target=artel, sha=13afe99ced231368bbdd4edbbcd4ee5d9527add3, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=13afe99ced231368bbdd4edbbcd4ee5d9527add3",
-            "session_id": "ppid-12134"
+            "detail": "target=artel, sha=a4b6a943aab72f2973c7e1bb7125676dded54242, чисто=True, код=d912ffaa307c650f7e39b969e1de1a624aa7f6c3, артефакты=a4b6a943aab72f2973c7e1bb7125676dded54242",
+            "session_id": "ppid-4962"
           }
         ]
       },
@@ -1310,7 +1310,7 @@
         "pending": [
           2
         ],
-        "head": "b20856a65009a4471c1e796b167b877a598c8e76",
+        "head": "d912ffaa307c650f7e39b969e1de1a624aa7f6c3",
         "reason": null,
         "pending_reason": null
       },
@@ -1337,19 +1337,19 @@
         "pending": [
           2
         ],
-        "head": "b20856a65009a4471c1e796b167b877a598c8e76",
+        "head": "d912ffaa307c650f7e39b969e1de1a624aa7f6c3",
         "reason": null,
         "pending_reason": null
       },
       "result": {
         "command": "amend-tests T902 --reason 'независимая правка стенда' --from-branch",
         "code": 0,
-        "output": "[T902] правка планки: 06f198191b9eac825cacbca2ad6c4aaf22be7897 -> 8241e41c4639786f4a998bd192a4002d2daf86da (ветка refs/artifacts/T902, источник — голова артефактной ветки)\n",
+        "output": "[T902] правка планки: dd554de8063971a4a3f77b6af5caaed0fec74399 -> b6d62321c06474632d60c7f519fb719d14b26032 (ветка refs/artifacts/T902, источник — голова артефактной ветки)\n",
         "before": {
-          "locked": "06f198191b9eac825cacbca2ad6c4aaf22be7897",
-          "fixed": "8241e41c4639786f4a998bd192a4002d2daf86da",
-          "docs": "8241e41c4639786f4a998bd192a4002d2daf86da",
-          "code": "b20856a65009a4471c1e796b167b877a598c8e76",
+          "locked": "dd554de8063971a4a3f77b6af5caaed0fec74399",
+          "fixed": "b6d62321c06474632d60c7f519fb719d14b26032",
+          "docs": "b6d62321c06474632d60c7f519fb719d14b26032",
+          "code": "d912ffaa307c650f7e39b969e1de1a624aa7f6c3",
           "code_files": {},
           "locked_tree": "100644 blob f9e828b8062d7b687319619eaff1460cd76d0e27\ttasks/T902/SPEC.md\n100644 blob e69b13cfba035dc1aef16a843c84aba088f9826c\ttasks/T902/acceptance_tests/markers.py\n100644 blob dd6bc78dcc5994485b3745499c0e7805c449d5d0\ttasks/T902/acceptance_tests/test_ac1.py\n",
           "locked_files": {
@@ -1358,10 +1358,10 @@
           }
         },
         "after": {
-          "locked": "8241e41c4639786f4a998bd192a4002d2daf86da",
-          "fixed": "8241e41c4639786f4a998bd192a4002d2daf86da",
-          "docs": "8241e41c4639786f4a998bd192a4002d2daf86da",
-          "code": "b20856a65009a4471c1e796b167b877a598c8e76",
+          "locked": "b6d62321c06474632d60c7f519fb719d14b26032",
+          "fixed": "b6d62321c06474632d60c7f519fb719d14b26032",
+          "docs": "b6d62321c06474632d60c7f519fb719d14b26032",
+          "code": "d912ffaa307c650f7e39b969e1de1a624aa7f6c3",
           "code_files": {},
           "locked_tree": "100644 blob f9e828b8062d7b687319619eaff1460cd76d0e27\ttasks/T902/SPEC.md\n100644 blob e69b13cfba035dc1aef16a843c84aba088f9826c\ttasks/T902/acceptance_tests/markers.py\n100644 blob b3923eb4576b91eb40a04d49516334f35a66eda4\ttasks/T902/acceptance_tests/test_ac1.py\n",
           "locked_files": {
@@ -1374,61 +1374,61 @@
             "id": 1,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:52:36Z",
+            "ts": "2026-12-19 17:05:46Z",
             "actor": "fsm",
             "action": "sha зафиксирован",
-            "detail": "target=artel, sha=06f198191b9eac825cacbca2ad6c4aaf22be7897, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=06f198191b9eac825cacbca2ad6c4aaf22be7897",
-            "session_id": "ppid-12134"
+            "detail": "target=artel, sha=dd554de8063971a4a3f77b6af5caaed0fec74399, чисто=True, код=d912ffaa307c650f7e39b969e1de1a624aa7f6c3, артефакты=dd554de8063971a4a3f77b6af5caaed0fec74399",
+            "session_id": "ppid-4962"
           },
           {
             "id": 2,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:52:37Z",
+            "ts": "2026-12-19 17:05:47Z",
             "actor": "fsm",
             "action": "sha зафиксирован",
-            "detail": "target=artel, sha=81eefa259dfdbcfdb613a845f5e944e009e59c3c, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=81eefa259dfdbcfdb613a845f5e944e009e59c3c",
-            "session_id": "ppid-12134"
+            "detail": "target=artel, sha=bf2f4964383bf02097b3f86deaa5a17fb3495b85, чисто=True, код=d912ffaa307c650f7e39b969e1de1a624aa7f6c3, артефакты=bf2f4964383bf02097b3f86deaa5a17fb3495b85",
+            "session_id": "ppid-4962"
           },
           {
             "id": 3,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:52:38Z",
+            "ts": "2026-12-19 17:05:48Z",
             "actor": "fsm",
             "action": "sha зафиксирован",
-            "detail": "target=artel, sha=8241e41c4639786f4a998bd192a4002d2daf86da, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=8241e41c4639786f4a998bd192a4002d2daf86da",
-            "session_id": "ppid-12134"
+            "detail": "target=artel, sha=b6d62321c06474632d60c7f519fb719d14b26032, чисто=True, код=d912ffaa307c650f7e39b969e1de1a624aa7f6c3, артефакты=b6d62321c06474632d60c7f519fb719d14b26032",
+            "session_id": "ppid-4962"
           },
           {
             "id": 4,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:52:38Z",
+            "ts": "2026-12-19 17:05:48Z",
             "actor": "lease",
             "action": "lease взят",
-            "detail": "взят сессией ppid-12134",
-            "session_id": "ppid-12134"
+            "detail": "взят сессией ppid-4962",
+            "session_id": "ppid-4962"
           },
           {
             "id": 5,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:52:39Z",
+            "ts": "2026-12-19 17:05:49Z",
             "actor": "operator",
             "action": "правка планки",
-            "detail": "старый sha=06f198191b9eac825cacbca2ad6c4aaf22be7897, новый sha=8241e41c4639786f4a998bd192a4002d2daf86da, основание: независимая правка стенда\nотличаются файлы: tasks/T902/acceptance_tests/test_ac1.py",
-            "session_id": "ppid-12134"
+            "detail": "старый sha=dd554de8063971a4a3f77b6af5caaed0fec74399, новый sha=b6d62321c06474632d60c7f519fb719d14b26032, основание: независимая правка стенда\nотличаются файлы: tasks/T902/acceptance_tests/test_ac1.py",
+            "session_id": "ppid-4962"
           },
           {
             "id": 6,
             "task_id": "T902",
             "target": "artel",
-            "ts": "2026-12-19 16:52:39Z",
+            "ts": "2026-12-19 17:05:49Z",
             "actor": "fsm",
             "action": "sha зафиксирован",
-            "detail": "target=artel, sha=8241e41c4639786f4a998bd192a4002d2daf86da, чисто=True, код=b20856a65009a4471c1e796b167b877a598c8e76, артефакты=8241e41c4639786f4a998bd192a4002d2daf86da",
-            "session_id": "ppid-12134"
+            "detail": "target=artel, sha=b6d62321c06474632d60c7f519fb719d14b26032, чисто=True, код=d912ffaa307c650f7e39b969e1de1a624aa7f6c3, артефакты=b6d62321c06474632d60c7f519fb719d14b26032",
+            "session_id": "ppid-4962"
           }
         ]
       },
@@ -1439,7 +1439,7 @@
         "pending": [
           2
         ],
-        "head": "b20856a65009a4471c1e796b167b877a598c8e76",
+        "head": "d912ffaa307c650f7e39b969e1de1a624aa7f6c3",
         "reason": null,
         "pending_reason": null
       },
