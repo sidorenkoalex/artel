@@ -32,8 +32,12 @@ def _idle_episode(steps: list[dict]) -> bool:
             stopped = False
             pending[step_id] = actor
         elif action in _TERMINAL_ACTIONS:
-            pending = {start_id: role for start_id, role in pending.items()
-                       if role != actor or start_id >= step_id}
+            # Без адреса завершаем последний старт роли, сохраняя остальные.
+            start_id = next((start_id for start_id in reversed(pending)
+                             if pending[start_id] == actor and start_id < step_id),
+                            None)
+            if start_id is not None:
+                pending.pop(start_id)
         elif (actor == "doctor"
               and action.startswith("шаг оборван смертью сессии ")):
             address = _START_ADDRESS.search(step["detail"] or "")
