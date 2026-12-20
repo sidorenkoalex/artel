@@ -657,8 +657,8 @@ def test_ac10_parallel_completed_failure_survives_stop(monkeypatch, tmp_path, or
 
     Ловит мутацию: остановка группы затирает уже начатый c либо при
     повторном чтении превращает его failed в STOPPED и теряет второй прогон.
-    Barrier удерживает все три старта; события выдаются при чтении
-    возвращённого результата очередью. Паузы и часы не упорядочивают опыт.
+    Barrier удерживает все три старта; события отмечают завершение заглушек
+    заданий. Способ чтения словаря результата очередью не ограничен.
     """
     assert "resume" in inspect.signature(measure.run_queue).parameters, "нет договора resume"
     import threading
@@ -667,25 +667,19 @@ def test_ac10_parallel_completed_failure_survives_stop(monkeypatch, tmp_path, or
     accepted = {tid: threading.Event() for tid in "ab"}
     journal = []
 
-    class Result(dict):
-        def __getitem__(self, key):
-            value = super().__getitem__(key)
-            if key == "status" and self.tid in accepted:
-                accepted[self.tid].set()
-            return value
-
     def run(copy, revision, job, window):
         tid = job.ids[0]
         journal.append(("start", tid))
         barrier.wait()
         predecessor = order[0] if tid == order[1] else order[1] if tid == "c" else None
         if predecessor is not None:
-            assert accepted[predecessor].wait(5), "очередь не приняла предшествующий итог"
+            assert accepted[predecessor].wait(5), "предшествующее задание не завершилось"
         records = completed(job.ids, "failed" if tid == "c" else "timeout")
         status = measure.job_status(job.ids, records, False)
-        result = Result(status=status["status"], tests=status["tests"], records=records, seconds=0)
-        result.tid = tid
+        result = dict(status=status["status"], tests=status["tests"], records=records, seconds=0)
         journal.append(("finish", tid))
+        if tid in accepted:
+            accepted[tid].set()
         return result
 
     monkeypatch.setattr(measure, "run_job", run)
@@ -1016,3 +1010,193 @@ def test_ac10_command_signal_before_first_window(monkeypatch, tmp_path):
     third = stand.invoke()
     assert third["code"] == 0, third
     assert third["calls"] == []
+
+
+@pytest.mark.parametrize("change", ["retry", "parent"])
+def test_ac10_descendant_changes_while_waiting(monkeypatch, tmp_path, change):
+    """C03: чужой retry или смена running у CUT появляются внутри ожидания.
+
+    Ловит мутацию: проверка только перед окном допускает работу по
+    изменённой цепочке и перезаписывает чужое подтверждение.
+    """
+    assert "resume" in inspect.signature(measure.run_queue).parameters, "нет договора resume"
+    import json
+    stand = QueueStand(tmp_path, monkeypatch, "group")
+    job = measure.Job(key="part", paths=("tests/test_sample.py",), ids=("a", "b"), group="group", seed="s1")
+    state = tmp_path / "state"
+    changed = []
+    def waiting():
+        stand.reply = lambda item: (([dict(kind="start", id="a")], True)
+                                   if item.key == "part" else (completed(item.ids), False))
+        measure.run_queue([job], [tmp_path / "neighbor"], "revision", state, windows())
+        retry = next(key for key, group, ids in stand.calls if key != "part" and ids == ("a",))
+        if change == "retry":
+            path = state / (retry + ".status.json")
+            value = json.loads(path.read_text())
+            value["fingerprint"] = "foreign"
+            path.write_text(json.dumps(value))
+        else:
+            (state / "part.records.jsonl").write_text(json.dumps(dict(kind="start", id="b")) + "\n")
+        stand.calls.clear()
+        changed.append(snapshot(state))
+        yield Window()
+    resume = dict(groups={"group": dict(ids=list("ab"), continue_incomplete=False)},
+                  basis=[], continued=set(), check_inputs=lambda: None)
+    with pytest.raises(ValueError, match="part"):
+        measure.run_queue([job], [tmp_path / "copy"], "revision", state, waiting(), resume=resume)
+    assert len(changed) == 1
+    assert stand.calls == []
+    assert snapshot(state) == changed[0]
+
+
+def test_ac10_ready_map_arrives_while_waiting(monkeypatch, tmp_path):
+    """C07: другой вызов публикует совместимую карту до выдачи окна.
+
+    Ловит мутацию: команда повторно собирает готовую карту или переписывает
+    её байты вместо использования результата соседнего вызова.
+    """
+    assert hasattr(measure, "cmd_measure"), "нет команды measure"
+    from _resume_command import CommandStand
+    stand = CommandStand(tmp_path, monkeypatch)
+    stand.phase = "done"
+    published = []
+    original_windows = stand.windows
+    def waiting(*args, **kwargs):
+        stand.out.mkdir(parents=True, exist_ok=True)
+        data = stand.map_path.read_bytes() + b"  \n"
+        (stand.out / "map.json").write_bytes(data)
+        published.append(data)
+        yield from original_windows(*args, **kwargs)
+    monkeypatch.setattr(measure, "lock_windows", waiting)
+    result = measure.cmd_measure(["--map-only", "--rev", "revision", "--procs", "1", "--out", str(stand.out)])
+    assert result == 0
+    assert len(published) == 1
+    assert stand.calls == []
+    assert (stand.out / "map.json").read_bytes() == published[0]
+    assert not (stand.out / "passport.json").exists()
+
+
+@pytest.mark.parametrize("order", [("a", "b"), ("b", "a")])
+def test_ac10_command_parallel_timeouts_keep_failed_repeat(monkeypatch, tmp_path, order):
+    """Q10: команда повторяет поздний failed после двух параллельных timeout.
+
+    Ловит мутацию: остановка группы теряет завершённый c и команда не
+    назначает ему второй прогон; повторное чтение превращает c в STOPPED.
+    События управляют завершением run_job, результаты — обычные словари.
+    """
+    assert hasattr(measure, "cmd_measure"), "нет команды measure"
+    assert "resume" in inspect.signature(measure.run_queue).parameters, "нет договора resume"
+    import threading
+    from _resume_command import CommandStand
+    stand = CommandStand(tmp_path, monkeypatch)
+    stand.phase = "done"
+    stand.procs = 3
+    barrier = threading.Barrier(3, timeout=5)
+    finished = {letter: threading.Event() for letter in "ab"}
+    journal = []
+    groups = []
+    original = stand.run
+    monkeypatch.setattr(measure, "make_copies", lambda *a, **k: [tmp_path / letter for letter in "abc"])
+    def run(copy, revision, job, window):
+        # Контрольная цена 300 заставляет настоящий split_job делить три id.
+        if job.overlay and job.seed == "s1":
+            if job.group not in groups:
+                groups.append(job.group)
+            if job.group == groups[0]:
+                assert len(job.ids) == 1
+                tid = job.ids[0]
+                letter = tid[-1]
+                stand.calls.append(dict(key=job.key, group=job.group, ids=list(job.ids)))
+                journal.append(("start", letter))
+                barrier.wait()
+                predecessor = order[0] if letter == order[1] else order[1] if letter == "c" else None
+                if predecessor is not None:
+                    assert finished[predecessor].wait(5)
+                records = completed([tid], "failed" if letter == "c" else "timeout")
+                status = measure.job_status(job.ids, records, False)
+                journal.append(("finish", letter))
+                if letter in finished:
+                    finished[letter].set()
+                return dict(status=status["status"], tests=status["tests"], records=records, seconds=0)
+        result = original(copy, revision, job, window)
+        if not job.overlay:
+            for row in result["records"]:
+                if row["kind"] == "stage":
+                    row["duration"] = 100
+        return result
+    monkeypatch.setattr(measure, "run_job", run)
+    result = stand.invoke()
+    assert result["code"] == 0, result
+    assert {letter for event, letter in journal[:3] if event == "start"} == set("abc")
+    assert [letter for event, letter in journal if event == "finish"] == [*order, "c"]
+    assert len(groups) >= 2
+    assert [tid for call in result["calls"] if call["group"] == groups[1] for tid in call["ids"]] == [stand.ids[2]]
+    saved = snapshot(stand.out / "jobs")
+    again = stand.invoke()
+    assert again["code"] == 0, again
+    assert again["calls"] == []
+    assert snapshot(stand.out / "jobs") == saved
+
+
+@pytest.mark.parametrize("level", ["rest", "rest_retry"])
+@pytest.mark.parametrize("conflict", [False, True])
+def test_ac10_nested_overlap_provenance(monkeypatch, tmp_path, level, conflict):
+    """Q12: проекция b пересекает сохранённый rest либо его retry.
+
+    Ловит мутацию: повторный источник удваивает зачёт b; несовместимый
+    подтверждённый failed молча заменяет passed и затирает старые файлы.
+    Источник создаёт старый публичный режим очереди, суффиксы не задаются.
+    """
+    assert "resume" in inspect.signature(measure.run_queue).parameters, "нет договора resume"
+    import dataclasses
+    import hashlib
+    import json
+    stand = QueueStand(tmp_path, monkeypatch, "group")
+    root = measure.Job(key="part", paths=("tests/test_sample.py",), ids=tuple("abc"), group="group", seed="s1")
+    history = []
+    def reply(job):
+        if job.ids == tuple("abc"):
+            records, cut = [dict(kind="start", id="a")], True
+        elif job.ids == tuple("bc") and level == "rest_retry":
+            records, cut = [dict(kind="start", id="b")], True
+        else:
+            records, cut = completed(job.ids), False
+        status = measure.job_status(job.ids, records, cut)
+        history.append((job, dict(status=status["status"], tests=status["tests"], records=records, seconds=0)))
+        return records, cut
+    stand.reply = reply
+    state = tmp_path / "state"
+    measure.run_queue([root], [tmp_path / "copy"], "revision", state, windows())
+    source, result = next((job, result) for job, result in history
+                          if job.ids == (("b",) if level == "rest_retry" else ("b", "c")))
+    projected = dataclasses.replace(source, key=source.key + "~selection", ids=("b",))
+    records = completed("b", "failed" if conflict else "passed")
+    status = measure.job_status(projected.ids, records, False)
+    projected_result = dict(status=status["status"], tests=status["tests"], records=records, seconds=0)
+    data = dict(revision="revision", paths=list(projected.paths), ids=list(projected.ids),
+                select_paths=None, seed=projected.seed, record_map=projected.record_map, env={}, overlay={})
+    fingerprint = hashlib.sha256(json.dumps(data, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+    (state / (projected.key + ".status.json")).write_text(json.dumps(dict(status=status["status"], seconds=0, fingerprint=fingerprint)))
+    (state / (projected.key + ".records.jsonl")).write_text("".join(json.dumps(row) + "\n" for row in records))
+    sources = [dict(job=dataclasses.asdict(job), result=result) for job, result in history]
+    projected_entry = dict(job=dataclasses.asdict(projected), result=projected_result)
+    if conflict:
+        sources.append(projected_entry)
+    document = dict(jobs=[dataclasses.asdict(root), dataclasses.asdict(projected)],
+                    sources=sources, seeds=[] if conflict else [projected_entry])
+    (state / "part.jobs.json").write_text(json.dumps(document))
+    before = snapshot(state)
+    stand.calls.clear()
+    resume = dict(groups={"group": dict(ids=list("abc"), continue_incomplete=False)},
+                  basis=[], continued=set(), check_inputs=lambda: None)
+    if conflict:
+        with pytest.raises(ValueError, match="part"):
+            measure.run_queue([root], [tmp_path / "copy"], "revision", state, (), resume=resume)
+    else:
+        result = measure.run_queue([root], [tmp_path / "copy"], "revision", state, (), resume=resume)
+        assert result["results"][root.key]["tests"] == dict.fromkeys("abc", measure.PASSED)
+        assert len([row for row in result["results"][root.key]["records"]
+                    if row.get("id") == "b" and row.get("kind") == "stage" and row.get("stage") == "call"]) == 1
+        assert result["windows"] == 0
+    assert stand.calls == []
+    assert snapshot(state) == before

@@ -18,6 +18,7 @@ class CommandStand:
         self.calls = []
         self.selected = set(self.ids)
         self.phase = "interrupt"
+        self.procs = 1
         self.cut = set()
         self.defining = None
         self.first_group = None
@@ -107,7 +108,7 @@ class CommandStand:
         stdout, stderr = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
             code = measure.cmd_measure(["tests/test_sample.py", "--no-declared",
-                "--rev", "revision", "--map", str(self.map_path), "--procs", "1",
+                "--rev", "revision", "--map", str(self.map_path), "--procs", str(self.procs),
                 "--out", str(self.out)])
         return dict(code=code, stderr=stderr.getvalue(), calls=list(self.calls))
 
