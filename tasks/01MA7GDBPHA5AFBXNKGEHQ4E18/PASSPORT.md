@@ -56,3 +56,4 @@
 2026-12-20 00:12:06Z  in_dev  actor=operator
 2026-12-20 00:16:50Z  verifying  actor=fsm
 2026-12-20 00:24:48Z  review  actor=fsm
+2026-12-20 00:27:52Z  escalated  actor=fsm
