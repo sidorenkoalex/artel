@@ -18,6 +18,7 @@
 и тренды считаются одним запросом. Принадлежность строки проекту
 хранит колонка `target` и у задач, и у записей журнала.
 """
+import json
 import re
 import sqlite3
 import sys
@@ -2419,3 +2420,52 @@ def set_canary_baseline(conn, title: str, steps: int, cost_usd: float,
 # универсальными функциями группы «Задачи и переходы» (`get_task`/
 # `all_tasks`/`update_task`), собственных SQL-запросов область не несёт;
 # логика зонного гейта и очереди — `orchestrator/zone_lock.py`.
+
+
+def review_checkpoint_facts(conn, task_id: str) -> dict:
+    """Проекция сохранённого учёта без изменения транзакции читателя."""
+    row = conn.execute(
+        "SELECT t.*, r.history AS checkpoint_history, r.checkpoint, r.attempt "
+        "FROM tasks t LEFT JOIN review_checkpoint_state r ON r.task_id=t.id "
+        "WHERE t.id=?", (task_id,)).fetchone()
+    if row is None:
+        raise KeyError(task_id)
+    history = row["checkpoint_history"]
+    if history is None:
+        # До первого нового события старый номер — лишь верхняя граница.
+        last = row["reviewed_iter"] or 0
+        history = dict(events=[], count=0, last_iteration=last,
+                       incomplete=bool(last), possible_count=last)
+    else:
+        history = json.loads(history)
+    return dict(task_id=task_id, state=row["state"], history=history,
+                review_iters=row["review_iters"], accept_rejects=row["accept_rejects"],
+                checkpoint=json.loads(row["checkpoint"]) if row["checkpoint"] else None,
+                attempt=json.loads(row["attempt"]) if row["attempt"] else None)
+
+
+def record_review_checkpoint_verdict(conn, task_id: str, event: dict) -> None:
+    """Зафиксировать принятый вердикт и его номер одной транзакцией.
+
+    Проверки формата, свежести и полномочий остаются у вызывающего.
+    Повторное событие не меняет ни историю, ни номер. Незавершённую
+    транзакцию чужого владельца функция не подтверждает.
+    """
+    from . import review_checkpoint
+    if conn.in_transaction:
+        raise RuntimeError("учёт вердикта требует собственной транзакции")
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        facts = review_checkpoint_facts(conn, task_id)
+        history = review_checkpoint.record(facts["history"], event)
+        if history != facts["history"]:
+            conn.execute(
+                "INSERT INTO review_checkpoint_state(task_id, history) VALUES (?, ?) "
+                "ON CONFLICT(task_id) DO UPDATE SET history=excluded.history",
+                (task_id, json.dumps(history, ensure_ascii=False)))
+            conn.execute("UPDATE tasks SET reviewed_iter=? WHERE id=?",
+                         (history["last_iteration"], task_id))
+        conn.commit()
+    except BaseException:
+        conn.rollback()
+        raise

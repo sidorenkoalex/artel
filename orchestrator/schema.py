@@ -218,6 +218,13 @@ CREATE TABLE IF NOT EXISTS merge_ci_watch (
 );
 """
 
+REVIEW_CHECKPOINT_DDL = """
+CREATE TABLE IF NOT EXISTS review_checkpoint_state (
+  task_id TEXT PRIMARY KEY, history TEXT NOT NULL,
+  checkpoint TEXT, attempt TEXT
+);
+"""
+
 SCHEMA = f"""
 CREATE TABLE IF NOT EXISTS tasks (
   id TEXT PRIMARY KEY, title TEXT, state TEXT, branch TEXT,
@@ -280,6 +287,7 @@ CREATE TABLE IF NOT EXISTS merge_queue (
 {PAIR_SUSPENSION_DDL}
 {SUITE_COSTS_DDL}
 {MERGE_CI_WATCH_DDL}
+{REVIEW_CHECKPOINT_DDL}
 """
 
 
@@ -609,6 +617,7 @@ def migrate(conn: sqlite3.Connection) -> None:
     conn.executescript(VERIFY_MARKS_DDL)
     conn.executescript(SUITE_COSTS_DDL)
     conn.executescript(MERGE_CI_WATCH_DDL)
+    conn.executescript(REVIEW_CHECKPOINT_DDL)
     # Индекс `steps(task_id)` (SPEC 01M3GKJFN90ATK2KECNDZXPPP6, требование
     # 1): БД прошлых версий его не имеют — догоняется тем же приёмом и ТЕМ
     # ЖЕ литералом, что `model_tariffs` выше. `IF NOT EXISTS` обязателен:

@@ -452,7 +452,12 @@ def review(conn, task_id: str, t, tdir, target: str, state: str) -> bool:
             return False
 
     iteration = artifacts.fresh_verdict_iteration(meta, t["reviewed_iter"])
-    store.update_task(conn, task_id, reviewed_iter=iteration)
+    from . import fixation
+    store.record_review_checkpoint_verdict(conn, task_id, dict(
+        kind="review", task_id=task_id, iteration=iteration, status=status,
+        fresh=True, prechecked=True, question=meta.get("question"),
+        code_sha=fixation.default_code_sha(conn, task_id),
+        docs_sha=artifact_branch.ref_head(task_id)))
 
     if status == "approved":
         return _review_approved(conn, task_id, t, tdir, target, state,
