@@ -1748,6 +1748,7 @@ class _Measurement:
         self.windows = iter(lock_windows(
             f"measure {args.test_file or 'карта'} {revision}", args.wait_lock))
         self.records, self.details = [], []
+        self.completed_attempts = []
         self.lock_seconds, self.window_count = 0, 0
         self.mapping = None
         self.out_snapshot = self.snapshot_out()
@@ -1770,6 +1771,8 @@ class _Measurement:
         return (stat.st_dev, stat.st_ino, files)
 
     def check_out(self):
+        self.reconcile_attempts(self.completed_attempts, [])
+        self.reconcile_attempts(getattr(self, "map_attempts", []), [])
         current = self.snapshot_out()
         if current == self.out_snapshot:
             return
@@ -2012,6 +2015,7 @@ class _Measurement:
                                     overlay, record_map)])[0]
 
     def execute_batch(self, requests):
+        self.check_out()
         checked_saved = self.checked_saved
 
         jobs, owners, histories, templates = [], {}, {}, {}
@@ -2161,6 +2165,10 @@ class _Measurement:
                 jobs, Copies(), self.revision, self.state, windows()), attempts)
             self.window_count += batch["windows"]
             self.lock_seconds += batch["lock_seconds"]
+        # Эти результаты обосновывают следующие пакеты (контроль, отбор
+        # failed и прочих) и итоговый паспорт, даже когда очередь уже закрыта.
+        self.check_out()
+        self.completed_attempts.extend(self.saved_attempts(jobs))
         outcomes = [{} for _ in requests]
         for part in jobs:
             index = owners[part.key]
