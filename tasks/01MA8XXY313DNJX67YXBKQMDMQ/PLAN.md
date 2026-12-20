@@ -10,7 +10,7 @@ schema_version: 5
 
 ## Подход
 
-Текущий шаг по ANSWER-8: закрыть пять групп: проверка оснований при публикации, единый снимок внешней карты и повторная сверка declared, согласованные дополнения описи после ожидания, целостность DONE/records, структурная валидация JSON. Затем последовательно проверить модули и планку. Закреплённые тесты не меняются; новые постоянные проверки SPEC поручает test_author.
+Предыдущий шаг по ANSWER-8: закрыть пять групп: проверка оснований при публикации, единый снимок внешней карты и повторная сверка declared, согласованные дополнения описи после ожидания, целостность DONE/records, структурная валидация JSON. Затем последовательно проверить модули и планку. Закреплённые тесты не меняются; новые постоянные проверки SPEC поручает test_author.
 
 Командная часть перенесена с донора 9b4296d87c644e8f2d33e0a1b36aab8ebb218c6a без самостоятельного восстановления saved_attempts/restore_finished/project_history и прежнего execute_batch. Восстановление принадлежит _QueueHistory внутри run_queue. Оба режима очереди используют один цикл окон, потоков и сохранения; _queue_children задаёт общий алгоритм потомков для чтения истории и живого исполнения.
 
@@ -71,6 +71,8 @@ ANSWER-6 выполнен: parameters.json и целочисленное per_fun
 - `python3 scripts/codebase_map.py`: карта регенерирована. `git diff --check`: без замечаний.
 
 ## Предложения системе
+
+Повторно подтверждено отсутствие cat в PATH роли (command not found); временная проба записана через apply_patch.
 
 В бриф разработчика стоит включать последнее решение zone-release: обязательная сверка зон прежде потребовала чтения журнала, хотя разрешение уже было дано перед запуском роли.
 
@@ -253,3 +255,84 @@ for case in ("status", "records", "map", "plan", "parameters", "external-map", "
 - `python3 scripts/guard.py <каталог документов>/PLAN.md`: успешно.
 
 PLAN ready; код оставлен в worktree для checkpoint пульта. Это результат разработчика, не независимое ревью или разрешение запуска следующего цикла. 100 сценариев Оператора, AC-8 и независимые журналы AC-9 остаются обязательными по ANSWER-8.
+
+
+## Точечная доработка по ANSWER-9
+
+Входной HEAD 9a04c902ef8c1c8f345c92ef17087656e2215eb5; штатный show подтвердил in_dev, дерево чистое. План: учесть исчезновение ровно собственного временного пути при успешном атомарном переименовании во всех публикациях JSON; проверить прерывания и чужой .tmp; последовательно прогнать затронутые модули и планку, обновить карту. Остальные решения ANSWER-8 сохраняются.
+
+Причина C06: snapshot_out включает оставшийся JSON.tmp, а write_json/save_parameters после replace вызывают written без удалённого пути. Требование 7/C06 закрывается передачей именно этого пути; общий written по-прежнему сверяет все остальные файлы и идентичность каталога. Атомарность, основания, маршрут Оператора и запрет роли (§1 SPEC) сохраняются; тесты и лимиты не меняются. Откат — отмена этой точечной правки и регенерация карты. Новые постоянные тесты не добавляются по прямому ограничению SPEC; разовые пробы разрешены ANSWER-9.
+
+### Свидетельство C06 текущего шага
+
+Сквозная управляемая проба cmd_measure: настоящий обработчик, очередь, сохранение и guarded; управляемые окна, чтение ревизии и run_job. Interrupted(15) в Path.replace после записи tmp моделирует точку сигнала, настоящий сигнал и уборку процессов независимо проверяет Оператор. Для каждого из map.pending.json, plan.pending.json, passport.json и повторного parameters.json получено 143 → 0. Серия map → plan → parameters → passport: 143 → 143 → 143 → 143 → 0. Итог result паспорта во всех случаях равен непрерванному эталону. На всю цепочку каждого случая ровно семь run_job: map-0 (ids=None) и шесть file-control по s1/s2/s3, прогоны 1/2, единственный id tests/test_x.py::fast; повторных ключей нет.
+
+Посторонний foreign.tmp существовал перед возобновлением, изменён во время replace passport.json: получен код 2 «--out изменён во время записи; чужие данные сохранены», его новые байты сохранены. Это проверка отказа, паспорт мог быть записан до обнаружения конфликта, успех не выдан.
+
+Воспроизводимый код разовой пробы (запуск PYTHONPATH=. python3 <файл>; не добавлен в закреплённые тесты):
+
+```python
+import contextlib, io, json, tempfile
+from pathlib import Path
+from unittest.mock import patch
+from orchestrator import measure as m, suite_hold
+class W:
+    deadline = suite_hold.limit_bound()
+    def clock(self): return 0
+    def close(self): pass
+def windows(*args):
+    while True: yield W()
+def read(clone, *args, **kw):
+    return 'tests/test_x.py\n' if args[0] == 'ls-tree' else 'revision\n'
+def exercise(cuts, foreign=False):
+    with tempfile.TemporaryDirectory() as d:
+        root=Path(d); out=root/'out'; calls=[]; fired=[]; codes=[]
+        def run(copy, revision, job, window):
+            calls.append((job.key, job.group, job.ids))
+            ids=job.ids or ['tests/test_x.py::fast']
+            rows=[dict(kind='stage',id=t,stage=s,outcome='passed',duration=1)
+                  for t in ids for s in ('setup','call','teardown')]
+            return dict(status=m.JOB_DONE, tests=dict.fromkeys(ids,m.PASSED), records=rows)
+        original=Path.replace
+        remaining=list(cuts)
+        def replace(path, target):
+            if remaining and path.name == remaining[0]+'.tmp' and (remaining[0]!='parameters.json' or Path(target).exists()):
+                fired.append(remaining.pop(0))
+                raise m.Interrupted(15)
+            result=original(path,target)
+            if foreign and path.name=='passport.json.tmp':
+                (out/'foreign.tmp').write_text('changed')
+            return result
+        with patch.object(m.runner,'in_role_environment',return_value=False), patch.object(m.workspace,'repo',return_value=root), patch.object(m,'_measure_read',read), patch.object(m,'lock_windows',windows), patch.object(m,'make_copies',return_value=[root/'copy']), patch.object(m,'run_job',run), patch.object(Path,'replace',replace):
+            for attempt in range(len(cuts)+1):
+                if foreign and out.exists(): (out/'foreign.tmp').write_text('original')
+                err=io.StringIO()
+                with contextlib.redirect_stdout(io.StringIO()),contextlib.redirect_stderr(err):
+                    code=m.cmd_measure(['tests/test_x.py','--no-declared','--rev','revision','--out',str(out),'--procs','1'])
+                codes.append(code)
+                if code not in (0,143) and not foreign: raise AssertionError((codes,err.getvalue()))
+        assert fired==list(cuts), fired
+        assert codes==[143]*len(cuts)+[2 if foreign else 0],codes
+        assert len(calls)==len({row[0] for row in calls}),calls
+        result=json.loads((out/'passport.json').read_text())['result']
+        if foreign: assert (out/'foreign.tmp').read_text()=='changed' and 'изменён во время записи' in err.getvalue()
+        print(json.dumps(dict(cuts=cuts,foreign=foreign,codes=codes,calls=calls,error=err.getvalue().strip()),ensure_ascii=False))
+        return result
+baseline=exercise([])
+for name in ('map.pending.json','plan.pending.json','passport.json','parameters.json'):
+    assert exercise([name])==baseline
+assert exercise(['map.pending.json','plan.pending.json','parameters.json','passport.json'])==baseline
+exercise(['plan.pending.json'],foreign=True)
+```
+
+Контроль красного примера: та же проба с модулем из git show HEAD:orchestrator/measure.py (9a04c902), загруженным в память, для всех четырёх имён воспроизвела 143 → 2 с диагностикой изменения во время записи. Рабочий код при этом не откатывался.
+
+Модули: 32 passed, 11 subtests passed, 1.45 с; команда четырёх модулей выше, timeout=120. Карта регенерирована; diff --check успешен. Diff текущего шага — два вызова written в measure.py и заголовок карты; tests/ неизменны.
+
+SHA-256 окончательного measure.py: 1acae572a5cb339640f323a493ae5895783f62bd6fdaec1b50a92b441d9e14b2.
+
+Планка восстановления: штатный plank-run test_measure_resume.py — 314 passed, итог пульта 65.31 с, код 0. Проверка всех мест _measure_write подтвердила ровно два вызова, оба исправлены. GUARD текущего PLAN успешен.
+
+### Завершение ANSWER-9
+
+Командная планка: штатный plank-run test_measure_command.py — 17 passed, итог пульта 55.20 с, код 0. Все проверки последовательные; после них код не менялся. PLAN ready, бюджет не повышен. REVIEW approved предыдущего шага не изменён. Новые постоянные тесты, защищённые функции и гейты не менялись. Полный набор и платные шаги не запускались. Настоящие сигналы, повтор 100 сценариев и третье независимое ревью остаются последующим контрольным точкам Оператора по ANSWER-9.
