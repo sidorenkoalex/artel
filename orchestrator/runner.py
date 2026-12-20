@@ -120,6 +120,10 @@ def spawn_agent(cmd: list[str], *, nproc_limit: int | None = None,
             setrlimit(which, limits)
 
         kwargs["preexec_fn"] = _limit_nproc
+    from .canary_interruption import ACTIVE
+    owner = ACTIVE.get()
+    if owner is not None:
+        return owner.spawn(cmd, kwargs)
     return subprocess.Popen(cmd, **kwargs)
 
 
@@ -1988,6 +1992,10 @@ def _spawn_and_wait(conn, task_id: str, role: str, log_path: Path,
 
     # Файл открыт только на время запуска: у процесса свой дескриптор,
     # а держать его открытым в оркестраторе незачем.
+    from .canary_interruption import ACTIVE
+    canary_owner = ACTIVE.get()
+    if canary_owner is not None:
+        canary_owner.attempt(conn, task_id)
     with prompt_file:
         # Команду шага собирает провайдер РОЛИ этого шага (SPEC
         # 01M2ZNTHSNFYSTF904P6SZTPYF, требование 5): роль здесь уже
@@ -2087,10 +2095,14 @@ def _spawn_and_wait(conn, task_id: str, role: str, log_path: Path,
             # завершение шага и виснет под launchd (инцидент 04.09, SPEC
             # «Контекст»). `agent_pid` — pgid этой же группы (AC-1),
             # запрос `os.getpgid` не нужен.
-            killed_group = liveness.terminate_process_group(agent_pid)
+            if canary_owner is not None:
+                if not canary_owner.stop(proc):
+                    raise RuntimeError("canary: остановка роли unconfirmed")
+            else:
+                killed_group = liveness.terminate_process_group(agent_pid)
         else:
             proc.kill()
-        rc = proc.wait()
+        rc = proc.proc.wait() if canary_owner is not None else proc.wait()
         timed_out = True
     else:
         if isinstance(agent_pid, int):
@@ -2099,7 +2111,12 @@ def _spawn_and_wait(conn, task_id: str, role: str, log_path: Path,
             # механизмом, что на таймауте, и ДО `close_pump` — потомок,
             # держащий stdout агента, иначе держал бы перекачку до
             # `PUMP_JOIN_TIMEOUT_SEC`. Пустая группа — без записи.
-            leftover = liveness.terminate_process_group(agent_pid)
+            if canary_owner is not None:
+                if not canary_owner.stop(proc):
+                    raise RuntimeError("canary: остановка роли unconfirmed")
+                leftover = 0
+            else:
+                leftover = liveness.terminate_process_group(agent_pid)
             if leftover:
                 store.journal(conn, task_id, role, GROUP_LEFTOVER_ACTION,
                               liveness.group_kill_detail(agent_pid, leftover))
