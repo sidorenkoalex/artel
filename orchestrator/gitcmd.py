@@ -2092,6 +2092,23 @@ def on_foreign_branch(branch: str, repo: Path | None = None) -> bool:
                and branch_exists(branch, repo))
 
 
+def show_bytes(branch: str, rel: str, *,
+               repo: Path | None = None) -> tuple[bytes | None, str]:
+    """Исходные байты blob без декодирования и преобразования строк."""
+    try:
+        res = read(repo or config.ROOT, "show", f"{branch}:{rel}")
+    except OSError as exc:
+        return None, f"не прочитан: {exc}"
+    if res is None:
+        return None, "git не ответил"
+    if res.returncode == 0 and isinstance(res.stdout, bytes):
+        return res.stdout, ""
+    reason = res.stderr or ""
+    if isinstance(reason, bytes):
+        reason = reason.decode("utf-8", errors="replace")
+    return None, reason.strip()[:200] or f"git show вернул {res.returncode}"
+
+
 def show(branch: str, rel: str, *,
          repo: Path | None = None) -> tuple[str | None, str]:
     """(текст, "") — файл `rel` из `branch`; (None, причина) — файла там
