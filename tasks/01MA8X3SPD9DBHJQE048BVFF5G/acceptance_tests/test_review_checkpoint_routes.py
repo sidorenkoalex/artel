@@ -75,3 +75,1089 @@ def test_ac5_reject_saves_checkpoint_before_any_run(light_transition, state, rea
     assert spawn.call_count == 0
     reread, _ = read_saved(sb.TASK)
     assert reread["checkpoint"] == saved["checkpoint"]
+
+# Дополнение Оператора по ANSWER-5. Прежние два сценария выше неизменны.
+import contextlib
+import io
+import sys
+from pathlib import Path
+
+from orchestrator import answer, artel, artifact_branch, auto, catalog, fsm_merge_gate, watch
+from tests import test_invariants as fixtures
+
+
+@pytest.fixture
+def cycle():
+    """Временные БД и документы с перехватом git, CI, слияния и генерации карты."""
+    env = fixtures.FsmTest()
+    try:
+        env.setUp()
+        env.write_spec("ready")
+        env.write_plan("ready")
+        env.set_ci(fixtures.GREEN_CI)
+        env.set_state("review", budget_usd=50)
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(mock.patch.object(
+                runner, "spawn_agent", side_effect=AssertionError("реальная выдача запрещена")))
+            env.versions = fake_sources(env, stack)
+            yield env
+    finally:
+        env.doCleanups()
+
+
+def verdict(env, number, status="approved"):
+    env.set_state("review")
+    env.write_review(status, number)
+    if status == "escalate":
+        doc = env.tdir / "REVIEW.md"
+        doc.write_text(doc.read_text().replace("iteration:", "question: Как исправлять?\niteration:"), encoding="utf-8")
+    return env.capture(fsm.cmd_advance, env.TASK)
+
+
+def accepted(env, count=3):
+    for number in range(1, count + 1):
+        verdict(env, number)
+
+
+def approve_to_end(env):
+    # В песочнице файл карты живёт во временном ROOT. Git не обращается к сети.
+    with mock.patch.object(fsm_merge_gate, "_task_docs_files", return_value=(
+            "d" * 40, [f"tasks/{env.TASK}/SPEC.md"], "")):
+        return env.capture(fsm.cmd_approve, env.TASK)
+
+
+def fake_sources(env, stack):
+    """Два независимых указателя версий, рабочие документы и публикация только в tmp."""
+    from orchestrator import gitcmd, workspace
+    versions = dict(code="a" * 40, docs="b" * 40)
+    ls_files = gitcmd.ls_tree_files
+
+    def ls(rev, rel, **kw):
+        if rel == ".":
+            return []
+        return ls_files(rev, rel, **kw)
+
+    def commit(task, files, message, *args, **kwargs):
+        for key, text in files.items():
+            path = env.tdir / Path(key).name
+            path.write_text(text, encoding="utf-8")
+        versions["docs"] = f"{int(versions['docs'], 16) + 1:040x}"
+        return versions["docs"]
+
+    stack.enter_context(mock.patch.object(gitcmd, "ls_tree_files", ls))
+    stack.enter_context(mock.patch.object(gitcmd, "branch_head_sha",
+                                          side_effect=lambda branch, **k: versions[
+                                              "docs" if branch.startswith("refs/artifacts/") else "code"]))
+    stack.enter_context(mock.patch.object(artifact_branch, "ref_head",
+                                          side_effect=lambda *a: versions["docs"]))
+    stack.enter_context(mock.patch.object(artifact_branch, "commit_files", commit))
+    stack.enter_context(mock.patch.object(workspace, "on_task_branch", return_value=None))
+    from orchestrator.advance_gates.tests_writing import SPEC_GATE_PASSED_DETAIL
+    with contextlib.closing(store.db()) as conn:
+        store.journal(conn, env.TASK, "fsm", "state -> tests_writing", SPEC_GATE_PASSED_DETAIL)
+        store.record_fixation(conn, env.TASK)
+        versions["spec"] = versions["docs"]
+        assert "артефакты=" + versions["spec"] in store.task_steps(conn, env.TASK)[-1]["detail"]
+    return versions
+
+
+def facts_for(env):
+    """Декларированные факты из БД и известные входы стенда."""
+    saved, row = read_saved(env.TASK)
+    basis = saved["checkpoint"] or {}
+    return dict(saved, code_sha=env.versions["code"], docs_sha=env.versions["docs"],
+                spec_sha=env.versions["spec"], answer=None,
+                basis_current=True, blockers=[], escalated_from=row["escalated_from"],
+                return_reason=basis.get("reason"), spent_usd=row["spent_usd"],
+                budget_usd=row["budget_usd"])
+
+
+def reject_at(env, state):
+    env.set_state(state)
+    return env.capture(fsm.cmd_reject, env.TASK, "возврат из " + state)
+
+
+def open_gate(env, state="verifying"):
+    accepted(env)
+    reject_at(env, state)
+    return facts_for(env)
+
+
+def outcome(fn, *args):
+    stream = io.StringIO()
+    with contextlib.redirect_stdout(stream):
+        try:
+            fn(*args)
+        except SystemExit as error:
+            print(error)
+    return stream.getvalue()
+
+
+@pytest.mark.parametrize("count", [1, 2])
+def test_ac1_before_return(cycle, count):
+    """Обычный возврат до третьего вердикта не требует пересмотра.
+
+    Ловит мутацию: возврат после второго approved уже блокирует разработку.
+    """
+    assert hasattr(store, "review_checkpoint_facts"), "нет публичного чтения"
+    accepted(cycle, count)
+    reject_at(cycle, "verifying")
+    saved = facts_for(cycle)
+    assert saved["history"]["count"] == count
+    assert saved["checkpoint"] is None
+    assert saved["state"] == "in_dev"
+
+
+def test_ac2_positive_route(cycle):
+    """После двух возвратов третий approved разрешает завершение.
+
+    Ловит мутацию: пересмотр по одному порогу блокирует одобрение приёмки.
+    """
+    assert hasattr(store, "review_checkpoint_facts"), "нет публичного чтения"
+    from orchestrator import review_checkpoint as rule
+    for number in (1, 2):
+        verdict(cycle, number)
+        reject_at(cycle, "verifying")
+        assert cycle.state() == "in_dev"
+    verdict(cycle, 3)
+    before = facts_for(cycle)
+    expected = rule.decide(before, dict(kind="approve"))
+    assert before["history"]["count"] == 3
+    assert before["state"] == "acceptance"
+    assert expected["allow"] is True and expected["review_required"] is False
+    cycle.capture(fsm.cmd_approve, cycle.TASK)
+    assert cycle.state() == "merge_gate"
+    assert facts_for(cycle)["checkpoint"] is None
+    approve_to_end(cycle)
+    assert cycle.state() == "done"
+    assert "merge" in cycle.git_spy.git_subcommands()
+
+
+@pytest.mark.parametrize("prior", [0, config.LIMIT_ACCEPT_REJECTS])
+def test_ac3_accepted_then_rejected(cycle, prior):
+    """Даже при сработавшем лимите приёмки причина пересмотра сохраняется.
+
+    Ловит мутацию: возврат при нуле замечаний оставляет разработку доступной.
+    """
+    assert hasattr(store, "review_checkpoint_facts"), "нет публичного чтения"
+    from orchestrator import review_checkpoint as rule
+    accepted(cycle)
+    cycle.set_state("acceptance", accept_rejects=prior)
+    before = facts_for(cycle)
+    expected = rule.decide(before, dict(kind="reject", reason="возврат из acceptance"))
+    assert expected["review_required"] is True
+    reject_at(cycle, "acceptance")
+    saved = facts_for(cycle)
+    assert saved["state"] == "escalated"
+    assert "возврат из acceptance" in saved["checkpoint"]["reason"]
+    assert saved["review_iters"] == 0
+    assert saved["accept_rejects"] == min(prior + 1, config.LIMIT_ACCEPT_REJECTS)
+    assert saved["history"] == before["history"]
+
+
+@pytest.mark.parametrize("status", ["changes_requested", "escalate"])
+def test_ac4_other_verdict(cycle, status):
+    """Третий иной вердикт наблюдается вместе с замечанием или вопросом.
+
+    Ловит мутацию: при вопросе исчезает исходное основание эскалации.
+    """
+    assert hasattr(store, "review_checkpoint_facts"), "нет публичного чтения"
+    from orchestrator import review_checkpoint as rule
+    accepted(cycle, 2)
+    cycle.set_state("review")
+    before = facts_for(cycle)
+    verdict(cycle, 3, status)
+    saved = facts_for(cycle)
+    event = saved["history"]["events"][-1]
+    assert saved["history"]["count"] == 3
+    assert (event["iteration"], event["status"]) == (3, status)
+    assert saved["state"] == "escalated"
+    if status == "changes_requested":
+        assert rule.decide(before, event)["review_required"] is True
+        assert saved["checkpoint"]["id"]
+        assert saved["review_iters"] == 1
+    else:
+        assert "Как исправлять" in event["question"]
+        assert cycle.task_row()["answer_baseline"] is not None
+        outcome(fsm.cmd_approve, cycle.TASK, cycle.versions["docs"])
+        assert cycle.state() == "escalated"
+        assert facts_for(cycle)["attempt"] is None
+
+
+@pytest.mark.parametrize("state", ["merge_gate", "verifying"])
+def test_ac5_reject_effects(cycle, state):
+    """Вход reject не расходует шаг, не занимает зону и не пишет лишний вердикт.
+
+    Ловит мутацию: именно reject берёт зону до открытия гейта.
+    """
+    assert hasattr(store, "review_checkpoint_facts"), "нет публичного чтения"
+    from orchestrator import review_checkpoint as rule, zone_lock
+    accepted(cycle)
+    cycle.set_state(state)
+    before = facts_for(cycle)
+    event = dict(kind="reject", reason="возврат из " + state)
+    expected = rule.decide(before, event)
+    assert expected["review_required"] is True and expected["allow"] is False
+    with mock.patch.object(zone_lock, "claim", wraps=zone_lock.claim) as claim, \
+            mock.patch.object(runner, "spawn_agent") as spawn:
+        reject_at(cycle, state)
+        after = facts_for(cycle)
+    assert claim.call_count == spawn.call_count == 0
+    assert after["state"] == "escalated"
+    assert event["reason"] in after["checkpoint"]["reason"]
+    assert after["checkpoint"]["id"] == facts_for(cycle)["checkpoint"]["id"]
+    for field in ("spent_usd", "review_iters", "accept_rejects", "history"):
+        assert before[field] == after[field]
+
+
+def test_ac6_fresh_only(cycle):
+    """Учитывается принятый номер, включая разрыв, только после проверок.
+
+    Ловит мутацию: до проверки формата записан седьмой вердикт.
+    """
+    assert hasattr(store, "review_checkpoint_facts"), "нет публичного чтения"
+    from orchestrator import review_checkpoint as rule
+    verdict(cycle, 1)
+    h1 = facts_for(cycle)["history"]
+    assert h1["count"] == h1["last_iteration"] == 1
+    cycle.set_state("review")
+    cycle.write_review("approved", 7)
+    path = cycle.tdir / "REVIEW.md"
+    path.write_text(path.read_text().split("## Вердикт")[0], encoding="utf-8")
+    cycle.capture(fsm.cmd_advance, cycle.TASK)
+    assert cycle.state() == "review"
+    assert facts_for(cycle)["history"] == h1
+    assert cycle.task_row()["reviewed_iter"] == 1
+    verdict(cycle, 7)
+    h2 = facts_for(cycle)["history"]
+    assert [v["iteration"] for v in h2["events"]] == [1, 7]
+    assert h2["count"] == 2 and h2["last_iteration"] == 7
+    assert h2["incomplete"] is False
+    expected = rule.record(h1, h2["events"][-1])
+    for field in ("count", "last_iteration", "incomplete", "possible_count", "events"):
+        assert h2[field] == expected[field]
+    for stale in (7, 1):
+        verdict(cycle, stale)
+        assert facts_for(cycle)["history"] == h2
+        assert cycle.task_row()["reviewed_iter"] == 7
+
+
+def test_ac6_query_is_read_only(cycle):
+    """Публичное чтение оставляет транзакцию и неподтверждённые записи владельцу.
+
+    Ловит мутацию: проекция подтверждает чужую транзакцию.
+    """
+    assert hasattr(store, "review_checkpoint_facts"), "нет публичного чтения"
+    with contextlib.closing(sqlite3.connect(config.DB)) as db:
+        db.row_factory = sqlite3.Row
+        db.execute("CREATE TEMP TABLE sentinel(value INTEGER)")
+        db.execute("INSERT INTO sentinel VALUES (7)")
+        changes = db.total_changes
+        db.execute("PRAGMA query_only=ON")
+        saved = store.review_checkpoint_facts(db, cycle.TASK)
+        assert saved["history"]["count"] == 0
+        assert saved["checkpoint"] is None and saved["attempt"] is None
+        assert db.in_transaction and db.total_changes == changes
+        assert db.execute("SELECT value FROM sentinel").fetchone()[0] == 7
+
+
+@pytest.mark.parametrize("command,state,role", [
+    ("run", "in_dev", "developer"), ("resume", "in_dev", "developer"),
+    ("run", "review", "reviewer"), ("auto", "in_dev", "developer"),
+    ("approve", "escalated", "developer"), ("advance", "escalated", "developer"),
+    ("advance", "verifying", "reviewer"),
+])
+def test_ac7_held_commands(cycle, command, state, role):
+    """Блокировка переживает новый сеанс, подготовленную ветку и повторный вход.
+
+    Ловит мутацию: ожидание в auto или повторный вход позволяют запустить роль.
+    """
+    assert hasattr(store, "review_checkpoint_facts"), "нет публичного чтения"
+    from orchestrator import review_checkpoint as rule, zone_lock
+    opened = open_gate(cycle)
+    assert opened["checkpoint"]["id"]
+    cycle.set_state(state)
+    if command == "resume":
+        cycle.write_review("approved", 4)
+    before = facts_for(cycle)
+    if state == "verifying":
+        expected = rule.decide(before, dict(kind="advance"))
+    elif state == "review":
+        expected = rule.decide(before, dict(kind="run", role=role))
+    else:
+        expected = rule.launch_decision(before, role)
+    assert expected["allow"] is False and expected["review_required"] is True
+    with mock.patch.object(zone_lock, "claim", wraps=zone_lock.claim) as claim, \
+            mock.patch.object(runner, "spawn_agent", side_effect=AssertionError("выдача")) as spawn:
+        if command == "auto":
+            # Этап после ожидания. Настоящая выдача runner остаётся подключённой.
+            stop = auto._role_run_step(store.db(), cycle.TASK, "session-B",
+                                       role, state, state, 1, False)
+            assert stop is not None
+            output = stop.reason + " " + stop.hint
+        elif command == "approve":
+            output = outcome(fsm.cmd_approve, cycle.TASK, cycle.versions["docs"], "session-B")
+        elif command == "advance":
+            output = outcome(fsm.cmd_advance, cycle.TASK, "session-B")
+        else:
+            output = outcome(runner.cmd_run, cycle.TASK, "session-B")
+    assert claim.call_count == spawn.call_count == 0
+    after = facts_for(cycle)
+    for key in ("checkpoint", "history", "spent_usd", "attempt", "state"):
+        assert after[key] == before[key]
+    if command in ("run", "resume", "auto", "approve"):
+        assert "пересмотр" in output.lower() or opened["checkpoint"]["id"] in output
+    if command == "auto":
+        assert "artel.py kill " not in output and "artel.py budget " not in output
+
+
+def operator_text(saved, action="review_once", amount=5):
+    cp = saved["checkpoint"]
+    history = saved["history"]
+    return f"""### Основание
+task_id={saved['task_id']} checkpoint_id={cp['id']} count={history['count']} last_iteration={history['last_iteration']} incomplete=false
+code_sha={cp['code_sha']} spec_sha={cp['spec_sha']} docs_sha={cp['docs_sha']}
+Причина — {cp['reason']}.
+### Динамика
+Ревью 1, 2, 3 approved. На стенде три шага по $0. Две приёмки не проводились, после третьего вердикта произошёл возврат.
+Итого ${saved['spent_usd']}, остаток ${saved['budget_usd'] - saved['spent_usd']}. Повторных и закрытых замечаний нет.
+### Диагноз
+При возврате потеряна причина. Пример — отказ без причины после перезапуска.
+Гипотеза — разрыв записи. Остальные ветви не проверены. Сбоя среды и новых пожеланий нет.
+### Варианты
+Точечная правка — ${amount}, риск пропуска ветви, Оператор, причина сохранена.
+Пересмотр решения — $8, риск задержки, Оператор, согласован новый подход.
+Разделение неприменимо, одна запись в одном переходе.
+Пауза — $0, риск задержки, Оператор, нет запусков.
+### Матрица неослабления
+| Что меняется | Прежнее свойство | Сохранение | Проверка | Решение |
+|---|---|---|---|---|
+| Запись причины | Лимит возвратов | Да | Повтор отказа | Сохранить |
+### Рекомендация
+Одна правка до ${amount} для локальной причины. Остановка при новом возврате.
+### Решение Оператора
+action={action} limit_usd={amount} checkpoint_id={cp['id']}
+Выбираю {action} для восстановления причины возврата в пределах указанной суммы."""
+
+
+def submit(env, text):
+    path = env.tdir.parent / "decision.txt"
+    path.write_text(text, encoding="utf-8")
+    env.capture(answer.cmd_answer, env.TASK, str(path))
+    return env.versions["docs"]
+
+
+def approve_once(env, checkpoint_id, sha):
+    # Реальный разбор команды. Временный ROOT не является git-worktree.
+    from tempfile import TemporaryDirectory
+    with TemporaryDirectory() as tmp, mock.patch.object(config, "ROOT", Path(tmp)), \
+            mock.patch.object(sys, "argv", ["artel.py", "approve", env.TASK,
+                                            sha, "--review-once", checkpoint_id]):
+        return outcome(artel.main)
+
+
+@pytest.mark.parametrize("bad", ["matrix", "decision", "id", "task", "code", "spec",
+                                 "stale", "prefix", "shift", "plain", "forged", "pause", "split", "redesign"])
+def test_ac8_no_implicit_permission(cycle, bad):
+    """Ни ложное основание, ни рекомендация, ни ответ без команды не дают права.
+
+    Ловит мутацию: согласование верит тексту роли или игнорирует версию.
+    """
+    assert hasattr(store, "review_checkpoint_facts"), "нет публичного чтения"
+    saved = open_gate(cycle)
+    cp = saved["checkpoint"]
+    text = operator_text(saved, bad if bad in ("pause", "split", "redesign") else "review_once")
+    if bad == "matrix":
+        text = text.split("### Матрица")[0] + "### Рекомендация" + text.split("### Рекомендация")[1]
+    if bad == "decision":
+        text = text.split("### Решение Оператора")[0]
+    if bad in ("code", "spec"):
+        key = bad + "_sha="
+        text = text.replace(key + cp[bad + "_sha"], key + "e" * 40)
+    if bad == "task":
+        text = text.replace(cycle.TASK, "01J00000000000000000000001")
+    if bad == "forged":
+        cycle.write_answer(1)
+        path = cycle.tdir / "ANSWER-1.md"
+        path.write_text(path.read_text().replace("OK", text))
+        sha = cycle.versions["docs"]
+    else:
+        sha = submit(cycle, text)
+    assert facts_for(cycle)["attempt"] is None
+    if bad == "shift":
+        cycle.versions["code"] = "e" * 40
+    if bad == "prefix":
+        sha = sha[:12]
+    if bad == "plain":
+        outcome(fsm.cmd_approve, cycle.TASK, sha)
+    else:
+        approve_once(cycle, cp["id"] + ("-other" if bad == "id" else ""),
+                     saved["docs_sha"] if bad == "stale" else sha)
+    after = facts_for(cycle)
+    assert after["attempt"] is None
+    assert after["state"] != "in_dev"
+    assert after["spent_usd"] == saved["spent_usd"]
+    assert after["budget_usd"] == saved["budget_usd"]
+
+
+def authorize_one(env, saved, amount=5):
+    text = operator_text(saved, amount=amount)
+    sha = submit(env, text)
+    key = saved["checkpoint"]["id"]
+    return sha, approve_once(env, key, sha)
+
+
+def test_ac9_real_authorization(cycle):
+    """Полный операторский ответ и явная команда выдают одну попытку.
+
+    Ловит мутацию: повтор команды возобновляет уже выданное разрешение.
+    """
+    assert hasattr(store, "review_checkpoint_facts"), "нет публичного чтения"
+    from orchestrator import review_checkpoint as rule, zone_lock
+    saved = open_gate(cycle)
+    key = saved["checkpoint"]["id"]
+    text = operator_text(saved)
+    sha = submit(cycle, text)
+    answered = facts_for(cycle)
+    assert sha != saved["docs_sha"]
+    assert answered["attempt"] is None and answered["state"] == "escalated"
+    request = dict(task_id=cycle.TASK, review_once=key, docs_sha=sha, actor="operator")
+    source = dict(actor="operator", before_sha=saved["docs_sha"], after_sha=sha)
+    assert rule.authorize(dict(answered, answer=source), text, request)["allow"] is True
+    with mock.patch.object(runner, "spawn_agent") as spawn, \
+            mock.patch.object(zone_lock, "claim", wraps=zone_lock.claim) as claim:
+        result = approve_once(cycle, key, sha)
+        granted = facts_for(cycle)
+        assert granted["state"] == "in_dev", result
+        assert granted["checkpoint"] is None
+        assert granted["attempt"]["checkpoint_id"] == key
+        assert granted["attempt"]["limit_usd"] == 5
+        assert granted["attempt"]["stage"] == "developer"
+        assert granted["attempt"]["started"] is False
+        approve_once(cycle, key, sha)
+        reread = facts_for(cycle)
+        assert reread["attempt"] == granted["attempt"]
+        assert reread["spent_usd"] == saved["spent_usd"]
+        assert spawn.call_count == claim.call_count == 0
+
+
+@pytest.mark.parametrize("entry", ["attach", "background", "wait", "prepared"])
+def test_ac7_continuations(cycle, entry):
+    """Ожидание и ранее подготовленный запуск сверяются с живым состоянием.
+
+    Ловит мутацию: роль выдаётся по старому решению после появления пересмотра.
+    """
+    assert hasattr(store, "review_checkpoint_facts"), "нет публичного чтения"
+    from orchestrator import zone_lock, session
+    accepted(cycle, 2)
+    cycle.set_state("in_dev")
+    before = cycle.task_row()["spent_usd"]
+    checkpoints = []
+
+    def interrupt():
+        cycle.set_state("review")
+        cycle.write_review("approved", 3)
+        with contextlib.closing(store.db()) as conn:
+            fsm._cmd_advance(conn, cycle.TASK)
+            assert cycle.state() == "acceptance"
+            cycle.set_state("verifying")
+            # Отдельное соединение моделирует сдвиг уже после выбора шага.
+            fsm._cmd_reject(conn, cycle.TASK, "возврат из verifying")
+        cp = facts_for(cycle)["checkpoint"]
+        assert cp is not None
+        checkpoints.append(cp["id"])
+        cycle.set_state("in_dev")
+        cycle.write_review("approved", 4)
+
+    with mock.patch.object(runner, "spawn_agent", side_effect=AssertionError("выдача")) as issued:
+        if entry == "prepared":
+            build = runner._build_prompt
+
+            def prepare(*args, **kw):
+                prompt = build(*args, **kw)
+                interrupt()
+                return prompt
+
+            with mock.patch.object(runner, "_build_prompt", prepare):
+                output = outcome(runner.cmd_run, cycle.TASK, "session-B")
+        elif entry == "wait":
+            def released(*args):
+                interrupt()
+                return None
+
+            with mock.patch.object(zone_lock, "claim", side_effect=[("занято", False)]) as claim, \
+                    mock.patch.object(auto, "_wait_for_zone", side_effect=released) as wait:
+                stop = auto._role_run_step(store.db(), cycle.TASK, "session-B",
+                                           "developer", "in_dev", "in_dev", 1, True)
+                assert wait.call_count == claim.call_count == 1
+                assert stop is not None
+                output = stop.reason + " " + stop.hint
+                assert "artel.py kill " not in output and "artel.py budget " not in output
+        else:
+            args = [cycle.TASK, "--attach"]
+            if entry == "background":
+                with contextlib.closing(store.db()) as db:
+                    obs = store.register_observation(db, "artel", "codex", "fixture",
+                                                     session.resolve_session_id(None), [cycle.TASK])
+                    with mock.patch.object(artel.subprocess, "Popen") as process:
+                        process.return_value.pid = 123456
+                        artel._spawn_detached(db, "run", cycle.TASK, "artel", {"id": obs})
+                        command = process.call_args.args[0]
+                        args = command[command.index("run") + 1:]
+                        assert args == [cycle.TASK, "--attach"]
+            interrupt()
+            with mock.patch.object(artel, "_refuse_sandbox_cycle", return_value=None):
+                output = outcome(artel._cmd_run_or_detach, args)
+        assert not issued.called
+    assert len(checkpoints) == 1
+    assert "пересмотр" in output.lower() or checkpoints[0] in output
+    final = facts_for(cycle)
+    assert final["checkpoint"]["id"] == checkpoints[0] and final["attempt"] is None
+    assert final["spent_usd"] == before
+
+
+def test_ac7_adjacent_task(cycle):
+    """Чужой пересмотр не отнимает возможность начать обычный шаг.
+
+    Ловит мутацию: при любом открытом пересмотре запрещается выдача всем задачам.
+    """
+    assert hasattr(store, "review_checkpoint_facts"), "нет публичного чтения"
+    from orchestrator import zone_lock
+    initial = open_gate(cycle)
+    neighbor = "01J00000000000000000000002"
+    with contextlib.closing(store.db()) as db:
+        store.insert_task(db, neighbor, "Соседняя", "in_dev", "task/neighbor", "artel", 50)
+    with mock.patch.object(zone_lock, "claim", return_value=("маркер соседней зоны", False)) as claim:
+        output = outcome(runner.cmd_run, neighbor, "session-B")
+        assert claim.call_count == 1 and claim.call_args.args[1] == neighbor, output
+        assert "маркер соседней зоны" in output
+    assert facts_for(cycle) == initial
+
+
+def test_ac9_two_operators(cycle):
+    """Два независимых сеанса одновременно используют одно основание.
+
+    Ловит мутацию: оба согласования проходят после чтения одного пересмотра.
+    """
+    assert hasattr(store, "review_checkpoint_facts"), "нет публичного чтения"
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    saved = open_gate(cycle)
+    key = saved["checkpoint"]["id"]
+    sha = submit(cycle, operator_text(saved))
+    # Разобрать CLI единожды, не подменяя argv из конкурирующих потоков.
+    with mock.patch.object(fsm, "cmd_approve") as dispatch:
+        approve_once(cycle, key, sha)
+        assert dispatch.call_count == 1
+        args, options = dispatch.call_args
+    barrier = Barrier(2, timeout=8)
+
+    def worker(sid):
+        barrier.wait()
+        try:
+            fsm.cmd_approve(*args, **dict(options, session_id=sid))
+        except SystemExit as err:
+            return str(err)
+        return "finished"
+
+    with mock.patch.object(runner, "spawn_agent", side_effect=AssertionError("автозапуск")), \
+            ThreadPoolExecutor(max_workers=2) as pool:
+        jobs = [pool.submit(worker, sid) for sid in ("op-A", "op-B")]
+        results = [job.result(timeout=15) for job in jobs]
+    row = facts_for(cycle)
+    assert row["state"] == "in_dev", results
+    assert row["attempt"]["checkpoint_id"] == key
+    assert row["attempt"]["started"] is False
+    steps = store.task_steps(store.db(), cycle.TASK)
+    assert sum(step["action"] == "state -> in_dev" for step in steps) == 1
+    assert row["spent_usd"] == saved["spent_usd"]
+
+
+def fake_step(cost, rc=0):
+    import json
+    data = dict(type="result", result="готово", total_cost_usd=cost)
+    return fixtures.FakeProc([json.dumps(data) + "\n"], rc)
+
+
+@pytest.mark.parametrize("status,returned", [
+    ("changes_requested", False), ("approved", True), ("approved", False),
+])
+def test_ac10_one_attempt_to_fourth(cycle, status, returned):
+    """Одна доработка с техническим повтором передаёт право одному ревью.
+
+    Ловит мутацию: повтор теряет списание или четвёртый возврат использует старое право.
+    """
+    assert hasattr(store, "review_checkpoint_facts"), "нет публичного чтения"
+    from tests.sandbox import patch_retry_pause
+    from orchestrator import zone_lock
+    initial = open_gate(cycle)
+    previous = initial["checkpoint"]["id"]
+    sha, response = authorize_one(cycle, initial)
+    assert cycle.state() == "in_dev", response
+    permit = facts_for(cycle)["attempt"]
+    with mock.patch.object(zone_lock, "claim", return_value=("занято", False)) as occupied, \
+            mock.patch.object(runner, "spawn_agent") as unused:
+        outcome(runner.cmd_run, cycle.TASK)
+    assert occupied.called and not unused.called
+    assert facts_for(cycle)["attempt"] == permit
+    with mock.patch.object(runner, "spawn_agent", side_effect=[
+            fake_step(0.5, 1), fake_step(1.5), fake_step(0.5)]) as issued, \
+            fixtures.patch_sleep(runner, lambda _: None), patch_retry_pause([]):
+        outcome(runner.cmd_run, cycle.TASK, "dev-A")
+        assert issued.call_count == 2
+        assert cycle.task_row()["spent_usd"] == initial["spent_usd"] + 2
+        cycle.capture(fsm.cmd_advance, cycle.TASK)
+        assert cycle.state() == "verifying"
+        cycle.capture(fsm.cmd_advance, cycle.TASK)
+        assert cycle.state() == "review"
+        next_step = facts_for(cycle)["attempt"]
+        assert next_step["stage"] == "reviewer"
+        assert next_step["checkpoint_id"] == previous and next_step["spent_usd"] == 2
+        cycle.write_review(status, 4)
+        outcome(runner.cmd_run, cycle.TASK, "review-B")
+        assert issued.call_count == 3
+        cycle.capture(fsm.cmd_advance, cycle.TASK)
+    after = facts_for(cycle)
+    assert after["history"]["count"] == 4
+    assert after["spent_usd"] == initial["spent_usd"] + 2.5
+    if status == "approved":
+        assert after["state"] == "acceptance" and after["checkpoint"] is None
+        assert after["attempt"]["stage"] == "finished"
+        assert after["attempt"]["spent_usd"] == 2.5
+        if not returned:
+            cycle.capture(fsm.cmd_approve, cycle.TASK)
+            assert cycle.state() == "merge_gate"
+            approve_to_end(cycle)
+            assert cycle.state() == "done"
+            return
+        reject_at(cycle, "acceptance")
+    blocked = facts_for(cycle)
+    assert blocked["state"] == "escalated"
+    assert blocked["checkpoint"]["id"] != previous
+    assert blocked["attempt"] is None
+    approve_once(cycle, previous, sha)
+    assert facts_for(cycle)["checkpoint"] == blocked["checkpoint"]
+    assert facts_for(cycle)["attempt"] is None
+
+
+@pytest.mark.parametrize("charge", [1, 1.5])
+def test_ac11_attempt_exhausted(cycle, charge):
+    """Равенство и превышение суммы удерживают следующий платный шаг.
+
+    Ловит мутацию: до потолка задачи оставались деньги, поэтому вторую роль запустили.
+    """
+    assert hasattr(store, "review_checkpoint_facts"), "нет публичного чтения"
+    saved = open_gate(cycle)
+    authorize_one(cycle, saved, amount=1)
+    assert cycle.state() == "in_dev"
+    with mock.patch.object(runner, "spawn_agent", side_effect=[fake_step(charge)]) as issued:
+        outcome(runner.cmd_run, cycle.TASK)
+        assert issued.call_count == 1
+        for expected in ("in_dev", "verifying"):
+            if cycle.state() == expected:
+                outcome(fsm.cmd_advance, cycle.TASK)
+        outcome(runner.cmd_run, cycle.TASK, "different-session")
+        assert issued.call_count == 1
+    after = facts_for(cycle)
+    assert after["attempt"]["spent_usd"] == charge
+    assert after["spent_usd"] == saved["spent_usd"] + charge
+    assert after["budget_usd"] == saved["budget_usd"]
+
+
+def test_ac11_budget_does_not_authorize(cycle):
+    """Рост бюджета сам не является решением пересмотра.
+
+    Ловит мутацию: бюджетная команда снимает оба независимых запрета.
+    """
+    assert hasattr(store, "review_checkpoint_facts"), "нет публичного чтения"
+    from orchestrator import budget
+    saved = open_gate(cycle)
+    cycle.capture(budget.cmd_budget, cycle.TASK, "51")
+    assert cycle.task_row()["budget_usd"] == 51
+    after = facts_for(cycle)
+    assert after["checkpoint"]["id"] == saved["checkpoint"]["id"]
+    assert after["attempt"] is None
+    assert after["state"] == "escalated"
+
+
+@contextlib.contextmanager
+def at_state_write(env, callback, abort=False):
+    """Сбой SQLite после изменения строки до фиксации, только в соединениях стенда."""
+    original = store.db
+    connections = []
+
+    def connected():
+        conn = original()
+        connections.append(conn)
+        conn.create_function("checkpoint_probe", 0, callback)
+        finish = "SELECT RAISE(ABORT, 'checkpoint-probe');" if abort else ""
+        conn.execute("""
+            CREATE TEMP TRIGGER checkpoint_boundary AFTER UPDATE OF state ON tasks
+            WHEN NEW.state <> OLD.state
+            BEGIN
+                SELECT checkpoint_probe();
+            """ + finish + " END")
+        return conn
+
+    try:
+        with mock.patch.object(store, "db", connected):
+            yield
+    finally:
+        for conn in connections:
+            with contextlib.suppress(sqlite3.ProgrammingError):
+                conn.close()
+
+
+def prepare_boundary(env, source):
+    if source == "review":
+        accepted(env, 2)
+        env.set_state("review")
+        env.write_review("approved", 3)
+        return fsm.cmd_advance, (env.TASK,)
+    accepted(env)
+    env.set_state(source)
+    return fsm.cmd_reject, (env.TASK, "возврат из " + source)
+
+
+@pytest.mark.parametrize("source", ["verifying", "merge_gate", "review"])
+def test_ac12_abort(cycle, source):
+    """Прерванный переход сохраняет согласованную историю и блокировку.
+
+    Ловит мутацию: номер записан отдельно или возврат открыт раньше пересмотра.
+    """
+    assert hasattr(store, "review_checkpoint_facts"), "нет публичного чтения"
+    operation, args = prepare_boundary(cycle, source)
+    before, row = read_saved(cycle.TASK)
+    hits = []
+    with at_state_write(cycle, lambda: hits.append(source), abort=True):
+        try:
+            operation(*args)
+        except (sqlite3.Error, SystemExit):
+            # Обязателен фактический вызов триггера независимо от обработки ошибки.
+            pass
+    assert hits, "точка записи состояния не достигнута"
+    saved, after = read_saved(cycle.TASK)
+    assert after["spent_usd"] == row["spent_usd"]
+    for field in ("review_iters", "accept_rejects"):
+        assert after[field] == row[field]
+    if source == "review":
+        count = saved["history"]["count"]
+        assert count in (2, 3)
+        assert count == after["reviewed_iter"] == saved["history"]["last_iteration"]
+        assert [v["iteration"] for v in saved["history"]["events"]] == list(range(1, count + 1))
+        if count == 3:
+            assert saved["history"]["events"][-1]["status"] == "approved"
+            cycle.capture(fsm.cmd_advance, cycle.TASK)
+            assert facts_for(cycle)["history"]["count"] == 3
+    else:
+        assert saved["history"] == before["history"]
+        assert saved["state"] == source and saved["checkpoint"] is None
+        assert saved["attempt"] is None
+
+
+@pytest.mark.parametrize("source", ["verifying", "merge_gate"])
+def test_ac12_concurrent_return(cycle, source):
+    """Второй сеанс начинает выдачу во время записи самостоятельного возврата.
+
+    Ловит мутацию: параллельный run видит промежуточный in_dev и захватывает зону.
+    """
+    assert hasattr(store, "review_checkpoint_facts"), "нет публичного чтения"
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event, get_ident
+    from orchestrator import zone_lock
+    operation, args = prepare_boundary(cycle, source)
+    owner = get_ident()
+    entered = Event()
+    observed = []
+    original = store.db
+
+    def competitor():
+        snapshot, _ = read_saved(cycle.TASK)
+        observed.append((snapshot["state"], snapshot["checkpoint"]))
+        try:
+            runner.cmd_run(cycle.TASK, "competing-reader")
+        except SystemExit:
+            return
+
+    def reader_connect():
+        if get_ident() != owner:
+            entered.set()
+            return original()
+        return writer()
+
+    with ThreadPoolExecutor(max_workers=1) as pool, \
+            mock.patch.object(zone_lock, "claim", wraps=zone_lock.claim) as claim, \
+            mock.patch.object(runner, "spawn_agent", side_effect=AssertionError("процесс")) as issued:
+        jobs = []
+
+        def concurrent():
+            if not jobs:
+                jobs.append(pool.submit(competitor))
+                entered.wait(timeout=5)
+
+        with at_state_write(cycle, concurrent):
+            writer = store.db
+            with mock.patch.object(store, "db", reader_connect):
+                operation(*args)
+                assert len(jobs) == 1
+                jobs[0].result(timeout=10)
+        assert entered.is_set()
+        assert observed == [(source, None)]
+        assert claim.call_count == issued.call_count == 0
+    saved = facts_for(cycle)
+    assert saved["state"] == "escalated" and saved["checkpoint"]["id"]
+    assert source in saved["checkpoint"]["reason"]
+    assert saved["spent_usd"] == 0
+
+
+def test_ac12_unproven_seven(cycle):
+    """Старый номер без истории не становится восемью доказанными событиями.
+
+    Ловит мутацию: повторная инициализация БД или восьмой вердикт устраняет пробел.
+    """
+    assert hasattr(store, "review_checkpoint_facts"), "нет публичного чтения"
+    cycle.set_state("review", reviewed_iter=7)
+    with earlier_database(cycle, 7):
+        with contextlib.closing(store.db()) as conn:
+            store.migrate(conn)
+            first = store.review_checkpoint_facts(conn, cycle.TASK)
+            store.migrate(conn)
+            second = store.review_checkpoint_facts(conn, cycle.TASK)
+        assert first["history"] == second["history"]
+        assert first["history"]["count"] == 0 and first["history"]["incomplete"] is True
+        verdict(cycle, 8)
+        fresh = facts_for(cycle)["history"]
+        assert fresh["count"] == 1 and fresh["last_iteration"] == 8
+        assert fresh["incomplete"] is True
+        reject_at(cycle, "verifying")
+        assert facts_for(cycle)["checkpoint"]["id"]
+
+
+@pytest.mark.parametrize("source", ["verifying", "merge_gate", "review"])
+def test_ac12_first_commit(cycle, source):
+    """Наблюдать каждую границу COMMIT в соединении писателя.
+
+    Ловит мутацию: один коммит публикует состояние, следующий добавляет блокировку.
+    """
+    assert hasattr(store, "review_checkpoint_facts"), "нет публичного чтения"
+    operation, args = prepare_boundary(cycle, source)
+    original, samples, errors, opened = store.db, [], [], []
+
+    def connect():
+        db = original()
+        opened.append(db)
+
+        def inspect(sql):
+            if sql.strip().upper().rstrip(";") not in {"COMMIT", "END"}:
+                return
+            try:
+                row = store.get_task(db, cycle.TASK)
+                snap = store.review_checkpoint_facts(db, cycle.TASK)
+                samples.append((row["state"], row["reviewed_iter"],
+                                snap["history"]["count"], snap["checkpoint"]))
+            except Exception as exc:
+                errors.append(str(exc))
+
+        db.set_trace_callback(inspect)
+        return db
+
+    try:
+        with mock.patch.object(store, "db", connect):
+            operation(*args)
+    finally:
+        for db in opened:
+            db.close()
+    assert not errors, errors
+    if source == "review":
+        assert any(count == 3 for _, _, count, _ in samples)
+        assert all(last == count for _, last, count, _ in samples)
+    else:
+        assert any(state == "escalated" and cp for state, _, _, cp in samples)
+        for state, _, _, cp in samples:
+            assert (state == source and not cp) or (state == "escalated" and cp)
+    after = facts_for(cycle)
+    assert after["history"]["count"] == 3
+    assert bool(after["checkpoint"]) == (source != "review")
+
+
+@contextlib.contextmanager
+def earlier_database(cycle, number):
+    """Старая БД содержит только прежние поля и журнал, без таблиц новой версии."""
+    closed = "T002"
+    path = config.DB.parent / "legacy-cycle.sqlite"
+    with contextlib.closing(store.db()) as current:
+        row = dict(store.get_task(current, cycle.TASK))
+        # Никаких записей, созданных новой реализацией учёта.
+        steps = []
+
+        def step(actor, action, detail):
+            steps.append(dict(task_id=cycle.TASK, target="artel", ts=row["created_at"],
+                              actor=actor, action=action, detail=detail, session_id="legacy"))
+
+        def version(head):
+            step("fsm", "sha зафиксирован",
+                 f"target=artel, sha={head}, чисто=True, код={cycle.versions['code']}, артефакты={head}")
+
+        step("fsm", "state -> tests_writing", "гейт SPEC пройден — приёмочные тесты до кода")
+        version(cycle.versions["spec"])
+        if number == 1:
+            step("fsm", "state -> review", "проверка пройдена")
+            version(cycle.versions["spec"])
+            step("fsm", "state -> acceptance", "ревью пройдено — вход в приёмку")
+            version(cycle.versions["docs"])
+    with contextlib.closing(sqlite3.connect(path)) as db:
+        db.executescript("""
+            CREATE TABLE tasks (
+              id TEXT PRIMARY KEY, title TEXT, state TEXT, branch TEXT,
+              review_iters INTEGER DEFAULT 0, accept_rejects INTEGER DEFAULT 0,
+              reviewed_iter INTEGER DEFAULT 0, budget_usd REAL, spent_usd REAL DEFAULT 0,
+              created_at TEXT, updated_at TEXT, target TEXT, fixed_sha TEXT
+            );
+            CREATE TABLE steps (
+              id INTEGER PRIMARY KEY AUTOINCREMENT, task_id TEXT, target TEXT,
+              ts TEXT, actor TEXT, action TEXT, detail TEXT, session_id TEXT
+            );
+        """)
+        db.execute("""INSERT INTO tasks (id,title,state,branch,reviewed_iter,budget_usd,
+                   target,fixed_sha,created_at,updated_at)
+                   VALUES (:id,:title,:state,:branch,:reviewed_iter,:budget_usd,
+                           :target,:fixed_sha,:created_at,:updated_at)""",
+                   dict(row, reviewed_iter=number))
+        db.execute("""INSERT INTO tasks (id,state,target,reviewed_iter,spent_usd)
+                   VALUES (?, 'done','artel',7,11.75)""", (closed,))
+        db.executemany("""INSERT INTO steps (task_id,target,ts,actor,action,detail,session_id)
+                   VALUES (:task_id,:target,:ts,:actor,:action,:detail,:session_id)""", steps)
+        db.commit()
+    with mock.patch.object(config, "DB", path):
+        yield closed
+
+
+@pytest.mark.parametrize("matching", [True, False])
+def test_ac12_supported_history(cycle, matching):
+    """Перенос старого перехода с его REVIEW и повторный вход в БД.
+
+    Ловит мутацию: миграция теряет единственный доказанный вердикт или меняет done.
+    """
+    assert hasattr(store, "review_checkpoint_facts"), "нет публичного чтения"
+    verdict(cycle, 1)
+    if not matching:
+        cycle.write_review("approved", 2)
+    with earlier_database(cycle, 1) as done:
+        for _ in range(2):
+            with contextlib.closing(store.db()) as db:
+                closed = store.get_task(db, done)
+                assert (closed["state"], closed["reviewed_iter"], closed["spent_usd"]) == (
+                    "done", 7, 11.75)
+                assert not store.task_steps(db, done)
+                first = store.review_checkpoint_facts(db, cycle.TASK)
+                history = first["history"]
+                if matching:
+                    assert history["count"] == 1 and history["last_iteration"] == 1
+                    assert [v["status"] for v in history["events"]] == ["approved"]
+                else:
+                    assert history["count"] == 0 and not history["events"]
+                    assert history["incomplete"] is True
+                assert first["checkpoint"] is None
+
+
+@pytest.mark.parametrize("command", ["status", "show"])
+def test_ac13_status_output(cycle, command):
+    """Краткая и полная карточки показывают основание решения из БД.
+
+    Ловит мутацию: реальный вывод скрывает пересмотр при нуле замечаний.
+    """
+    assert hasattr(store, "review_checkpoint_facts"), "нет публичного чтения"
+    from orchestrator import review_checkpoint as rule
+    cycle.set_state("review", spent_usd=12.25)
+    accepted(cycle, 2)
+    verdict(cycle, 7)
+    reject_at(cycle, "verifying")
+    before = facts_for(cycle)
+    assert before["history"]["count"] == 3 and before["history"]["last_iteration"] == 7
+    expected = rule.presentation(before, [], [])
+    assert expected["messages"]
+    card = (cycle.capture(catalog.cmd_status) if command == "status"
+            else cycle.capture(catalog.cmd_show, cycle.TASK))
+    cp = before["checkpoint"]
+    for item in (cycle.TASK, cp["id"]):
+        assert item in card and item in " ".join(expected["messages"])
+    import re
+    visible = card.replace(cycle.TASK, "")
+    for key in ("code_sha", "spec_sha", "docs_sha"):
+        visible = visible.replace(cp[key], "").replace(cp[key][:7], "")
+    for value in (3, 7):
+        assert re.search(rf"(?<!\d){value}(?!\d)", visible)
+    money = visible.replace(",", ".")
+    assert "12.25" in money and "37.75" in money
+    assert any(word in card.lower() for word in ("answer", "заключен", "решени", "ответ"))
+    assert "пересмотр" in card.lower()
+    if command == "show":
+        for key in ("code_sha", "spec_sha", "docs_sha"):
+            assert cp[key][:7] in card
+        assert "возврат из verifying" in card
+    assert facts_for(cycle) == before
+
+
+def test_ac13_watch_events(cycle):
+    """Один дозор получает по одному уведомлению на открытие и решение.
+
+    Ловит мутацию: повторный отказ публикуется как второе открытие.
+    """
+    assert hasattr(store, "review_checkpoint_facts"), "нет публичного чтения"
+    from orchestrator import session, review_checkpoint as rule
+    from tests.sandbox import patch_sleep
+    accepted(cycle)
+    cycle.set_state("verifying")
+    obs = store.register_observation(store.db(), "artel", "codex", "fixture",
+                                     session.resolve_session_id(None), [cycle.TASK])
+    reject_at(cycle, "verifying")
+    before = facts_for(cycle)
+    cp = before["checkpoint"]
+    opened = dict(cp, id="first", kind="opened", checkpoint_id=cp["id"],
+                  action="prepare_answer")
+    expected = rule.presentation(before, [opened], [])
+    assert len(expected["notifications"]) == 1
+    moments = []
+
+    def tick(_):
+        moments.append(len([c for c in notify.call_args_list if cp["id"] in c.args[0] and cycle.TASK in c.args[0] and "пересмотр" in c.args[0].lower()]))
+        if len(moments) == 1:
+            outcome(fsm.cmd_approve, cycle.TASK, cycle.versions["docs"])
+        elif len(moments) == 2:
+            authorize_one(cycle, facts_for(cycle))
+        elif len(moments) >= 4:
+            store.stop_observation(store.db(), obs)
+
+    with mock.patch.object(watch, "_notify") as notify, patch_sleep(watch, tick):
+        output = outcome(watch.cmd_watch, ["--observation", obs, "--notify"])
+    assert moments == [1, 1, 2, 2], output
+    assert cp["id"] in output and cycle.TASK in output
+    assert facts_for(cycle)["attempt"]["checkpoint_id"] == cp["id"]
+
+
+def test_ac13_help_and_protocol():
+    """Справка пульта описывает явную одноразовую команду.
+
+    Ловит мутацию: новый флаг доступен только из Python и отсутствует в справке.
+    """
+    from tempfile import TemporaryDirectory
+    with TemporaryDirectory() as tmp, mock.patch.object(config, "ROOT", Path(tmp)), \
+            mock.patch.object(sys, "argv", ["artel.py", "--help"]):
+        text = outcome(artel.main)
+    assert "--review-once" in text
+
+
+@pytest.mark.parametrize("command", ["status", "show"])
+def test_ac13_unknown_price(cycle, command):
+    """Без подтверждённой цены нельзя обещать определённый остаток.
+
+    Ловит мутацию: неизвестный расход показывается как нулевая стоимость.
+    """
+    assert hasattr(store, "review_checkpoint_facts"), "нет публичного чтения"
+    opened = open_gate(cycle)
+    cycle.set_state("escalated", spent_usd=None)
+    card = (cycle.capture(catalog.cmd_status) if command == "status"
+            else cycle.capture(catalog.cmd_show, cycle.TASK))
+    assert cycle.TASK in card and opened["checkpoint"]["id"] in card
+    assert any(word in card.lower() for word in ("неизвест", "нет данных", "не определ", "н/д", "не указан"))
+    assert cycle.task_row()["spent_usd"] is None
