@@ -111,3 +111,87 @@ class CommandStand:
                 "--out", str(self.out)])
         return dict(code=code, stderr=stderr.getvalue(), calls=list(self.calls))
 
+
+
+class OtherCommandStand(CommandStand):
+    """M02–M04: отбор прочих формируется настоящим командным планированием."""
+
+    def __init__(self, root, monkeypatch, route):
+        super().__init__(root, monkeypatch)
+        self.route = route
+        self.file_ids = self.ids
+        self.ids = tuple("tests/test_other.py::test_" + x for x in "abc")
+        self.selected = set(self.ids)
+        self.defining_keys = set()
+        self.groups = {}
+        self.source = "".join(f"def F{x}(n):\n    return n\n\n" for x in "abc")
+        mapping = json.loads(self.map_path.read_text())
+        mapping["tests"] = {
+            tid: dict(outcome="passed", cost=1,
+                      functions=[["orchestrator/calc.py", "F" + letter]],
+                      processes=0, python_processes=0)
+            for ids in (self.file_ids, self.ids) for tid, letter in zip(ids, "abc")
+        }
+        if route != "M04":
+            for row in mapping["tests"].values():
+                row["functions"] = [["orchestrator/calc.py", "Fa"]]
+        self.map_path.write_text(json.dumps(mapping))
+
+    def read(self, repo, *args, **kwargs):
+        if args[0] == "ls-tree":
+            return subprocess.CompletedProcess(args, 0,
+                "tests/test_other.py\ntests/test_sample.py\n", "")
+        return super().read(repo, *args, **kwargs)
+
+    def run(self, copy, revision, job, window):
+        self.calls.append(dict(key=job.key, group=job.group, ids=list(job.ids)))
+        other = any(tid in self.ids for tid in job.ids)
+        overlay = tuple(sorted(job.overlay.items()))
+        bucket = (other, overlay, job.seed)
+        groups = self.groups.setdefault(bucket, [])
+        if job.group not in groups:
+            groups.append(job.group)
+        number = groups.index(job.group) + 1
+        if other and overlay and self.first_overlay is None:
+            self.first_overlay = overlay
+        primary = overlay == self.first_overlay and job.seed == "s1"
+        target = ((self.route == "M02" and other and primary and number == 2)
+                  or (self.route == "M03" and other and primary and number == 1)
+                  or (self.route == "M04" and other and not overlay))
+        defining = ((self.route == "M02" and other and primary and number == 1)
+                    or (self.route == "M03" and other and not overlay)
+                    or (self.route == "M04" and not other and bool(overlay) and number == 2))
+        if defining:
+            self.defining_keys.add(job.key)
+        if target:
+            self.target_group = job.group
+            if self.phase == "interrupt":
+                raise measure.Interrupted(15)
+        cut = target and self.phase == "cut" and job.ids[0] not in self.cut
+        records = []
+        if cut:
+            self.cut.add(job.ids[0])
+            records.append(dict(kind="start", id=job.ids[0]))
+        else:
+            for tid in job.ids:
+                outcome = "failed" if self.route == "M04" and not other and overlay and number == 1 else "passed"
+                if defining and self.route == "M02":
+                    outcome = "failed" if tid in self.selected else "passed"
+                elif defining and self.route == "M03":
+                    outcome = "passed" if tid in self.selected else "failed"
+                elif defining and self.route == "M04":
+                    letter = tid[-1]
+                    outcome = "passed" if self.ids["abc".index(letter)] in self.selected else "failed"
+                records.append(dict(kind="start", id=tid))
+                for stage in ("setup", "call", "teardown"):
+                    records.append(dict(kind="stage", id=tid, stage=stage,
+                        outcome=outcome if stage == "call" else "passed", duration=1/3,
+                        functions=[["orchestrator/calc.py", "F" + tid[-1]]],
+                        processes=0, python_processes=0, timeout=False))
+        status = measure.job_status(job.ids, records, cut)
+        return dict(status=status["status"], tests=status["tests"], records=records, seconds=0)
+
+    def select(self, letters):
+        self.selected = {self.ids["abc".index(x)] for x in letters}
+        for key in self.defining_keys:
+            (self.out / "jobs" / (key + ".status.json")).unlink(missing_ok=True)
