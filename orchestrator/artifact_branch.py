@@ -225,6 +225,14 @@ def show(task_id: str, rev: str, rel: str) -> tuple[str | None, str]:
     return gitcmd.show(rev, rel, repo=repo)
 
 
+def show_bytes(task_id: str, rev: str, rel: str) -> tuple[bytes | None, str]:
+    """Исходный blob в репозитории выбранной задачи."""
+    repo = task_repo(task_id)
+    if repo == _NO_REPO:
+        return None, NO_REPO_REASON
+    return gitcmd.show_bytes(rev, rel, repo=repo)
+
+
 def ls_tree(task_id: str, rev: str, rel_dir: str) -> list[str] | None:
     """`gitcmd.ls_tree_files(rev, rel_dir)` в репозитории задачи; `None` —
     git не ответил или клона нет."""
@@ -1113,11 +1121,13 @@ def read_files(task_id: str, rev: str, paths: list) -> dict:
     return _read_files(task_repo(task_id), rev, paths)
 
 
-def _read_files(repo: Path, rev: str, paths: list) -> dict:
+def _read_files(repo: Path, rev: str, paths: list, *,
+                raw_paths: tuple[str, ...] = ()) -> dict:
     """Содержимое — одним `git cat-file --batch` на `<rev>:<путь>` через
     `gitcmd.carpentry`; путь без blob в ответе пакета (`missing`,
     подмодуль, путь в кавычках, отказ) дочитывает прежний `gitcmd.show` —
-    его подменяют лёгкие песочницы."""
+    его подменяют лёгкие песочницы. `raw_paths` сохраняет исходные байты
+    и в пакете, и в запасном чтении; остальные пути возвращают текст."""
     if repo == _NO_REPO:
         return {rel: None for rel in paths}
     batched = [rel for rel in paths if not rel.startswith('"')]
@@ -1125,7 +1135,13 @@ def _read_files(repo: Path, rev: str, paths: list) -> dict:
     files = {}
     for rel in paths:
         data = blobs.get(rel)
-        if data is not None:
+        if rel in raw_paths:
+            if data is None:
+                data, _ = gitcmd.show_bytes(rev, rel, repo=repo)
+            # Сохраняем прежний отказ выкладки нечитаемого документа.
+            files[rel] = (data if data is not None and _blob_text(data) is not None
+                          else None)
+        elif data is not None:
             files[rel] = _blob_text(data)
         else:
             files[rel], _ = gitcmd.show(rev, rel, repo=repo)
@@ -1224,7 +1240,7 @@ def materialize_task_dir(task_id: str, dest_root: Path,
         restrict_materialized_notes(task_id, dest_root, role)
         return ""
     paths = [rel for rel in paths if rel.startswith(prefix)]
-    texts = _read_files(repo, head, paths)
+    texts = _read_files(repo, head, paths, raw_paths=(prefix + "SPEC.md",))
     wanted = {}
     for rel in paths:
         text = texts[rel]
@@ -1243,7 +1259,10 @@ def materialize_task_dir(task_id: str, dest_root: Path,
     for rel, text in wanted.items():
         dest = dest_root / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_text(text, encoding="utf-8")
+        if isinstance(text, bytes):
+            dest.write_bytes(text)
+        else:
+            dest.write_text(text, encoding="utf-8")
     restrict_materialized_notes(task_id, dest_root, role)
     return head
 
