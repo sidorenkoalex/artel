@@ -1,0 +1,24 @@
+[01MA8XXY313DNJX67YXBKQMDMQ] plank-run: черновик /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests, cwd /Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01MA8XXY313DNJX67YXBKQMDMQ
+============================= test session starts ==============================
+platform darwin -- Python 3.13.12, pytest-9.1.1, pluggy-1.6.0
+rootdir: /Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01MA8XXY313DNJX67YXBKQMDMQ
+configfile: pyproject.toml
+plugins: xdist-3.8.0, timeout-2.4.0
+timeout: 120.0s
+timeout method: signal
+timeout func_only: False
+collected 314 items
+
+tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_resume.py . [  0%]
+........................................................................ [ 23%]
+........................................................................ [ 46%]
+........................................................................ [ 69%]
+........................................................................ [ 92%]
+.........................                                                [100%]
+
+- generated xml file: /var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-report-11uxgt3j/report.xml -
+============================= 314 passed in 19.62s =============================
+==================== short test summary info ====================
+==================== 314 passed in 19.09s ====================
+
+[01MA8XXY313DNJX67YXBKQMDMQ] plank-run: итог pytest: 314 passed in 19.09s; код выхода pytest: 0

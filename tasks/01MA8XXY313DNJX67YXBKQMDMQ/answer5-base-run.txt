@@ -1,0 +1,59 @@
+[01MA8XXY313DNJX67YXBKQMDMQ] plank-run: черновик /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests, cwd /Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01MA8XXY313DNJX67YXBKQMDMQ
+============================= test session starts ==============================
+platform darwin -- Python 3.13.12, pytest-9.1.1, pluggy-1.6.0
+rootdir: /Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01MA8XXY313DNJX67YXBKQMDMQ
+configfile: pyproject.toml
+plugins: xdist-3.8.0, timeout-2.4.0
+timeout: 120.0s
+timeout method: signal
+timeout func_only: False
+collected 0 items / 1 error
+
+==================================== ERRORS ====================================
+_ ERROR collecting tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_resume.py _
+/Users/al.sidorenko/.pyenv/versions/3.13.12/lib/python3.13/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+<frozen importlib._bootstrap>:1387: in _gcd_import
+    ???
+<frozen importlib._bootstrap>:1360: in _find_and_load
+    ???
+<frozen importlib._bootstrap>:1310: in _find_and_load_unlocked
+    ???
+<frozen importlib._bootstrap>:488: in _call_with_frames_removed
+    ???
+<frozen importlib._bootstrap>:1387: in _gcd_import
+    ???
+<frozen importlib._bootstrap>:1360: in _find_and_load
+    ???
+<frozen importlib._bootstrap>:1331: in _find_and_load_unlocked
+    ???
+<frozen importlib._bootstrap>:935: in _load_unlocked
+    ???
+<frozen importlib._bootstrap_external>:1023: in exec_module
+    ???
+<frozen importlib._bootstrap>:488: in _call_with_frames_removed
+    ???
+tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/__init__.py:7: in <module>
+    exec(compile((Path("/tmp/measure-validation") / name).read_text(), name, "exec"), measure.__dict__)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/Users/al.sidorenko/.pyenv/versions/3.13.12/lib/python3.13/pathlib/_local.py:546: in read_text
+    return PathBase.read_text(self, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/Users/al.sidorenko/.pyenv/versions/3.13.12/lib/python3.13/pathlib/_abc.py:632: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors, newline=newline) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/Users/al.sidorenko/.pyenv/versions/3.13.12/lib/python3.13/pathlib/_local.py:537: in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   FileNotFoundError: [Errno 2] No such file or directory: '/tmp/measure-validation/donor.py'
+- generated xml file: /var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-report-m3ueu47u/report.xml -
+=========================== short test summary info ============================
+ERROR tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_resume.py
+!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+=============================== 1 error in 0.27s ===============================
+==================== short test summary info ====================
+ERROR default:.::tasks.01MA8XXY313DNJX67YXBKQMDMQ.acceptance_tests.test_measure_resume - collection failure
+==================== 1 error in 0.00s ====================
+
+[01MA8XXY313DNJX67YXBKQMDMQ] plank-run: итог pytest: 1 error in 0.00s; код выхода pytest: 2

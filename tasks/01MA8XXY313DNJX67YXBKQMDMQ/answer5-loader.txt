@@ -1,0 +1,7 @@
+# Temporary validation loader, removed before checkpoint.
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).parent))
+from orchestrator import measure
+for name in ("donor.py", "adapter.py"):
+    exec(compile((Path("/tmp/measure-validation") / name).read_text(), name, "exec"), measure.__dict__)

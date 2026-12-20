@@ -1,0 +1,53 @@
+Воспроизводимое свидетельство ANSWER-5. Валидация планки, НЕ приёмка производственного кода.
+Код: a6bc82516b37cfdf86cf07161f88748790e306ca
+Документы входа: 402dc49c по ANSWER-5. Донор: 9b4296d87c644e8f2d33e0a1b36aab8ebb218c6a.
+Исходники сохранены полностью, до удаления временных файлов.
+Воспроизведение в разрешённом окружении:
+1. Создать /tmp/measure-validation. Скопировать байты answer5-v3-adapter.py.txt в adapter.py,
+   answer5-v3-donor.py.txt в donor.py, answer5-validation_plugin.py.txt в validation_plugin.py.
+2. Скопировать answer5-loader.txt в acceptance_tests/__init__.py каталога документов.
+   Это временный загрузчик; шесть файлов планки при подключении не изменяются.
+3. Из worktree выполнить:
+   python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py plank-run 01MA8XXY313DNJX67YXBKQMDMQ test_measure_resume.py
+   Результат answer5-stub-run4.txt: 314 passed, exit 0.
+4. Для постоянной функции запустить с PYTHONPATH=/tmp/measure-validation:<абсолютный worktree>
+   и PYTEST_PLUGINS=validation_plugin:
+   python3 -m pytest tests/test_measure.py::test_ac10_measure_queue_resume_selection -p no:cacheprovider -p timeout -o timeout=120
+   Результат answer5-permanent-v3.txt: 1 passed, exit 0.
+5. Удалить временный загрузчик командой:
+   python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py task-rm 01MA8XXY313DNJX67YXBKQMDMQ /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/__init__.py
+   Удалить только собственные файлы /tmp/measure-validation; переменные окружения заданы лишь дочернему процессу.
+Оба subprocess.run имели timeout=600/180. Исходники orchestrator/ и tests/ не редактировались.
+
+История: run1 — переменные окружения пульт не передал, 314 исходных assert;
+run2 — первая версия адаптера: 161 passed, 153 failed;
+run3 — v2: 310 passed, 4 failed;
+run4 — v3 и исправленный черновик Q10: 314 passed.
+Q10 выбирал groups[1] среди ВСЕХ мутаций, навязывая порядок пакетов.
+Исправление ограничивает группы наложением первой мутации. Ожидания трёх параллельных стартов,
+двух порядков timeout, failed(c), второго прогона только c и повтора без работ сохранены.
+Адаптер v3 исправляет чтение описи при коллизии ключа и принятие готовой карты после ожидания.
+
+Ограничения: стаб специально предназначен для управляемого стенда AC-10.
+Он не является рабочей реализацией или доказательством корректности всего measure.
+Живой AC-8 и ревью AC-9 остаются у назначенных ролей.
+
+Суммы SHA-256:
+{
+  "answer5-v3-adapter.py.txt": "8d0d052e268daa2aca7555bf129539c8b3e66585fa7b46233d8eada62877dbaf",
+  "answer5-v3-donor.py.txt": "b49ac7f7f9b542aafb9001e1abe7cedda96b49c7c6efa97d231c4e697e024e5e",
+  "answer5-validation_plugin.py.txt": "c180c4e1a836af8d0fac7769d879f5ec848b168a73aff23f3eeba5ba3bdc2695",
+  "answer5-loader.txt": "2d4004d58d472c4abb76d0188641a0545e62f0680c669b599a1a0e9cdf46ebe4",
+  "acceptance_tests/test_measure_resume.py": "036150d99a423ffbbea3a7c7353985898eb371ae8cd0fd74476f7dac5637b903",
+  "tests/test_measure.py": "5848370201300d3df7b3e40620a10a376b823424fa033d0b06c93a87c5366b60"
+}
+
+Уборка выполнена: загрузчик удалён task-rm по абсолютному пути; /tmp/measure-validation удалён.
+Первый task-rm с относительным путём искал файл в cwd, отказ «файла нет»;
+последовавший до исправления пути base-run дал ошибку сбора из-за удалённого стаба.
+Это ошибка порядка уборки, не результат красной фазы. Сохранена в answer5-base-run.txt.
+После удаления загрузчика: answer5-base-final.txt — 314 failed, все исходными assert, без ошибок сбора.
+Preflight после уборки: exit 0; все шесть проверяемых пунктов пройдены.
+G01-answer5-recheck.txt: четыре функции, 17 проверок и помощник сохранены.
+Временный постоянный прогон был начат до возврата отчёта общего прогона;
+оба независимых процесса завершились успешно. Это отклонение от порядка «по одному».

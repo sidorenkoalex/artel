@@ -1,0 +1,6 @@
+from pathlib import Path
+
+def pytest_configure(config):
+    from orchestrator import measure
+    exec(compile(Path(__file__).with_name("donor.py").read_text(), "validation-donor", "exec"), measure.__dict__)
+    exec(compile(Path(__file__).with_name("adapter.py").read_text(), "validation-adapter", "exec"), measure.__dict__)

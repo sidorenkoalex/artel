@@ -1,0 +1,247 @@
+[01MA8XXY313DNJX67YXBKQMDMQ] plank-run: черновик /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests, cwd /Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01MA8XXY313DNJX67YXBKQMDMQ
+============================= test session starts ==============================
+platform darwin -- Python 3.13.12, pytest-9.1.1, pluggy-1.6.0
+rootdir: /Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01MA8XXY313DNJX67YXBKQMDMQ
+configfile: pyproject.toml
+plugins: xdist-3.8.0, timeout-2.4.0
+timeout: 120.0s
+timeout method: signal
+timeout func_only: False
+collected 314 items
+
+tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_resume.py . [  0%]
+........................................................................ [ 23%]
+........................................................................ [ 46%]
+........................................................................ [ 69%]
+........................................................................ [ 92%]
+............F.....FFF....                                                [100%]
+
+=================================== FAILURES ===================================
+________ test_ac10_projection_provenance_and_key_collisions[collision] _________
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x10b9ffa10>
+tmp_path = PosixPath('/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/pytest-of-al.sidorenko/pytest-12096/test_ac10_projection_provenanc4')
+variant = 'collision'
+
+    @pytest.mark.parametrize("variant", ["projection", "overlap", "conflict", "source", "collision"])
+    def test_ac10_projection_provenance_and_key_collisions(monkeypatch, tmp_path, variant):
+        """Q12/C05: прежние проекции проверяются по реальным источникам без двойного зачёта.
+    
+        Ловит мутацию: один источник засчитан дважды, несовместимые итоги
+        молча объединены либо текущий ключ затирает ранее сохранённый retry.
+        """
+        assert "resume" in inspect.signature(measure.run_queue).parameters, "нет договора resume"
+        import dataclasses
+        from _legacy_history import projection
+        state = tmp_path / "state"
+        root, retry = projection(state, completed, overlap=variant in ("overlap", "conflict"),
+                                 conflict=variant == "conflict")
+        stand = QueueStand(tmp_path, monkeypatch, root.group)
+        if variant == "source":
+            (state / (root.key + ".records.jsonl")).unlink()
+        current = dataclasses.replace(root, key=retry.key) if variant == "collision" else root
+        before = snapshot(state)
+        resume = dict(groups={root.group: dict(ids=list("ab"), continue_incomplete=False)},
+                      basis=[], continued=set(), check_inputs=lambda: None)
+        if variant in ("source", "conflict"):
+            with pytest.raises(ValueError) as caught:
+                measure.run_queue([current], [tmp_path / "copy"], "revision", state, (), resume=resume)
+            assert root.key in str(caught.value)
+        else:
+>           result = measure.run_queue([current], [tmp_path / "copy"], "revision", state, (), resume=resume)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_resume.py:931: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+adapter.py:99: in run_queue
+    ???
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+>   ???
+E   ValueError: несовпавшее задание file-1-s1-2-2634ae11f2ac~retry
+
+adapter.py:60: ValueError
+__________________ test_ac10_ready_map_arrives_while_waiting ___________________
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x10bfa9240>
+tmp_path = PosixPath('/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/pytest-of-al.sidorenko/pytest-12096/test_ac10_ready_map_arrives_wh0')
+
+    def test_ac10_ready_map_arrives_while_waiting(monkeypatch, tmp_path):
+        """C07: другой вызов публикует совместимую карту до выдачи окна.
+    
+        Ловит мутацию: команда повторно собирает готовую карту или переписывает
+        её байты вместо использования результата соседнего вызова.
+        """
+        assert hasattr(measure, "cmd_measure"), "нет команды measure"
+        from _resume_command import CommandStand
+        stand = CommandStand(tmp_path, monkeypatch)
+        stand.phase = "done"
+        published = []
+        original_windows = stand.windows
+        def waiting(*args, **kwargs):
+            stand.out.mkdir(parents=True, exist_ok=True)
+            data = stand.map_path.read_bytes() + b"  \n"
+            (stand.out / "map.json").write_bytes(data)
+            published.append(data)
+            yield from original_windows(*args, **kwargs)
+        monkeypatch.setattr(measure, "lock_windows", waiting)
+        result = measure.cmd_measure(["--map-only", "--rev", "revision", "--procs", "1", "--out", str(stand.out)])
+>       assert result == 0
+E       assert 2 == 0
+
+tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_resume.py:1072: AssertionError
+----------------------------- Captured stdout call -----------------------------
+measure: процесс 15362
+----------------------------- Captured stderr call -----------------------------
+--out изменён во время замера; чужие данные сохранены
+________ test_ac10_command_parallel_timeouts_keep_failed_repeat[order0] ________
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x10ba96eb0>
+tmp_path = PosixPath('/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/pytest-of-al.sidorenko/pytest-12096/test_ac10_command_parallel_tim0')
+order = ('a', 'b')
+
+    @pytest.mark.parametrize("order", [("a", "b"), ("b", "a")])
+    def test_ac10_command_parallel_timeouts_keep_failed_repeat(monkeypatch, tmp_path, order):
+        """Q10: команда повторяет поздний failed после двух параллельных timeout.
+    
+        Ловит мутацию: остановка группы теряет завершённый c и команда не
+        назначает ему второй прогон; повторное чтение превращает c в STOPPED.
+        События управляют завершением run_job, результаты — обычные словари.
+        """
+        assert hasattr(measure, "cmd_measure"), "нет команды measure"
+        assert "resume" in inspect.signature(measure.run_queue).parameters, "нет договора resume"
+        import threading
+        from _resume_command import CommandStand
+        stand = CommandStand(tmp_path, monkeypatch)
+        stand.phase = "done"
+        stand.procs = 3
+        barrier = threading.Barrier(3, timeout=5)
+        finished = {letter: threading.Event() for letter in "ab"}
+        journal = []
+        groups = []
+        original = stand.run
+        monkeypatch.setattr(measure, "make_copies", lambda *a, **k: [tmp_path / letter for letter in "abc"])
+        def run(copy, revision, job, window):
+            # Контрольная цена 300 заставляет настоящий split_job делить три id.
+            if job.overlay and job.seed == "s1":
+                if job.group not in groups:
+                    groups.append(job.group)
+                if job.group == groups[0]:
+                    assert len(job.ids) == 1
+                    tid = job.ids[0]
+                    letter = tid[-1]
+                    stand.calls.append(dict(key=job.key, group=job.group, ids=list(job.ids)))
+                    journal.append(("start", letter))
+                    barrier.wait()
+                    predecessor = order[0] if letter == order[1] else order[1] if letter == "c" else None
+                    if predecessor is not None:
+                        assert finished[predecessor].wait(5)
+                    records = completed([tid], "failed" if letter == "c" else "timeout")
+                    status = measure.job_status(job.ids, records, False)
+                    journal.append(("finish", letter))
+                    if letter in finished:
+                        finished[letter].set()
+                    return dict(status=status["status"], tests=status["tests"], records=records, seconds=0)
+            result = original(copy, revision, job, window)
+            if not job.overlay:
+                for row in result["records"]:
+                    if row["kind"] == "stage":
+                        row["duration"] = 100
+            return result
+        monkeypatch.setattr(measure, "run_job", run)
+        result = stand.invoke()
+        assert result["code"] == 0, result
+        assert {letter for event, letter in journal[:3] if event == "start"} == set("abc")
+        assert [letter for event, letter in journal if event == "finish"] == [*order, "c"]
+        assert len(groups) >= 2
+>       assert [tid for call in result["calls"] if call["group"] == groups[1] for tid in call["ids"]] == [stand.ids[2]]
+E       AssertionError: assert ['tests/test_...e.py::test_c'] == ['tests/test_...e.py::test_c']
+E         
+E         At index 0 diff: 'tests/test_sample.py::test_a' != 'tests/test_sample.py::test_c'
+E         Left contains 2 more items, first extra item: 'tests/test_sample.py::test_b'
+E         Use -v to get more diff
+
+tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_resume.py:1133: AssertionError
+________ test_ac10_command_parallel_timeouts_keep_failed_repeat[order1] ________
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x10b9fe040>
+tmp_path = PosixPath('/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/pytest-of-al.sidorenko/pytest-12096/test_ac10_command_parallel_tim1')
+order = ('b', 'a')
+
+    @pytest.mark.parametrize("order", [("a", "b"), ("b", "a")])
+    def test_ac10_command_parallel_timeouts_keep_failed_repeat(monkeypatch, tmp_path, order):
+        """Q10: команда повторяет поздний failed после двух параллельных timeout.
+    
+        Ловит мутацию: остановка группы теряет завершённый c и команда не
+        назначает ему второй прогон; повторное чтение превращает c в STOPPED.
+        События управляют завершением run_job, результаты — обычные словари.
+        """
+        assert hasattr(measure, "cmd_measure"), "нет команды measure"
+        assert "resume" in inspect.signature(measure.run_queue).parameters, "нет договора resume"
+        import threading
+        from _resume_command import CommandStand
+        stand = CommandStand(tmp_path, monkeypatch)
+        stand.phase = "done"
+        stand.procs = 3
+        barrier = threading.Barrier(3, timeout=5)
+        finished = {letter: threading.Event() for letter in "ab"}
+        journal = []
+        groups = []
+        original = stand.run
+        monkeypatch.setattr(measure, "make_copies", lambda *a, **k: [tmp_path / letter for letter in "abc"])
+        def run(copy, revision, job, window):
+            # Контрольная цена 300 заставляет настоящий split_job делить три id.
+            if job.overlay and job.seed == "s1":
+                if job.group not in groups:
+                    groups.append(job.group)
+                if job.group == groups[0]:
+                    assert len(job.ids) == 1
+                    tid = job.ids[0]
+                    letter = tid[-1]
+                    stand.calls.append(dict(key=job.key, group=job.group, ids=list(job.ids)))
+                    journal.append(("start", letter))
+                    barrier.wait()
+                    predecessor = order[0] if letter == order[1] else order[1] if letter == "c" else None
+                    if predecessor is not None:
+                        assert finished[predecessor].wait(5)
+                    records = completed([tid], "failed" if letter == "c" else "timeout")
+                    status = measure.job_status(job.ids, records, False)
+                    journal.append(("finish", letter))
+                    if letter in finished:
+                        finished[letter].set()
+                    return dict(status=status["status"], tests=status["tests"], records=records, seconds=0)
+            result = original(copy, revision, job, window)
+            if not job.overlay:
+                for row in result["records"]:
+                    if row["kind"] == "stage":
+                        row["duration"] = 100
+            return result
+        monkeypatch.setattr(measure, "run_job", run)
+        result = stand.invoke()
+        assert result["code"] == 0, result
+        assert {letter for event, letter in journal[:3] if event == "start"} == set("abc")
+        assert [letter for event, letter in journal if event == "finish"] == [*order, "c"]
+        assert len(groups) >= 2
+>       assert [tid for call in result["calls"] if call["group"] == groups[1] for tid in call["ids"]] == [stand.ids[2]]
+E       AssertionError: assert ['tests/test_...e.py::test_c'] == ['tests/test_...e.py::test_c']
+E         
+E         At index 0 diff: 'tests/test_sample.py::test_a' != 'tests/test_sample.py::test_c'
+E         Left contains 2 more items, first extra item: 'tests/test_sample.py::test_b'
+E         Use -v to get more diff
+
+tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_resume.py:1133: AssertionError
+- generated xml file: /var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-report-szmtgwb2/report.xml -
+=========================== short test summary info ============================
+FAILED tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_resume.py::test_ac10_projection_provenance_and_key_collisions[collision]
+FAILED tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_resume.py::test_ac10_ready_map_arrives_while_waiting
+FAILED tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_resume.py::test_ac10_command_parallel_timeouts_keep_failed_repeat[order0]
+FAILED tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_resume.py::test_ac10_command_parallel_timeouts_keep_failed_repeat[order1]
+======================== 4 failed, 310 passed in 19.46s ========================
+==================== short test summary info ====================
+FAILED default:tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_resume.py::test_ac10_projection_provenance_and_key_collisions[collision] - ValueError: несовпавшее задание file-1-s1-2-2634ae11f2ac~retry
+FAILED default:tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_resume.py::test_ac10_ready_map_arrives_while_waiting - assert 2 == 0
+FAILED default:tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_resume.py::test_ac10_command_parallel_timeouts_keep_failed_repeat[order0] - AssertionError: assert ['tests/test_...e.py::test_c'] == ['tests/test_...e.py::test_c']
+FAILED default:tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_resume.py::test_ac10_command_parallel_timeouts_keep_failed_repeat[order1] - AssertionError: assert ['tests/test_...e.py::test_c'] == ['tests/test_...e.py::test_c']
+==================== 4 failed, 310 passed in 18.86s ====================
+
+[01MA8XXY313DNJX67YXBKQMDMQ] plank-run: итог pytest: 4 failed, 310 passed in 18.86s; код выхода pytest: 1

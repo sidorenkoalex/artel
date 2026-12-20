@@ -1,0 +1,257 @@
+# Temporary validation implementation; never production or acceptance input.
+_legacy_queue = run_queue
+
+def run_queue(jobs, copies, revision, state_dir, windows, *, resume=None):
+    if resume is None:
+        return _legacy_queue(jobs, copies, revision, state_dir, windows)
+    state = Path(state_dir)
+    manifest = state / "validation-inventory.json"
+    def digest(path):
+        return hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else None
+    def check(bases=()):
+        message = resume["check_inputs"]()
+        if message:
+            raise ValueError(message)
+        for basis in [*resume["basis"], *bases]:
+            for name, value in basis.items():
+                if digest(state / name) != value:
+                    raise ValueError("изменено основание " + name)
+    check()
+    if not jobs:
+        return dict(results={}, windows=0, lock_seconds=0, basis={})
+    history = []
+    if manifest.exists():
+        history = [_Measurement.history_job(x) for x in json.loads(manifest.read_text())]
+    else:
+        for job in jobs:
+            file = state / (job.key + ".jobs.json")
+            if file.exists():
+                document = json.loads(file.read_text())
+                entries = document if isinstance(document, list) else document["jobs"]
+                history.extend(_Measurement.history_job(x) for x in entries)
+                if isinstance(document, dict):
+                    for item in document["sources"] + document["seeds"]:
+                        source = _Measurement.history_job(item["job"])
+                        value = _saved(state, revision, source)
+                        if value is None or value["records"] != item["result"]["records"]:
+                            raise ValueError(job.key + " источник " + source.key)
+                        if source.key not in [x.key for x in history]:
+                            history.append(source)
+            else:
+                history.append(job)
+    for job in jobs:
+        if job.ids is None:
+            raise ValueError("без id " + job.key)
+        if job.key not in [x.key for x in history]:
+            history.append(job)
+    def scan():
+        values, records, retry, used, seen = {}, {}, {}, {}, set()
+        pending = [(j, False) for j in history]
+        taken = {j.key for j in history}
+        while pending:
+            job, is_retry = pending.pop(0)
+            if job.key in seen:
+                continue
+            seen.add(job.key)
+            path = state / (job.key + ".status.json")
+            value = _saved(state, revision, job)
+            if path.exists() and (value is None or value["status"] not in
+                (JOB_DONE, JOB_CUT, JOB_NO_RECORDS, JOB_COLLECT_ERROR, JOB_STOPPED)):
+                raise ValueError("несовпавшее задание " + job.key)
+            if value is None:
+                continue
+            for suffix in (".status.json", ".records.jsonl"):
+                used[job.key + suffix] = digest(state / (job.key + suffix))
+            for tid, fate in value["tests"].items():
+                k = (job.group, tid)
+                if is_retry and value["status"] == JOB_CUT:
+                    fate = TIMEOUT
+                if fate != NOT_RUN:
+                    if k in values and values[k][0] != fate:
+                        raise ValueError("несовместимые источники " + job.key)
+                    values[k] = (fate, not (is_retry and value["status"] == JOB_CUT))
+                    records[k] = [r for r in value["records"] if r.get("id") == tid]
+            if value["status"] == JOB_CUT and not is_retry:
+                cut = job_status(job.ids, value["records"], True)
+                if cut["running"]:
+                    tid = cut["running"]
+                    child = dataclasses.replace(job, key=job.key + "~retry", ids=(tid,),
+                        limit=min(stack.PER_TEST_TIMEOUT_SEC + JOB_LIMIT_PAD_SEC, max_job_limit(suite_hold.limit_bound())))
+                    retry[(job.group, tid)] = child
+                    pending.append((child, True))
+                if cut["unstarted"] and any(r.get("kind") == "start" for r in value["records"]):
+                    rest = dataclasses.replace(job, key=job.key + "~rest", ids=tuple(cut["unstarted"]))
+                    pending.append((dataclasses.replace(rest, limit=job_limit(rest.cost)), False))
+        for path in state.glob("*.status.json"):
+            key = path.name.removesuffix(".status.json")
+            if any(key.startswith(j.key + "~") for j in history) and key not in seen:
+                raise ValueError("недостоверная связь " + key)
+        return values, records, retry, used
+    def stopped(values, group):
+        streak = 0
+        for (g, tid), (fate, finished) in values.items():
+            if g != group or not finished:
+                continue
+            streak = streak + 1 if fate == TIMEOUT else 0
+            if streak >= GROUP_TIMEOUT_STOP:
+                return True
+        return False
+    values, records, retries, used = scan()
+    attempted = set()
+    count, seconds = 0, 0
+    windows = iter(windows)
+    def pending_jobs():
+        result = []
+        occupied = set()
+        for job in jobs:
+            ids = []
+            for tid in job.ids:
+                key = (job.group, tid)
+                if key in values or key in occupied or key in attempted or stopped(values, job.group):
+                    continue
+                old = any(tid in j.ids and j.group == job.group and
+                          (v := _saved(state, revision, j)) is not None and v["status"] != JOB_CUT for j in history)
+                if old and key not in retries:
+                    if not resume["groups"][job.group]["continue_incomplete"] or key in resume["continued"]:
+                        continue
+                occupied.add(key)
+                if key in retries:
+                    result.append((retries[key], True))
+                else:
+                    ids.append(tid)
+            if ids:
+                item = dataclasses.replace(job, ids=tuple(ids))
+                old = next((x for x in history if x.key == job.key), None)
+                if old is not None and (old.ids != item.ids or (state / (item.key + ".status.json")).exists()):
+                    key = job.key + "~extend-" + str(len(history))
+                    while key in [x.key for x in history]:
+                        key += "~"
+                    item = dataclasses.replace(item, key=key)
+                result.append((item, False))
+        return result
+    pending = pending_jobs()
+    while pending:
+        window = next(windows)
+        count += 1
+        began = window.clock()
+        try:
+            check([used])
+            values, records, retries, used = scan()
+            pending = pending_jobs()
+            if not pending:
+                continue
+            state.mkdir(parents=True, exist_ok=True)
+            free = list(copies)
+            if not free:
+                raise ValueError("нет копий")
+            while pending:
+                active = []
+                done = queue.Queue()
+                for copy in free:
+                    if not pending:
+                        break
+                    item, retry = pending[0]
+                    if not can_start(window.clock(), window.deadline, _limit_of(item)):
+                        break
+                    pending.pop(0)
+                    if item.key not in [x.key for x in history] and not retry:
+                        history.append(item)
+                    manifest.write_text(json.dumps([_Measurement.history_entry(j) for j in history]))
+                    def work(copy=copy, item=item, retry=retry):
+                        try:
+                            done.put((item, retry, run_job(copy, revision, item, window), None))
+                        except BaseException as exc:
+                            done.put((item, retry, None, exc))
+                    t = threading.Thread(target=work)
+                    t.start()
+                    active.append(t)
+                if not active:
+                    break
+                for _ in active:
+                    item, retry, value, error = done.get()
+                    if error:
+                        raise error
+                    resume["continued"].update((item.group, t) for t in item.ids)
+                    _save(state, revision, item, value)
+                    if value["status"] != JOB_CUT or retry or not any(r.get("kind") == "start" for r in value["records"]):
+                        attempted.update((item.group, t) for t in item.ids)
+                for t in active:
+                    t.join()
+                values, records, retries, used = scan()
+                pending = pending_jobs()
+        finally:
+            seconds += window.clock() - began
+            window.close()
+        check([used])
+        values, records, retries, used = scan()
+        pending = pending_jobs()
+    results = {}
+    for job in jobs:
+        tests = {tid: values.get((job.group, tid), (NOT_RUN, False))[0] for tid in job.ids}
+        status = JOB_DONE if all(t != NOT_RUN for t in tests.values()) else JOB_STOPPED if stopped(values, job.group) else JOB_NO_RECORDS
+        results[job.key] = dict(status=status, tests=tests,
+            records=[r for tid in job.ids for r in records.get((job.group, tid), [])])
+    return dict(results=results, windows=count, lock_seconds=seconds, basis=used)
+
+
+def execute_batch(self, requests):
+    jobs, owners, groups = [], {}, {}
+    for index, (ids, mutation, scope, seed, run, costs, overlay, record_map) in enumerate(requests):
+        group = f"{scope}-{mutation}-{seed}-{run}"
+        groups[group] = dict(ids=list(ids), continue_incomplete=scope == SCOPE_OTHERS)
+        if not ids:
+            continue
+        paths = sorted({_test_path(t) for t in ids})
+        if set(paths) & set(self.mapping["general_order_files"]):
+            paths = self.paths
+        key = group.replace("/", "_") + "-" + hashlib.sha256(group.encode()).hexdigest()[:12]
+        job = Job(key=key, paths=tuple(paths), ids=tuple(ids), group=group, seed=seed,
+                  test_costs=costs, overlay=overlay or {}, record_map=record_map)
+        parts = split_job(job, suite_hold.limit_bound())
+        jobs.extend(parts)
+        owners.update((p.key, index) for p in parts)
+    bases = getattr(self, "validation_bases", [])
+    resume = dict(groups=groups, basis=bases, continued=self.resumed_jobs, check_inputs=self.check_out)
+    def windows():
+        while True:
+            w = next(self.windows)
+            self.save_parameters()
+            yield w
+    measurement = self
+    class Copies:
+        def __len__(self): return measurement.args.procs
+        def __iter__(self): return iter(measurement.copies_for_jobs())
+    batch = run_queue(jobs, Copies(), self.revision, self.state, windows(), resume=resume)
+    self.validation_bases = bases + [batch["basis"]]
+    self.window_count += batch["windows"]
+    self.lock_seconds += batch["lock_seconds"]
+    rows = [{} for _ in requests]
+    for job in jobs:
+        index = owners[job.key]
+        ids, mutation, scope, seed, run, *_ = requests[index]
+        result = batch["results"][job.key]
+        self.details.append(dict(mutation=mutation, scope=scope, seed=seed, run=run,
+                                 group=job.group, key=job.key, status=result["status"], tests=result["tests"]))
+        rows[index].update(_measure_map_rows(result["records"]))
+        self.records.extend(dict(mutation=mutation, scope=scope, seed=seed, run=run,
+                                 id=tid, outcome=value)
+            for tid,value in mutation_outcomes(job.ids, result, {_test_path(t) for t in ids}).items())
+    return rows
+_Measurement.execute_batch = execute_batch
+_original_full = _Measurement.full
+
+def full(self, plan):
+    result = _original_full(self, plan)
+    run_queue([], [], self.revision, self.state, (), resume=dict(groups={},
+        basis=getattr(self, "validation_bases", []), continued=set(), check_inputs=self.check_out))
+    return result
+_Measurement.full = full
+
+_old_check_out = _Measurement.check_out
+
+def check_out(self):
+    if self.args.map and self.parameters.get("map_sha256"):
+        if _measure_digest(Path(self.args.map)) != self.parameters["map_sha256"]:
+            raise ValueError("изменена карта")
+    return _old_check_out(self)
+_Measurement.check_out = check_out

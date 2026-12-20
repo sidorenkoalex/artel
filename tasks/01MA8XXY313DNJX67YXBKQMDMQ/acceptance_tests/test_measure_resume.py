@@ -1095,11 +1095,14 @@ def test_ac10_command_parallel_timeouts_keep_failed_repeat(monkeypatch, tmp_path
     finished = {letter: threading.Event() for letter in "ab"}
     journal = []
     groups = []
+    target_overlay = []
     original = stand.run
     monkeypatch.setattr(measure, "make_copies", lambda *a, **k: [tmp_path / letter for letter in "abc"])
     def run(copy, revision, job, window):
         # Контрольная цена 300 заставляет настоящий split_job делить три id.
-        if job.overlay and job.seed == "s1":
+        if job.overlay and job.seed == "s1" and not target_overlay:
+            target_overlay.append(job.overlay)
+        if job.overlay and job.seed == "s1" and job.overlay == target_overlay[0]:
             if job.group not in groups:
                 groups.append(job.group)
             if job.group == groups[0]:
