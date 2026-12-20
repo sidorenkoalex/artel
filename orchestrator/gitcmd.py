@@ -11,6 +11,7 @@ import threading
 import time
 import urllib.parse
 import uuid
+from contextvars import ContextVar
 from pathlib import Path
 
 from . import config, keychain
@@ -2092,21 +2093,24 @@ def on_foreign_branch(branch: str, repo: Path | None = None) -> bool:
                and branch_exists(branch, repo))
 
 
+_show_preserve_newlines = ContextVar("show_preserve_newlines", default=False)
+
+
 def show_bytes(branch: str, rel: str, *,
                repo: Path | None = None) -> tuple[bytes | None, str]:
-    """Исходные байты blob без декодирования и преобразования строк."""
+    """Байты UTF-8 документа через тот же источник и отказ, что у `show`.
+
+    Режим чтения локален вызову: интерфейс `show(branch, rel, repo=...)`
+    остаётся прежним, а его реальное чтение не нормализует строки.
+    """
+    token = _show_preserve_newlines.set(True)
     try:
-        res = read(repo or config.ROOT, "show", f"{branch}:{rel}")
-    except OSError as exc:
+        text, reason = show(branch, rel, repo=repo)
+        return (text.encode("utf-8") if text is not None else None), reason
+    except (OSError, UnicodeError) as exc:
         return None, f"не прочитан: {exc}"
-    if res is None:
-        return None, "git не ответил"
-    if res.returncode == 0 and isinstance(res.stdout, bytes):
-        return res.stdout, ""
-    reason = res.stderr or ""
-    if isinstance(reason, bytes):
-        reason = reason.decode("utf-8", errors="replace")
-    return None, reason.strip()[:200] or f"git show вернул {res.returncode}"
+    finally:
+        _show_preserve_newlines.reset(token)
 
 
 def show(branch: str, rel: str, *,
@@ -2126,6 +2130,18 @@ def show(branch: str, rel: str, *,
     """
     args = ("show", f"{branch}:{rel}")
     try:
+        if _show_preserve_newlines.get():
+            # Decode/encode UTF-8 обратимы; text=True потерял бы CR/CRLF.
+            # Второе чтение ссылки могло бы вернуть уже другой снимок.
+            res = read(repo or config.ROOT, *args)
+            if res is None:
+                return None, "git не ответил"
+            if res.returncode == 0 and isinstance(res.stdout, bytes):
+                return res.stdout.decode("utf-8"), ""
+            reason = res.stderr or ""
+            if isinstance(reason, bytes):
+                reason = reason.decode("utf-8", errors="replace")
+            return None, reason.strip()[:200] or f"git show вернул {res.returncode}"
         res = in_repo(repo, *args) if repo else git(*args)
     except UnicodeDecodeError as exc:
         # git отдаёт байты файла как есть; strict-декодирование внутри
