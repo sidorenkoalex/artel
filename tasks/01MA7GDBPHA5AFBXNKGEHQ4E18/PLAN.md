@@ -2175,3 +2175,185 @@ R14-F1 исправлен в командном слое `_Measurement.project_h
 SHA-256 итогового measure.py: a473c97b43fb4eb7744a919812e4857e0ef2d5c59b3045ea51e2ddaec5f7d4fb.
 
 Итоговая штатная планка после последних правок: `python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py plank-run 01MA7GDBPHA5AFBXNKGEHQ4E18` — 17 passed, 49.99 с (раннер 48.95 с), код 0. Выкладка штатно убрана. `python3 scripts/guard.py <абсолютный PLAN.md> <абсолютный REVIEW.md>` — GUARD: ок (2 файлов). R14-F1 размечен fixed; accepted оставлен ревьюверу. PLAN ready.
+
+## Возврат ANSWER-23: план исправления
+1. Проверить всю цепочку CUT при пересечении исторических частей, включая ещё не исполненные производные задания.
+2. Считать занятыми как подтверждённые исходы потомков, так и работу, уже назначенную очереди; дополнения создавать только для незанятых id.
+3. Выполнить пять воспроизведений через cmd_measure, четыре зависимости, прежние опыты, модульные файлы и планку. Сверить вызовы, исходы, ключи и байты.
+Тесты и исполнитель не изменяются; новые постоянные проверки не добавляются по ANSWER-23.
+
+## Опыт ANSWER-23: повторная смена состава через cmd_measure
+```python
+from contextlib import ExitStack
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest.mock import patch
+from orchestrator import measure as m
+import dataclasses
+REV='e'*40
+IDS=tuple('tests/test_o.py::'+x for x in 'abcd')
+def forbidden(*a,**k): raise AssertionError('real Git/reset forbidden')
+class Window:
+ taken_at=0; deadline=600
+ def clock(self): return 0
+ def close(self): pass
+def windows(*a):
+ while True: yield Window()
+def rows(t,value=m.PASSED,cost=1):
+ return [dict(kind='start',id=t),dict(kind='stage',id=t,stage='call',outcome=m.FAILED if value==m.TIMEOUT else value,timeout=value==m.TIMEOUT,duration=cost),dict(kind='stage',id=t,stage='teardown',outcome=m.PASSED,duration=0)]
+def result(ids,value=m.PASSED,cost=1):
+ rs=sum((rows(t,value,cost) for t in ids),[])
+ return dict(m.job_status(ids,rs,False),records=rs,seconds=cost)
+def snap(state):return {p.name:p.read_bytes() for p in state.iterdir() if p.suffix!='tmp'}
+def obj(out):
+ x=m._Measurement(SimpleNamespace(test_file='tests/test_o.py',wait_lock=0,procs=1,seeds=['s1']),Path('/unused'),REV,['tests/test_o.py'],out,{'revision':REV},[])
+ x.mapping=dict(general_order_files=[]);return x
+
+
+import json, io
+from contextlib import redirect_stdout, redirect_stderr
+with TemporaryDirectory() as tmp, ExitStack() as st:
+ root=Path(tmp)
+ for target,name,value in [(m,'lock_windows',windows),(m,'make_copies',lambda *a:[root/'copy']),(m,'reset_copy',forbidden),(m.suite_hold,'limit_bound',lambda:600),(m.runner,'in_role_environment',lambda:False),(m.workspace,'repo',lambda *a:root)]:st.enter_context(patch.object(target,name,value))
+ for name in ('read','read_env','in_repo','git'):st.enter_context(patch.object(m.gitcmd,name,forbidden))
+ def read(clone,*a,**k):
+  if a[0]=='ls-tree':return 'tests/test_o.py\n'
+  if a[0]=='show':return 'def F(n):\n    return n\n'
+  return REV+'\n'
+ st.enter_context(patch.object(m,'_measure_read',read))
+ for mode in ('main','passed','interrupted','timeout','nested'):
+  ids=IDS[:3] if mode in ('main','nested') else IDS[:2]
+  out=root/mode;phase=[0];calls=[];first=[]
+  row=dict(outcome=m.PASSED,cost=1,processes=0,python_processes=0,functions=[['orchestrator/a.py','F']])
+  mp=root/'map.json';mp.write_text(json.dumps(dict(revision=REV,seed='s1',tests=dict.fromkeys(ids,row),outside_tests={},outside_files={},general_order_files=[])))
+  def run(copy,rev,j,w):
+   calls.append(j)
+   if j.group=='file-1-s1-1':
+    first.append(j)
+    failed=ids if phase[0]!=1 else (ids[1:] if mode=='nested' else ids[1:2])
+    rs=sum((rows(t,m.FAILED if t in failed else m.PASSED) for t in j.ids),[])
+    return dict(m.job_status(j.ids,rs,False),records=rs)
+   if j.group=='file-1-s1-2':
+    if phase[0]==0:
+     if mode!='main' or '~retry' in j.key:raise m.Interrupted(15)
+     rs=[dict(kind='start',id=ids[0])]
+     return dict(m.job_status(j.ids,rs,True),records=rs)
+    if phase[0]==1:
+     if '~retry' not in j.key or mode=='timeout':
+      rs=[dict(kind='start',id=j.ids[0])]
+      return dict(m.job_status(j.ids,rs,True),records=rs)
+     if mode=='interrupted':raise m.Interrupted(15)
+    if phase[0]==2 and ids[1] in j.ids and mode!='interrupted':
+     return result(j.ids,m.FAILED)
+   return result(j.ids)
+  argv=['tests/test_o.py','--map',str(mp),'--rev',REV,'--no-declared','--procs','1','--out',str(out)]
+  with patch.object(m,'run_job',run),redirect_stdout(io.StringIO()),redirect_stderr(io.StringIO()):
+   assert m.cmd_measure(argv)==143
+   (out/'jobs'/(first[-1].key+'.status.json')).unlink()
+   phase[0]=1;calls.clear()
+   assert m.cmd_measure(argv)==(143 if mode=='interrupted' else 0)
+   original={p:p.read_bytes() for p in (out/'jobs').iterdir() if p.name.endswith(('.status.json','.records.jsonl')) and not p.name.startswith(first[-1].key)}
+   (out/'jobs'/(first[-1].key+'.status.json')).unlink()
+   phase[0]=2;calls.clear()
+   assert m.cmd_measure(argv)==0
+   actual=[t for j in calls if j.group=='file-1-s1-2' for t in j.ids]
+   expected=([ids[0],ids[2]] if mode=='main' else list(ids) if mode=='interrupted' else [ids[0]])
+   assert sorted(actual)==sorted(expected) and len(actual)==len(set(actual)),(mode,actual,expected)
+   assert all(p.read_bytes()==v for p,v in original.items())
+   lines=(out/'outcomes.tsv').read_text().splitlines()
+   names={line.split('\t')[0][2:]:line.split('\t')[1] for line in lines if line.startswith('# ')}
+   outcomes=[line.split('\t') for line in lines if not line.startswith('# ')]
+   actual_rows=[(names[r[4]],r[5]) for r in outcomes if r[:4]==['1','file','s1','2']]
+   expected_rows=[(t,m.TIMEOUT if mode=='timeout' and t==ids[1] else m.PASSED) for t in ids]
+   assert sorted(actual_rows)==sorted(expected_rows),(mode,actual_rows)
+   report=(out/'outcomes.tsv').read_bytes();snapshot=snap(out/'jobs');keys=[j.key for j in calls if j.group=='file-1-s1-2']
+   calls.clear();phase[0]=3
+   assert m.cmd_measure(argv)==0 and not calls
+   assert report==(out/'outcomes.tsv').read_bytes() and snapshot==snap(out/'jobs')
+  print(mode,actual,keys,'OK')
+```
+
+## Опыт ANSWER-23: четыре зависимости × пять вариантов
+```python
+from contextlib import ExitStack
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest.mock import patch
+from orchestrator import measure as m
+import dataclasses
+REV='e'*40
+IDS=tuple('tests/test_o.py::'+x for x in 'abcd')
+def forbidden(*a,**k): raise AssertionError('real Git/reset forbidden')
+class Window:
+ taken_at=0; deadline=600
+ def clock(self): return 0
+ def close(self): pass
+def windows(*a):
+ while True: yield Window()
+def rows(t,value=m.PASSED,cost=1):
+ return [dict(kind='start',id=t),dict(kind='stage',id=t,stage='call',outcome=m.FAILED if value==m.TIMEOUT else value,timeout=value==m.TIMEOUT,duration=cost),dict(kind='stage',id=t,stage='teardown',outcome=m.PASSED,duration=0)]
+def result(ids,value=m.PASSED,cost=1):
+ rs=sum((rows(t,value,cost) for t in ids),[])
+ return dict(m.job_status(ids,rs,False),records=rs,seconds=cost)
+def snap(state):return {p.name:p.read_bytes() for p in state.iterdir() if p.suffix!='tmp'}
+def obj(out):
+ x=m._Measurement(SimpleNamespace(test_file='tests/test_o.py',wait_lock=0,procs=1,seeds=['s1']),Path('/unused'),REV,['tests/test_o.py'],out,{'revision':REV},[])
+ x.mapping=dict(general_order_files=[]);return x
+
+
+with TemporaryDirectory() as tmp, ExitStack() as st:
+ root=Path(tmp)
+ for target,name,value in [(m,'lock_windows',windows),(m,'make_copies',lambda *a:[root/'copy']),(m,'reset_copy',forbidden),(m.suite_hold,'limit_bound',lambda:600)]:st.enter_context(patch.object(target,name,value))
+ for name in ('read','read_env','in_repo','git'):st.enter_context(patch.object(m.gitcmd,name,forbidden))
+ for scope,mutation,rn in [('file',1,2),('others',1,2),('others',1,1),('others',m.CONTROL,1)]:
+  for mode in ('main','passed','interrupted','timeout','nested'):
+   ids=IDS[:3] if mode in ('main','nested') else IDS[:2]
+   out=root/(scope+str(mutation)+str(rn)+mode);phase=[0];calls=[]
+   def run(copy,rev,j,w):
+    calls.append(j)
+    if phase[0]==0:
+     if mode!='main' or '~retry' in j.key:raise m.Interrupted(15)
+     rs=[dict(kind='start',id=ids[0])];return dict(m.job_status(j.ids,rs,True),records=rs)
+    if phase[0]==1:
+     if '~retry' not in j.key or mode=='timeout':
+      rs=[dict(kind='start',id=j.ids[0])];return dict(m.job_status(j.ids,rs,True),records=rs)
+     if mode=='interrupted':raise m.Interrupted(15)
+    return result(j.ids)
+   def execute(selected):return obj(out).execute(selected,mutation,scope,'s1',rn,dict.fromkeys(ids,1))
+   with patch.object(m,'run_job',run):
+    try:execute(ids)
+    except m.Interrupted:pass
+    else:raise AssertionError('initial interruption missing')
+    phase[0]=1
+    try:execute(ids[1:] if mode=='nested' else ids[1:2])
+    except m.Interrupted:assert mode=='interrupted'
+    original={p:p.read_bytes() for p in (out/'jobs').iterdir() if p.name.endswith(('.status.json','.records.jsonl'))}
+    phase[0]=2;calls.clear();execute(ids)
+    actual=[t for j in calls for t in j.ids]
+    expected=[ids[0],ids[2]] if mode=='main' else list(ids) if mode=='interrupted' else [ids[0]]
+    assert sorted(actual)==sorted(expected) and len(actual)==len(set(actual)),(scope,mode,actual)
+    assert all(p.read_bytes()==v for p,v in original.items())
+    calls.clear();execute(ids);assert not calls
+   print(scope,mutation,rn,mode,'OK')
+```
+
+## Результат исправления ANSWER-23
+
+Исполнитель — developer. Исходный HEAD 66b1f1c30c3f075a48856446b889e6d8c80bffbd, база 890d1cae087a2910ffb4c17349dd2c9a23915ad8. Итоговый SHA-256 orchestrator/measure.py: 54ae66b558c5740cb52d79e1745ce876a64d14cca41f858289d99fe1a64928ae. Изменены командный слой measure.py и регенерируемая карта; тесты, исполнитель ТБ1а-2, лимиты и гейты не менялись.
+
+В execute_batch CUT резервирует все id, которые очередь восстановит из цепочки: завершённые результаты потомков и ещё не запущенную работу. Поэтому старые части не перекрывают retry/rest нового состава. project_history проверяет пересечение незавершённой части с подтверждённой другой частью и отделяет её до исполнения. Результат без записей не считается занятой работой: его законные продолжения и история остановки сохраняются. Исходные отпечатки, записи и проверки происхождения на границах окон остаются прежними.
+
+Доказательства (через python3 -c, каждый блок с timeout=60):
+
+- Новый блок cmd_measure: все пять вариантов exit 0; на третьем вызове main исполняет a,c; passed — a; interrupted — b,a по одному разу; timeout — a; nested — a. В TSV ровно один исход на актуальный id, passed либо окончательный timeout для b; готовый b не вызывается. Статусы и records предыдущих повторов побайтно сохранены. Четвёртый вызов без работ, TSV и весь каталог jobs неизменны. Ключи исполненных частей печатает воспроизводимый блок выше.
+- Матрица четырёх зависимостей × пять вариантов: 20 случаев проходят, старые байты сохранены, повтор без работы. Настоящие очередь и сохранение, подменённый run_job, Git/reset запрещены, настоящего pytest внутри опытов нет.
+- Все 18 прежних исполняемых блоков PLAN прошли: 0–13 и 15–18 в порядке Python-блоков документа (нумерация от нуля). Блок 14 — историческая демонстрация дефекта ANSWER-21, не положительная проверка. Только блок 0 адаптирован ранее описанной заменой m._measure_write(out/'map.json', на obj.write_json(out/'map.json', для учёта собственной записи карты. Сохранены JOB_NO_RECORDS, отдельный retry CUT, история остановки, возврат состава, четыре зависимости, прежние форматы описи и проверки границ окон.
+- Проверка различимости: в отдельном процессе методы project_history/execute_batch восстановлены в памяти из HEAD через AST; новый блок cmd_measure падает на основном варианте с фактическими a,b,c вместо a,c. Рабочий файл не менялся.
+- Первый вариант исправления чрезмерно резервировал id JOB_NO_RECORDS и менял историю продолжений: блоки 3/4 выявили это. Итоговый вариант проверен повтором всех указанных блоков, оба проходят; падения не скрыты правкой ожиданий.
+- Модули: python3 -m pytest tests/test_measure.py tests/test_measure_executor.py tests/test_measure_plug.py tests/test_01m5m0kqpv0fj9nsmdcq3xb76w_help_registry.py -p no:cacheprovider -p timeout -o timeout=120 — 31 passed, 1.51 с.
+- Штатный plank-run 01MA7GDBPHA5AFBXNKGEHQ4E18 — 17 passed, 48.08 с (раннер 47.19 с), exit 0, выкладка убрана штатно.
+- AST всех прежних функций и классов measure.py и трёх test_measure*.py совпадает с базой. Карта регенерирована; git diff --check чист. Полный набор не запускался.
+
+С3.2: меняется внутренний отбор работы, сохраняя интерфейс команды Оператора и прежние маршруты роли. Ошибочное повторное исполнение готового id заменено зачётом сохранённого исхода, как требует SPEC §6–7. Ответственность из миссии/coding-standards «Тесты» и SPEC AC-8/9 сохранена; инструкции менять не требуется. Новых постоянных тестов нет по ANSWER-23; отдельная выписка лока не требуется без правок проверок. Откат — revert автокоммита; формат описи не меняется этим инкрементом. Живой AC-8 итоговой версии выполняет сессия Оператора; прежние результаты за него не выдаются.
