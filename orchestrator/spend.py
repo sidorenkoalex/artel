@@ -7,6 +7,7 @@
 """
 import math
 import re
+from decimal import Decimal
 from pathlib import Path
 
 from . import alerts, config, models, providers, store
@@ -599,6 +600,39 @@ def known_cost_breakdown(detail: str) -> tuple:
         if m is not None:
             tokens_by_type[kind] = int(m.group(1))
     return actual_usd, tokens_by_type
+
+
+def recorded_cost_source(detail: str) -> str | None:
+    """Явное поле источника в записи журнала, без догадки по модели/цене."""
+    sources = re.findall(r"(?:^|, )источник=([^,|\n]+)", detail)
+    sources = {f"источник={source.strip()}" for source in sources}
+    if len(sources) == 1:
+        source = sources.pop()
+        if source in (SOURCE_TARIFF, SOURCE_CLI_FACT):
+            return source
+    return None
+
+
+def recorded_tariff_cost(action: str, detail: str) -> Decimal | None:
+    """Записанная цена KNOWN/PARTIAL; хвост, finished и каталог не источники.
+
+    Decimal сохраняет десятичную точность исторического поля, которое
+    писатель округлил до четырёх знаков ещё при записи.
+    """
+    if recorded_cost_source(detail) != SOURCE_TARIFF:
+        return None
+    body = re.sub(r"^попытка [0-9]+/[0-9]+(?:, [^:\n]*)?: ", "", detail)
+    if action == KNOWN_COST_JOURNAL_ACTION:
+        prefix = r"стоимость "
+    elif action == "agent cost PARTIAL":
+        prefix = (r"(?:[^,\n]+, )?финальное событие потока отсутствует — "
+                  r"частичная стоимость по тарифу модели [^:\n]+: ")
+    else:
+        return None
+    # Только основное поле цены: поиск следующего $ после повреждённого
+    # поля мог бы принять ставку токена или произвольную заметку за цену.
+    match = re.match(prefix + r"\$([0-9]+(?:\.[0-9]+)?)(?=,|$)", body)
+    return Decimal(match[1]) if match is not None else None
 
 
 def rate_calibrated_at(role: str) -> str | None:
