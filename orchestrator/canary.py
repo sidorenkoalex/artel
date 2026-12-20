@@ -2499,19 +2499,23 @@ def _run_task_in_ephemeral_clone(
                 "коммит. Учебная задача не заведена.")
         try:
             returncode, log_text, result_path = _drive_in_clone(dest, template_path)
+            result, problem = _read_drive_result(result_path)
+            if returncode is None:
+                problem = (f"не завершился за {CANARY_DRIVE_TIMEOUT_SEC} с и "
+                           "снят вместе со своей группой процессов")
+            elif returncode != 0:
+                problem = f"завершился с кодом {returncode}"
+            elif problem is None:
+                problem = _drive_protocol_problem(result, _CLEANUP_RUN.get())
+            _finalize_drive_report(
+                dest, run_stamp, title, target_sha, expected,
+                "таймаут ведущего" if returncode is None else problem,
+                normal_result=result if problem is None else None)
         except CanaryInterrupted as exc:
             _finalize_drive_report(dest, run_stamp, title, target_sha, expected,
                                    f"оборвана сигналом {signal.Signals(exc.signum).name}")
             exc.result_handled = _CLEANUP_RUN.get() is not None and _CLEANUP_RUN.get().result_saved
             raise
-        _finalize_drive_report(dest, run_stamp, title, target_sha, expected,
-                               "таймаут ведущего" if returncode is None else None)
-        result, problem = _read_drive_result(result_path)
-        if returncode is None:
-            problem = (f"не завершился за {CANARY_DRIVE_TIMEOUT_SEC} с и "
-                       "снят вместе со своей группой процессов")
-        elif returncode != 0:
-            problem = f"завершился с кодом {returncode}"
         if problem is not None:
             task_id = result["task_id"] if result is not None else None
             diag_dir = _save_drive_failure(outer_root, run_stamp,
@@ -2561,12 +2565,12 @@ class _SignalDeferral:
 
     SIGNALS = (signal.SIGTERM, signal.SIGHUP, signal.SIGINT)
 
-    def __init__(self):
+    def __init__(self, signums=None):
         self.previous = {}
         self.pending = None
         if threading.current_thread() is not threading.main_thread():
             return
-        for signum in self.SIGNALS:
+        for signum in self.SIGNALS if signums is None else signums:
             handler = signal.getsignal(signum)
             if handler in (signal.SIG_IGN, None):
                 continue
@@ -2715,7 +2719,35 @@ def _stop_drive(proc, cleanup_run):
         deferred.release()
 
 
-def _finalize_drive_report(dest, run_stamp, title, target_sha, expected, reason):
+def _drive_protocol_problem(result, run):
+    if result.get("protocol") != "role-owner-v1":
+        return None
+    report = result.get("interruption") or {}
+    if (run is None or cleanup_decision(run.run, run.confirmation)["reason"] != "confirmed"
+            or report.get("identity", {}).get("task_id") != result["task_id"]
+            or report.get("head") != result["head"]
+            or not report.get("started")
+            or not report.get("expense", {}).get("complete")):
+        return "окончательный протокол ведущего не подтверждён"
+    from .canary_interruption import same_job
+    if not same_job(run.run, report.get("identity")):
+        return "идентичность результата ведущего не подтверждена"
+    return None
+
+
+def _finalize_drive_report(dest, run_stamp, title, target_sha, expected, reason,
+                           *, normal_result=None):
+    # Защищён весь путь от чтения снимка до commit. Первый сигнал после
+    # commit доставляется вызывающему и получает keep уже записанной строки.
+    deferred = _SignalDeferral()
+    try:
+        _save_drive_report(dest, run_stamp, title, target_sha, expected, reason,
+                           normal_result)
+    finally:
+        deferred.release()
+
+
+def _save_drive_report(dest, run_stamp, title, target_sha, expected, reason, normal_result):
     from . import canary_interruption as interruption
     run = _CLEANUP_RUN.get()
     writer = _RESULT_WRITER.get()
@@ -2737,7 +2769,9 @@ def _finalize_drive_report(dest, run_stamp, title, target_sha, expected, reason)
     steps = payload.get("steps", [])
     actual = bool(payload.get("escalated", False))
     mismatch = expected is not None and expected != actual
-    normal = reason is None and metrics.get("kill_note") in ("штатно", "поделена") and report.get("head") == target_sha
+    normal = (reason is None and normal_result is not None
+              and metrics.get("kill_note") in ("штатно", "поделена")
+              and report.get("head") == target_sha)
     route, refusal, _reached = _acceptance_from_steps(steps)
     row = {"run_stamp": run_stamp, "title": title, "task_id": identity.get("task_id"),
            "steps": metrics.get("steps", 0), "cost_usd": expense["known_usd"],
@@ -2747,12 +2781,14 @@ def _finalize_drive_report(dest, run_stamp, title, target_sha, expected, reason)
            "expected_escalation": "yes" if expected else "no" if expected is False else None,
            "actual_escalation": actual, "marker_mismatch": mismatch,
            "created_at": store.now(), "main_sha": report.get("head") or target_sha,
-           "verdict": _run_verdict(normal, mismatch, metrics.get("ceiling_exhausted", False)),
+           "verdict": ("red" if reason is not None else
+                       _run_verdict(normal, mismatch, metrics.get("ceiling_exhausted", False))),
            "set_name": plan.name, "models_summary": plan.summary or None,
            "acceptance_route": route, "autogate_refusal": refusal,
            "escalation_roles": ",".join(escalation_roles(steps))}
     candidate = {"identity": identity, "row": row,
-                 "expense": {"known_usd": expense["known_usd"], "complete": expense["complete"]}}
+                 "expense": {"known_usd": expense["known_usd"],
+                             "complete": expense["complete"] and reason is None}}
     _stop_clone_suites(dest)
     run.suites_stopped = True
     # Резерв получает данные своим каналом до входа в запись; разрешение
@@ -2767,13 +2803,9 @@ def _finalize_drive_report(dest, run_stamp, title, target_sha, expected, reason)
                 data = data[os.write(int(parent_fd), data):]
         except OSError as exc:
             print(f"[canary] резервный канал недоступен: {exc}")
-    deferred = _SignalDeferral()
-    try:
-        result = store.finalize_canary_run(conn, identity, report["started"], candidate)
-        run.result_saved = result["action"] in ("insert", "keep", "skip")
-        writer["handled"] = run.result_saved
-    finally:
-        deferred.release()
+    result = store.finalize_canary_run(conn, identity, report["started"], candidate)
+    run.result_saved = result["action"] in ("insert", "keep")
+    writer["handled"] = run.result_saved
 
 
 def _read_drive_result(path: Path) -> tuple:
@@ -3118,7 +3150,8 @@ def _run_one_task(template_path: Path, run_stamp: str, ratio: float,
         raise
     finally:
         _RESULT_WRITER.reset(writer_token)
-        writer_conn.close()
+        if writer_conn is not None:
+            writer_conn.close()
 
 
 def _report_drive_failure(failure: CanaryDriveFailed, run_stamp: str,
@@ -3601,10 +3634,13 @@ def _runs_task_lines(stamp: str, row) -> list:
     view = history_view([row])["rows"][0]
     row = view["row"]
     suffix = " (неполно)" if not view["complete"] else ""
+    # Старый NULL давал нулевой вклад в заголовок, но прочерк в строке.
+    amount = (row["cost_usd"] if view["identity"] is None and view["complete"]
+              else view["known_usd"])
     line = (f"  {row['title']}  {row['task_id']}  "
             f"вердикт={_runs_value(row['verdict'])}  "
             f"исход={_runs_value(row['outcome'])}  "
-            f"${_runs_money(view['known_usd'])}{suffix}  "
+            f"${_runs_money(amount)}{suffix}  "
             f"шагов={_runs_value(row['steps'])}  "
             f"ревью-итераций={_runs_value(row['review_iterations'])}  "
             f"эскалаций={_runs_value(row['escalations'])}")
@@ -3689,9 +3725,15 @@ def _interrupt_on_signal(signums=(signal.SIGTERM, signal.SIGHUP)):
     # сигналу, и код выхода «128 + номер сигнала» был бы потерян.
     previous = {signum: signal.getsignal(signum) for signum in signums}
 
+    first_signal = None
+
     def interrupt(signum, _frame):
-        # Повторный сигнал не должен прервать finally посреди уборки.
-        signal.signal(signum, signal.SIG_IGN)
+        nonlocal first_signal
+        # Повтор любого типа, в том числе доставленный deferral.release,
+        # не прерывает остановку или запись и не меняет первый исход.
+        if first_signal is not None:
+            return
+        first_signal = signum
         raise CanaryInterrupted(signum)
 
     try:
@@ -3929,8 +3971,7 @@ def _finish_child(child: _Child, run_stamp: str, plan: CanarySetPlan,
     record.unlink(missing_ok=True)
     record.with_name(record.name + ".tmp").unlink(missing_ok=True)
     child.recovery = _recover_child(child)
-    if child.recovery is not None:
-        _finalize_recovery(child.recovery)
+    if child.recovery is not None and _finalize_recovery(child.recovery):
         return code == 0 and reason is None and not child.killed
     if _has_run_row(run_stamp, child.title):
         return code == 0 and reason is None and not child.killed
@@ -4034,13 +4075,13 @@ def _finalize_recovery(message):
                                             message["started"], candidate))
     finally:
         conn.close()
-    if result["action"] not in ("insert", "keep", "skip"):
-        return
+    saved = result["action"] in ("insert", "keep")
     cleanup = _CleanupRun(Path(run["clone"]), Path(run["origin"]), config.ROOT)
     cleanup.run = run
     cleanup.record = config.ROOT / ".artel" / "canary-cleanup" / (run["run_id"] + ".json")
     cleanup.confirmation = message.get("confirmation")
-    cleanup.result_saved = True
+    cleanup.result_saved = saved
+    cleanup.result_required = bool(message["started"])
     # Штатный писатель завершён; принимающий канал передал его регистрацию.
     # Присвоить можно лишь неизменённые адресные записи именно этого запуска.
     identity = {key: run[key] for key in ("run_id", "clone", "origin")}
@@ -4056,6 +4097,7 @@ def _finalize_recovery(message):
         except (OSError, ValueError):
             pass
     cleanup.cleanup()
+    return saved
 
 
 @contextmanager

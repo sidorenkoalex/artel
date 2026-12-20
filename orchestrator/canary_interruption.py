@@ -111,9 +111,15 @@ def history_view(rows):
                            or "не доведена" in (row.get("outcome") or "")
                            or "таймаут" in (row.get("outcome") or "")
                            or row.get("outcome") == "drive_failed")
-            if interrupted and amount == 0:
-                amount = None
-            complete = amount is not None and not interrupted
+            if interrupted:
+                if amount == 0:
+                    amount = None
+                complete = False
+            else:
+                # Обычные исторические NULL отображались как полный ноль.
+                # Новый протокол и доказанные старые обрывы сюда не попадают.
+                amount = amount if amount is not None else 0.0
+                complete = True
         views.append({"identity": identity, "row": row, "task_id": row.get("task_id"),
                       "diagnostic_task_id": row.get("task_id"),
                       "known_usd": amount, "complete": complete})
@@ -216,6 +222,7 @@ class RoleOwner:
         self.head = None
         self.confirmed = True
         self.requested = False
+        self._stops = {}
 
     def bind(self, conn, task_id, head):
         self.conn, self.head = conn, head
@@ -271,52 +278,62 @@ class RoleOwner:
         return handle
 
     def stop(self, handle=None):
+        from .canary import _SignalDeferral
+        # Запрос ведущего может прийти и при штатной уборке runner. Он
+        # доставляется после сохранения отказа/фаз и освобождения держателя.
+        deferred = _SignalDeferral((*_SignalDeferral.SIGNALS, signal.SIGUSR1))
+        try:
+            return self._stop_owned(handle)
+        finally:
+            deferred.release()
+
+    def _stop_owned(self, handle):
         from . import liveness
         deadline = time.monotonic() + liveness.GROUP_TERMINATE_GRACE_SEC
         selected = [(c, h) for c, h in self.children if handle is None or h is handle]
-        pending = [(c, h, {"term_sent": False, "kill_sent": False})
-                   for c, h in selected if not h.released]
-        confirmed = self.confirmed and not self.creating
+        if self.creating:
+            self.confirmed = False
+        for _, held in selected:
+            self._stops.setdefault(held, {"deadline": deadline, "term_sent": False,
+                                         "kill_sent": False, "state": "live"})
+        pending = [(c, h) for c, h in selected if self._stops[h]["state"] == "live"]
         while pending:
             remaining = []
-            for created, held, progress in pending:
+            for created, held in pending:
+                progress = self._stops[held]
                 address = addressed_group_id(created)
                 observed = observe_group(address, held)
                 evidence = ownership_evidence(created["identity"], created, observed)
                 decision = group_decision(created["identity"], evidence, progress,
-                                          time.monotonic(), deadline)
-                if decision["state"] == "unconfirmed":
-                    confirmed = False
-                    held.release()
-                    continue
-                if decision["state"] == "stopped":
-                    held.release()
-                    continue
+                                          time.monotonic(), progress["deadline"])
+                state = decision["state"]
                 if decision["signal"]:
                     signum = getattr(signal, decision["signal"])
                     try:
                         send_group_signal(address, signum)
                     except OSError:
-                        confirmed = False
-                        held.release()
-                        continue
-                    progress["term_sent" if signum == signal.SIGTERM else "kill_sent"] = True
-                if progress["kill_sent"]:
-                    # Ожидание завершения после KILL не открывает новой фазы
-                    # сигналов. Ограничено тем же сроком страховки наблюдения.
-                    if time.monotonic() >= deadline + 1:
-                        confirmed = False
-                        held.release()
-                        continue
-                remaining.append((created, held, progress))
+                        state = "unconfirmed"
+                    else:
+                        progress["term_sent" if signum == signal.SIGTERM else "kill_sent"] = True
+                if (state == "live" and progress["kill_sent"]
+                        and time.monotonic() >= progress["deadline"] + 1):
+                    state = "unconfirmed"
+                if state in ("stopped", "unconfirmed"):
+                    # Отказ монотонен и виден ДО утраты права наблюдения.
+                    if state == "unconfirmed":
+                        self.confirmed = False
+                        self.closed = True
+                    progress["state"] = state
+                    held.release()
+                else:
+                    remaining.append((created, held))
             pending = remaining
             if pending:
                 time.sleep(0.01)
-        self.confirmed = confirmed
-        if not confirmed:
+        if not self.confirmed:
             self.closed = True
             print("[canary-drive] unconfirmed: принадлежность или остановка роли не доказана", flush=True)
-        return confirmed
+        return self.confirmed
 
     def finish(self, unfinished):
         self.closed = True
