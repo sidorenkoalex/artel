@@ -623,3 +623,110 @@ with TemporaryDirectory() as temp, ExitStack() as stack:
 SHA-256 measure.py: `a440ec705afaf73d1b68573701e62fb927d172c4f61e474a782b69a02bde2241`.
 
 Итог R5-F1: штатный plank-run — **17 passed, 40.74 с**, код 0 (сводка раннера 39.97 с). PLAN ready; замечание R5-F1 размечено fixed для подтверждения ревьювером.
+
+## Возврат ANSWER-13: план
+1. Сохранять определения частей группы до исполнения; при расширении добавлять только новые id, сохраняя ключи и отпечатки прежних частей.
+2. Передавать историю частей и продолжений совместно штатной run_queue: восстановление остановки и сброса последовательности остаётся у исполнителя.
+3. Проверить расширение, прерывание, остановку и сохранённое чтение безопасными опытами; выполнить модульные проверки и plank-run.
+Закреплённые тесты не меняются; малые опыты выполняются по мандату ANSWER-13.
+
+## Выполнение ANSWER-13
+Исходный HEAD e10b460affa054ddbc55cad0c5ed532e819e3e8b. Исправлен execute_batch командного слоя. Определения частей сохраняются атомарно в jobs/*.jobs.json до исполнения. Расширение перечня добавляет только новые id через прежний split_job, прежние ключи, наложения и границы частей сохраняются. После обрыва опубликованные определения восстанавливаются, готовые статусы не перезаписываются.
+
+История исходных частей и продолжений передаётся целиком штатной run_queue. Команда не считает timeout самостоятельно: восстановление завершённости, исключение снятых отдельных повторов, сброс последовательности и STOPPED выполняет прежний исполнитель. На один вызов допускается одна новая попытка для недостающего id прочих; только сохранённые перед вызовом результаты дают право на продолжение. Детали всех частей передаются в отчёт и при чтении состояния.
+
+Для прежнего формата без описи подхватываются совпавшие исходные задания и сохранённые продолжения. Если старый ключ уже имеет иной отпечаток, команда отказывает, сохраняя файлы: восстановить неизвестное определение по одному отпечатку невозможно. Новые каталоги сохраняют определения до первого исполнения, поэтому расширение и перемена деления не приводят к такому конфликту.
+
+С3.2: CLI, роль Оператора, отказ процессу роли, порядок стадий, D9, пределы и правила исполнителя сохранены. Инструкции conventions-core/coding-standards из миссии не требуют изменения: исправлено продолжение ранее обещанного поведения. Узлы ТБ1а-2, закреплённые проверки, гейты и REVIEW не изменены. Откат — revert checkpoint этого шага. Живой AC-8 остаётся сессии при Операторе на итоговом SHA.
+
+### Проверки ANSWER-13
+31 модульный тест прошёл (1.27 с), команда прежняя с timeout=120. Четыре прежних опыта ANSWER-10/11/12/R5-F1 прошли, exit 0; адаптация ANSWER-10 — прежняя запись через obj.write_json. Дополнительные тесты в tests/ и планке не создавались: малый опыт разрешён ANSWER-13 и сохранён ниже.
+
+Опыт проверил расширение failed и fit при ценах 1 и 300, сохранность байтов прежних статусов, обрыв нового второго прогона и продолжение, затем повтор без заданий и окон. Четыре NO_RECORDS → ровно два завершённых timeout, остальные STOPPED; уже остановленная группа не запускает прежний пропуск. Проверены сброс серии через passed и отсутствие вклада снятых отдельных повторов в остановку. Отчёт содержит STOPPED; повтор сохраняет records/details. Git и reset запрещены, run_job/окна/копии подменены; очередь, деление, сохранение и правила исходов настоящие.
+
+### Воспроизводимый безопасный опыт ANSWER-13
+Команда: `PYTHONPATH=. python3 /tmp/measure-answer13-probe.py`, exit 0. Код временного опыта:
+```python
+from contextlib import ExitStack
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest.mock import patch
+from orchestrator import measure as m
+IDS = tuple('tests/test_o.py::'+x for x in 'abcd')
+def forbidden(*a, **k): raise AssertionError('real Git/reset forbidden')
+class Window:
+    taken_at=0; deadline=10000
+    def clock(self): return 0
+    def close(self): pass
+def windows(*a):
+    while True: yield Window()
+def rows(t, value):
+    return [dict(kind='start',id=t),dict(kind='stage',id=t,stage='call',outcome='failed' if value==m.TIMEOUT else value,timeout=value==m.TIMEOUT,duration=1),dict(kind='stage',id=t,stage='teardown',outcome='passed',duration=0)]
+def obj(out):
+    x=m._Measurement(SimpleNamespace(test_file='tests/test_a.py',wait_lock=0,procs=1,seeds=['s1'],sample_seed=1,no_declared=True),Path('/unused'),'e'*40,['tests/test_o.py'],out,{'revision':'e'*40},[])
+    x.mapping=dict(general_order_files=[],tests={t:dict(cost=300 if out.name.endswith('split') else 1) for t in IDS},outside_tests={},outside_files={})
+    return x
+with TemporaryDirectory() as tmp, ExitStack() as st:
+    root=Path(tmp)
+    for target,name,value in [(m,'lock_windows',windows),(m,'make_copies',lambda *a:[root/'copy']),(m,'reset_copy',forbidden),(m.suite_hold,'limit_bound',lambda:600)]: st.enter_context(patch.object(target,name,value))
+    for name in ('read','read_env','in_repo','git'): st.enter_context(patch.object(m.gitcmd,name,forbidden))
+    # Расширение failed и fit, с обрывом перед исполнением новой части.
+    for mode in ('failed','fit','failed_split','fit_split'):
+        out=root/mode; calls=[]; phase=[0]; interrupted=[False]
+        plan=dict(tests={},mutations={1:dict(tests=[],overlay={})},others={1:list(IDS[:2])})
+        def run(copy,rev,job,window):
+            calls.append((phase[0],job.group,job.ids))
+            if phase[0]==1 and job.group.endswith('-2') and IDS[1] in job.ids and not interrupted[0]:
+                interrupted[0]=True; raise m.Interrupted(15)
+            selected=job.ids
+            if mode.startswith('failed') and phase[0]==0 and job.group.endswith('-1'): selected=tuple(t for t in job.ids if t==IDS[0])
+            records=sum((rows(t,m.FAILED) for t in selected),[])
+            return dict(status=m.JOB_DONE,records=records,tests=m.job_status(job.ids,records,False)['tests'])
+        with patch.object(m,'run_job',run):
+            x=obj(out); x.mutations(plan,[1],m.SCOPE_OTHERS,['s1'],fit=set(IDS[:1] if mode.startswith('fit') else IDS[:2]))
+            snapshots={p:p.read_bytes() for p in x.state.glob('*.status.json')}
+            phase[0]=1
+            try: obj(out).mutations(plan,[1],m.SCOPE_OTHERS,['s1'],fit=set(IDS[:2]))
+            except m.Interrupted: pass
+            else: raise AssertionError('missing interruption')
+            phase[0]=2; x=obj(out); x.mutations(plan,[1],m.SCOPE_OTHERS,['s1'],fit=set(IDS[:2]))
+            assert all(p.read_bytes()==data for p,data in snapshots.items())
+            assert all(IDS[0] not in ids for phase,group,ids in calls if phase>0)
+            assert {(r['id'],r['run'],r['outcome']) for r in x.records}=={(t,n,m.FAILED) for t in IDS[:2] for n in (1,2)}
+            count=len(calls); y=obj(out); y.mutations(plan,[1],m.SCOPE_OTHERS,['s1'],fit=set(IDS[:2]))
+            assert len(calls)==count and y.window_count==0 and y.records==x.records
+        print(mode,'expansion/interruption/repeat OK')
+    for variant in ('empty','already_stopped','reset','cut_retry'):
+        out=root/variant; phase=[0]; calls=[]
+        def run(copy,rev,job,window):
+            calls.append((phase[0],job.ids))
+            if phase[0]==0 and (variant in ('empty','reset') or job.ids==(IDS[0],)):
+                return dict(status=m.JOB_NO_RECORDS,records=[],tests={t:m.NOT_RUN for t in job.ids})
+            if variant=='cut_retry' and job.ids in ((IDS[1],),(IDS[2],)):
+                records=[dict(kind='start',id=job.ids[0])]
+                return dict(m.job_status(job.ids,records,True),records=records)
+            value=m.PASSED if variant=='reset' and job.ids==(IDS[1],) else m.TIMEOUT
+            records=sum((rows(t,value) for t in job.ids),[])
+            return dict(m.job_status(job.ids,records,False),records=records)
+        with patch.object(m,'run_job',run):
+            def execute():
+                x=obj(out); x.execute(IDS,1,m.SCOPE_OTHERS,'s1',1,dict.fromkeys(IDS,300)); return x
+            execute(); phase[0]=1; x=execute()
+            resumed=[ids for phase,ids in calls if phase==1]
+            if variant=='empty': assert resumed==[(IDS[0],),(IDS[1],)]
+            if variant=='already_stopped': assert resumed==[]
+            if variant=='reset': assert resumed==[(t,) for t in IDS]
+            if variant=='cut_retry': assert resumed==[(IDS[0],)]
+            if variant in ('empty','already_stopped'):
+                assert any(d['status']==m.JOB_STOPPED for d in x.details)
+                plan=dict(tests={},functions=[],skipped=[],mutations={1:dict(kind='mechanical',functions=[],tests=list(IDS))})
+                report=dict(tests={},not_executed_vs_others=[1],not_caught_by_anyone=[],partial=[],timeout=[],not_executed=[1],unfit_others=[])
+                assert '| '+m.JOB_STOPPED+' |' in m._measure_report(x,plan,report)
+            count=len(calls); y=execute()
+            assert len(calls)==count and y.window_count==0 and y.records==x.records and y.details==x.details
+        print(variant,'group history/repeat OK')
+
+```
+
+Итог ANSWER-13: штатный plank-run — **17 passed, 44.49 с**, код 0 (раннер 43.61 с). Карта регенерирована, git diff --check чист. ТБ1а-2 побайтно неизменён относительно HEAD. SHA-256 measure.py: `420a132b0f43e7a1c6291b1ccf5c517dcb8c6d0eb75ff72c384028c90a7070ce`. Полный набор не запускался; слияний и публикаций нет. PLAN ready.
