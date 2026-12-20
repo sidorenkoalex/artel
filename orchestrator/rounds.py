@@ -11,7 +11,7 @@
 from dataclasses import dataclass
 from decimal import Decimal
 
-from . import alerts, brief, config, spend, store
+from . import brief, config, spend, store
 from .advance_gates import spec_audit
 
 AUDIT_ACTION = "state -> spec_audit"
@@ -301,8 +301,9 @@ def raise_once(conn, task_id: str) -> bool:
         explanation = explain(task_id, steps, cutoff_id)
     except Exception:
         explanation = _UNAVAILABLE
-    alerts.raise_alert(conn, store.task_target(conn, task_id), ALERT_KIND,
-                       ALERT_SOURCE, text)
-    store.journal(conn, task_id, "fsm", ALERT_MARK_ACTION, text + "\n" + explanation)
+    if not store.record_rounds_alert(
+            conn, task_id, text, text + "\n" + explanation,
+            kind=ALERT_KIND, source=ALERT_SOURCE, action=ALERT_MARK_ACTION):
+        return False
     print(explanation)
     return True

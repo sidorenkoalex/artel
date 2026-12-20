@@ -353,3 +353,241 @@ class RoundsRaiseOnceTest(InitializedTmpRootTest):
                 elif index == 3:
                     assert "разбор недоступен" in tail.lower()
                 assert rounds.explanation_limit() == limit
+
+    def test_ac1_atomic_delivery_after_write_failure(self):
+        """Отказ каждой вставки не публикует половину пары и допускает повтор.
+
+        Группа: долгоживущий
+        Красен до реализации: commit сигнала оставляет 1/0 внутри отказа отметки.
+        Связка: raise_once — файловая SQLite — наблюдение в триггере —
+        посторонний commit — повторное открытие — доставка — ack/рост.
+        Ловит мутацию: отдельный commit первой записи виден читателю
+        внутри отказа второй даже при последующей компенсации; забытый
+        rollback оставляет половину на исходном соединении и публикует
+        её посторонним commit. Ложный успех даёт True или пояснение;
+        потеря повтора оставляет 0/0, дедуп по открытости/тексту даёт
+        дубль после ack/роста, старая сессия меняет session_id отметки.
+        """
+        import contextlib
+        import io
+        import os
+        import sqlite3
+        from unittest import mock
+        from orchestrator import alerts
+
+        # Полная конечная матрица: две точки отказа × рост × ack.
+        cases = [
+            ("alerts", False, False), ("alerts", False, True),
+            ("alerts", True, False), ("alerts", True, True),
+            ("steps", False, False), ("steps", False, True),
+            ("steps", True, False), ("steps", True, True),
+        ]
+        for index, (table, grow, acknowledge) in enumerate(cases):
+            with self.subTest(table=table, grow=grow, ack=acknowledge):
+                with contextlib.ExitStack() as stack:
+                    # Каждый вариант получает отдельный файл с готовой схемой.
+                    path = self.root / f"atomic-{index}.sqlite"
+                    conn = stack.enter_context(contextlib.closing(
+                        sqlite3.connect(path, timeout=1)))
+                    self.conn.backup(conn)
+                    conn.row_factory = sqlite3.Row
+                    task = "R0201"  # Одна задача в отдельном файле каждого варианта.
+                    current_session = "rounds-delivery-session"
+                    stack.enter_context(mock.patch.dict(
+                        os.environ, {"ARTEL_SESSION_ID": current_session}))
+                    store.insert_task(conn, task, "Повтор доставки", "spec_gate",
+                                      "task/r0201-delivery", "sled", 25.0)
+                    for _ in range(config.ROUNDS_ALERT_SPEC_AUDITS):
+                        store.journal(conn, task, "fsm", rounds.AUDIT_ACTION,
+                                      "сохранённый аудит", session_id="previous-session")
+                    prepared_task = dict(store.get_task(conn, task))
+                    prepared_steps = [dict(r) for r in store.task_steps(conn, task)]
+                    explanation = rounds.explain(
+                        task, prepared_steps, max(r["id"] for r in prepared_steps))
+                    mark_query = "SELECT * FROM steps WHERE task_id=? AND action=? ORDER BY id"
+                    mark_args = (task, "круги до кода: оповещение")
+                    observed = []
+
+                    def observe_failure():
+                        # Новое соединение на каждое чтение: старого снимка нет.
+                        with contextlib.closing(sqlite3.connect(path, timeout=1)) as reader:
+                            observed.append((
+                                reader.execute("SELECT COUNT(*) FROM alerts").fetchone()[0],
+                                len(reader.execute(mark_query, mark_args).fetchall())))
+                        return 0
+
+                    conn.create_function("observe_failure", 0, observe_failure)
+                    condition = (
+                        "NEW.source='rounds' AND NEW.message LIKE 'задача R0201:%'"
+                        if table == "alerts" else
+                        "NEW.task_id='R0201' AND NEW.action='круги до кода: оповещение'"
+                    )
+                    conn.execute(f"""CREATE TRIGGER fail_delivery BEFORE INSERT ON {table}
+                        WHEN {condition}
+                        BEGIN
+                            SELECT observe_failure();
+                            SELECT RAISE(ABORT, 'injected write failure');
+                        END""")
+                    conn.commit()
+                    output = io.StringIO()
+                    result = None
+                    with contextlib.redirect_stdout(output):
+                        try:
+                            result = rounds.raise_once(conn, task)
+                        except Exception:
+                            # AC допускает исключение любого класса либо отказ возвратом.
+                            pass
+                    assert result is not True, "отказ объявлен успешной доставкой"
+                    assert explanation not in output.getvalue(), "пояснение напечатано при отказе"
+                    assert observed, "триггер не наблюдал отказавшую вставку"
+                    assert all(pair == (0, 0) for pair in observed), observed
+                    # До close/rollback: непубликации недостаточно, остатка быть не должно.
+                    assert conn.execute("SELECT COUNT(*) FROM alerts").fetchone()[0] == 0
+                    assert conn.execute(mark_query, mark_args).fetchall() == []
+                    with contextlib.closing(sqlite3.connect(path, timeout=1)) as reader:
+                        assert reader.execute("SELECT COUNT(*) FROM alerts").fetchone()[0] == 0
+                        assert reader.execute(mark_query, mark_args).fetchall() == []
+
+                    # Штатная независимая запись сама делает commit; тест не откатывает.
+                    store.journal(conn, task, "operator", "контрольная запись",
+                                  "после отказа rounds")
+                    control = dict(store.task_steps(conn, task)[-1])
+                    with contextlib.closing(sqlite3.connect(path, timeout=1)) as reader:
+                        reader.row_factory = sqlite3.Row
+                        assert dict(reader.execute("SELECT * FROM steps WHERE id=?",
+                                                   (control["id"],)).fetchone()) == control
+                        assert reader.execute("SELECT COUNT(*) FROM alerts").fetchone()[0] == 0
+                        assert reader.execute(mark_query, mark_args).fetchall() == []
+
+                    conn.close()
+                    conn = stack.enter_context(contextlib.closing(
+                        sqlite3.connect(path, timeout=1)))
+                    conn.row_factory = sqlite3.Row
+                    assert conn.execute("SELECT COUNT(*) FROM alerts").fetchone()[0] == 0
+                    assert conn.execute(mark_query, mark_args).fetchall() == []
+                    assert dict(store.get_task(conn, task)) == prepared_task
+                    assert [dict(r) for r in store.task_steps(conn, task)] == prepared_steps + [control]
+                    conn.execute("DROP TRIGGER fail_delivery")
+                    conn.commit()
+                    if grow:
+                        store.journal(conn, task, "fsm", rounds.AUDIT_ACTION, "рост до повтора")
+                    snapshot = [dict(r) for r in store.task_steps(conn, task)]
+                    message = rounds.alert_text(task, rounds.count(snapshot, 0))
+                    expected = rounds.explain(task, snapshot, max(r["id"] for r in snapshot))
+                    output = io.StringIO()
+                    with contextlib.redirect_stdout(output):
+                        assert rounds.raise_once(conn, task) is True
+                    assert output.getvalue().count(expected) == 1
+                    delivered = [dict(r) for r in conn.execute("SELECT * FROM alerts ORDER BY id")]
+                    marks = [dict(r) for r in conn.execute(mark_query, mark_args)]
+                    assert len(delivered) == len(marks) == 1
+                    assert (delivered[0]["target"], delivered[0]["kind"],
+                            delivered[0]["source"], delivered[0]["message"]) == (
+                                "sled", "warning", "rounds", message)
+                    assert delivered[0]["ack_ts"] is None
+                    assert marks[0]["session_id"] == current_session
+                    assert marks[0]["detail"] == message + "\n" + expected
+
+                    conn.close()
+                    conn = stack.enter_context(contextlib.closing(
+                        sqlite3.connect(path, timeout=1)))
+                    conn.row_factory = sqlite3.Row
+                    assert [dict(r) for r in conn.execute("SELECT * FROM alerts ORDER BY id")] == delivered
+                    assert [dict(r) for r in conn.execute(mark_query, mark_args)] == marks
+                    if acknowledge:
+                        assert alerts.ack(conn, delivered[0]["id"], "operator", "увидел") is None
+                        acknowledged = dict(store.get_alert(conn, delivered[0]["id"]))
+                        assert acknowledged["ack_ts"] is not None
+                        for key, value in delivered[0].items():
+                            if key not in ("ack_ts", "ack_by", "ack_resolution"):
+                                assert acknowledged[key] == value
+                        delivered = [acknowledged]
+                    if grow:
+                        store.journal(conn, task, "fsm", rounds.AUDIT_ACTION, "рост после доставки")
+                    for repeat in (1, 2):
+                        with self.subTest(repeat=repeat):
+                            output = io.StringIO()
+                            with contextlib.redirect_stdout(output):
+                                assert rounds.raise_once(conn, task) is False
+                            assert output.getvalue() == ""
+                            # Все сигналы, включая ack; сравнение полных строк запрещает замену.
+                            assert [dict(r) for r in conn.execute("SELECT * FROM alerts ORDER BY id")] == delivered
+                            assert [dict(r) for r in conn.execute(mark_query, mark_args)] == marks
+
+    def test_ac2_restore_mark_for_open_identical_alert(self):
+        """Открытый сигнал восстанавливает отметку только при точном ключе.
+
+        Группа: долгоживущий
+        Связка: подготовленный сигнал — raise_once — файловая SQLite —
+        повторное открытие — две сверки без изменения сохранённых строк.
+        Ловит мутацию: безусловная вставка дублирует идентичный сигнал,
+        ранний выход оставляет его без отметки. Пропуск любого из четырёх
+        полей ключа подавляет новый rounds рядом с посторонним сигналом;
+        замена прежнего сигнала меняет его id или содержимое.
+        """
+        import contextlib
+        import io
+        import sqlite3
+
+        # Контроль и ровно одно отличающееся поле ключа в каждом варианте.
+        for variant in ("identical", "target", "kind", "source", "message"):
+            with self.subTest(variant=variant):
+                with contextlib.ExitStack() as stack:
+                    path = self.root / f"restore-{variant}.sqlite"
+                    conn = stack.enter_context(contextlib.closing(
+                        sqlite3.connect(path, timeout=1)))
+                    self.conn.backup(conn)
+                    conn.row_factory = sqlite3.Row
+                    task = "R0301"  # Фиксированная задача; R0302 — иной текст того же проекта.
+                    store.insert_task(conn, task, "Восстановление", "spec_gate",
+                                      "task/r0301-restore", "sled", 25.0)
+                    for _ in range(config.ROUNDS_ALERT_SPEC_AUDITS):
+                        store.journal(conn, task, "fsm", rounds.AUDIT_ACTION, "")
+                    snapshot = [dict(r) for r in store.task_steps(conn, task)]
+                    counts = rounds.count(snapshot, 0)
+                    message = rounds.alert_text(task, counts)
+                    expected = rounds.explain(task, snapshot, max(r["id"] for r in snapshot))
+                    key = dict(target="sled", kind="warning", source="rounds", message=message)
+                    alternatives = dict(target="other-project", kind="incident", source="doctor",
+                                        message=rounds.alert_text("R0302", counts))
+                    if variant != "identical":
+                        key[variant] = alternatives[variant]
+                    store.insert_alert(conn, **key)
+                    prior = [dict(r) for r in conn.execute("SELECT * FROM alerts ORDER BY id")]
+                    assert len(prior) == 1
+                    assert prior[0]["ack_ts"] is None
+                    mark_query = "SELECT * FROM steps WHERE task_id=? AND action=? ORDER BY id"
+                    mark_args = (task, "круги до кода: оповещение")
+                    assert conn.execute(mark_query, mark_args).fetchall() == []
+                    output = io.StringIO()
+                    with contextlib.redirect_stdout(output):
+                        assert rounds.raise_once(conn, task) is True
+                    assert output.getvalue().count(expected) == 1
+                    delivered = [dict(r) for r in conn.execute("SELECT * FROM alerts ORDER BY id")]
+                    marks = [dict(r) for r in conn.execute(mark_query, mark_args)]
+                    assert len(marks) == 1
+                    assert marks[0]["detail"] == message + "\n" + expected
+                    assert prior[0] in delivered
+                    if variant == "identical":
+                        assert delivered == prior
+                    else:
+                        assert len(delivered) == 2
+                        new = [r for r in delivered if r["id"] != prior[0]["id"]]
+                        assert len(new) == 1
+                        assert (new[0]["target"], new[0]["kind"], new[0]["source"], new[0]["message"]) == (
+                            "sled", "warning", "rounds", message)
+                        assert new[0]["ack_ts"] is None
+                    conn.close()
+                    conn = stack.enter_context(contextlib.closing(
+                        sqlite3.connect(path, timeout=1)))
+                    conn.row_factory = sqlite3.Row
+                    assert [dict(r) for r in conn.execute("SELECT * FROM alerts ORDER BY id")] == delivered
+                    assert [dict(r) for r in conn.execute(mark_query, mark_args)] == marks
+                    for repeat in (1, 2):
+                        with self.subTest(repeat=repeat):
+                            output = io.StringIO()
+                            with contextlib.redirect_stdout(output):
+                                assert rounds.raise_once(conn, task) is False
+                            assert output.getvalue() == ""
+                            assert [dict(r) for r in conn.execute("SELECT * FROM alerts ORDER BY id")] == delivered
+                            assert [dict(r) for r in conn.execute(mark_query, mark_args)] == marks

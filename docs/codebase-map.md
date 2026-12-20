@@ -1,5 +1,5 @@
 ---
-built_at_sha: 3f16afb6cdb3c19ecdf1ed0f6a8518c1b530a697
+built_at_sha: 1beb458dc3a5344177daceed0d49a1ead3b8c738
 ---
 
 # Codebase-map пульта
@@ -397,7 +397,7 @@ built_at_sha: 3f16afb6cdb3c19ecdf1ed0f6a8518c1b530a697
 
 **Импортирует:** `orchestrator/config.py`, `orchestrator/failure_classification.py`, `orchestrator/store.py`
 
-**Импортируется:** `orchestrator/acceptance.py`, `orchestrator/amend.py`, `orchestrator/auto.py`, `orchestrator/brief.py`, `orchestrator/budget.py`, `orchestrator/canary.py`, `orchestrator/catalog.py`, `orchestrator/checkpoint.py`, `orchestrator/doctor/__init__.py`, `orchestrator/failure_classification.py`, `orchestrator/fsm_merge_gate.py`, `orchestrator/fsm_postmerge.py`, `orchestrator/gitcmd.py`, `orchestrator/github_adapter.py`, `orchestrator/merge_ci.py`, `orchestrator/models.py`, `orchestrator/pool_seal.py`, `orchestrator/pull.py`, `orchestrator/reference_cache.py`, `orchestrator/report.py`, `orchestrator/rounds.py`, `orchestrator/runner.py`, `orchestrator/snapshot.py`, `orchestrator/spend.py`, `orchestrator/store.py`, `tests/test_01m3vfyp4rxby0bg8d3a0b18hd_pult_commit.py`, `tests/test_01m484rnv3qbdy3b0m16j916zp_wave_breaker_projects.py`, `tests/test_01m4araxf7vss5xz8c99bx8de2_doctor_duration.py`, `tests/test_01m4g8kpp8dvnbcpgcapsvmakz_main_copy_watch.py`, `tests/test_01m4k2767fxkz8ew7ame81sz9n_suite_near_limit.py`, `tests/test_01m4m67sgneymn9f1c7xvx24xe_merge_closing.py`, `tests/test_01m4s24963r9h18an2xdp6r15b_cache.py`, `tests/test_01m4s24ebvb72b8wyj3jy96y0e_brief_reference.py`, `tests/test_01m4s24ebvb72b8wyj3jy96y0e_merge_reference.py`, `tests/test_01m4tvbt9zcrqdy669qv3s95ma_reference.py`, `tests/test_01m5634e094qf7jx8hd3ksg4kn_external_brief.py`, `tests/test_01m57pm7nbfx34319tr0f9cb4f_mutex_readers_all_rows.py`, `tests/test_01m59dp2gv3san54m562cqy42r_rounds.py`, `tests/test_01m5knxgembac1qrnhy3kc14jr_pool_leak_signs.py`, `tests/test_01m5m6yqr587qnpctg3t93tz9j_core_reference_limit.py`, `tests/test_01m5scgsqn0at0b07h7m9803ra_watch_layer.py`, `tests/test_01m5tbcy7wtn121s136xp2c6sr_auto_stop.py`, `tests/test_01m5xz9z68v75vxf5z66c708t4_awaiting_holds.py`, `tests/test_01m6f3dkm3kb2jymd0j50yrbpe_verify_flow.py`, `tests/test_01m6y44zpxpqcnydxqg6fmzpk5_suite_cost.py`, `tests/test_01m8mjwnehmjxq8gk74qwf2ndb_unsynced_kill.py`, `tests/test_01m8mv67b65x1zhrekvdyg3wv1_map_growth_check.py`, `tests/test_alert_ack_bulk_parsing.py`, `tests/test_alerts_wave_breaker.py`, `tests/test_auto_cycle.py`, `tests/test_catalog_wave_breaker_status.py`, `tests/test_coldstart.py`, `tests/test_diff_not_collected_alerts.py`, `tests/test_doctor.py`, `tests/test_doctor_canary_pool.py`, `tests/test_doctor_core_reference_volume.py`, `tests/test_doctor_suite_cost.py`, `tests/test_doctor_wave_breaker.py`, `tests/test_fsm_map_regen.py`, `tests/test_gitcmd_push_point.py`, `tests/test_main_copy_watch.py`, `tests/test_merge_ci.py`, `tests/test_merge_reference_step.py`, `tests/test_prune.py`, `tests/test_reference_command.py`, `tests/test_runner_wave_breaker.py`, `tests/test_stall_alerts.py`, `tests/test_suite_duration.py`, `tests/test_token_rate_divergence.py`
+**Импортируется:** `orchestrator/acceptance.py`, `orchestrator/amend.py`, `orchestrator/auto.py`, `orchestrator/brief.py`, `orchestrator/budget.py`, `orchestrator/canary.py`, `orchestrator/catalog.py`, `orchestrator/checkpoint.py`, `orchestrator/doctor/__init__.py`, `orchestrator/failure_classification.py`, `orchestrator/fsm_merge_gate.py`, `orchestrator/fsm_postmerge.py`, `orchestrator/gitcmd.py`, `orchestrator/github_adapter.py`, `orchestrator/merge_ci.py`, `orchestrator/models.py`, `orchestrator/pool_seal.py`, `orchestrator/pull.py`, `orchestrator/reference_cache.py`, `orchestrator/report.py`, `orchestrator/runner.py`, `orchestrator/snapshot.py`, `orchestrator/spend.py`, `orchestrator/store.py`, `tests/test_01m3vfyp4rxby0bg8d3a0b18hd_pult_commit.py`, `tests/test_01m484rnv3qbdy3b0m16j916zp_wave_breaker_projects.py`, `tests/test_01m4araxf7vss5xz8c99bx8de2_doctor_duration.py`, `tests/test_01m4g8kpp8dvnbcpgcapsvmakz_main_copy_watch.py`, `tests/test_01m4k2767fxkz8ew7ame81sz9n_suite_near_limit.py`, `tests/test_01m4m67sgneymn9f1c7xvx24xe_merge_closing.py`, `tests/test_01m4s24963r9h18an2xdp6r15b_cache.py`, `tests/test_01m4s24ebvb72b8wyj3jy96y0e_brief_reference.py`, `tests/test_01m4s24ebvb72b8wyj3jy96y0e_merge_reference.py`, `tests/test_01m4tvbt9zcrqdy669qv3s95ma_reference.py`, `tests/test_01m5634e094qf7jx8hd3ksg4kn_external_brief.py`, `tests/test_01m57pm7nbfx34319tr0f9cb4f_mutex_readers_all_rows.py`, `tests/test_01m59dp2gv3san54m562cqy42r_rounds.py`, `tests/test_01m5knxgembac1qrnhy3kc14jr_pool_leak_signs.py`, `tests/test_01m5m6yqr587qnpctg3t93tz9j_core_reference_limit.py`, `tests/test_01m5scgsqn0at0b07h7m9803ra_watch_layer.py`, `tests/test_01m5tbcy7wtn121s136xp2c6sr_auto_stop.py`, `tests/test_01m5xz9z68v75vxf5z66c708t4_awaiting_holds.py`, `tests/test_01m6f3dkm3kb2jymd0j50yrbpe_verify_flow.py`, `tests/test_01m6y44zpxpqcnydxqg6fmzpk5_suite_cost.py`, `tests/test_01m8mjwnehmjxq8gk74qwf2ndb_unsynced_kill.py`, `tests/test_01m8mv67b65x1zhrekvdyg3wv1_map_growth_check.py`, `tests/test_alert_ack_bulk_parsing.py`, `tests/test_alerts_wave_breaker.py`, `tests/test_auto_cycle.py`, `tests/test_catalog_wave_breaker_status.py`, `tests/test_coldstart.py`, `tests/test_diff_not_collected_alerts.py`, `tests/test_doctor.py`, `tests/test_doctor_canary_pool.py`, `tests/test_doctor_core_reference_volume.py`, `tests/test_doctor_suite_cost.py`, `tests/test_doctor_wave_breaker.py`, `tests/test_fsm_map_regen.py`, `tests/test_gitcmd_push_point.py`, `tests/test_main_copy_watch.py`, `tests/test_merge_ci.py`, `tests/test_merge_reference_step.py`, `tests/test_prune.py`, `tests/test_reference_command.py`, `tests/test_rounds.py`, `tests/test_runner_wave_breaker.py`, `tests/test_stall_alerts.py`, `tests/test_suite_duration.py`, `tests/test_token_rate_divergence.py`
 
 ## orchestrator/amend.py
 
@@ -2553,7 +2553,7 @@ built_at_sha: 3f16afb6cdb3c19ecdf1ed0f6a8518c1b530a697
 - `over_threshold`
 - `raise_once`
 
-**Импортирует:** `orchestrator/advance_gates/spec_audit.py`, `orchestrator/alerts.py`, `orchestrator/brief.py`, `orchestrator/config.py`, `orchestrator/idgen.py`, `orchestrator/report.py`, `orchestrator/retro.py`, `orchestrator/spend.py`, `orchestrator/store.py`
+**Импортирует:** `orchestrator/advance_gates/spec_audit.py`, `orchestrator/brief.py`, `orchestrator/config.py`, `orchestrator/idgen.py`, `orchestrator/report.py`, `orchestrator/retro.py`, `orchestrator/spend.py`, `orchestrator/store.py`
 
 **Импортируется:** `orchestrator/auto.py`, `orchestrator/report.py`, `tests/test_auto.py`, `tests/test_rounds.py`
 
@@ -2815,6 +2815,7 @@ built_at_sha: 3f16afb6cdb3c19ecdf1ed0f6a8518c1b530a697
 - `record_fixation`
 - `record_model_tariff`
 - `record_observed_run`
+- `record_rounds_alert`
 - `refusal_history`
 - `register_observation`
 - `release_lease`
@@ -17821,7 +17822,7 @@ built_at_sha: 3f16afb6cdb3c19ecdf1ed0f6a8518c1b530a697
 
 **Публичные функции:** (нет)
 
-**Импортирует:** `orchestrator/config.py`, `orchestrator/report.py`, `orchestrator/rounds.py`, `orchestrator/store.py`, `tests/sandbox.py`
+**Импортирует:** `orchestrator/alerts.py`, `orchestrator/config.py`, `orchestrator/report.py`, `orchestrator/rounds.py`, `orchestrator/store.py`, `tests/sandbox.py`
 
 **Импортируется:** —
 

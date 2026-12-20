@@ -2083,6 +2083,30 @@ def insert_alert(conn, target: str | None, kind: str, source: str,
     conn.commit()
 
 
+def record_rounds_alert(conn, task_id: str, message: str, detail: str, *,
+                        kind: str, source: str, action: str) -> bool:
+    """Фиксирует сигнал rounds и отметку доставки вместе; ошибка откатывает пару."""
+    begin_immediate(conn)
+    try:
+        # Предварительное чтение rounds могло устареть до захвата записи.
+        if conn.execute("SELECT 1 FROM steps WHERE task_id=? AND action=? LIMIT 1",
+                        (task_id, action)).fetchone() is not None:
+            conn.commit()
+            return False
+        target = task_target(conn, task_id)
+        if not open_alert_exists(conn, target, kind, source, message):
+            # insert_alert фиксирует сразу; здесь commit принадлежит журналу.
+            conn.execute(
+                "INSERT INTO alerts (target, kind, source, message, ts) "
+                "VALUES (?,?,?,?,?)",
+                (target, kind, source, message, now()))
+        journal(conn, task_id, "fsm", action, detail, target=target)
+    except BaseException:
+        conn.rollback()
+        raise
+    return True
+
+
 def open_alerts(conn, kind: str | None = None) -> list:
     """Неподтверждённые алерты, свежие сверху; kind — фильтр по типу."""
     if kind is None:
