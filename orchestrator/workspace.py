@@ -491,18 +491,128 @@ def _inherited_excludes(wt_path: Path, exclude: Path) -> str:
     return text if text.endswith("\n") or not text else text + "\n"
 
 
+class _CopyReadError(Exception):
+    """Не удалось подтвердить один из фактов снимка."""
+
+
+def _copy_git(directory: Path, label: str, *args: str) -> str:
+    result = gitcmd.in_repo(directory, *args)
+    if result is None or result.returncode != 0:
+        raise _CopyReadError(f"{label}: {_failure(result)}")
+    return result.stdout.strip()
+
+
+def _copy_git_path(directory: Path, option: str, label: str) -> Path:
+    value = _copy_git(directory, label, "rev-parse", "--path-format=absolute", option)
+    candidate = Path(value)
+    if not value or not candidate.is_absolute() or "\n" in value:
+        raise _CopyReadError(f"{label}: неполный или неразбираемый путь Git")
+    return candidate.resolve(strict=True)
+
+
+def classify_copy(task_id: str, branch: str,
+                  target: str | None = None) -> dict[str, str]:
+    """Один снимок принадлежности и ветки, без исправления рабочей копии.
+
+    Родительские псевдонимы разрешены; ссылка вместо конечного объекта —
+    подмена. Отказ чтения завершает снимок, повторного решения здесь нет.
+    """
+    target = target or task_target(task_id)
+    candidate = path(task_id, target)
+    clone = repo(target)
+    try:
+        try:
+            candidate.lstat()
+            present = True
+        except FileNotFoundError:
+            present = False
+        if candidate.is_symlink():
+            raise _CopyReadError("принадлежность копии не подтверждена: конечный объект — символическая ссылка")
+        # Первый запуск возможен ещё до создания самого клона.
+        if not present and not clone.exists():
+            return {"kind": "absent", "reason": ""}
+        listing = _copy_git(clone, "чтение регистрации", "worktree", "list", "--porcelain")
+        resolved = candidate.resolve()
+        records = [block.splitlines() for block in listing.split("\n\n") if block]
+        matching = [lines for lines in records
+                    if lines[0].startswith("worktree ")
+                    and Path(lines[0][9:]).resolve() == resolved]
+        if not matching:
+            if not present:
+                return {"kind": "absent", "reason": ""}
+            raise _CopyReadError("принадлежность копии не подтверждена: нет действительной регистрации в ожидаемом клоне")
+        if len(matching) != 1 or not present or not candidate.is_dir():
+            raise _CopyReadError("регистрация копии не подтверждена существующим каталогом")
+        record = matching[0]
+        if (not any(line.startswith("HEAD ") and len(line.split()) == 2 for line in record)
+                or any(line.startswith("prunable") for line in record)):
+            raise _CopyReadError("регистрация копии неполна или повреждена")
+        root = _copy_git_path(candidate, "--show-toplevel", "чтение собственного корня")
+        if root != resolved:
+            raise _CopyReadError("собственный корень копии не совпадает с ожидаемым путём")
+        clone_root = _copy_git_path(clone, "--show-toplevel", "чтение собственного корня клона")
+        if clone_root != clone.resolve(strict=True):
+            raise _CopyReadError("собственный корень ожидаемого клона не совпадает с ожидаемым путём")
+        common = _copy_git_path(candidate, "--git-common-dir", "чтение общего Git-каталога копии")
+        expected_common = _copy_git_path(clone, "--git-common-dir", "чтение общего Git-каталога клона")
+        if common != expected_common:
+            raise _CopyReadError("общий Git-каталог копии не принадлежит ожидаемому клону")
+        admin = _copy_git_path(candidate, "--absolute-git-dir", "чтение регистрации Git-каталога")
+        if admin.parent != (common / "worktrees").resolve():
+            raise _CopyReadError("Git-каталог копии не является регистрацией ожидаемого клона")
+        backlink = (admin / "gitdir").read_text(encoding="utf-8").strip()
+        # Git хранит относительную обратную связь от административного каталога.
+        if not backlink or (admin / backlink).resolve(strict=True) != (resolved / ".git").resolve(strict=True):
+            raise _CopyReadError("обратная связь регистрации указывает на другую копию")
+        actual_ref = _copy_git(candidate, "чтение HEAD (нужна ветка, не detached HEAD)",
+                               "symbolic-ref", "-q", "HEAD")
+        if (not actual_ref.startswith("refs/heads/") or "\n" in actual_ref
+                or "branch " + actual_ref not in record):
+            raise _CopyReadError("HEAD не подтверждён полной ссылкой ветки в регистрации")
+        return {"kind": "own" if actual_ref == "refs/heads/" + branch else "other",
+                "reason": ""}
+    except (_CopyReadError, OSError, UnicodeError, ValueError, RuntimeError) as exc:
+        return {"kind": "untrusted", "reason": str(exc) or "ошибка чтения принадлежности копии"}
+
+
 def on_task_branch(task_id: str, branch: str,
                    target: str | None = None) -> bool | None:
-    """True/False — рабочая копия существует и стоит/не стоит на ветке
-    задачи; `None` — ещё не заведена (сверять не с чем, AC-8 T045)."""
-    target = target or task_target(task_id)
-    wt_path = path(task_id, target)
-    if not _registered(repo(target), wt_path):
-        return None
-    res = gitcmd.in_repo(wt_path, "rev-parse", "--abbrev-ref", "HEAD")
-    if res is None or res.returncode != 0:
-        return None
-    return res.stdout.strip() == branch
+    """None — копия ещё не заведена; True — подтверждена на точной ветке.
+    Иная ветка и недостоверность существующей копии дают False."""
+    kind = classify_copy(task_id, branch, target)["kind"]
+    return None if kind == "absent" else kind == "own"
+
+
+_ordinary_on_task_branch = on_task_branch
+
+
+def acceptance_copy_snapshot(task_id: str, branch: str) -> dict[str, str]:
+    """Строгий снимок с сохранением подмен обычного публичного контракта.
+
+    Подставленный bool/None уже является решением вызывающего окружения:
+    повторное чтение Git обошло бы эту границу. Настоящий путь получает
+    класс и причину одним вызовом того же классификатора, что обычный API.
+    """
+    if on_task_branch is _ordinary_on_task_branch:
+        return classify_copy(task_id, branch)
+    ordinary = on_task_branch(task_id, branch)
+    return {"kind": "absent" if ordinary is None else "own" if ordinary else "other",
+            "reason": ""}
+
+
+def acceptance_copy_decision(first_kind: str, second_kind: str | None,
+                             reason: str) -> dict[str, str]:
+    """Чистое правило приёмки по готовым снимкам до и после подтяжки."""
+    current = first_kind if second_kind is None else second_kind
+    if current == "untrusted":
+        return {"action": "refuse", "reason": reason}
+    if second_kind is None:
+        return {"action": "pull", "reason": ""}
+    if first_kind == "own" and second_kind == "absent":
+        return {"action": "refuse", "reason": "утрачена подтверждённая своя рабочая копия"}
+    if first_kind == "own" and second_kind == "other":
+        return {"action": "refuse", "reason": "утрачена подтверждённая ветка задачи"}
+    return {"action": "suite" if second_kind == "own" else "skip", "reason": ""}
 
 
 def remove(task_id: str, target: str | None = None) -> str:

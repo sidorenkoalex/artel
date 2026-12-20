@@ -298,6 +298,226 @@ class OnTaskBranchTest(RealGitWorkspaceTest):
         self.assertFalse(workspace.on_task_branch(self.TASK, self.branch))
 
 
+    def test_ac2_parent_alias_preserves_ownership(self):
+        """Родительский псевдоним ведёт к той же действительной копии.
+
+        Группа: долгоживущий
+        Ловит мутацию: буквальная регистрация пути отвергает псевдоним,
+        хотя прямое имя той же копии по-прежнему принимается.
+        """
+        path, error = workspace.ensure(self.TASK, self.branch)
+        self.assertFalse(error)
+        alias = self.root / "parent-alias"  # симлинк только в предках.
+        alias.symlink_to(path.parent, target_is_directory=True)
+        for candidate in (path, alias / path.name):
+            with self.subTest(candidate=candidate):
+                with mock.patch.object(workspace, "path", return_value=candidate):
+                    self.assertIs(workspace.on_task_branch(self.TASK, self.branch), True)
+
+    def test_ac1_registration_and_object_preservation(self):
+        """Настоящий Git не подтверждает подложный конечный объект.
+
+        Группа: долгоживущий
+        Ловит мутацию: отсутствие регистрации считается первым запуском,
+        либо одна регистрация разрешает подменённый/исчезнувший объект.
+        Проверяются сохранность данных, ссылки и соседней копии.
+        """
+        self.assertTrue(hasattr(workspace, "classify_copy"), "классификатора ещё нет")
+        from tests.sandbox import stand_git
+        path = self.wt_path()
+        neighbor = self.root / "neighbor"
+        stand_git(self.root, "worktree", "add", "-q", "-b", "neighbor", str(neighbor))
+        (neighbor / "keep").write_text("сосед")
+        neighbor_git = (neighbor / ".git").read_bytes()
+        refs = stand_git(self.root, "show-ref")
+        for case in ("directory", "independent", "unregistered", "missing",
+                     "nested", "link", "dangling"):
+            with self.subTest(case=case):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                saved_admin = None
+                if case == "directory":
+                    path.mkdir()
+                elif case == "independent":
+                    path.mkdir()
+                    stand_git(path, "init", "-q", "-b", self.branch)
+                elif case in ("unregistered", "missing"):
+                    stand_git(self.root, "worktree", "add", "-q", "-b", self.branch, str(path))
+                    admin = Path((path / ".git").read_text().strip().split(": ", 1)[1])
+                    if case == "unregistered":
+                        saved_admin = self.root / "saved-admin"
+                        admin.rename(saved_admin)
+                    else:
+                        shutil.rmtree(path)
+                elif case == "nested":
+                    # Ожидаемый путь находится внутри настоящей соседней копии.
+                    path = neighbor / "inner"
+                    path.mkdir()
+                else:
+                    destination = neighbor if case == "link" else self.root / "nonexistent"
+                    path.symlink_to(destination, target_is_directory=True)
+                if path.is_dir() and not path.is_symlink():
+                    (path / "keep").write_text("контроль")
+                before = {str(f.relative_to(path)): f.read_bytes()
+                          for f in path.rglob("*") if f.is_file()} if path.is_dir() else {}
+                link = path.readlink() if path.is_symlink() else None
+                with mock.patch.object(workspace, "path", return_value=path):
+                    self.assertIs(workspace.on_task_branch(self.TASK, self.branch), False)
+                    result = workspace.classify_copy(self.TASK, self.branch, config.DEFAULT_TARGET)
+                self.assertEqual(result["kind"], "untrusted")
+                self.assertTrue(result["reason"].strip())
+                self.assertEqual((neighbor / "keep").read_text(), "сосед")
+                self.assertEqual((neighbor / ".git").read_bytes(), neighbor_git)
+                if link is not None:
+                    self.assertTrue(path.is_symlink())
+                    self.assertEqual(path.readlink(), link)
+                    path.unlink()
+                    if case == "dangling":
+                        self.assertFalse(destination.exists())
+                elif path.exists():
+                    self.assertEqual(before, {str(f.relative_to(path)): f.read_bytes()
+                                             for f in path.rglob("*") if f.is_file()})
+                    shutil.rmtree(path)
+                if saved_admin is not None:
+                    saved_admin.rename(admin)
+                stand_git(self.root, "worktree", "prune", "--expire", "now")
+                if case in ("unregistered", "missing"):
+                    stand_git(self.root, "branch", "-D", self.branch)
+                path = self.wt_path()
+                self.assertEqual(stand_git(self.root, "show-ref"), refs)
+        path, error = workspace.ensure(self.TASK, self.branch)
+        self.assertFalse(error)
+        self.assertIs(workspace.on_task_branch(self.TASK, self.branch), True)
+        self.assertEqual(workspace.classify_copy(self.TASK, self.branch, config.DEFAULT_TARGET),
+                         {"kind": "own", "reason": ""})
+
+    def test_ac1_membership_and_exact_branch(self):
+        """Связи Git и полное имя ветки отличают свою копию от подмены.
+
+        Группа: долгоживущий
+        Ловит мутацию: принимается чужой общий каталог, неверный корень,
+        разорванная обратная регистрация, detached HEAD или префикс ветки.
+        """
+        self.assertTrue(hasattr(workspace, "classify_copy"), "классификатора ещё нет")
+        from tests.sandbox import stand_git
+        path, error = workspace.ensure(self.TASK, self.branch)
+        self.assertFalse(error)
+        neighbor = self.root / "neighbor"
+        stand_git(self.root, "worktree", "add", "-q", "-b", "neighbor", str(neighbor))
+        (neighbor / "keep").write_text("сосед")
+        original = (path / ".git").read_bytes()
+        admin = Path(original.decode().strip().split(": ", 1)[1])
+        reverse = (admin / "gitdir").read_bytes()
+        other = self.root / "independent"
+        other.mkdir()
+        stand_git(other, "init", "-q", "-b", self.branch)
+        stand_git(other, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                  "commit", "--allow-empty", "-qm", "stand")
+        for case in ("common", "root", "reverse", "detached", "detached-head",
+                     "tag", "prefix", "reverse-prefix"):
+            with self.subTest(case=case):
+                expected = self.branch
+                kind, ordinary = "untrusted", False
+                if case == "common":
+                    (path / ".git").write_text("gitdir: " + str(other / ".git") + "\n")
+                elif case == "root":
+                    stand_git(path, "config", "core.worktree", str(neighbor))
+                elif case == "reverse":
+                    # Соседняя административная запись: ветка точная, обратная связь чужая.
+                    neighbor_admin = Path((neighbor / ".git").read_text().strip().split(": ", 1)[1])
+                    neighbor_head = (neighbor_admin / "HEAD").read_bytes()
+                    (neighbor_admin / "HEAD").write_text("ref: refs/heads/" + self.branch + "\n")
+                    (path / ".git").write_bytes((neighbor / ".git").read_bytes())
+                elif case.startswith("detached"):
+                    stand_git(path, "checkout", "-q", "--detach")
+                    if case == "detached-head":
+                        expected = "HEAD"  # псевдоимя detached не ветка.
+                elif case == "tag":
+                    stand_git(path, "tag", self.branch)
+                    kind, ordinary = "own", True
+                elif case == "prefix":
+                    stand_git(path, "checkout", "-q", "-b", "task/audit-extra")
+                    expected, kind = "task/audit", "other"
+                else:
+                    stand_git(path, "checkout", "-q", "-b", "task/audit")
+                    expected, kind = "task/audit-extra", "other"
+                before = {str(f.relative_to(self.root)): f.read_bytes()
+                          for f in self.root.rglob("*") if f.is_file() and not f.is_symlink()}
+                self.assertIs(workspace.on_task_branch(self.TASK, expected), ordinary)
+                result = workspace.classify_copy(self.TASK, expected, config.DEFAULT_TARGET)
+                self.assertEqual(result["kind"], kind)
+                self.assertEqual(bool(result["reason"].strip()), kind == "untrusted")
+                self.assertEqual(before, {str(f.relative_to(self.root)): f.read_bytes()
+                                         for f in self.root.rglob("*")
+                                         if f.is_file() and not f.is_symlink()})
+                (path / ".git").write_bytes(original)
+                (admin / "gitdir").write_bytes(reverse)
+                if case == "root":
+                    stand_git(self.root, "config", "--unset", "core.worktree")
+                if case == "reverse":
+                    (neighbor_admin / "HEAD").write_bytes(neighbor_head)
+                stand_git(path, "checkout", "-q", self.branch)
+                self.assertEqual(workspace.classify_copy(self.TASK, self.branch, config.DEFAULT_TARGET),
+                                 {"kind": "own", "reason": ""})
+
+    def test_ac1_read_failures_and_strict_kinds(self):
+        """Ошибка чтения остаётся недостоверностью до следующего запроса.
+
+        Группа: долгоживущий
+        Ловит мутацию: ошибка Git переименована в отсутствие либо скрыта
+        повторным чтением; неполный ответ принят как достоверный.
+        """
+        self.assertTrue(hasattr(workspace, "classify_copy"), "классификатора ещё нет")
+        from tests.sandbox import strip_dash_c
+        for expected in ("absent", "own", "other"):
+            if expected == "own":
+                path, error = workspace.ensure(self.TASK, self.branch)
+                self.assertFalse(error)
+            elif expected == "other":
+                self.git("checkout", "-q", "-b", "different", cwd=path)
+            self.assertEqual(workspace.classify_copy(self.TASK, self.branch, config.DEFAULT_TARGET),
+                             {"kind": expected, "reason": ""})
+        self.git("checkout", "-q", self.branch, cwd=path)
+        original_run = subprocess.run
+        for stage, mode in (("registration", "error"), ("registration", "empty"),
+                            ("root", "error"), ("common", "error"), ("head", "error"),
+                            ("registration", "malformed"), ("root", "malformed"),
+                            ("registration", "once")):
+            for interface in (workspace.on_task_branch, workspace.classify_copy):
+                with self.subTest(stage=stage, mode=mode, interface=interface.__name__):
+                    used = []
+                    def read(argv, *args, **kwargs):
+                        command = strip_dash_c(argv[1:])
+                        matches = ((stage == "registration" and command[:2] == ("worktree", "list"))
+                                   or (stage == "root" and command[:1] == ("rev-parse",)
+                                       and "--show-toplevel" in command)
+                                   or (stage == "common" and command[:1] == ("rev-parse",)
+                                       and "--git-common-dir" in command)
+                                   or (stage == "head" and (command[:1] == ("symbolic-ref",)
+                                       or "--abbrev-ref" in command)))
+                        if matches and (mode != "once" or not used):
+                            used.append(True)
+                            if mode in ("error", "once"):
+                                return subprocess.CompletedProcess(argv, 128, "", "контрольная ошибка чтения")
+                            return subprocess.CompletedProcess(argv, 0,
+                                                               "???\n" if mode == "malformed" else "", "")
+                        return original_run(argv, *args, **kwargs)
+                    before = {str(f.relative_to(self.root)): f.read_bytes()
+                              for f in self.root.rglob("*") if f.is_file() and not f.is_symlink()}
+                    with mock.patch.object(subprocess, "run", read):
+                        result = interface(self.TASK, self.branch, config.DEFAULT_TARGET)
+                    self.assertEqual(before, {str(f.relative_to(self.root)): f.read_bytes()
+                                              for f in self.root.rglob("*")
+                                              if f.is_file() and not f.is_symlink()})
+                    self.assertTrue(used, "ошибка не попала в обязательное чтение")
+                    if interface is workspace.on_task_branch:
+                        self.assertIs(result, False)
+                    else:
+                        self.assertEqual(result["kind"], "untrusted")
+                        self.assertTrue(result["reason"].strip())
+                    self.assertEqual(workspace.classify_copy(self.TASK, self.branch, config.DEFAULT_TARGET),
+                                     {"kind": "own", "reason": ""})
+
+
 class RemoveTest(RealGitWorkspaceTest):
 
     def test_removes_a_registered_worktree(self):

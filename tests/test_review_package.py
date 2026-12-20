@@ -1145,8 +1145,14 @@ class CmdRunReviewPackageTest(unittest.TestCase):
         автокоммитом PLAN.md из каталога документов — и тест покраснеет."""
         # Рабочая копия задачи в области проекта (ADR-0021 п.1, этап 2):
         # `workspace.ensure` подменена, каталог чекпоинту заводим сами.
-        workspace.path(self.TASK).mkdir(parents=True)
-        _, argv = self.run_agent("in_dev")
+        prepare = workspace.ensure
+
+        def create(task_id, branch):
+            workspace.path(task_id).mkdir(parents=True, exist_ok=True)
+            return prepare(task_id, branch)
+
+        with mock.patch.object(workspace, "ensure", create):
+            _, argv = self.run_agent("in_dev")
 
         self.assertNotIn("--- РЕВЬЮ-ПАКЕТ ---", self.prompt())
         self.assertEqual(self.journal_details("ревью-пакет собран"), [])

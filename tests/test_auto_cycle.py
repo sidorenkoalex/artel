@@ -490,6 +490,7 @@ class AutoStopsWhereTheOperatorIsNeededTest(AutoCycleTest):
         Операторе вместо возврата в `in_dev` к шагу developer — задача не
         доходит до `acceptance` за четыре агентских шага.
         """
+        _registered_task_fixture(self)
         self.patch_object(ci, "verifying_status",
                           lambda branch, repo=None: (ci.VERIFYING_GREEN,
                                           "CI коммита aaaaaaaa зелёный (2 проверок)"))
@@ -1825,6 +1826,36 @@ class PreAdvanceMandateRefusalRepeatTest(AutoCycleTest):
         first = self.pre_advance()
 
         self.assertIsInstance(first, auto.Stop)
+
+
+def _registered_task_fixture(case):
+    """Только согласованный сценарий получает настоящую копию своего клона."""
+    from orchestrator import workspace as ws
+    from tests.sandbox import stand_git
+    from subprocess import CompletedProcess
+
+    clone = ws.repo(config.DEFAULT_TARGET)
+    wt = ws.path(case.TASK, config.DEFAULT_TARGET)
+    branch = case.task_row()["branch"]
+    assert clone.parent.parent.resolve() == config.PROJECTS.resolve()
+    assert wt.parent.parent == clone.parent and not wt.exists()
+    stand_git(clone, "worktree", "add", "-q", "--orphan", "-b", branch, str(wt))
+    previous = gitcmd.in_repo
+
+    def read(root, *args, **kwargs):
+        if root in (clone, wt) and args in (
+            ("worktree", "list", "--porcelain"),
+            ("symbolic-ref", "-q", "HEAD"),
+            ("rev-parse", "--path-format=absolute", "--show-toplevel"),
+            ("rev-parse", "--path-format=absolute", "--git-common-dir"),
+            ("rev-parse", "--path-format=absolute", "--absolute-git-dir"),
+        ):
+            return CompletedProcess(args, 0, stand_git(root, *args), "")
+        return previous(root, *args, **kwargs)
+
+    source = mock.patch.object(gitcmd, "in_repo", read)
+    source.start()
+    case.addCleanup(source.stop)
 
 
 if __name__ == "__main__":
