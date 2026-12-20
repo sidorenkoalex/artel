@@ -1,0 +1,46 @@
+"""Временный эталон поведения, только для валидации новой планки."""
+
+
+def pytest_sessionstart(session):
+    from orchestrator import agent_log
+
+    def tee_lines(stream, log, sink=None, provider=None):
+        provider = agent_log.providers.or_default(provider)
+        write_error = None
+        for raw_line in stream:
+            event = provider.parse_output_line(raw_line)
+            if sink is not None:
+                sink(event)
+            if not event.log_text:
+                continue
+            agent_log.sys.stdout.write(event.log_text)
+            agent_log.sys.stdout.flush()
+            if log is not None and write_error is None:
+                try:
+                    log.write(event.log_text)
+                except OSError as exc:
+                    write_error = exc
+        if write_error is not None:
+            raise write_error
+
+    def stream_to_log(stream, log_path, sink=None, provider=None):
+        import builtins
+        opener = getattr(agent_log, "open", builtins.open)
+        try:
+            log = opener(log_path, "a", encoding="utf-8", buffering=1)
+        except OSError:
+            tee_lines(stream, None, sink, provider)
+            raise
+        try:
+            tee_lines(stream, log, sink, provider)
+        except BaseException:
+            try:
+                log.close()
+            except OSError:
+                pass
+            raise
+        else:
+            log.close()
+
+    agent_log.tee_lines = tee_lines
+    agent_log.stream_to_log = stream_to_log
