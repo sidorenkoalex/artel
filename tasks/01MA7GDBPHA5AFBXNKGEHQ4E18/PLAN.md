@@ -825,3 +825,189 @@ with TemporaryDirectory() as tmp, ExitStack() as st:
 SHA-256 measure.py: `397a7f01a8c676ea84ee1a68690353480f42c1b1d6cb06472cf1274be5a44f70`. Карта регенерирована; git diff --check чист. Полный набор tests/ не запускался.
 
 Итог ANSWER-14: штатный plank-run — **17 passed, 44.09 с**, код 0 (раннер 43.17 с). R7-F1 размечено fixed для подтверждения ревьювером. PLAN ready; merge и публикация не выполнялись.
+
+## Возврат ANSWER-15: план
+1. Проверять исходные и производные ключи после ожидания каждого окна, включая карту.
+2. В командном слое сохранять завершённые исходы при восстановлении остановленной группы, включая производные задания.
+3. Выполнить безопасные опыты с запретом Git/reset, прежние опыты, модульные проверки и планку; регенерировать карту. Тесты и исполнитель не меняются.
+
+## Выполнение ANSWER-15
+Исходный HEAD 75da7cf7a4739b009ec77f87950f1ebadad8b536; база сравнения задачи из REVIEW — 890d1cae087a2910ffb4c17349dd2c9a23915ad8. Изменён только командный слой measure.py и регенерирована карта. Блок до разделителя «команда» побайтно равен HEAD. Тесты, SPEC, узлы ТБ1а-2, гейты и лимиты не изменены; новых постоянных проверок нет. Малые опыты ниже разрешены ANSWER-15; дополнительная выписка закрепления для правки тестов не требуется.
+
+1. checked_saved перенесена в метод команды и используется также картой. saved_attempts проверяет исходные и производные retry/rest по определениям штатной очереди. Весь пакет проверяется до описи, затем после ожидания каждого окна до параметров, копий и исполнения. Ошибка после получения окна закрывает его. Отсутствие статуса по-прежнему допускает восстановление; несовместимый существующий статус вызывает отказ с ключом без перезаписи чужих records/status. Нового замка нет.
+2. Перед run_queue снимается набор сохранённых попыток. После очереди restore_finished восстанавливает окончательные исходы только у частей с синтетическим STOPPED из этого набора. Незавершённый исходный CUT не считается окончательным; сохранённый отдельный retry учитывается по прежнему договору исполнителя, в том числе окончательный timeout снятого retry. Производные rest/retry читаются в порядке исполнения. Очередь по-прежнему решает остановку и запускает задания; восстановление ничего не исполняет. Результат нового исполнения приоритетен. Детали и исходы для паспорта получают восстановленный результат.
+
+С3.2: исправлены требования 6–7 без смены CLI, отказа роли и печати doc-commit. Инструкции conventions-core/coding-standards из миссии и владельцы AC-8/9 сохранены; модульные проверки подтверждают границы входа. Откат — revert checkpoint шага. Риск: командный читатель производных определений зависит от договора retry/rest исполнителя; при изменении этого договора нужна совместная сверка. Исполнитель сейчас побайтно сохранён.
+
+### Проверки ANSWER-15
+Шесть прежних опытов PLAN повторены на итоговой реализации, exit 0; адаптация ANSWER-10 прежняя. Новый опыт ниже: exit 0. Настоящие run_queue/split_job/_save/_saved, подменённые run_job до сброса, окна и копии; Git/reset запрещены. Четыре параллельных варианта: исходный/продолжение, прямой failed/производный retry. Барьер гарантирует старт трёх частей; третий окончательный результат приходит после двух сохранённых timeout. Повтор procs=1 и 3 сохраняет records/details и байты статусов, без заданий и окон. Подмены до выдачи окна проверены для исходной части, продолжения, карты и retry. Дополнительный блок действительно завершает первое окно и подменяет ключ перед вторым: карта, очередь и продолжение отказывают до второго задания, чужие байты сохраняются.
+
+Первый прогон планки: 16 passed, 1 failed, 43.96 с (test_ac5_incomplete_results_and_report). Причина в новой реализации: восстановление читало и результаты текущего вызова, заменяя возвращённый итог управляемой очереди. Исправлено снимком попыток до вызова. Тесты не менялись. Первые ошибки нового дублёра: отсутствие обязательного tests; ожидание запуска retry уже остановленной группы. Исправлены данные и синхронизация опыта: retry начинает работу до двух timeout, заканчивает после них.
+
+### Воспроизводимый безопасный опыт ANSWER-15
+Команда: `PYTHONPATH=. python3 /tmp/measure-answer15-probe.py`. Исходник полностью сохранён ниже; это разовый опыт по мандату, не файл tests/ или планки.
+```python
+from contextlib import ExitStack
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest.mock import patch
+from threading import Barrier, Event
+import dataclasses
+from orchestrator import measure as m
+IDS=tuple('tests/test_o.py::'+x for x in 'abc')
+def forbidden(*a,**k): raise AssertionError('real Git/reset forbidden')
+class Window:
+    taken_at=0; deadline=10000
+    def clock(self): return 0
+    def close(self): pass
+def windows(*a):
+    while True: yield Window()
+def rows(t,value=m.PASSED):
+    return [dict(kind='start',id=t),dict(kind='stage',id=t,stage='call',outcome=m.FAILED if value==m.TIMEOUT else value,timeout=value==m.TIMEOUT,duration=1),dict(kind='stage',id=t,stage='teardown',outcome=m.PASSED,duration=0)]
+def obj(out,procs=3):
+    x=m._Measurement(SimpleNamespace(test_file='tests/test_a.py',wait_lock=0,procs=procs,seeds=['s1'],sample_seed=1,no_declared=True),Path('/unused'),'e'*40,['tests/test_o.py'],out,{'revision':'e'*40},[])
+    x.mapping=dict(general_order_files=[],tests={t:dict(cost=300) for t in IDS},outside_tests={},outside_files={})
+    return x
+with TemporaryDirectory() as tmp, ExitStack() as st:
+    root=Path(tmp)
+    for target,name,value in [(m,'lock_windows',windows),(m,'make_copies',lambda clone,rev,n:[root/str(i) for i in range(n)]),(m,'reset_copy',forbidden),(m.suite_hold,'limit_bound',lambda:600)]: st.enter_context(patch.object(target,name,value))
+    for name in ('read','read_env','in_repo','git'): st.enter_context(patch.object(m.gitcmd,name,forbidden))
+    for continuation in (False,True):
+      for derived in (False,True):
+        out=root/f'parallel-{continuation}-{derived}'; calls=[]; phase=[0 if continuation else 1]; barrier=Barrier(3); saved_two=Event(); retry_started=Event(); saved_count=[0]
+        save=m._save
+        def saving(state,rev,job,result):
+            save(state,rev,job,result)
+            if any(r.get('timeout') for r in result['records']):
+                saved_count[0]+=1
+                if saved_count[0]==2: saved_two.set()
+        def run(copy,rev,job,window):
+            calls.append(job)
+            if phase[0]==0: return dict(status=m.JOB_NO_RECORDS,records=[],tests=dict.fromkeys(job.ids or (),m.NOT_RUN))
+            if job.group.endswith('-1') and '~retry' not in job.key:
+                barrier.wait(timeout=5)
+                if IDS[2] in job.ids:
+                    if derived: return dict(status=m.JOB_CUT,records=[dict(kind='start',id=IDS[2])],tests={IDS[2]:m.NOT_RUN})
+                    assert saved_two.wait(5)
+                if derived and IDS[2] not in job.ids: assert retry_started.wait(5)
+                value=m.FAILED if IDS[2] in job.ids else m.TIMEOUT
+            else:
+                if '~retry' in job.key:
+                    retry_started.set()
+                    assert saved_two.wait(5)
+                value=m.FAILED
+            return dict(status=m.JOB_DONE,records=sum((rows(t,value) for t in job.ids),[]),tests=dict.fromkeys(job.ids,value))
+        plan=dict(tests={},mutations={1:dict(tests=[],overlay={})},others={1:list(IDS)})
+        def execute(procs):
+            x=obj(out,procs);x.mutations(plan,[1],m.SCOPE_OTHERS,['s1'],fit=set(IDS));return x
+        with patch.object(m,'run_job',run),patch.object(m,'_save',saving):
+            if continuation: execute(3);phase[0]=1
+            x=execute(3); count=len(calls)
+            expected={(t,1,m.TIMEOUT if t!=IDS[2] else m.FAILED) for t in IDS}|{(IDS[2],2,m.FAILED)}
+            assert {(r['id'],r['run'],r['outcome']) for r in x.records}==expected
+            snapshots={p.name:p.read_bytes() for p in x.state.glob('*.status.json')}
+            for procs in (1,3):
+                y=execute(procs)
+                assert y.records==x.records and y.details==x.details,(continuation,derived,y.details,x.details)
+                assert len(calls)==count and y.window_count==0
+                assert snapshots=={p.name:p.read_bytes() for p in x.state.glob('*.status.json')}
+            print('parallel/repeat',continuation,derived,'OK')
+    for kind in ('original','continuation','map','derived'):
+      for window_number in (1,2):
+        out=root/f'inject-{kind}-{window_number}';calls=[]; injected={}; count=[0]
+        x=obj(out,1)
+        def run(copy,rev,job,window):
+            calls.append(job)
+            return dict(status=m.JOB_NO_RECORDS,records=[],tests=dict.fromkeys(job.ids or (),m.NOT_RUN))
+        with patch.object(m,'run_job',run):
+            if kind=='map':
+                jobs=[m.Job(key='map-0',paths=('tests/test_o.py',),select_paths=('tests/test_o.py',),record_map=True,limit=300)]
+                x.map_jobs(jobs);target=jobs[0]
+            else:
+                x.execute(IDS[:1],1,m.SCOPE_OTHERS,'s1',1,{IDS[0]:1});target=calls[0]
+                if kind=='continuation': target=dataclasses.replace(target,key=target.key+'~continue-1')
+                if kind=='derived':
+                    m._save(x.state,x.revision,target,dict(status=m.JOB_CUT,records=[dict(kind='start',id=IDS[0])]))
+                    target=dataclasses.replace(target,key=target.key+'~retry',limit=min(m.stack.PER_TEST_TIMEOUT_SEC+m.JOB_LIMIT_PAD_SEC,m.max_job_limit(600)))
+            status=x.state/(target.key+'.status.json')
+            if kind in ('map','original'): status.unlink()
+            def inject(*a):
+                while True:
+                    count[0]+=1
+                    w=Window()
+                    if count[0]<window_number: w.deadline=0
+                    else:
+                        foreign=dataclasses.replace(target,ids=(IDS[2],))
+                        m._save(x.state,x.revision,foreign,dict(status=m.JOB_DONE,records=rows(IDS[2])))
+                        injected.update({p.name:p.read_bytes() for p in x.state.glob(target.key+'.*')})
+                    yield w
+            # Для второго окна первое допускает законное начало отдельного задания карты.
+            if window_number==2:
+                # Проверка границы выдачи следующего окна без настоящего ожидания.
+                def inject_later(*a):
+                    yield Window()
+                    foreign=dataclasses.replace(target,ids=(IDS[2],))
+                    m._save(x.state,x.revision,foreign,dict(status=m.JOB_DONE,records=rows(IDS[2])))
+                    injected.update({p.name:p.read_bytes() for p in x.state.glob(target.key+'.*')})
+                    yield Window()
+                # Запрос границы после уже выданного/закрытого окна моделируется итератором.
+                gen=inject_later(); next(gen).close()
+                source=lambda *a:gen
+            else: source=inject
+            before=len(calls)
+            with patch.object(m,'lock_windows',source):
+                y=obj(out,1)
+                try:
+                    y.map_jobs(jobs) if kind=='map' else y.execute(IDS[:1],1,m.SCOPE_OTHERS,'s1',1,{IDS[0]:1})
+                except ValueError as e: assert target.key in str(e)
+                else: raise AssertionError('foreign accepted '+kind)
+            assert len(calls)==before and injected
+            assert all((x.state/name).read_bytes()==data for name,data in injected.items())
+            print('window injection',kind,window_number,'OK')
+with TemporaryDirectory() as tmp, ExitStack() as st:
+    root=Path(tmp)
+    for target,name,value in [(m,'lock_windows',windows),(m,'make_copies',lambda *a:[root/'copy']),(m,'reset_copy',forbidden),(m.suite_hold,'limit_bound',lambda:600)]: st.enter_context(patch.object(target,name,value))
+    for name in ('read','read_env','in_repo','git'): st.enter_context(patch.object(m.gitcmd,name,forbidden))
+    for kind in ('map','queue','continuation'):
+        out=root/kind;calls=[];phase=[0];closed=[];injected={}
+        class ExpiringWindow(Window):
+            now=0
+            def clock(self): return self.now
+            def close(self): closed.append(1)
+        def run(copy,rev,job,window):
+            calls.append(job)
+            if phase[0]: window.now=10000
+            ts=job.ids or (job.paths[0]+'::test',)
+            rs=[] if kind=='continuation' and phase[0]==0 else sum((rows(t) for t in ts),[])
+            return dict(m.job_status(job.ids,rs,False),records=rs)
+        jobs=[m.Job(key='map-'+str(i),paths=(f'tests/test_{i}.py',),limit=300) for i in range(2)]
+        def execute():
+            x=obj(out,1)
+            x.map_jobs(jobs) if kind=='map' else x.execute(IDS[:2],1,m.SCOPE_OTHERS,'s1',1,dict.fromkeys(IDS,300))
+            return x
+        with patch.object(m,'run_job',run):
+            x=execute();target=calls[-1]
+            if kind=='continuation': target=dataclasses.replace(target,key=calls[0].key.split('~part')[0]+'~continue-2~part2')
+            else:
+                for job in calls: (x.state/(job.key+'.status.json')).unlink()
+            phase[0]=1;before=len(calls)
+            def next_windows(*a):
+                yield ExpiringWindow()
+                assert closed==[1]
+                m._save(x.state,x.revision,dataclasses.replace(target,ids=(IDS[2],)),dict(status=m.JOB_DONE,records=rows(IDS[2])))
+                injected.update({p.name:p.read_bytes() for p in x.state.glob(target.key+'.*')})
+                yield ExpiringWindow()
+            with patch.object(m,'lock_windows',next_windows):
+                try: execute()
+                except ValueError as e: assert target.key in str(e)
+                else: raise AssertionError('second window accepted')
+            assert len(calls)==before+1 and closed==[1,1]
+            assert all((x.state/name).read_bytes()==data for name,data in injected.items())
+            print('actual second window',kind,'OK')
+
+```
+
+SHA-256 measure.py: `9054ff32c00a5518797a622afc9c77a39553b39278d1774e16c5c1e4d06fa919`.
+
+Итог ANSWER-15: 31 passed, 1.32 с — прежние четыре модульных файла, timeout=120. Штатный plank-run: **17 passed, 44.03 с**, код 0 (раннер 43.12 с). Все семь безопасных опытов прошли. Карта регенерирована, git diff --check чист, guard — ок. PLAN ready. Полный набор не запускался, merge/публикация не выполнялись. Живой AC-8 выполняет сессия при Операторе на итоговом SHA.
