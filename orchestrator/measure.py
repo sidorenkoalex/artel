@@ -1280,6 +1280,24 @@ def _queue_job_data(job):
 
 
 def _queue_job_from_data(data):
+    if not isinstance(data, dict) or not isinstance(data.get("ids"), list):
+        raise ValueError("опись: неверное задание или отсутствует ids")
+    try:
+        return _queue_decode_job(data)
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError(f"опись: неверное задание {data.get('key')}: {exc}") from None
+
+
+def _queue_inventory(path):
+    data = json.loads(path.read_text())
+    if not isinstance(data, list):
+        raise ValueError(f"{path.name}: ожидается список заданий")
+    for item in data:
+        _queue_job_from_data(item)
+    return data
+
+
+def _queue_decode_job(data):
     data = dict(data)
     data["overlay"] = {p: bytes.fromhex(b) if b is not None else None
                        for p, b in data["overlay"].items()}
@@ -1312,7 +1330,7 @@ class _QueueHistory:
             if ids != resume["groups"][group]["ids"] or len(ids) != len(set(ids)):
                 raise ValueError("несогласованный отбор " + group)
         if self.manifest.exists():
-            self.inventory = json.loads(self.manifest.read_text())
+            self.inventory = _queue_inventory(self.manifest)
             self.history = [_queue_job_from_data(d) for d in self.inventory]
         else:
             for path in sorted(state.glob("*.jobs.json")):
@@ -1355,13 +1373,19 @@ class _QueueHistory:
         if any(inventories):
             if not self.manifest.exists():
                 raise ValueError("исчезла опись происхождения")
-            current = json.loads(self.manifest.read_text())
+            current = _queue_inventory(self.manifest)
             for inventory in inventories:
                 if current[:len(inventory)] != inventory:
                     raise ValueError("изменена опись происхождения")
 
     def scan(self):
         self.check()
+        if self.manifest.exists():
+            inventory = _queue_inventory(self.manifest)
+            known = [_queue_job_from_data(d) for d in inventory]
+            keys = {j.key for j in known}
+            self.history = known + [j for j in self.history if j.key not in keys]
+            self.inventory = inventory
         values, records, available, last = {}, {}, [], {}
         pending = [_Entry(job, job.key) for job in self.history]
         taken = {j.key for j in self.history}
@@ -1373,6 +1397,21 @@ class _QueueHistory:
             if job.key in seen:
                 raise ValueError("конфликт ключа " + job.key)
             seen.add(job.key)
+            status_file = self.state / (job.key + ".status.json")
+            if status_file.exists():
+                raw_status = _measure_json(status_file)
+                if raw_status.get("status") == JOB_DONE:
+                    record_file = self.state / (job.key + ".records.jsonl")
+                    try:
+                        raw_records = [json.loads(line) for line in record_file.read_text().splitlines()]
+                        valid = all(isinstance(r, dict) and
+                                    ("id" not in r or r["id"] in job.ids)
+                                    for r in raw_records)
+                        valid = valid and job_status(job.ids, raw_records, False)["status"] == JOB_DONE
+                    except (OSError, ValueError, TypeError):
+                        valid = False
+                    if not valid:
+                        raise ValueError("противоречивые records DONE " + job.key)
             result = _saved(self.state, self.revision, job)
             status_path = self.state / (job.key + ".status.json")
             if status_path.exists() and (result is None or result["status"] not in
@@ -1769,7 +1808,13 @@ def _measure_read(clone, *args, env=None):
 
 
 def _measure_json(path):
-    return json.loads(Path(path).read_text(encoding="utf-8"))
+    try:
+        value = json.loads(Path(path).read_text(encoding="utf-8"))
+    except ValueError as exc:
+        raise ValueError(f"{Path(path).name}: {exc}") from None
+    if not isinstance(value, dict):
+        raise ValueError(f"{Path(path).name}: ожидается объект JSON")
+    return value
 
 
 def _measure_write(path, value):
@@ -1919,7 +1964,9 @@ def _measure_declared(clone, revision, directory):
             data = path.read_bytes()
             text = data.decode("utf-8")
             _measure_read(clone, "read-tree", revision, env=env)
-            _measure_read(clone, "apply", "--cached", str(path.resolve()), env=env)
+            snapshot = root / "patch.diff"
+            snapshot.write_bytes(data)
+            _measure_read(clone, "apply", "--cached", str(snapshot), env=env)
             changed = _measure_read(clone, "diff", "--cached", "--no-renames", "--name-only",
                                     "-z", revision, env=env).split("\0")
             changed = [name for name in changed if name]
@@ -2005,7 +2052,7 @@ class _Measurement:
         if self.out_snapshot is not None:
             saved = self.out / "parameters.json"
             if saved.exists():
-                if _measure_json(saved) != self.parameters:
+                if any(self.parameters.get(k) != v for k, v in _measure_json(saved).items()):
                     raise ValueError("--out: параметры изменены после предварительной сверки")
             elif self.out_snapshot[2]:
                 raise ValueError("--out без параметров предыдущего замера")
@@ -2021,6 +2068,11 @@ class _Measurement:
         return (stat.st_dev, stat.st_ino, files)
 
     def check_out(self):
+        if self.args.declared:
+            directory = Path(self.args.declared)
+            current = {p.name: _measure_digest(p) for p in directory.glob("mutation-*.diff")}
+            if not directory.is_dir() or current != self.parameters["declared"]:
+                raise ValueError("изменён --declared: состав или сумма патчей")
         if self.args.map and self.parameters.get("map_sha256"):
             if _measure_digest(Path(self.args.map)) != self.parameters["map_sha256"]:
                 raise ValueError("изменена карта")
@@ -2031,10 +2083,11 @@ class _Measurement:
         # Другой совпадающий замер мог создать каталог, пока мы ждали окно.
         if self.out_snapshot is None and current is not None:
             path = self.out / "parameters.json"
-            if path.exists() and _measure_json(path) == self.parameters:
+            if path.exists():
+                self.accept_arrived_map()
                 for key, name in (("map_sha256", "map"), ("plan_sha256", "plan")):
                     if key in self.parameters:
-                        file = self.out / (name + ".json")
+                        file = Path(self.args.map) if name == "map" and self.args.map else self.out / (name + ".json")
                         if not file.exists():
                             file = self.out / (name + ".pending.json")
                         if _measure_digest(file) != self.parameters[key]:
@@ -2043,20 +2096,38 @@ class _Measurement:
                 return
         raise ValueError("--out изменён во время замера; чужие данные сохранены")
 
+    def written(self, path, removed=None):
+        current = self.snapshot_out()
+        old = self.out_snapshot
+        files = dict(old[2]) if old is not None else {}
+        if removed is not None:
+            files.pop(str(removed.relative_to(self.out)), None)
+        files[str(path.relative_to(self.out))] = _measure_digest(path)
+        expected = (current[0], current[1], files)
+        if current != expected or (old is not None and current[:2] != old[:2]):
+            raise ValueError("--out изменён во время записи; чужие данные сохранены")
+        self.out_snapshot = expected
+        self.check_out()
+
+    def verify_basis(self):
+        run_queue([], [], self.revision, self.state, (), resume=dict(
+            groups={}, basis=self.bases, continued=self.resumed_jobs,
+            check_inputs=self.check_out))
+
     def write_json(self, path, value):
         self.check_out()
         _measure_write(path, value)
-        self.out_snapshot = self.snapshot_out()
+        self.written(path)
 
     def write_text(self, path, value):
         self.check_out()
         path.write_text(value, encoding="utf-8")
-        self.out_snapshot = self.snapshot_out()
+        self.written(path)
 
     def publish(self, pending, target):
         self.check_out()
         pending.replace(target)
-        self.out_snapshot = self.snapshot_out()
+        self.written(target, pending)
 
     def copies_for_jobs(self):
         self.check_out()
@@ -2076,7 +2147,7 @@ class _Measurement:
             if initial and not path.exists():
                 path.with_name(path.name + ".tmp").unlink(missing_ok=True)
             raise
-        self.out_snapshot = self.snapshot_out()
+        self.written(path)
         self.state.mkdir(exist_ok=True)
 
     def accept_arrived_map(self):
@@ -2096,7 +2167,7 @@ class _Measurement:
                     label = "--per-function" if key == "per_function" else key
                     raise ValueError(f"расхождение параметра {label}")
             for key, name in (("map_sha256", "map"), ("plan_sha256", "plan")):
-                path = self.out / (name + ".json")
+                path = Path(self.args.map) if name == "map" and self.args.map else self.out / (name + ".json")
                 if key not in saved:
                     if path.exists():
                         raise ValueError(f"{name}.json без сохранённой суммы")
@@ -2390,6 +2461,16 @@ class _Measurement:
         controls = self.execute_batch([
             (list(own), CONTROL, SCOPE_FILE, seed, run, costs, None, True)
             for seed in self.args.seeds for run in (1, 2)])
+        if plan is None and "plan_sha256" in self.parameters:
+            self.check_out()
+            path = self.out / "plan.json"
+            if not path.exists():
+                path = self.out / "plan.pending.json"
+            plan = _measure_json(path)
+            for key in ("mutations", "others"):
+                plan[key] = {int(k): v for k, v in plan[key].items()}
+            for test in plan["tests"].values():
+                test["functions"] = [tuple(pair) for pair in test["functions"]]
         if plan is None:
             plan = self.build_plan(own, controls)
             pending = self.out / "plan.pending.json"
@@ -2493,10 +2574,13 @@ def cmd_measure(argv):
         stem = "map" if args.map_only else Path(args.test_file).stem
         out = Path(args.out).resolve() if args.out else config.LOGS / "measure" / f"{stem}-{revision[:12]}"
         mapping = None
+        map_digest = None
         map_path = Path(args.map) if args.map else out / "map.json"
         if args.map or map_path.exists():
             try:
-                mapping = _measure_json(map_path)
+                map_bytes = map_path.read_bytes()
+                mapping = json.loads(map_bytes)
+                map_digest = hashlib.sha256(map_bytes).hexdigest()
                 _measure_validate_map(mapping, revision)
             except (KeyError, TypeError, ValueError, OSError) as exc:
                 raise ValueError(f"карта: {exc}") from None
@@ -2541,6 +2625,10 @@ def cmd_measure(argv):
         if mapping is None and "map_sha256" in parameters:
             mapping = _measure_json(map_path)
             _measure_validate_map(mapping, revision)
+        if map_digest is not None and _measure_digest(map_path) != map_digest:
+            raise ValueError("изменена карта после чтения")
+        if map_digest is not None:
+            parameters["map_sha256"] = map_digest
         measurement = _Measurement(args, clone, revision, paths, out, parameters, declared)
         print(f"measure: процесс {os.getpid()}")
         with guarded():
@@ -2580,8 +2668,10 @@ def cmd_measure(argv):
             measurement.save_parameters()
             measurement.write_text(out / "outcomes.tsv", outcomes_text(measurement.records))
             measurement.write_text(out / "mutations.diff", mutations_diff(list(plan["mutations"].values())))
+            measurement.verify_basis()
             measurement.write_json(out / "passport.json", dict(parameters=parameters, result=result))
             measurement.write_text(out / "passport.md", _measure_report(measurement, plan, result))
+            measurement.verify_basis()
             for name in ("plan.json", "outcomes.tsv", "passport.json", "passport.md", "mutations.diff"):
                 source = out / name
                 print(source)
