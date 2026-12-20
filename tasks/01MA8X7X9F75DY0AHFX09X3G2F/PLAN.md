@@ -2,13 +2,16 @@
 task: 01MA8X7X9F75DY0AHFX09X3G2F
 type: plan
 author_role: developer
-status: ready
+status: escalate
 schema_version: 5
+question: Подтвердить недоступный тест и AC-4–5 на исправленном дереве через новый ANSWER.
 ---
 
 # PLAN: Раздельный учёт тарифных начислений и факта CLI до планки
 
 ## Подход
+
+Актуальный итог возврата из verifying: причина потери цены исправлена; локальный пример и закреплённые проверки прошли. Статус escalate относится только к недоступному опыту на новом дереве. Текущие результаты и пакет передачи — в последних разделах; свидетельства ANSWER-2 ниже сохранены как история прежней версии.
 
 Сохранить `rounds.count` и прежнюю CLI-статистику. Добавить чистое чтение записанной тарифной цены KNOWN/PARTIAL в `spend.py`, отдельный подсчёт известных частей и покрытия в `rounds.py`, представление в `report.py`. Денежные тарифные значения складывать как Decimal; отсутствующее измерение хранить отдельно от нуля. Источник доказывается маркером журнала, цена читается только из основного поля начисления, без пересчёта по токенам или каталогу.
 
@@ -46,6 +49,8 @@ schema_version: 5
 Деньги в хвосте повреждённой записи не должны становиться ценой; PARTIAL с причиной обрыва должна читаться полностью. Ноль, отсутствующая цена и частичная цена различаются до суммирования. Общая пометка частичности не должна переносить сбой developer на половину «до планки».
 
 ## Предложения системе
+
+На исправленном дереве текущего шага повторился отказ test_step_cost.py:857 из-за запрета /bin/ps и недоступного kern.maxprocperuid: 1 failed, 179 passed, 508 subtests passed in 9.07s. Старое ANSWER-2 не подтверждает изменённое дерево; потребуется новое свидетельство Оператора. Ограничения и тесты сохранены.
 
 В PATH шага отсутствует `cat` (два чтения завершились command not found); для чтения достаточно доступного `sed`. Стоит согласовать перечень базовых утилит с окружением роли.
 
@@ -105,3 +110,139 @@ ANSWER-2 подтверждает следующие результаты вне
 Повтор подтверждённого отказа среды и повторные прогоны неизменной реализации не выполнялись. Код, карта и тесты не редактировались; регенерация карты в этом шаге не требуется. PLAN переведён в ready по фактам ANSWER-2 и сверке текущего дерева. Мерж не выполнялся.
 
 Проверки текущего шага: `python3 scripts/guard.py /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA8X7X9F75DY0AHFX09X3G2F/PLAN.md` — `GUARD: ок (1 файлов)`, exit 0; `git diff --check` — exit 0; рабочая копия кода остаётся чистой.
+
+## Исправление возврата из verifying: двоеточия в модели
+
+Актуальный шаг начинается на aa5551db2cded505a6ee2da284685f4db19f262f; рабочее дерево чистое. Карточка БД через show подтверждает in_dev, ветку задачи и проект artel; REVIEW отсутствует. Предыдущие свидетельства ANSWER-2 относятся к прежнему дереву.
+
+План исправления: (1) в recorded_tariff_cost отличать внутреннее двоеточие идентификатора от разделителя `: ` как в прежнем контракте journal_model; исправить префикс попытки и модель PARTIAL; (2) воспроизвести обе формы штатными писателями для example и arn:aws:bedrock:model/x, проверить нечитаемую основную цену с денежным хвостом; (3) прогнать закреплённые и прежние проверки затронутых модулей, регенерировать карту, проверить guard. Тестовые файлы и закрепление не меняются: выполняется разовый локальный пример из причины возврата; постоянное покрытие AC-1–3 остаётся за тремя методами MetricsHtmlTest.
+
+Изменение ограничено читателем spend.recorded_tariff_cost. Пишущие ветви, источник цены, списания, калибровка, лимиты и гейты сохраняются. Риск — слишком широкий поиск разделителя мог бы присвоить цену из хвоста; проверка по-прежнему должна быть привязана к началу основного поля. AC-4–5 на новом дереве повторяет Оператор по причине возврата.
+
+### Результаты исправления
+
+В spend.py:624–631 изменены две регулярки: префикс попытки снимается до первого разделителя `: `, а токен модели PARTIAL допускает внутренние двоеточия и исключает пробелы/запятые. re.match основного поля цены и проверка источника сохранены. Дополнительно только регенерирована docs/codebase-map.md (built_at_sha); новых правок rounds.py, report.py, писателей или тестов нет. Откат текущего исправления — возврат этих двух регулярок и строки карты.
+
+До изменения прямой пример дал example: 1.2345/0.1111, ARN: None/None. После изменения воспроизводимый пример ниже использовал настоящие runner._numbered_with_model, spend.charge_step и spend.charge_missing_result с подменами тарифа и store в памяти. Обе задачи получили по 1.3456 начислений; обе формы читаются как 1.2345 и 0.1111. rounds_html показывает строки 1.3456/1.3456 и итог 2.6912/2.6912, n=2/2, PARTIAL. Для обеих причин обрыва проверены неизменность цены при денежном хвосте, отсутствие суммы при повреждённом основном поле и удалённом источнике, сохранение известной части смешанной истории. Это локальная проверка исправления; не замена свидетельства Оператора о cmd_report.
+
+Команды и исходы текущего шага (Python 3.13.12, pytest 9.1.1, timeout 2.4.0, macOS, песочница workspace-write, подтверждения never):
+
+1. `python3 -m pytest tests/test_report.py tests/test_rounds.py tests/test_01m59dp2gv3san54m562cqy42r_rounds.py tests/test_step_cost.py tests/test_token_rate_divergence.py -q -p no:cacheprovider -p timeout -o timeout=120`: **1 failed, 179 passed, 508 subtests passed in 9.07s**, exit 1. Только CmdRunCostTest.test_no_warning_below_the_threshold, tests/test_step_cost.py:857. Процесс завершён; повтор отказа не выполнялся. Полный набор не запускался.
+2. `python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py plank-run 01MA8X7X9F75DY0AHFX09X3G2F tests/test_report.py`: **77 passed**, exit 0, timeout 120 секунд. Закреплённые тесты не менялись.
+3. Локальный пример: `python3 - <<'PY'` с кодом ниже, затем `PY`: exit 0, 0.054 s; без БД, файлов тарифов, Git и процессов провайдера. В первом запуске ошибочная проверка количества 1.3456 во всём HTML захватила также среднее/медиану; исправлено адресное наблюдение строк каждой задачи, код реализации при этом не менялся.
+4. `python3 scripts/guard.py /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA8X7X9F75DY0AHFX09X3G2F/PLAN.md`: **GUARD: ок (1 файлов)**, exit 0.
+5. `python3 scripts/codebase_map.py`: exit 0; `git diff --check`: exit 0. Дифф текущего шага: два файла, 5 добавлений / 3 удаления.
+
+Диагностика п.1 сохранена здесь из stdout инструмента шага (отдельный файл лога выборочного pytest не создавался):
+
+```text
+tests/test_step_cost.py:857: self.assertNotIn("ВНИМАНИЕ", out)
+ВНИМАНИЕ: kern.maxprocperuid не прочитан — предел процессов шага 3000 посчитан от значения по умолчанию 4000
+ВНИМАНИЕ: счёт процессов пользователя недоступен: [Errno 1] Operation not permitted: '/bin/ps' — шаг идёт с пределом 3000 без сверки запаса
+developer завершил (rc=0, стоимость $0.6900)
+1 failed, 179 passed, 508 subtests passed in 9.07s
+```
+
+### Воспроизводимый локальный пример текущего шага
+
+```python
+import re
+from contextlib import ExitStack
+from decimal import Decimal
+from tests.test_report import _frozen_today
+from types import SimpleNamespace
+from unittest.mock import patch
+from orchestrator import models, report, rounds, runner, spend, store
+
+steps, tasks, charged = [], [], []
+def journal(conn, task_id, actor, action, detail):
+    steps.append(dict(id=len(steps)+1, task_id=task_id, actor=actor,
+                      action=action, detail=detail, ts="2026-12-20 01:00:00Z"))
+
+for number, model in enumerate(("example", "arn:aws:bedrock:model/x"), 1):
+    task_id = f"T90{number}"
+    tasks.append(dict(id=task_id, target="example", state="spec_writing",
+                      created_at="2026-12-20 00:00:00Z", review_iters=0))
+    tariff = SimpleNamespace(input=1, output=0, cache_write=0, cache_read=0)
+    effective = models.EffectiveTariff(model, tariff, "catalog", "2026-12-01", "example")
+    numbered = runner._numbered_with_model(
+        "попытка 1/1", "analyst", model, SimpleNamespace(name="example"))
+    with ExitStack() as stack:
+        for name, kwargs in (
+            ("model_tariff", dict(return_value=effective)),
+            ("role_tariff", dict(return_value=effective)),
+            ("record_tariff", dict(return_value=False)),
+        ):
+            stack.enter_context(patch.object(spend, name, **kwargs))
+        stack.enter_context(patch.object(store, "get_task", return_value=tasks[-1]))
+        stack.enter_context(patch.object(store, "journal", side_effect=journal))
+        stack.enter_context(patch.object(
+            store, "charge", side_effect=lambda c, t, usd: charged.append((t, usd))))
+        spend.charge_step(None, task_id, "analyst",
+                          dict(usd=None, tokens_by_type=dict(input=1234500)), numbered)
+        spend.charge_missing_result(None, task_id, "spec_auditor", numbered,
+                                   "таймаут шага", dict(input=111100), True)
+    pair = [s for s in steps if s["task_id"] == task_id]
+    assert [spend.recorded_tariff_cost(s["action"], s["detail"]) for s in pair] == [
+        Decimal("1.2345"), Decimal("0.1111")]
+    assert abs(sum(usd for t, usd in charged if t == task_id) - 1.3456) < 1e-10
+    for s, amount in zip(pair, ("1.2345", "0.1111")):
+        for reason in ("таймаут шага", "обрыв stdout-пайпа"):
+            detail = s["detail"].replace("таймаут шага", reason)
+            tail = ", тариф input=$88.0000, note=$7.7777, стоимость $9.9999"
+            assert spend.recorded_tariff_cost(s["action"], detail + tail) == Decimal(amount)
+            broken = detail.replace("$" + amount, "не разобрана", 1) + tail
+            assert spend.recorded_tariff_cost(s["action"], broken) is None
+            assert spend.recorded_tariff_cost(
+                s["action"], detail.replace(", " + spend.SOURCE_TARIFF, "") + tail) is None
+            mixed = [dict(s, detail=broken), *pair]
+            assert [c.tariff_usd for c in rounds.cost_coverage(mixed)] == [
+                Decimal("1.3456"), Decimal("1.3456")]
+    print(model, "KNOWN=1.2345 PARTIAL=0.1111; damaged/missing source: no amount")
+
+# Дата блока фиксирована существующим малым помощником.
+with _frozen_today("2026-12-20"):
+    html = report.rounds_html(tasks, steps)
+assert "сумма $2.6912 / $2.6912" in html
+assert "n=2 / 2" in html
+for task in tasks:
+    row = next(row for row in re.findall(r"<tr[^>]*>(.*?)</tr>", html, re.S)
+               if f'<td>{task["id"]}</td>' in row)
+    assert row.count("$1.3456") == 2
+assert "PARTIAL" in html
+assert "нечитаемая цена" not in html
+print("rounds_html: sum=2.6912/2.6912; n=2/2; both tasks=1.3456/1.3456")
+
+```
+
+### Версия исправленного дерева
+
+HEAD aa5551db2cded505a6ee2da284685f4db19f262f плюс незакоммиченный дифф текущего шага; база SPEC 4e0f3b6c2a8e04369a7adcab640df477e942623a. Приложений нет. Пин из доставленного ANSWER-2: 2ad8627a7ba9ce31ab957c54721d04a7b965741d; лок по тому же свидетельству c2c1fb8e78d2c016f9c8b00f6dd735735f332233. Самостоятельно ссылка лока не читалась. Содержимое закреплённых файлов и перечней совпало с доставленными суммами; дополнительных проверок в tests/ нет.
+
+| Объект текущего шага | SHA256 |
+|---|---|
+| orchestrator/spend.py | f7daeaf40a95b802629a3d0900e236e0ab5aeb2432c75ea2d822c7e4aa145f18 |
+| orchestrator/rounds.py | 46b7738682ac47021896d75a5bec45ca88b4c349e758a5a45ac6208a6fb6aa71 |
+| orchestrator/report.py | 4eed4b646ac49960660d26d411244a8486cde1193072d0c6714d70d2735d6182 |
+| docs/codebase-map.md | e55dca2cce1ba57491a345d92563ae78fbb6fde552fcbc3e64fa8e7b8a8da3e0 |
+| tests/test_report.py | a7638e999e106f4a5cc04f0d1ff39637a73b0b0ca14d10150b897188221aef0c |
+| acceptance_tests/markers.py | fcfcdf2a3ae7e000330904cce17501cfd3f8594bba7f10525e4b35d5e631c59a |
+| acceptance_tests/long_lived.sha256.txt | e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 |
+| acceptance_tests/long_lived_functions.sha256.txt | 11d274a74803e5f5082da52ac85b9e5279828637e40c80e0bc0fe0918b81b985 |
+| git diff --binary HEAD | efd7caa9dfa3b974d79208b3caa71e883c950fe7548e8285e2865537432ba69f |
+
+Перечень целых файлов long_lived.sha256.txt пуст; перечень отдельных функций содержит только три MetricsHtmlTest.test_ac1/2/3_rounds_tariff_* из раздела «Влияние на систему». Ни функции, ни код вне них не менялись.
+
+## Эскалация
+
+**Вопросы**
+
+1. Подтвердить на исправленном дереве недоступный в песочнице тест tests/test_step_cost.py::CmdRunCostTest::test_no_warning_below_the_threshold и повторить операторские свидетельства AC-4–5, включая две модели из причины возврата? Вариант А: Оператор выполняет опыт вне запрета ps, сверяет HEAD + хеш диффа/файлов из текущего раздела и возвращает актуальные результаты через ANSWER-n.md. Вариант Б: оставить проверку неподтверждённой и задачу на эскалации. Дефолт при отсутствии ответа — Б; прежнее ANSWER-2 не переносится на новое дерево.
+
+**Контекст**
+
+Причина возврата закрыта кодом spend.py:624–631 и локальным примером; зафиксированные 77 тестов прошли. Единственный отказ выборочного прогона — запрет /bin/ps и недоступность sysctl в текущей среде, диагностирован выше. Передан точный дифф (две регулярки, комментарий и built_at_sha карты), суммы файлов/планки, входы и команды. Недостающий тест: `python3 -m pytest tests/test_step_cost.py::CmdRunCostTest::test_no_warning_below_the_threshold -q -p no:cacheprovider -p timeout -o timeout=120`; ожидается 1 passed без предупреждений. Для сверки AC-5 доступна та же команда пяти файлов из результатов; AC-4 — штатный cmd_report в изоляции на примерах SPEC и двух моделях текущего возврата. Источники цены, списания, калибровка, лимиты и гейты не меняются.
+
+**Блокирует**
+
+Сдачу PLAN ready до получения актуального подтверждения недоступного опыта. Канал задан скилом coding-standards из брифа («При штатной эскалации нужен актуальный результат через ANSWER») и docs/operator-session.md#verification-handoff: разработчик передаёт такой отказ через PLAN со status: escalate. Повышение привилегий, ослабление теста и повтор того же отказа не выполнялись. Код оставлен в worktree для штатного сохранения пультом; мерж не выполнялся.
