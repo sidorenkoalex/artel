@@ -1148,6 +1148,10 @@ class FreshVerdictGuardsAcceptanceTest(FsmTest):
     tests/test_review_freshness.py.
     """
 
+    def setUp(self):
+        super().setUp()
+        _registered_task_fixture(self)
+
     def test_every_return_to_dev_requires_a_new_verdict(self):
         """Требование 2.2: путь SPEC → ревью → приёмка → возврат → ревью."""
         self.write_spec("ready")
@@ -1689,6 +1693,8 @@ class CountersNeverResetTest(FsmTest):
         patcher = patch_sleep(runner, lambda _: None)
         patcher.start()
         self.addCleanup(patcher.stop)
+        if self._testMethodName == "test_no_transition_of_the_full_cycle_resets_a_counter":
+            _registered_task_fixture(self)
 
     def counters(self) -> dict:
         row = self.task_row()
@@ -2721,6 +2727,38 @@ class StdlibOnlyImportsInvariantTest(unittest.TestCase):
             [], clean_violations,
             f"чистое синтетическое дерево ошибочно помечено нарушением: "
             f"{clean_violations}")
+
+
+def _registered_task_fixture(case):
+    """Только согласованный сценарий получает настоящую копию своего клона."""
+    from orchestrator import workspace as ws
+    from tests.sandbox import stand_git
+    from subprocess import CompletedProcess
+
+    clone = ws.repo(config.DEFAULT_TARGET)
+    wt = ws.path(case.TASK, config.DEFAULT_TARGET)
+    branch = case.task_row()["branch"]
+    assert clone.parent.parent.resolve() == config.PROJECTS.resolve()
+    assert wt.parent.parent == clone.parent and not wt.exists()
+    if not (clone / ".git" / "HEAD").is_file():
+        stand_git(clone, "init", "-q", "-b", config.MAIN_BRANCH)
+    stand_git(clone, "worktree", "add", "-q", "--orphan", "-b", branch, str(wt))
+    previous = gitcmd.in_repo
+
+    def read(root, *args, **kwargs):
+        if root in (clone, wt) and args in (
+            ("worktree", "list", "--porcelain"),
+            ("symbolic-ref", "-q", "HEAD"),
+            ("rev-parse", "--path-format=absolute", "--show-toplevel"),
+            ("rev-parse", "--path-format=absolute", "--git-common-dir"),
+            ("rev-parse", "--path-format=absolute", "--absolute-git-dir"),
+        ):
+            return CompletedProcess(args, 0, stand_git(root, *args), "")
+        return previous(root, *args, **kwargs)
+
+    source = mock.patch.object(gitcmd, "in_repo", read)
+    source.start()
+    case.addCleanup(source.stop)
 
 
 if __name__ == "__main__":
