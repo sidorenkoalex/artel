@@ -1,5 +1,5 @@
 ---
-built_at_sha: 779dc7fea33c81ce76ddee8d593924fd341b89f1
+built_at_sha: f21d72ac6cc5974f94947669c512cade33d058d6
 ---
 
 # Codebase-map пульта
@@ -2393,6 +2393,7 @@ built_at_sha: 779dc7fea33c81ce76ddee8d593924fd341b89f1
 - `map_growth_cost_estimate`
 - `map_growth_open_alerts`
 - `map_size_table_rows`
+- `rounds_html`
 - `spec_decision_labels`
 - `spec_feedback`
 - `spec_feedback_html`
@@ -2541,6 +2542,7 @@ built_at_sha: 779dc7fea33c81ce76ddee8d593924fd341b89f1
 
 **Публичные функции:**
 - `alert_text`
+- `cost_coverage`
 - `count`
 - `explain`
 - `explanation_limit`
@@ -2670,6 +2672,8 @@ built_at_sha: 779dc7fea33c81ce76ddee8d593924fd341b89f1
 - `partial_tokens_from_log`
 - `rate_calibrated_at`
 - `record_tariff`
+- `recorded_cost_source`
+- `recorded_tariff_cost`
 - `role_tariff`
 - `run_result_cost`
 - `stream_usage_by_type`

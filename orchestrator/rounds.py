@@ -77,6 +77,58 @@ def count(steps, review_iters: int | None) -> Rounds:
                   review_iters or 0, before, total)
 
 
+@dataclass(frozen=True)
+class CostCoverage:
+    tariff_usd: Decimal | None
+    cli_measurements: int
+    issues: tuple[str, ...]
+
+
+def _cost_coverage(steps) -> CostCoverage:
+    tariff = None
+    cli_measurements = 0
+    issues = set()
+    unknown_actions = {
+        "agent cost UNKNOWN": "UNKNOWN: стоимость неизвестна",
+        "agent cost UNCHARGED": "UNCHARGED: стоимость не учтена",
+        "agent cost LOST": "LOST: стоимость неизвестна",
+        "agent cost ESTIMATED": "ESTIMATED: только оценка",
+    }
+    for row in steps:
+        action, detail = row["action"], row["detail"] or ""
+        if action in unknown_actions:
+            issues.add(unknown_actions[action])
+            continue
+        if action not in (KNOWN_COST_ACTION, "agent cost PARTIAL"):
+            continue
+        cli = (spend.known_cost_breakdown(detail)[0]
+               if action == KNOWN_COST_ACTION else None)
+        cli_measurements += cli is not None
+        if action == "agent cost PARTIAL":
+            issues.add("PARTIAL: частичная стоимость")
+        source = spend.recorded_cost_source(detail)
+        if source == spend.SOURCE_TARIFF:
+            amount = spend.recorded_tariff_cost(action, detail)
+            if amount is None:
+                issues.add(f"{action.removeprefix('agent cost ')}: нечитаемая цена")
+            else:
+                tariff = (tariff if tariff is not None else Decimal(0)) + amount
+        elif source == spend.SOURCE_CLI_FACT:
+            if cli is None:
+                issues.add("нечитаемая цена CLI")
+        elif cli is None:
+            # Старый KNOWN с одним actual_usd остаётся измерением CLI.
+            issues.add("источник не установлен")
+    return CostCoverage(tariff, cli_measurements, tuple(sorted(issues)))
+
+
+def cost_coverage(steps) -> tuple[CostCoverage, CostCoverage]:
+    """Известные части и пробелы каждой половины по всей истории задачи."""
+    return (_cost_coverage([row for row in steps
+                            if row["actor"] in BEFORE_PLANK_ACTORS]),
+            _cost_coverage(steps))
+
+
 def over_threshold(rounds: Rounds) -> bool:
     return (rounds.audits >= config.ROUNDS_ALERT_SPEC_AUDITS
             or rounds.escalations >= config.ROUNDS_ALERT_ESCALATIONS)
