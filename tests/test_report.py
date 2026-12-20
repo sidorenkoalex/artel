@@ -648,6 +648,361 @@ class MetricsHtmlTest(unittest.TestCase):
         self.assertEqual(early["reasons"][0]["unique"], 1)
 
 
+    def test_ac1_rounds_tariff_sources_and_repeated_completion(self):
+        """Начисления разных ролей отделены от CLI и повторов завершения.
+
+        Группа: долгоживущий
+        Красен до реализации: публичной rounds_html и тарифной пары ещё нет.
+        Ловит мутацию: потеря PARTIAL с причиной обрыва уменьшает пару;
+        учёт finished удваивает её, дедупликация одинаковых сумм теряет
+        начисление, а ограничение ролей теряет reviewer во второй половине.
+        """
+        assert hasattr(report, "rounds_html"), "нет публичной rounds_html"
+        from html import unescape
+        from contextlib import ExitStack
+
+        def visible(value):
+            return " ".join(unescape(re.sub(r"<[^>]+>", " ", value)).split())
+
+        def render(events):
+            task = dict(id="T901", target="alpha", state="spec_writing",
+                        created_at="2026-12-20 00:00:00Z", review_iters=0)
+            steps = [dict(id=i, task_id="T901", actor=actor, action=action,
+                          detail=detail, ts="2026-12-20 01:00:00Z")
+                     for i, (actor, action, detail) in enumerate(events, 1)]
+            # Поверхность обязана обходиться переданными строками истории.
+            with ExitStack() as stack:
+                stack.enter_context(_frozen_today("2026-12-20"))
+                for obj, name in [(store, "db"), (Path, "open")]:
+                    stack.enter_context(mock.patch.object(
+                        obj, name, side_effect=AssertionError("внешнее чтение")))
+                stack.enter_context(mock.patch(
+                    "builtins.open", side_effect=AssertionError("чтение файла")))
+                stack.enter_context(mock.patch(
+                    "subprocess.Popen", side_effect=AssertionError("внешний процесс")))
+                html = report.rounds_html([task], steps)
+            # Сохраняемая таблица: поиск по смыслу заголовков, не по CSS/номеру.
+            for table in re.findall(r"<table\b[^>]*>(.*?)</table>", html, re.S | re.I):
+                headers = []
+                for row in re.findall(r"<tr\b[^>]*>(.*?)</tr>", table, re.S | re.I):
+                    if re.search(r"<th\b", row, re.I):
+                        headers = [visible(c).lower() for c in re.findall(
+                            r"<th\b[^>]*>(.*?)</th>", row, re.S | re.I)]
+                    cells = [visible(c) for c in re.findall(
+                        r"<td\b[^>]*>(.*?)</td>", row, re.S | re.I)]
+                    if "T901" not in cells:
+                        continue
+                    tariff = [cells[i] for i, h in enumerate(headers)
+                              if "тариф" in h and i < len(cells)]
+                    cli = [cells[i] for i, h in enumerate(headers)
+                           if "cli" in h and i < len(cells)]
+                    if tariff and cli:
+                        return " ".join(tariff), " ".join(cli), visible(html)
+            self.fail("нет отдельных подписанных тарифной и CLI-пар в строке T901")
+
+        def money(text):
+            return re.findall(r"\$\s*(\d+\.\d+)(?!\d)", text)
+
+        known = ("попытка 1/1, model=example, provider=example: стоимость $1.2345, "
+                 "токенов 60, источник=расчёт по тарифу, разбивка по видам: input=60")
+        partial = ("попытка 1/1, model=example, provider=example: таймаут шага, "
+                   "финальное событие потока отсутствует — частичная стоимость по тарифу "
+                   "модели example: $0.1111, источник=расчёт по тарифу, 111100 токенов, "
+                   "разбивка по видам: input=111100, output=0, cache_write=0, "
+                   "cache_read=0 | тариф модели с 2026-12-01")
+        cli = [
+            ("analyst", "agent cost KNOWN",
+             "попытка 1/1, model=example, provider=example: стоимость $0.7500, "
+             "токенов 60, источник=факт CLI, разбивка по видам: input=60 | actual_usd=0.75"),
+            ("developer", "agent cost KNOWN", "actual_usd=1.25"),
+        ]
+        for reason in ["таймаут шага", "обрыв stdout-пайпа"]:
+            for suffix in ["", ", note=$7.7777, input=600, дата=2027-01-01"]:
+                # Числа/модель/дата в хвосте не являются новой ценой.
+                k = known if not suffix else known.replace("example", "other").replace(
+                    "input=60", "input=600") + suffix
+                p = partial.replace("таймаут шага", reason)
+                if suffix:
+                    p = p.replace("example", "other").replace(
+                        "2026-12-01", "2027-01-01").replace("input=111100", "input=222200") + suffix
+                initial = [("analyst", "agent cost KNOWN", k),
+                           ("spec_auditor", "agent cost PARTIAL", p)]
+                for additions, expected in [
+                    ([], ["1.3456", "1.3456"]),
+                    ([("developer", "agent cost KNOWN", known.replace("1.2345", "2.0000"))],
+                     ["1.3456", "3.3456"]),
+                    ([("developer", "agent cost KNOWN", known.replace("1.2345", "2.0000")),
+                      ("reviewer", "agent cost KNOWN", known.replace("1.2345", "2.5000"))],
+                     ["1.3456", "5.8456"]),
+                ]:
+                    events = initial + additions + cli
+                    for repeats in [False, True]:
+                        with self.subTest(reason=reason, suffix=suffix, expected=expected,
+                                          repeats=repeats):
+                            history = list(events)
+                            if repeats:
+                                history += [(actor, "agent run finished", detail)
+                                            for actor, _, detail in events]
+                                history += [("analyst", "operator note", known)]
+                            tariff_text, cli_text, text = render(history)
+                            self.assertEqual(money(tariff_text), expected)
+                            self.assertEqual(money(cli_text), ["0.75", "2.00"])
+                            self.assertRegex(tariff_text.lower(), r"partial|частич|неполн")
+                            self.assertIn("до планки", text.lower())
+                            self.assertIn("всего", text.lower())
+
+        for events, expected in [
+            ([("analyst", "agent cost KNOWN", known),
+              ("analyst", "agent cost KNOWN", known)], ["2.4690", "2.4690"]),
+            ([("reviewer", "agent cost KNOWN", known.replace("1.2345", "2.5000"))],
+             ["2.5000"]),
+            ([("analyst", "agent run finished", "actual_usd=5.0, стоимость $5.0000")], []),
+            ([("analyst", "agent cost KNOWN", "actual_usd=5.0")], []),
+        ]:
+            with self.subTest(events=events):
+                tariff_text, cli_text, _ = render(events)
+                self.assertEqual(money(tariff_text), expected)
+                if events[0][0] == "reviewer":
+                    self.assertRegex(tariff_text.split("/")[0].lower(),
+                                     r"нет|не измер|неизмер|—|–")
+                if not expected:
+                    self.assertRegex(tariff_text.lower(), r"нет|не измер|неизмер|—|–")
+                    wanted = ["5.00", "5.00"] if events[0][1] == "agent cost KNOWN" else ["0.00", "0.00"]
+                    self.assertEqual(money(cli_text), wanted)
+
+    def test_ac2_rounds_tariff_zero_missing_and_partial_history(self):
+        """Ноль, неизвестные источники и неполные начисления не смешиваются.
+
+        Группа: долгоживущий
+        Красен до реализации: rounds_html с тарифной полнотой ещё нет.
+        Ловит мутацию: поиск любых денег в хвосте создаёт ложное измерение;
+        потеря известной части смешанной истории обнуляет её, а общая отметка
+        PARTIAL ошибочно делает неполной первую половину при сбое developer.
+        """
+        assert hasattr(report, "rounds_html"), "нет публичной rounds_html"
+        from html import unescape
+
+        def visible(value):
+            return " ".join(unescape(re.sub(r"<[^>]+>", " ", value)).split())
+
+        def render(events):
+            task = dict(id="T902", target="alpha", state="spec_writing",
+                        created_at="2026-12-20 00:00:00Z", review_iters=0)
+            steps = [dict(id=i, task_id="T902", actor=actor, action=action,
+                          detail=detail, ts="2026-12-20 01:00:00Z")
+                     for i, (actor, action, detail) in enumerate(events, 1)]
+            with _frozen_today("2026-12-20"):
+                html = report.rounds_html([task], steps)
+            for table in re.findall(r"<table\b[^>]*>(.*?)</table>", html, re.S | re.I):
+                headers = []
+                for row in re.findall(r"<tr\b[^>]*>(.*?)</tr>", table, re.S | re.I):
+                    if re.search(r"<th\b", row, re.I):
+                        headers = [visible(c).lower() for c in re.findall(
+                            r"<th\b[^>]*>(.*?)</th>", row, re.S | re.I)]
+                    cells = [visible(c) for c in re.findall(
+                        r"<td\b[^>]*>(.*?)</td>", row, re.S | re.I)]
+                    if "T902" in cells:
+                        tariff = [cells[i] for i, h in enumerate(headers)
+                                  if "тариф" in h and i < len(cells)]
+                        if tariff:
+                            return " ".join(tariff)
+            self.fail("нет тарифного результата строки T902")
+
+        known = ("попытка 1/1, model=example, provider=example: стоимость $1.2345, "
+                 "токенов 60, источник=расчёт по тарифу, разбивка по видам: input=60")
+        partial = ("попытка 1/1, model=example, provider=example: таймаут шага, "
+                   "финальное событие потока отсутствует — частичная стоимость по тарифу "
+                   "модели example: $0.1111, источник=расчёт по тарифу, 111100 токенов, "
+                   "разбивка по видам: input=111100, output=0, cache_write=0, "
+                   "cache_read=0 | тариф модели с 2026-12-01")
+        missing = [
+            ("agent cost KNOWN", known.replace("$1.2345", "не разобрана"),
+             r"нечита|не разоб|неполн|нет.*сумм|нет.*цен"),
+            ("agent cost UNKNOWN", "стоимость неизвестна", r"unknown|неизвест"),
+            ("agent cost UNCHARGED", "стоимость не учтена", r"uncharged|не учт"),
+            ("agent cost KNOWN", known.replace("$1.2345", "$7.7777").replace(
+                ", источник=расчёт по тарифу", ""), r"источник.*(?:не|нет)|не.*источник"),
+            ("agent cost KNOWN", known.replace("$1.2345", "не разобрана") +
+             ", input=999, тариф input=$88.0000, note=$7.7777",
+             r"нечита|не разоб|неполн|нет.*сумм|нет.*цен"),
+            ("agent cost PARTIAL", partial.replace(
+                ", источник=расчёт по тарифу", ""), r"источник.*(?:не|нет)|не.*источник"),
+            ("agent cost PARTIAL", partial.replace("$0.1111", "не разобрана") +
+             ", note=$7.7777", r"нечита|не разоб|неполн|нет.*сумм|нет.*цен"),
+        ]
+        for action, detail, meaning in missing:
+            for mixed in [False, True]:
+                with self.subTest(action=action, detail=detail, mixed=mixed):
+                    events = [("analyst", action, detail)]
+                    if mixed:
+                        events.insert(0, ("analyst", "agent cost KNOWN", known))
+                    text = render(events)
+                    self.assertEqual(re.findall(r"\$\s*(\d+\.\d+)", text),
+                                     ["1.2345", "1.2345"] if mixed else [])
+                    self.assertRegex(text.lower(), meaning)
+                    self.assertRegex(text.lower(), r"неполн|частич|unknown|uncharged|неизвест|не учт|нечита|не разоб|нет|не установлен")
+                    if action == "agent cost PARTIAL":
+                        self.assertRegex(text.lower(), r"partial|частич|неполн")
+
+        for events, expected, partial_expected in [
+            ([], [], False),
+            ([("analyst", "agent cost KNOWN", known.replace("1.2345", "0.0000"))],
+             ["0.0000", "0.0000"], False),
+            ([("analyst", "agent cost PARTIAL", partial)], ["0.1111", "0.1111"], True),
+            ([("analyst", "agent cost KNOWN", known),
+              ("analyst", "agent cost PARTIAL", partial)], ["1.3456", "1.3456"], True),
+            ([("analyst", "agent cost KNOWN", "actual_usd=3.0")], [], False),
+        ]:
+            with self.subTest(expected=expected, events=events):
+                text = render(events)
+                self.assertEqual(re.findall(r"\$\s*(\d+\.\d+)", text), expected)
+                if not expected:
+                    self.assertRegex(text.lower(), r"нет|не измер|неизмер|—|–")
+                if partial_expected:
+                    self.assertRegex(text.lower(), r"partial|частич|неполн")
+        text = render([("analyst", "agent cost KNOWN", known),
+                       ("developer", "agent cost PARTIAL", partial)])
+        self.assertEqual(re.findall(r"\$\s*(\d+\.\d+)", text), ["1.2345", "1.3456"])
+        halves = text.split("/", 1)
+        self.assertEqual(len(halves), 2, text)
+        self.assertNotRegex(halves[0].lower(), r"partial|частич|неполн")
+        self.assertRegex(halves[1].lower(), r"partial|частич|неполн")
+
+    def test_ac3_rounds_tariff_statistics_use_measured_task_populations(self):
+        """Статистика считает известные суммы задач и разные выборки половин.
+
+        Группа: долгоживущий
+        Красен до реализации: rounds_html с тарифной статистикой ещё нет.
+        Ловит мутацию: среднее вместо медианы даёт 4/5 вместо 2/3;
+        позиционная медиана меняется при перестановке задач, потеря нуля
+        уменьшает n, а статистика событий считает две записи B двумя задачами.
+        """
+        assert hasattr(report, "rounds_html"), "нет публичной rounds_html"
+        from html import unescape
+        from datetime import datetime, timedelta
+
+        def visible(value):
+            return " ".join(unescape(re.sub(r"<[^>]+>", " ", value)).split())
+
+        def task(name, project, created):
+            return dict(id=name, target=project, state="spec_writing",
+                        created_at=created, review_iters=0)
+
+        def event(name, role, kind, amount):
+            if kind == "PARTIAL":
+                detail = ("попытка 1/1, model=example, provider=example: таймаут шага, "
+                          "финальное событие потока отсутствует — частичная стоимость по тарифу "
+                          f"модели example: ${amount}, источник=расчёт по тарифу, 111100 токенов, "
+                          "разбивка по видам: input=111100, output=0, cache_write=0, "
+                          "cache_read=0 | тариф модели с 2026-12-01")
+            elif kind == "UNKNOWN":
+                detail = "стоимость неизвестна"
+            else:
+                detail = (f"попытка 1/1, model=example, provider=example: стоимость ${amount}, "
+                          "токенов 60, источник=расчёт по тарифу, разбивка по видам: input=60")
+            return dict(task_id=name, actor=role, action="agent cost " + kind,
+                        detail=detail, ts="2026-12-20 01:00:00Z")
+
+        def totals(tasks, events, anchor):
+            steps = [dict(e, id=i) for i, e in enumerate(events, 1)]
+            with _frozen_today("2026-12-20"):
+                html = report.rounds_html(tasks, steps)
+            for table in re.findall(r"<table\b[^>]*>(.*?)</table>", html, re.S | re.I):
+                rows = re.findall(r"<tr\b[^>]*>(.*?)</tr>", table, re.S | re.I)
+                if not any(anchor in [visible(c) for c in re.findall(
+                        r"<td\b[^>]*>(.*?)</td>", row, re.S | re.I)] for row in rows):
+                    continue
+                headers, result = [], []
+                for row in rows:
+                    if re.search(r"<th\b", row, re.I):
+                        headers = [visible(c).lower() for c in re.findall(
+                            r"<th\b[^>]*>(.*?)</th>", row, re.S | re.I)]
+                        continue
+                    cells = []
+                    for attrs, content in re.findall(
+                            r"<td\b([^>]*)>(.*?)</td>", row, re.S | re.I):
+                        span = re.search(r"colspan=[\"']?(\d+)", attrs, re.I)
+                        cells.extend([visible(content)] * (int(span[1]) if span else 1))
+                    if any(t["id"] in cells for t in tasks):
+                        continue
+                    result += [cells[i] for i, h in enumerate(headers)
+                               if "тариф" in h and i < len(cells)]
+                if result:
+                    return " ".join(result), visible(html)
+            self.fail("нет тарифного итога проекта с задачей " + anchor)
+
+        def check(text, sums, population, medians, means):
+            # Подписи отделяют статистики; порядок их расположения не важен.
+            labels = r"сумм\w*|итого|медиан\w*|средн\w*|mean|median|n\s*="
+            for label, expected in [(r"сумм\w*|итого", sums),
+                                    (r"медиан\w*|median", medians),
+                                    (r"средн\w*|mean", means)]:
+                match = re.search(rf"(?:{label})\s*:?\s*(.*?)(?={labels}|$)", text, re.I)
+                self.assertIsNotNone(match, text)
+                self.assertEqual(re.findall(r"\$\s*(\d+\.\d+)", match[1]), expected, text)
+                halves = match[1].split("/")
+                self.assertEqual(len(halves), 2, text)
+                for half, count in zip(halves, population):
+                    if count == 0:
+                        self.assertNotRegex(half, r"\$\s*\d", text)
+                        self.assertRegex(half.lower(), r"нет|не измер|неизмер|—|–")
+                    else:
+                        self.assertRegex(half, r"\$\s*\d+\.\d+", text)
+            n = re.search(r"\bn\s*=\s*(\d+)\s*/\s*(?:n\s*=\s*)?(\d+)", text, re.I)
+            self.assertIsNotNone(n, text)
+            self.assertEqual(tuple(map(int, n.groups())), population, text)
+
+        current = "2026-12-20 00:00:00Z"
+        # За границей действующего окна, без предположения о числе его дней.
+        old = (datetime(2026, 12, 20) - timedelta(
+            days=report.OPERATOR_WINDOW_DAYS + 2)).strftime("%Y-%m-%d 00:00:00Z")
+        three = [task(name, "alpha", current) for name in ["A", "B", "C"]]
+        events = [event("A", "analyst", "KNOWN", "1.2345"),
+                  event("B", "analyst", "KNOWN", "3.2345"),
+                  event("B", "analyst", "UNKNOWN", "")]
+        text, explanation = totals(three, events, "A")
+        check(text, ["4.4690", "4.4690"], (2, 2),
+              ["2.2345", "2.2345"], ["2.2345", "2.2345"])
+        self.assertRegex(explanation.lower(), r"неполн|частич")
+
+        six = {name: task(name, "alpha", current) for name in ["A", "B", "C", "D", "E", "F"]}
+        history = [event("A", "analyst", "KNOWN", "0.0000"),
+                   event("B", "analyst", "KNOWN", "0.4000"),
+                   event("B", "analyst", "KNOWN", "0.6000"),
+                   event("C", "analyst", "KNOWN", "3.0000"),
+                   event("C", "analyst", "UNKNOWN", ""),
+                   event("D", "spec_auditor", "PARTIAL", "12.0000"),
+                   event("E", "developer", "KNOWN", "9.0000")]
+        for order in [["A", "B", "C", "D", "E", "F"], ["D", "A", "B", "C", "E", "F"]]:
+            for outside in [False, True]:
+                for old_events in [False, True]:
+                    with self.subTest(order=order, outside=outside, old_events=old_events):
+                        tasks = [six[name] for name in order]
+                        events = [dict(e, ts=old if old_events and e["task_id"] == "B" else e["ts"])
+                                  for e in history]
+                        if outside:
+                            tasks += [task("OTHER", "beta", current), task("OLD", "alpha", old)]
+                            events += [event("OTHER", "analyst", "KNOWN", "100.0000"),
+                                       event("OLD", "analyst", "KNOWN", "200.0000")]
+                        text, explanation = totals(tasks, events, "A")
+                        check(text, ["16.0000", "25.0000"], (4, 5),
+                              ["2.0000", "3.0000"], ["4.0000", "5.0000"])
+                        self.assertRegex(explanation.lower(), r"известн")
+                        self.assertRegex(explanation.lower(), r"неполн|частич")
+                        self.assertRegex(explanation.lower(), r"неизмер|без измер|нет измер|исключ")
+                        self.assertRegex(explanation.lower(), r"4\s*(?:знак|десятич)|четыр[её].*знак|0\.0001")
+
+        for rows, events, sums, ns, medians, means in [
+            ([six["F"]], [], [], (0, 0), [], []),
+            ([six["E"], six["F"]], [event("E", "developer", "KNOWN", "9.0000")],
+             ["9.0000"], (0, 1), ["9.0000"], ["9.0000"]),
+        ]:
+            with self.subTest(ns=ns):
+                text, _ = totals(rows, events, rows[0]["id"])
+                check(text, sums, ns, medians, means)
+                self.assertRegex(text.lower(), r"нет|не измер|неизмер|—|–")
+
+
 class TileHtmlTest(unittest.TestCase):
 
     def test_non_escalated_task_has_no_escalation_marker(self):

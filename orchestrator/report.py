@@ -1482,11 +1482,47 @@ def _rounds_summary(values: list, fmt=_rounds_number) -> tuple:
     return fmt(statistics.median(values)), fmt(statistics.mean(values))
 
 
-def _rounds_table_html(entries: list) -> str:
+def _tariff_usd(value) -> str:
+    return f"${value:.4f}" if value is not None else "нет измерения"
+
+
+def _tariff_coverage_html(coverage) -> str:
+    value = _tariff_usd(coverage.tariff_usd)
+    if coverage.issues:
+        value += " (неполно: " + _esc("; ".join(coverage.issues)) + ")"
+    return value
+
+
+def _tariff_summary_html(coverages: list) -> str:
+    halves = [[pair[i] for pair in coverages] for i in (0, 1)]
+    values = [[c.tariff_usd for c in half if c.tariff_usd is not None]
+              for half in halves]
+    parts = []
+    for label, aggregate in (("сумма", sum), ("медиана", statistics.median),
+                             ("среднее", statistics.mean)):
+        pair = " / ".join(_tariff_usd(aggregate(v) if v else None) for v in values)
+        parts.append(f"{label} {pair}")
+    parts.append(f"n={len(values[0])} / {len(values[1])}")
+    incomplete = [sum(bool(c.issues) for c in half) for half in halves]
+    excluded = [len(half) - len(v) for half, v in zip(halves, values)]
+    parts.append(f"неполных задач: {incomplete[0]} / {incomplete[1]}; "
+                 f"без измерения, исключены: {excluded[0]} / {excluded[1]}")
+    return "<br>".join(parts)
+
+
+def _rounds_table_html(entries: list, coverage_by_task: dict | None = None) -> str:
     """Таблица одного проекта: строка на задачу и строка итога — медиана и
     среднее каждого числа; составные столбцы — «X / Y» в обеих формах."""
     rows = []
+    coverages = []
     for row, counted in entries:
+        coverage = ((coverage_by_task or {}).get(row["id"])
+                    or rounds.cost_coverage([]))
+        coverages.append(coverage)
+        tariff_pair = " / ".join(_tariff_coverage_html(c) for c in coverage)
+        cli_coverage = " / ".join(
+            f"измерений CLI: {c.cli_measurements}" if c.cli_measurements
+            else "нет измерений CLI" for c in coverage)
         hot = ' class="rounds-hot"' if rounds.over_threshold(counted) else ""
         rows.append(
             f'<tr{hot}><td>{_esc(row["id"])}</td><td>{_esc(_project(row))}</td>'
@@ -1494,7 +1530,8 @@ def _rounds_table_html(entries: list) -> str:
             f'<td>{counted.audit_returns} / {counted.gate_returns}</td>'
             f'<td>{counted.escalations}</td><td>{counted.review_iters}</td>'
             f'<td>{_usd(counted.cost_before_plank)} / '
-            f'{_usd(counted.cost_total)}</td></tr>')
+            f'{_usd(counted.cost_total)}<br><small>{cli_coverage}</small></td>'
+            f'<td>{tariff_pair}</td></tr>')
     counts = [counted for _row, counted in entries]
 
     def summary(field: str, fmt=_rounds_number) -> tuple:
@@ -1510,16 +1547,18 @@ def _rounds_table_html(entries: list) -> str:
         '<tr class="rounds-total"><td colspan="2">Итог: медиана и среднее</td>'
         f'{cell("audits")}{cell("audit_returns", "gate_returns")}'
         f'{cell("escalations")}{cell("review_iters")}'
-        f'{cell("cost_before_plank", "cost_total", fmt=_usd)}</tr>')
+        f'{cell("cost_before_plank", "cost_total", fmt=_usd)}'
+        f'<td>{_tariff_summary_html(coverages)}</td></tr>')
     return (
         '<table class="rounds-table">'
         '<tr><th>Задача</th><th>Проект</th><th>Аудиты SPEC</th>'
         '<th>Возвраты аудита / с гейта SPEC</th><th>Эскалации</th>'
-        '<th>Итерации ревью</th><th>Расход до планки / всего</th></tr>'
+        '<th>Итерации ревью</th><th>Расход CLI до планки / всего</th>'
+        '<th>Известные тарифные начисления до планки / всего</th></tr>'
         + "".join(rows) + '</table>')
 
 
-def _rounds_html(tasks: list, steps: list) -> str:
+def rounds_html(tasks: list, steps: list) -> str:
     """Блок «Круги до кода» (требования 2-5): задачи, созданные за
     `OPERATOR_WINDOW_DAYS` дней; при задачах больше одного проекта —
     таблица на проект, как прочие блоки отчёта."""
@@ -1530,6 +1569,28 @@ def _rounds_html(tasks: list, steps: list) -> str:
     by_task: dict = {}
     for s in steps:
         by_task.setdefault(s["task_id"], []).append(s)
+    coverage = {row["id"]: rounds.cost_coverage(by_task.get(row["id"], []))
+                for row in window}
+    explanation = (
+        '<p>Пары: до планки (analyst и spec_auditor) / всего (все роли). '
+        'CLI — сумма читаемых actual_usd из KNOWN; ноль без измерений '
+        'не доказывает бесплатность шагов. Его среднее и медиана по-прежнему '
+        'включают все задачи окна. Тариф — известные записанные начисления '
+        'KNOWN и известная часть PARTIAL с явным тарифным источником; '
+        'повторы в finished не учитываются. Это разные источники, они не '
+        'складываются в факт списания провайдера.</p>'
+        '<p>Тарифные суммы записаны с точностью 4 десятичных знака; '
+        'суммы задач складываются без пересчёта истории. Среднее и медиана '
+        'известных частей округляются до четырёх знаков (равноудалённые '
+        'значения — к чётному). Для каждой половины n — число задач с '
+        'читаемой тарифной суммой, включая измеренный ноль и неполные '
+        'измерения; задачи без измерения исключены. При n=0 нет измерения '
+        'суммы, среднего и медианы. Неполные задачи учитываются известной '
+        'частью, пробелы перечислены в строках; отсутствие пометок не '
+        'доказывает полноту всей истории.</p>'
+        f'<p>Окно: задачи, созданные за последние {OPERATOR_WINDOW_DAYS} дней; '
+        'используется вся переданная история каждой выбранной задачи, '
+        'отдельно по проектам. Отсутствующие записи восстановить нельзя.</p>')
 
     def entries(rows: list) -> list:
         return [(row, rounds.count(by_task.get(row["id"], []), row["review_iters"]))
@@ -1538,9 +1599,15 @@ def _rounds_html(tasks: list, steps: list) -> str:
     # Разбивка — по тому же признаку, что у `_metrics_html`: задачи больше
     # одного проекта у пульта, не только в окне.
     if len({_project(row) for row in tasks}) == 1:
-        return _rounds_table_html(entries(window))
-    return "".join(f'<h3>{_esc(project)}</h3>{_rounds_table_html(entries(rows))}'
-                   for project, rows in _by_project(window))
+        return explanation + _rounds_table_html(entries(window), coverage)
+    return explanation + "".join(
+        f'<h3>{_esc(project)}</h3>{_rounds_table_html(entries(rows), coverage)}'
+        for project, rows in _by_project(window))
+
+
+def _rounds_html(tasks: list, steps: list) -> str:
+    """Совместимый вход блока, используемый готовым отчётом."""
+    return rounds_html(tasks, steps)
 
 
 def _map_size_table_html(rows: list) -> str:

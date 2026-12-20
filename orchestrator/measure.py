@@ -15,12 +15,18 @@
 оценка времени под замком (`estimate`). Их зовут команды `measure` и
 `tests-proof`; иной реализации этих узлов в пульте нет.
 """
+import argparse
+import re
+import statistics
+import sys
 import ast
 import contextlib
 import dataclasses
 import difflib
 import hashlib
 import json
+import math
+import shlex
 import os
 import queue
 import random
@@ -32,7 +38,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import (acceptance, gitcmd, liveness, measure_plug, stack, suite_hold,
+from . import (config, runner, workspace, acceptance, gitcmd, liveness, measure_plug, stack, suite_hold,
                suite_lock, suite_run)
 
 MUTATION_KINDS = ("условие наоборот", "сравнение наоборот", "возврат None",
@@ -1238,8 +1244,297 @@ def _save(state_dir: Path, revision: str, job: Job, result: dict) -> None:
     tmp.replace(target)
 
 
+
+def _queue_children(entry, result, taken, top):
+    """Потомки реальной снятой попытки; общий путь чтения и исполнения."""
+    if result["status"] != JOB_CUT or entry.retry:
+        return []
+    job = entry.job
+    cut = job_status(job.ids, result["records"], True)
+    if cut["running"] is None and not any(
+            r.get("kind") == "start" for r in result["records"]):
+        return []
+    children = []
+    if cut["running"] is not None:
+        children.append(_Entry(dataclasses.replace(
+            job, key=_derived_key(job.key, "retry", taken),
+            ids=(cut["running"],),
+            limit=min(stack.PER_TEST_TIMEOUT_SEC + JOB_LIMIT_PAD_SEC, top)),
+            entry.origin, True))
+    if cut["unstarted"]:
+        rest = dataclasses.replace(job, ids=tuple(cut["unstarted"]))
+        children.append(_Entry(dataclasses.replace(
+            rest, key=_derived_key(job.key, "rest", taken),
+            limit=job_limit(rest.cost)), entry.origin))
+    return children
+
+
+def _queue_job_data(job):
+    data = dataclasses.asdict(job)
+    data["overlay"] = {p: b.hex() if b is not None else None
+                       for p, b in job.overlay.items()}
+    for key in ("paths", "ids", "select_paths"):
+        if data[key] is not None:
+            data[key] = list(data[key])
+    return data
+
+
+def _queue_job_from_data(data):
+    if not isinstance(data, dict) or not isinstance(data.get("ids"), list):
+        raise ValueError("опись: неверное задание или отсутствует ids")
+    try:
+        return _queue_decode_job(data)
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError(f"опись: неверное задание {data.get('key')}: {exc}") from None
+
+
+def _queue_inventory(path):
+    data = json.loads(path.read_text())
+    if not isinstance(data, list):
+        raise ValueError(f"{path.name}: ожидается список заданий")
+    for item in data:
+        _queue_job_from_data(item)
+    return data
+
+
+def _queue_decode_job(data):
+    data = dict(data)
+    data["overlay"] = {p: bytes.fromhex(b) if b is not None else None
+                       for p, b in data["overlay"].items()}
+    for key in ("paths", "ids", "select_paths"):
+        if data[key] is not None:
+            data[key] = tuple(data[key])
+    return Job(**data)
+
+
+class _QueueHistory:
+    """Подтверждённые попытки и актуальный отбор, без исполнителя процессов."""
+
+    def __init__(self, jobs, revision, state, resume):
+        self.jobs, self.revision, self.state = jobs, revision, state
+        self.resume = resume
+        self.manifest = state / "queue-history.json"
+        self.history = []
+        self.used = {}
+        self.attempted = set()
+        self.values, self.records, self.available = {}, {}, []
+        self.last = {}
+        self.inventory = []
+        self.check()
+        expected = {g: [] for g in resume["groups"]}
+        for job in jobs:
+            if job.group not in expected:
+                raise ValueError("неизвестная группа " + job.key)
+            expected[job.group].extend(job.ids)
+        for group, ids in expected.items():
+            if ids != resume["groups"][group]["ids"] or len(ids) != len(set(ids)):
+                raise ValueError("несогласованный отбор " + group)
+        if self.manifest.exists():
+            self.inventory = _queue_inventory(self.manifest)
+            self.history = [_queue_job_from_data(d) for d in self.inventory]
+        else:
+            for path in sorted(state.glob("*.jobs.json")):
+                doc = json.loads(path.read_text())
+                self.used[path.name] = self.digest(path.name)
+                entries = doc if isinstance(doc, list) else doc["jobs"]
+                self.history.extend(_queue_job_from_data(d) for d in entries)
+                if isinstance(doc, dict):
+                    for source in doc["sources"] + doc["seeds"]:
+                        job = _queue_job_from_data(source["job"])
+                        result = _saved(state, revision, job)
+                        if result is None or result["records"] != source["result"]["records"]:
+                            raise ValueError("изменён источник " + job.key)
+                        if job.key not in {j.key for j in self.history}:
+                            self.history.append(job)
+        for job in jobs:
+            if job.key not in {j.key for j in self.history}:
+                self.history.append(job)
+        self.scan()
+
+    def digest(self, name):
+        path = self.state / name
+        return hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else None
+
+    def check(self):
+        reason = self.resume["check_inputs"]()
+        if reason:
+            raise ValueError(reason)
+        inventories = [self.inventory]
+        for basis in self.resume["basis"]:
+            inventories.append(basis["inventory"])
+            if basis["revision"] != self.revision or basis["state"] != str(self.state.resolve()):
+                raise ValueError("основание другого каталога или ревизии")
+            for name, digest in basis["files"].items():
+                if self.digest(name) != digest:
+                    raise ValueError("изменено основание " + name)
+        for name, digest in self.used.items():
+            if self.digest(name) != digest:
+                raise ValueError("изменено основание " + name)
+        if any(inventories):
+            if not self.manifest.exists():
+                raise ValueError("исчезла опись происхождения")
+            current = _queue_inventory(self.manifest)
+            for inventory in inventories:
+                if current[:len(inventory)] != inventory:
+                    raise ValueError("изменена опись происхождения")
+
+    def scan(self):
+        self.check()
+        if self.manifest.exists():
+            inventory = _queue_inventory(self.manifest)
+            known = [_queue_job_from_data(d) for d in inventory]
+            keys = {j.key for j in known}
+            self.history = known + [j for j in self.history if j.key not in keys]
+            self.inventory = inventory
+        values, records, available, last = {}, {}, [], {}
+        pending = [_Entry(job, job.key) for job in self.history]
+        taken = {j.key for j in self.history}
+        seen = set()
+        top = max_job_limit(suite_hold.limit_bound())
+        while pending:
+            entry = pending.pop(0)
+            job = entry.job
+            if job.key in seen:
+                raise ValueError("конфликт ключа " + job.key)
+            seen.add(job.key)
+            status_file = self.state / (job.key + ".status.json")
+            if status_file.exists():
+                raw_status = _measure_json(status_file)
+                if raw_status.get("status") == JOB_DONE:
+                    record_file = self.state / (job.key + ".records.jsonl")
+                    try:
+                        raw_records = [json.loads(line) for line in record_file.read_text().splitlines()]
+                        valid = all(isinstance(r, dict) and
+                                    ("id" not in r or r["id"] in job.ids)
+                                    for r in raw_records)
+                        valid = valid and job_status(job.ids, raw_records, False)["status"] == JOB_DONE
+                    except (OSError, ValueError, TypeError):
+                        valid = False
+                    if not valid:
+                        raise ValueError("противоречивые records DONE " + job.key)
+            result = _saved(self.state, self.revision, job)
+            status_path = self.state / (job.key + ".status.json")
+            if status_path.exists() and (result is None or result["status"] not in
+                    (JOB_DONE, JOB_CUT, JOB_NO_RECORDS, JOB_COLLECT_ERROR, JOB_STOPPED)):
+                raise ValueError("несовпавшее сохранённое задание " + job.key)
+            if result is None:
+                available.append(entry)
+                continue
+            for suffix in (".status.json", ".records.jsonl"):
+                name = job.key + suffix
+                self.used[name] = self.digest(name)
+            for tid in job.ids:
+                key = (job.group, tid)
+                last[key] = result["status"]
+                fate = result["tests"].get(tid, NOT_RUN)
+                if entry.retry and result["status"] == JOB_CUT:
+                    fate = TIMEOUT
+                if fate != NOT_RUN:
+                    value = (fate, not (entry.retry and result["status"] == JOB_CUT))
+                    if key in values and values[key] != value:
+                        raise ValueError("несовместимые результаты " + job.key)
+                    values[key] = value
+                    records[key] = [r for r in result["records"] if r.get("id") == tid]
+                elif result["status"] == JOB_COLLECT_ERROR:
+                    records[key] = result["records"]
+            children = _queue_children(entry, result, taken, top)
+            pending[0:0] = children
+        for path in self.state.glob("*.status.json"):
+            key = path.name.removesuffix(".status.json")
+            if key not in seen and any(key.startswith(j.key + "~") for j in self.history):
+                raise ValueError("осиротевшая попытка " + key)
+        self.values, self.records, self.available, self.last = values, records, available, last
+
+    def stopped(self, group):
+        order = dict.fromkeys(t for j in self.history if j.group == group for t in j.ids)
+        count = 0
+        for tid in order:
+            fate, finished = self.values.get((group, tid), (NOT_RUN, False))
+            if finished:
+                count = count + 1 if fate == TIMEOUT else 0
+                if count >= GROUP_TIMEOUT_STOP:
+                    return True
+        return False
+
+    def pending(self):
+        self.scan()
+        pending, occupied = [], set()
+        taken = {j.key for j in self.history}
+        for job in self.jobs:
+            if self.stopped(job.group):
+                continue
+            ids = []
+            for tid in job.ids:
+                key = (job.group, tid)
+                if key in self.values or key in occupied or key in self.attempted:
+                    continue
+                old = key in self.last
+                if old and self.last[key] != JOB_CUT:
+                    if (not self.resume["groups"][job.group]["continue_incomplete"]
+                            or key in self.resume["continued"]):
+                        continue
+                occupied.add(key)
+                candidate = next((e for e in self.available if e.retry and
+                                  e.job.group == job.group and tid in e.job.ids), None)
+                if candidate:
+                    pending.append(candidate)
+                else:
+                    ids.append(tid)
+            if not ids:
+                continue
+            part = dataclasses.replace(job, ids=tuple(ids))
+            candidate = next((e for e in self.available if e.job.group == job.group
+                              and e.job.ids == part.ids), None)
+            if candidate:
+                pending.append(candidate)
+                continue
+            part = dataclasses.replace(part, key=_derived_key(job.key, "extend", taken))
+            pending.extend(_Entry(p, p.key) for p in split_job(part, suite_hold.limit_bound()))
+        return pending
+
+    def register(self, entry):
+        self.check()
+        if entry.job.key not in {e.job.key for e in self.available}:
+            self.history.append(entry.job)
+        self.state.mkdir(parents=True, exist_ok=True)
+        tmp = self.manifest.with_suffix(".tmp")
+        inventory = [_queue_job_data(j) for j in self.history]
+        tmp.write_text(json.dumps(inventory, ensure_ascii=False))
+        tmp.replace(self.manifest)
+        self.inventory = inventory
+        for tid in entry.job.ids:
+            key = (entry.job.group, tid)
+            if key in self.last and self.last[key] != JOB_CUT:
+                self.resume["continued"].add(key)
+
+    def apply(self, entry, result):
+        if (result["status"] != JOB_CUT or entry.retry
+                or not any(r.get("kind") == "start" for r in result["records"])):
+            self.attempted.update((entry.job.group, t) for t in entry.job.ids)
+
+    def result(self, windows, seconds):
+        self.scan()
+        results = {}
+        for job in self.jobs:
+            tests = {t: self.values.get((job.group, t), (NOT_RUN, False))[0] for t in job.ids}
+            status = (JOB_DONE if all(v != NOT_RUN for v in tests.values()) else
+                      JOB_STOPPED if self.stopped(job.group) else
+                      next((self.last[(job.group, t)] for t in job.ids
+                            if (job.group, t) in self.last), JOB_NO_RECORDS))
+            records = [r for t in job.ids for r in self.records.get((job.group, t), [])]
+            results[job.key] = dict(status=status, tests=tests, records=records)
+        files = {}
+        for basis in self.resume["basis"]:
+            files.update(basis["files"])
+        files.update(self.used)
+        self.check()
+        return dict(results=results, windows=windows, lock_seconds=seconds,
+                    basis=dict(revision=self.revision, state=str(self.state.resolve()),
+                               files=files, inventory=self.inventory))
+
+
 def run_queue(jobs: list, copies: list, revision: str, state_dir,
-              windows) -> dict:
+              windows, *, resume=None) -> dict:
     """Очередь заданий: по одному процессу на копию, окна — из итератора
     `windows` по мере надобности, итоги — в каталоге состояния."""
     top = max_job_limit(suite_hold.limit_bound())
@@ -1254,10 +1549,14 @@ def run_queue(jobs: list, copies: list, revision: str, state_dir,
         if job.key in keys:
             raise ValueError(f"ключ задания повторён: {job.key}")
         keys.add(job.key)
+    state_dir = Path(state_dir)
+    history = _QueueHistory(jobs, revision, state_dir, resume) if resume is not None else None
+    if history is not None and not jobs:
+        return history.result(0, 0)
     if not copies:
         raise ValueError("нет копий")
-    state_dir = Path(state_dir)
-    state_dir.mkdir(parents=True, exist_ok=True)
+    if history is None:
+        state_dir.mkdir(parents=True, exist_ok=True)
 
     taken = set(keys)
     pending = [_Entry(job, job.key) for job in jobs]
@@ -1286,6 +1585,9 @@ def run_queue(jobs: list, copies: list, revision: str, state_dir,
         return False
 
     def apply(entry: _Entry, result: dict) -> None:
+        if history is not None:
+            history.apply(entry, result)
+            return
         job, origin = entry.job, entry.origin
         status = result["status"]
         records[origin].extend(result["records"])
@@ -1298,25 +1600,7 @@ def run_queue(jobs: list, copies: list, revision: str, state_dir,
                 fates[(origin, tid)] = (TIMEOUT, False)
             else:
                 fates[(origin, tid)] = (fate, fate != NOT_RUN)
-        if status != JOB_CUT or entry.retry:
-            return
-        cut = job_status(job.ids, result["records"], True)
-        if cut["running"] is None and not any(
-                r.get("kind") == "start" for r in result["records"]):
-            return
-        follow = []
-        if cut["running"] is not None:
-            follow.append(_Entry(dataclasses.replace(
-                job, key=_derived_key(job.key, "retry", taken),
-                ids=(cut["running"],),
-                limit=min(stack.PER_TEST_TIMEOUT_SEC + JOB_LIMIT_PAD_SEC,
-                          top)), origin, retry=True))
-        if cut["unstarted"]:
-            rest = dataclasses.replace(job, ids=tuple(cut["unstarted"]))
-            follow.append(_Entry(dataclasses.replace(
-                rest, key=_derived_key(job.key, "rest", taken),
-                limit=job_limit(rest.cost)), origin))
-        pending[0:0] = follow
+        pending[0:0] = _queue_children(entry, result, taken, top)
 
     def stop(entry: _Entry) -> None:
         last_status[entry.origin] = JOB_STOPPED
@@ -1326,6 +1610,9 @@ def run_queue(jobs: list, copies: list, revision: str, state_dir,
     def settle() -> None:
         """Задания остановленных групп и задания с итогом в каталоге
         состояния — без окна."""
+        if history is not None:
+            pending[:] = [e for e in history.pending() if e.job.key not in active_keys]
+            return
         index = 0
         while index < len(pending):
             entry = pending[index]
@@ -1341,6 +1628,7 @@ def run_queue(jobs: list, copies: list, revision: str, state_dir,
                 continue
             index += 1
 
+    active_keys = set()
     windows = iter(windows)
     window_count, lock_seconds = 0, 0
     settle()
@@ -1370,6 +1658,9 @@ def run_queue(jobs: list, copies: list, revision: str, state_dir,
                     if entry is None:
                         break
                     pending.remove(entry)
+                    if history is not None:
+                        history.register(entry)
+                    active_keys.add(entry.job.key)
                     threading.Thread(target=work, args=(free.pop(0), entry),
                                      daemon=True,
                                      name=f"measure-job-{entry.job.key}"
@@ -1385,6 +1676,7 @@ def run_queue(jobs: list, copies: list, revision: str, state_dir,
                     except queue.Empty:
                         continue
                 running -= 1
+                active_keys.discard(entry.job.key)
                 free.append(copy)
                 free.sort(key=copies.index)
                 if error is not None:
@@ -1397,12 +1689,18 @@ def run_queue(jobs: list, copies: list, revision: str, state_dir,
             if not running:
                 window.close()
             raise
+        if history is not None:
+            history.scan()
         closed_at = window.clock()
         window.close()
+        if history is not None:
+            history.check()
         lock_seconds += closed_at - got
-        if not began:
+        if not began and (history is None or pending):
             raise QueueStalled(
                 f"в окне не началось ни одно из {len(pending)} заданий")
+    if history is not None:
+        return history.result(window_count, lock_seconds)
     results = {}
     for job in jobs:
         tests = {tid: fates[(job.key, tid)][0] for tid in job.ids}
@@ -1412,3 +1710,982 @@ def run_queue(jobs: list, copies: list, revision: str, state_dir,
                             "tests": tests}
     return {"results": results, "lock_seconds": lock_seconds,
             "windows": window_count}
+
+
+EXIT_REFUSAL = 2
+EXIT_LOCK_BUSY = 3
+MAP_JOB_LIMIT_SEC = 300
+
+
+def mutation_outcomes(ids, result: dict, collected_files) -> dict:
+    """Исходы мутации, включая сорванный импорт известного контролю файла."""
+    records = result.get("records", [])
+    errors = {r.get("path") for r in records
+              if r.get("kind") == "collect-error"} & set(collected_files)
+    outcomes = {}
+    for tid in ids:
+        rows = _measure_attempts(records).get(tid, [])
+        value = result.get("tests", {}).get(tid)
+        if tid not in result.get("tests", {}):
+            value = test_outcome(rows) if _measure_finished(rows) else None
+        if value not in (PASSED, FAILED, TIMEOUT, SKIPPED):
+            value = (FAILED if _test_path(tid) in errors else
+                     TIMEOUT if result["status"] == JOB_STOPPED else None)
+        if value is not None:
+            outcomes[tid] = value
+    return outcomes
+
+
+def mutations_diff(mutations: list) -> str:
+    """Все патчи с метаданными в числовом порядке."""
+    return "".join(
+        f"# mutation-{m['number']:03d} {m['file']}::{m['function']} {m['kind']}"
+        + (" " + m["declared_file"] if m["kind"] == "заявленная" and m.get("declared_file") else "")
+        + "\n"
+        + m["patch"] for m in sorted(mutations, key=lambda m: m["number"]))
+
+
+def outcomes_text(records: list) -> str:
+    """Короткие имена назначаются в порядке первого появления теста."""
+    names = {tid: f"t{i}" for i, tid in enumerate(
+        dict.fromkeys(r["id"] for r in records), 1)}
+    return ("".join(f"# {name}\t{tid}\n" for tid, name in names.items())
+            + "".join("\t".join(str(value) for value in (
+                r["mutation"], r["scope"], r["seed"], r["run"],
+                names[r["id"]], r["outcome"])) + "\n" for r in records))
+
+
+
+def _measure_args(argv):
+    parser = argparse.ArgumentParser(prog="artel.py measure")
+    parser.add_argument("test_file", nargs="?")
+    parser.add_argument("--map-only", action="store_true")
+    parser.add_argument("--declared")
+    parser.add_argument("--no-declared", action="store_true")
+    parser.add_argument("--rev")
+    parser.add_argument("--map")
+    parser.add_argument("--seeds", default="s1,s2,s3")
+    parser.add_argument("--sample-seed", type=int, default=20261204)
+    parser.add_argument("--per-function", type=int, default=DEFAULT_PER_FUNCTION)
+    parser.add_argument("--procs", type=int, default=MAX_PROCS)
+    parser.add_argument("--out")
+    parser.add_argument("--wait-lock", type=int, default=0)
+    args = parser.parse_args(argv)
+    if args.map_only:
+        if args.test_file or args.map or args.declared or args.no_declared:
+            parser.error("--map-only несовместим с файлом, --map и --declared/--no-declared")
+    elif not args.test_file or not re.fullmatch(r"tests/test_[^/]+\.py", args.test_file):
+        parser.error("нужен файл tests/test_*.py либо --map-only")
+    elif bool(args.declared) == args.no_declared:
+        parser.error("нужен ровно один --declared либо --no-declared")
+    args.seeds = args.seeds.split(",")
+    if len(args.seeds) != 3 or len(set(args.seeds)) != 3 or not all(args.seeds):
+        parser.error("--seeds: ровно три различных непустых зерна")
+    if not 1 <= args.procs <= MAX_PROCS:
+        parser.error(f"--procs: от 1 до {MAX_PROCS}")
+    if args.per_function < MIN_PER_FUNCTION:
+        parser.error(f"--per-function: не меньше {MIN_PER_FUNCTION}")
+    if not 0 <= args.wait_lock <= WAIT_LOCK_MAX_MIN:
+        parser.error(f"--wait-lock: от 0 до {WAIT_LOCK_MAX_MIN}")
+    if args.out:
+        out, root = Path(args.out).resolve(), config.ROOT.resolve()
+        if out.is_relative_to(root) and not out.is_relative_to(root / ".artel"):
+            parser.error("--out внутри главной копии разрешён только в .artel/")
+    return args
+
+
+
+def _measure_read(clone, *args, env=None):
+    try:
+        result = (gitcmd.read_env(clone, env, *args, timeout=GIT_TIMEOUT_SEC)
+                  if env is not None else
+                  gitcmd.read(clone, *args, timeout=GIT_TIMEOUT_SEC, text=True))
+    except gitcmd.Timeout:
+        raise GitTimeout("git " + " ".join(args), clone) from None
+    if result.returncode:
+        raise ValueError((result.stderr or "git: ошибка чтения").strip())
+    return result.stdout
+
+
+def _measure_json(path):
+    try:
+        value = json.loads(Path(path).read_text(encoding="utf-8"))
+    except ValueError as exc:
+        raise ValueError(f"{Path(path).name}: {exc}") from None
+    if not isinstance(value, dict):
+        raise ValueError(f"{Path(path).name}: ожидается объект JSON")
+    return value
+
+
+def _measure_write(path, value):
+    path = Path(path)
+    temp = path.with_name(path.name + ".tmp")
+    temp.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n",
+                    encoding="utf-8")
+    temp.replace(path)
+
+
+def _measure_digest(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+
+def _measure_validate_map(mapping, revision):
+    if not isinstance(mapping, dict) or mapping.get("revision") != revision:
+        raise ValueError("ревизия карты не совпадает")
+    if not isinstance(mapping.get("seed"), str):
+        raise ValueError("нет зерна карты")
+    for key in ("tests", "outside_tests", "outside_files"):
+        if not isinstance(mapping.get(key), dict):
+            raise ValueError(f"нет словаря {key}")
+    overlap = mapping["tests"].keys() & mapping["outside_tests"].keys()
+    if overlap:
+        raise ValueError("пересечение tests и outside_tests: " + ", ".join(sorted(overlap)))
+    general = mapping.get("general_order_files")
+    if not isinstance(general, list) or not all(isinstance(p, str) for p in general):
+        raise ValueError("нет перечня общего порядка")
+    for tid, row in mapping["tests"].items():
+        if not isinstance(tid, str) or not isinstance(row, dict):
+            raise ValueError("неверная запись теста")
+        cost = row.get("cost")
+        if (not isinstance(cost, (float, int)) or isinstance(cost, bool)
+                or not math.isfinite(cost) or cost < 0):
+            raise ValueError(f"неверная цена {tid}")
+        functions = row.get("functions")
+        if not isinstance(functions, list) or any(
+                not isinstance(pair, (list, tuple)) or len(pair) != 2
+                or not all(isinstance(p, str) for p in pair) for pair in functions):
+            raise ValueError(f"неверные функции {tid}")
+        for key in ("processes", "python_processes"):
+            if not isinstance(row.get(key), int) or row[key] < 0:
+                raise ValueError(f"неверное число процессов {tid}")
+        if row.get("outcome") not in (PASSED, FAILED, TIMEOUT, SKIPPED):
+            raise ValueError(f"неверный исход {tid}")
+
+
+def _measure_declared_sites(path, source, replacement, patch_text):
+    """Координаты берутся из хунков, а не из неоднозначного выравнивания строк."""
+    old = source.splitlines(keepends=True)
+    definitions = {qual: node.lineno for qual, node in _defs(ast.parse(source))}
+    lines = patch_text.splitlines(keepends=True)
+    blocks, rebuilt, cursor = [], [], 0
+    selected = False
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        if line.startswith('--- '):
+            before = line[4:].strip().split('\t')[0]
+            after = lines[i + 1][4:].strip().split('\t')[0]
+            selected = before == 'a/' + path or after == 'b/' + path
+            i += 2
+            continue
+        match = re.match(r'@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@', line)
+        if not selected or not match:
+            i += 1
+            continue
+        start, count, new_start, new_count = (int(match[1]), int(match[2] or 1),
+                                             int(match[3]), int(match[4] or 1))
+        start = start - 1 if count else start
+        if start < cursor:
+            raise ValueError('перекрывающиеся хунки declared')
+        rebuilt.extend(old[cursor:start])
+        cursor = start
+        if len(rebuilt) != (new_start - 1 if new_count else new_start):
+            raise ValueError('координаты declared не совпадают с результатом')
+        consumed = produced = 0
+        block_start, removed, added = cursor, [], []
+        def flush():
+            if removed or added:
+                blocks.append((block_start, cursor, ''.join(removed), ''.join(added)))
+        i += 1
+        while consumed < count or produced < new_count:
+            if i >= len(lines) or lines[i][:1] not in (' ', '-', '+'):
+                raise ValueError('неполный хунк declared')
+            mark, text = lines[i][0], lines[i][1:]
+            i += 1
+            if i < len(lines) and lines[i].startswith('\\ No newline'):
+                text = text.removesuffix('\n')
+                i += 1
+            if mark == ' ':
+                flush()
+                removed, added = [], []
+            if mark != '+':
+                if cursor >= len(old) or old[cursor] != text:
+                    raise ValueError('хунк declared не совпадает с исходником')
+                cursor += 1
+                consumed += 1
+            if mark != '-':
+                rebuilt.append(text)
+                produced += 1
+            if mark == '-':
+                removed.append(text)
+            elif mark == '+':
+                added.append(text)
+            else:
+                block_start = cursor
+        flush()
+        if consumed != count or produced != new_count:
+            raise ValueError('неверный размер хунка declared')
+    rebuilt.extend(old[cursor:])
+    if ''.join(rebuilt) != replacement:
+        raise ValueError('хунки declared не совпадают с результатом наложения')
+    sites = []
+    for start, end, original, changed in blocks:
+        targets = list(range(start + 1, end + 1)) if end > start else [start]
+        for name in sorted(set(functions_at(source, targets).values())):
+            site = dict(file=path, function=name, line=start + 1, col=0,
+                        end_line=end + 1, end_col=0,
+                        original=original, replacement=changed)
+            if name != MODULE_LEVEL:
+                site['def_offset'] = site['line'] - definitions[name]
+            sites.append(site)
+    return sites
+
+
+def _measure_declared(clone, revision, directory):
+    """Частный индекс и объекты: проверка патчей не меняет клон и его ссылки."""
+    patches = []
+    if directory is None:
+        return patches
+    directory = Path(directory)
+    if not directory.is_dir():
+        raise ValueError("--declared: нет каталога патчей")
+    objects = _measure_read(clone, "rev-parse", "--path-format=absolute",
+                            "--git-path", "objects").strip()
+    with tempfile.TemporaryDirectory(prefix="measure-index-") as scratch:
+        root = Path(scratch)
+        (root / "objects").mkdir()
+        env = dict(os.environ, GIT_INDEX_FILE=str(root / "index"),
+                   GIT_OBJECT_DIRECTORY=str(root / "objects"),
+                   GIT_ALTERNATE_OBJECT_DIRECTORIES=objects)
+        for path in sorted(directory.glob("mutation-*.diff")):
+            if not re.fullmatch(r"mutation-\d+\.diff", path.name):
+                raise ValueError(f"--declared: неверное имя {path.name}")
+            data = path.read_bytes()
+            text = data.decode("utf-8")
+            _measure_read(clone, "read-tree", revision, env=env)
+            snapshot = root / "patch.diff"
+            snapshot.write_bytes(data)
+            _measure_read(clone, "apply", "--cached", str(snapshot), env=env)
+            changed = _measure_read(clone, "diff", "--cached", "--no-renames", "--name-only",
+                                    "-z", revision, env=env).split("\0")
+            changed = [name for name in changed if name]
+            if not changed or any(not _measured(name) for name in changed):
+                raise ValueError(f"--declared {path.name}: путь вне orchestrator/ и scripts/")
+            overlay = {}
+            functions = []
+            sites = []
+            targets = patch_targets(text)
+            for name in changed:
+                try:
+                    overlay[name] = _measure_read(clone, "show", ":" + name,
+                                                  env=env).encode("utf-8")
+                except ValueError:
+                    overlay[name] = None
+                try:
+                    source = _measure_read(clone, "show", revision + ":" + name)
+                except ValueError:
+                    source = ""
+                names = functions_at(source, targets.get(name, [0])).values()
+                functions.extend((name, qual) for qual in sorted(set(names)))
+                sites.extend(_measure_declared_sites(
+                    name, source, (overlay[name] or b"").decode("utf-8"), text))
+            patches.append(dict(name=path.name, patch=text, functions=functions,
+                                sites=sites, overlay=overlay,
+                                sha256=hashlib.sha256(data).hexdigest()))
+    return patches
+
+
+def _measure_attempts(records):
+    by_id = {}
+    for record in records:
+        if "id" not in record:
+            continue
+        tid = record["id"]
+        if record.get("kind") == "start":
+            by_id[tid] = []
+        by_id.setdefault(tid, []).append(record)
+    return by_id
+
+
+def _measure_finished(rows):
+    return any(r.get("kind") == "stage" and r.get("stage") == "teardown"
+               for r in rows)
+
+
+def _measure_map_rows(records):
+    by_id = _measure_attempts(records)
+    tests = {}
+    for tid, rows in by_id.items():
+        outcome = test_outcome(rows) if _measure_finished(rows) else None
+        if outcome is None:
+            continue
+        maps = [r for r in rows if r.get("kind") == "map"]
+        tests[tid] = dict(outcome=outcome,
+                         cost=sum(r.get("duration", 0) for r in rows
+                                  if r.get("kind") == "stage"),
+                         functions=sorted({tuple(pair) for r in maps
+                                           for pair in r.get("functions", [])}),
+                         processes=max([r.get("processes", 0) for r in maps] or [0]),
+                         python_processes=max([r.get("python_processes", 0)
+                                               for r in maps] or [0]))
+    return tests
+
+
+
+class _Measurement:
+    """Связь этапов; ресурсы принадлежат guarded и штатным исполнителям."""
+
+    def __init__(self, args, clone, revision, paths, out, parameters, declared):
+        self.args, self.clone, self.revision = args, clone, revision
+        self.paths, self.out = paths, out
+        self.parameters, self.declared = parameters, declared
+        self.state = out / "jobs"
+        self.copies = None
+        self.windows = iter(lock_windows(
+            f"measure {args.test_file or 'карта'} {revision}", args.wait_lock))
+        self.records, self.details = [], []
+        self.bases = []
+        self.lock_seconds, self.window_count = 0, 0
+        self.mapping = None
+        self.out_snapshot = self.snapshot_out()
+        if self.out_snapshot is not None:
+            saved = self.out / "parameters.json"
+            if saved.exists():
+                if any(self.parameters.get(k) != v for k, v in _measure_json(saved).items()):
+                    raise ValueError("--out: параметры изменены после предварительной сверки")
+            elif self.out_snapshot[2]:
+                raise ValueError("--out без параметров предыдущего замера")
+        self.resumed_jobs = set()
+
+    def snapshot_out(self):
+        if not self.out.exists():
+            return None
+        stat = self.out.stat()
+        files = {str(p.relative_to(self.out)): _measure_digest(p)
+                 for p in self.out.rglob("*") if p.is_file()
+                 and not p.is_relative_to(self.state)}
+        return (stat.st_dev, stat.st_ino, files)
+
+    def check_out(self):
+        if self.args.declared:
+            directory = Path(self.args.declared)
+            current = {p.name: _measure_digest(p) for p in directory.glob("mutation-*.diff")}
+            if not directory.is_dir() or current != self.parameters["declared"]:
+                raise ValueError("изменён --declared: состав или сумма патчей")
+        if self.args.map and self.parameters.get("map_sha256"):
+            if _measure_digest(Path(self.args.map)) != self.parameters["map_sha256"]:
+                raise ValueError("изменена карта")
+        self.reconcile_attempts(getattr(self, "map_attempts", []), [])
+        current = self.snapshot_out()
+        if current == self.out_snapshot:
+            return
+        # Другой совпадающий замер мог создать каталог, пока мы ждали окно.
+        if self.out_snapshot is None and current is not None:
+            path = self.out / "parameters.json"
+            if path.exists():
+                self.accept_arrived_map()
+                for key, name in (("map_sha256", "map"), ("plan_sha256", "plan")):
+                    if key in self.parameters:
+                        file = Path(self.args.map) if name == "map" and self.args.map else self.out / (name + ".json")
+                        if not file.exists():
+                            file = self.out / (name + ".pending.json")
+                        if _measure_digest(file) != self.parameters[key]:
+                            raise ValueError(f"--out: расхождение суммы {name}")
+                self.out_snapshot = current
+                return
+        raise ValueError("--out изменён во время замера; чужие данные сохранены")
+
+    def written(self, path, removed=None):
+        current = self.snapshot_out()
+        old = self.out_snapshot
+        files = dict(old[2]) if old is not None else {}
+        if removed is not None:
+            files.pop(str(removed.relative_to(self.out)), None)
+        files[str(path.relative_to(self.out))] = _measure_digest(path)
+        expected = (current[0], current[1], files)
+        if current != expected or (old is not None and current[:2] != old[:2]):
+            raise ValueError("--out изменён во время записи; чужие данные сохранены")
+        self.out_snapshot = expected
+        self.check_out()
+
+    def verify_basis(self):
+        run_queue([], [], self.revision, self.state, (), resume=dict(
+            groups={}, basis=self.bases, continued=self.resumed_jobs,
+            check_inputs=self.check_out))
+
+    def write_json(self, path, value):
+        self.check_out()
+        _measure_write(path, value)
+        self.written(path, path.with_name(path.name + ".tmp"))
+
+    def write_text(self, path, value):
+        self.check_out()
+        path.write_text(value, encoding="utf-8")
+        self.written(path)
+
+    def publish(self, pending, target):
+        self.check_out()
+        pending.replace(target)
+        self.written(target, pending)
+
+    def copies_for_jobs(self):
+        self.check_out()
+        if self.copies is None:
+            self.copies = make_copies(self.clone, self.revision, self.args.procs)
+        return self.copies
+
+    def save_parameters(self):
+        self.check_out()
+        self.out.mkdir(parents=True, exist_ok=True)
+        path = self.out / "parameters.json"
+        initial = not path.exists()
+        try:
+            _measure_write(path, self.parameters)
+        except BaseException:
+            # До первой публикации никаких jobs ещё нет; пустой out возобновим.
+            if initial and not path.exists():
+                path.with_name(path.name + ".tmp").unlink(missing_ok=True)
+            raise
+        self.written(path, path.with_name(path.name + ".tmp"))
+        self.state.mkdir(exist_ok=True)
+
+    def accept_arrived_map(self):
+        current = self.snapshot_out()
+        if self.out_snapshot is not None:
+            if current[:2] != self.out_snapshot[:2]:
+                raise ValueError("--out заменён во время ожидания")
+            for name, digest in self.out_snapshot[2].items():
+                if name != "parameters.json" and current[2].get(name) != digest:
+                    raise ValueError(f"--out: изменён {name}")
+        saved_path = self.out / "parameters.json"
+        checksums = {}
+        if saved_path.exists():
+            saved = _measure_json(saved_path)
+            for key, value in self.parameters.items():
+                if saved.get(key) != value:
+                    label = "--per-function" if key == "per_function" else key
+                    raise ValueError(f"расхождение параметра {label}")
+            for key, name in (("map_sha256", "map"), ("plan_sha256", "plan")):
+                path = Path(self.args.map) if name == "map" and self.args.map else self.out / (name + ".json")
+                if key not in saved:
+                    if path.exists():
+                        raise ValueError(f"{name}.json без сохранённой суммы")
+                    continue
+                if not path.exists():
+                    path = self.out / (name + ".pending.json")
+                if not path.exists() or _measure_digest(path) != saved[key]:
+                    raise ValueError(f"расхождение суммы {name}.json")
+                checksums[key] = saved[key]
+        elif (set(current[2]) != {"map.json"}
+              or (self.out_snapshot is not None and "parameters.json" in self.out_snapshot[2])
+              or (self.state.exists() and any(self.state.iterdir()))):
+            raise ValueError("--out без параметров предыдущего замера")
+        # Снимок становится нашим только после проверки всех появившихся входов.
+        self.parameters.update(checksums)
+        self.out_snapshot = current
+
+    def collect_map(self):
+        window = next(self.windows)
+        path = self.out / "map.json"
+        if path.exists():
+            try:
+                mapping = _measure_json(path)
+                _measure_validate_map(mapping, self.revision)
+                self.accept_arrived_map()
+                self.arrived_map = True
+                return mapping
+            finally:
+                window.close()
+        remaining = self.windows
+        def windows():
+            try:
+                yield window
+                yield from remaining
+            finally:
+                window.close()
+                remaining.close()
+        self.windows = windows()
+        jobs = [Job(key=f"map-{i}", paths=(path,), select_paths=(path,),
+                    record_map=True, seed=self.args.seeds[0], limit=MAP_JOB_LIMIT_SEC)
+                for i, path in enumerate(self.paths)]
+        results = self.map_jobs(jobs)
+        errors = [path for job, path in zip(jobs, self.paths)
+                  if results[job.key]["status"] == JOB_COLLECT_ERROR]
+        known_ids = {path: set(results[job.key].get("tests", {})) |
+                     set(_measure_attempts(results[job.key]["records"]))
+                     for job, path in zip(jobs, self.paths)}
+        general = []
+        if errors:
+            job = Job(key="map-repeat", paths=tuple(self.paths),
+                      select_paths=tuple(errors), record_map=True,
+                      seed=self.args.seeds[0],
+                      limit=max_job_limit(suite_hold.limit_bound()))
+            repeated = self.map_jobs([job])[job.key]
+            for original, path in zip(jobs, self.paths):
+                if path in errors:
+                    results[original.key] = repeated
+                    known = set(repeated.get("tests", {})) | set(_measure_attempts(repeated["records"]))
+                    if any(_test_path(t) == path for t in known):
+                        general.append(path)
+        tests, outside, outside_tests = {}, {}, {}
+        for job, path in zip(jobs, self.paths):
+            result = results[job.key]
+            rows = _measure_map_rows(result["records"])
+            own = {tid: row for tid, row in rows.items() if _test_path(tid) == path}
+            tests.update(own)
+            failed_collection = any(r.get("kind") == "collect-error" and r.get("path") == path
+                                    for r in result["records"])
+            reason = ("ошибка сбора и при повторе" if failed_collection else
+                      "предел времени" if result["status"] in (JOB_CUT, JOB_STOPPED)
+                      else "нет записей")
+            known = (known_ids[path] | set(result.get("tests", {})) |
+                     set(_measure_attempts(result["records"])))
+            for tid in known:
+                if _test_path(tid) == path and tid not in own:
+                    outside_tests[tid] = reason
+            if not own:
+                outside[path] = reason
+        return dict(revision=self.revision, seed=self.args.seeds[0], tests=tests,
+                    outside_files=outside, outside_tests=outside_tests, general_order_files=general)
+
+    def checked_saved(self, job):
+        saved = _saved(self.state, self.revision, job)
+        if saved is None and (self.state / (job.key + ".status.json")).exists():
+            raise ValueError("несовпавшее сохранённое задание: " + job.key)
+        return saved
+
+
+    def reconcile_attempts(self, previous, current):
+        """Сохранённый результат — основание уже подготовленной работы."""
+        for job, _, _, saved in previous:
+            if saved is not None and self.checked_saved(job) != saved:
+                raise ValueError(
+                    "изменён результат подготовленного задания: " + job.key
+                    + " — цепочка после ожидания окна не совпадает со срезом очереди")
+        return current
+
+
+    def map_jobs(self, jobs):
+        observed = getattr(self, "map_attempts", [])
+        self.reconcile_attempts(observed, [])
+        results = {}
+        pending = []
+        observed = list(observed)
+        for job in jobs:
+            saved = self.checked_saved(job)
+            observed.append((job, job.key, False, saved))
+            if saved is None:
+                pending.append(job)
+            else:
+                results[job.key] = saved
+        self.map_attempts = observed
+        while pending:
+            window = next(self.windows)
+            began = window.clock()
+            self.window_count += 1
+            try:
+                current = [(job, origin, retry, self.checked_saved(job))
+                           for job, origin, retry, _ in observed]
+                observed = self.reconcile_attempts(observed, current)
+                self.map_attempts = observed
+                for job, _, _, saved in observed:
+                    if saved is not None and job in jobs:
+                        results[job.key] = saved
+                pending = [job for job in pending if job.key not in results]
+                if not pending:
+                    break
+                self.save_parameters()
+                copies = self.copies_for_jobs()
+                # Неизвестные id сохраняются после каждого завершения;
+                # прерванный этап никогда не публикует полную карту.
+                started = False
+                while pending and can_start(window.clock(), window.deadline,
+                                            _limit_of(pending[0])):
+                    job = pending.pop(0)
+                    result = run_job(copies[0], self.revision, job, window)
+                    self.check_out()
+                    _save(self.state, self.revision, job, result)
+                    results[job.key] = result
+                    observed = [(item, origin, retry,
+                                 self.checked_saved(item) if item.key == job.key else saved)
+                                for item, origin, retry, saved in observed]
+                    self.map_attempts = observed
+                    started = True
+                    print(f"карта: сделано {len(results)}, осталось {len(pending)}, окно {self.window_count}")
+                if not started:
+                    raise QueueStalled("в окне не началось задание карты")
+            finally:
+                self.lock_seconds += window.clock() - began
+                window.close()
+            self.reconcile_attempts(observed, [])
+        self.reconcile_attempts(observed, [])
+        return results
+
+
+
+
+    def execute(self, ids, mutation, scope, seed, run, costs, overlay=None, record_map=False):
+        return self.execute_batch([(ids, mutation, scope, seed, run, costs,
+                                    overlay, record_map)])[0]
+
+
+    def execute_batch(self, requests):
+        jobs, owners, groups = [], {}, {}
+        for index, (ids, mutation, scope, seed, run, costs, overlay, record_map) in enumerate(requests):
+            group = f"{scope}-{mutation}-{seed}-{run}"
+            groups[group] = dict(ids=list(ids), continue_incomplete=scope == SCOPE_OTHERS)
+            if not ids:
+                continue
+            paths = sorted({_test_path(t) for t in ids})
+            if set(paths) & set(self.mapping["general_order_files"]):
+                paths = self.paths
+            key = group.replace("/", "_") + "-" + hashlib.sha256(group.encode()).hexdigest()[:12]
+            job = Job(key=key, paths=tuple(paths), ids=tuple(ids), group=group,
+                      seed=seed, test_costs=costs, overlay=overlay or {}, record_map=record_map)
+            parts = split_job(job, suite_hold.limit_bound())
+            jobs.extend(parts)
+            owners.update((p.key, index) for p in parts)
+        def windows():
+            while True:
+                window = next(self.windows)
+                self.save_parameters()
+                yield window
+        measurement = self
+        class Copies:
+            def __len__(self):
+                return measurement.args.procs
+            def __iter__(self):
+                return iter(measurement.copies_for_jobs())
+            def index(self, copy):
+                return measurement.copies_for_jobs().index(copy)
+        batch = run_queue(jobs, Copies(), self.revision, self.state, windows(), resume=dict(
+            groups=groups, basis=self.bases, continued=self.resumed_jobs, check_inputs=self.check_out))
+        self.bases = [batch["basis"]]
+        self.window_count += batch["windows"]
+        self.lock_seconds += batch["lock_seconds"]
+        rows = [{} for _ in requests]
+        for job in jobs:
+            index = owners[job.key]
+            ids, mutation, scope, seed, run, *_ = requests[index]
+            result = batch["results"][job.key]
+            self.details.append(dict(mutation=mutation, scope=scope, seed=seed, run=run,
+                                     group=job.group, key=job.key, status=result["status"], tests=result["tests"]))
+            rows[index].update(_measure_map_rows(result["records"]))
+            self.records.extend(dict(mutation=mutation, scope=scope, seed=seed, run=run,
+                                     id=tid, outcome=value) for tid, value in
+                                mutation_outcomes(job.ids, result, {_test_path(t) for t in ids}).items())
+        print(f"сделано {len(jobs)}, осталось 0, окно {self.window_count}")
+        return rows
+
+    def build_plan(self, own, controls):
+        tests = {}
+        for tid, original in own.items():
+            rows = [result[tid] for result in controls if tid in result]
+            tests[tid] = dict(original)
+            tests[tid]["cost"] = statistics.median([r["cost"] for r in rows]) if rows else 0
+            tests[tid]["functions"] = sorted({tuple(f) for r in [original, *rows]
+                                             for f in r["functions"]})
+            tests[tid]["python_processes"] = max(r["python_processes"] for r in [original, *rows])
+        suite = {tid: {tuple(f) for f in row["functions"]}
+                 for tid, row in self.mapping["tests"].items()}
+        suite.update({tid: set(row["functions"]) for tid, row in tests.items()})
+        selected = select_functions(suite, self.args.test_file)
+        plan = dict(seeds=self.args.seeds, tests=tests, mutations={},
+                    functions=[], skipped=selected["skipped"], others={},
+                    unmapped={tid: reason for tid, reason in self.mapping["outside_tests"].items()
+                              if _test_path(tid) == self.args.test_file})
+        excluded = passport(plan, self.records)["excluded"]
+        def add(fields, functions):
+            number = len(plan["mutations"]) + 1
+            ids = [tid for tid in tests if tid not in excluded and
+                   (any(name == MODULE_LEVEL for _, name in functions)
+                    or set(functions) & suite[tid])]
+            plan["mutations"][number] = dict(fields, number=number,
+                functions=functions, tests=ids, cost=sum(tests[t]["cost"] for t in ids))
+        for path, name in selected["selected"]:
+            source = _measure_read(self.clone, "show", self.revision + ":" + path)
+            sites = mutation_sites(source, name)
+            if not sites:
+                reason = "нет мест мутаций" if name in dict(_defs(ast.parse(source))) else "функция не найдена"
+                plan["skipped"].append((path, name, reason))
+                continue
+            plan["functions"].append((path, name))
+            for site in pick_mutations(sites, self.args.per_function,
+                                       str(self.args.sample_seed), path + "::" + name):
+                add(dict(site, file=path, function=name,
+                         patch=mutation_patch(path, source, site),
+                         overlay={path: apply_mutation(source, site)}), [(path, name)])
+        for patch in self.declared:
+            path, name = patch["functions"][0]
+            add(dict(file=path, function=name, kind="заявленная", declared_file=patch["name"],
+                     sites=patch["sites"], patch=patch["patch"],
+                     overlay={p: b.decode("utf-8") if b is not None else None
+                                                   for p, b in patch["overlay"].items()}),
+                patch["functions"])
+        for number, mutation in plan["mutations"].items():
+            functions = set(mutation["functions"])
+            plan["others"][number] = [tid for tid, pairs in suite.items()
+                                     if _test_path(tid) != self.args.test_file and functions & pairs]
+        return plan
+
+    def mutations(self, plan, numbers, scope, seeds, fit=None):
+        costs = {tid: row["cost"] for tid, row in self.mapping["tests"].items()}
+        costs.update({tid: row["cost"] for tid, row in plan["tests"].items()})
+        requests = []
+        for number in numbers:
+            mutation = plan["mutations"][number]
+            ids = mutation["tests"] if scope == SCOPE_FILE else plan["others"][number]
+            if fit is not None:
+                ids = [tid for tid in ids if tid in fit]
+            overlay = {p: text.encode("utf-8") if text is not None else None
+                       for p, text in mutation["overlay"].items()}
+            for seed in seeds:
+                requests.append((ids, number, scope, seed, 1, costs, overlay, False))
+        start = len(self.records)
+        self.execute_batch(requests)
+        failed = {}
+        for record in self.records[start:]:
+            if record["outcome"] == FAILED:
+                failed.setdefault((record["mutation"], record["seed"]), []).append(record["id"])
+        repeats = [(failed.get((number, seed), []), number, scope, seed, 2, costs, overlay, False)
+                   for _, number, scope, seed, _, costs, overlay, _ in requests]
+        self.execute_batch(repeats)
+
+    def full(self, plan):
+        own = {tid: row for tid, row in self.mapping["tests"].items()
+               if _test_path(tid) == self.args.test_file}
+        if not own:
+            raise ValueError("ни одного исполненного теста замеряемого файла")
+        costs = {tid: row["cost"] for tid, row in own.items()}
+        controls = self.execute_batch([
+            (list(own), CONTROL, SCOPE_FILE, seed, run, costs, None, True)
+            for seed in self.args.seeds for run in (1, 2)])
+        if plan is None and "plan_sha256" in self.parameters:
+            self.check_out()
+            path = self.out / "plan.json"
+            if not path.exists():
+                path = self.out / "plan.pending.json"
+            plan = _measure_json(path)
+            for key in ("mutations", "others"):
+                plan[key] = {int(k): v for k, v in plan[key].items()}
+            for test in plan["tests"].values():
+                test["functions"] = [tuple(pair) for pair in test["functions"]]
+        if plan is None:
+            plan = self.build_plan(own, controls)
+            pending = self.out / "plan.pending.json"
+            self.write_json(pending, plan)
+            self.parameters["plan_sha256"] = _measure_digest(pending)
+            self.save_parameters()
+            self.publish(pending, self.out / "plan.json")
+        patches = self.out / "patches"
+        self.check_out()
+        patches.mkdir(exist_ok=True)
+        for number, mutation in plan["mutations"].items():
+            self.write_text(patches / f"mutation-{number:03d}.diff", mutation["patch"])
+        self.mutations(plan, plan["mutations"], SCOPE_FILE, self.args.seeds)
+        missing = passport(plan, self.records)["not_caught_by_file"]
+        others = sorted({tid for number in missing for tid in plan["others"].get(number, [])})
+        costs = {tid: row["cost"] for tid, row in self.mapping["tests"].items()}
+        first = len(self.records)
+        self.execute(others, CONTROL, SCOPE_OTHERS, self.args.seeds[0], 1, costs)
+        fit = {r["id"] for r in self.records[first:] if r["outcome"] == PASSED}
+        self.mutations(plan, missing, SCOPE_OTHERS, self.args.seeds[:1], fit)
+        final_plan = dict(plan, others={n: plan["others"].get(n, []) for n in missing})
+        return plan, passport(final_plan, self.records)
+
+
+
+def _measure_report(measurement, plan, result):
+    args = measurement.args
+    lines = [f"# Паспорт {args.test_file}", f"Ревизия: {measurement.revision}",
+             f"Зёрна: {', '.join(args.seeds)}", f"Зерно выборки: {args.sample_seed}",
+             f"Число тестов: {len(plan['tests'])}",
+             f"Сумма цен: {sum(t['cost'] for t in plan['tests'].values()):.2f}",
+             f"Функций в выборке: {len(plan['functions'])}",
+             f"Пропущенных: {len(plan['skipped'])}",
+             f"Механических: {sum(m['kind'] != 'заявленная' for m in plan['mutations'].values())}",
+             f"Заявленных: {sum(m['kind'] == 'заявленная' for m in plan['mutations'].values())}",
+             "Контрольных прогонов: 6", f"Число окон: {measurement.window_count}",
+             f"Секунд под замком: {measurement.lock_seconds:.2f}"]
+    if args.no_declared:
+        lines.append("заявленные мутации не поданы (ключ `--no-declared`)")
+    for verdict in (ONLY_CATCHER, REDUNDANT, NOT_JUDGED):
+        ids = [tid for tid, row in result["tests"].items() if row["verdict"] == verdict]
+        line = f"{verdict}: {len(ids)}, {sum(plan['tests'].get(t, {}).get('cost', 0) for t in ids):.2f} с"
+        lines.append(line)
+        print(line)
+    lines += ["", "| Тест | Вывод | Цена, с | Держатели | Пометки | Python |", "|---|---|---|---|---|---|"]
+    for tid, row in result["tests"].items():
+        test = plan["tests"].get(tid, {})
+        lines.append(f"| {tid} | {row['verdict']} | {test.get('cost', 0):.2f} | {row['holders']} | {row['reason']} {row['mark']} | {test.get('python_processes', 0)} |")
+    incomplete = len(result["not_executed_vs_others"])
+    if incomplete:
+        lines.append(f"для {incomplete} мутаций проверка против прочих файлов не завершена — довести повтором команды")
+    for title, key in [("не пойманы никем", "not_caught_by_anyone"),
+                       ("пойманы частично", "partial"), ("предел времени", "timeout"),
+                       ("не исполнены", "not_executed"),
+                       ("против прочих не исполнены", "not_executed_vs_others"),
+                       ("негодные тесты прочих файлов", "unfit_others")]:
+        lines += ["", "## " + title]
+        if key == "unfit_others":
+            lines.extend(result[key] or ["Нет."])
+        else:
+            reason_column = key == "not_executed"
+            lines += ["| Мутация | Файл и функции | Вид |" + (" Причина |" if reason_column else ""),
+                      "|---|---|---|" + ("---|" if reason_column else "")]
+            for number in result[key]:
+                mutation = plan["mutations"][number]
+                functions = ", ".join(f"{p}::{n}" for p, n in mutation["functions"])
+                reason = ""
+                if reason_column:
+                    details = [d for d in measurement.details if d["mutation"] == number]
+                    reasons = sorted({d["status"] for d in details if d["status"] != JOB_DONE})
+                    if not mutation["tests"]:
+                        reasons.append("нет пригодных тестов после контроля")
+                    reason = " " + "; ".join(reasons or ["неполные исходы необходимых прогонов"]) + " |"
+                lines.append(f"| {number} | {functions} | {mutation['kind']} |" + reason)
+    lines += ["", "## Группы, остановленные по пределу", "| Группа | Причина |", "|---|---|"]
+    stopped = sorted({d.get("group", f"{d['scope']}-{d['mutation']}-{d['seed']}-{d['run']}")
+                      for d in measurement.details if d["status"] == JOB_STOPPED})
+    lines.extend([f"| {group} | {JOB_STOPPED} |" for group in stopped] or ["Нет."])
+    lines += ["", "## Причины исполнения и остановки групп", json.dumps(measurement.details, ensure_ascii=False),
+              "", "## Вне карты", json.dumps(dict(tests=measurement.mapping["outside_tests"],
+              files=measurement.mapping["outside_files"]), ensure_ascii=False),
+              "", "## Пропущенные функции", str(plan["skipped"])]
+    return "\n".join(lines) + "\n"
+
+
+def cmd_measure(argv):
+    """Замер файла тестов; отказ роли предшествует разбору и любому вводу-выводу."""
+    if runner.in_role_environment():
+        print("measure недоступна процессу роли", file=sys.stderr)
+        raise SystemExit(EXIT_REFUSAL)
+    args = _measure_args(argv)
+    measurement = None
+    try:
+        clone = workspace.repo(config.DEFAULT_TARGET)
+        requested = args.rev or _measure_read(config.ROOT, "rev-parse", "HEAD").strip()
+        revision = _measure_read(clone, "rev-parse", "--verify", "--end-of-options", requested + "^{commit}").strip()
+        paths = sorted(p for p in _measure_read(clone, "ls-tree", "-r", "--name-only", revision, "tests/").splitlines()
+                       if re.fullmatch(r"tests/test_[^/]+\.py", p))
+        if not args.map_only and args.test_file not in paths:
+            raise ValueError(f"файла {args.test_file} нет на ревизии")
+        stem = "map" if args.map_only else Path(args.test_file).stem
+        out = Path(args.out).resolve() if args.out else config.LOGS / "measure" / f"{stem}-{revision[:12]}"
+        mapping = None
+        map_digest = None
+        map_path = Path(args.map) if args.map else out / "map.json"
+        if args.map or map_path.exists():
+            try:
+                map_bytes = map_path.read_bytes()
+                mapping = json.loads(map_bytes)
+                map_digest = hashlib.sha256(map_bytes).hexdigest()
+                _measure_validate_map(mapping, revision)
+            except (KeyError, TypeError, ValueError, OSError) as exc:
+                raise ValueError(f"карта: {exc}") from None
+        declared = _measure_declared(clone, revision, args.declared)
+        parameters = dict(revision=revision, test_file=args.test_file, seeds=args.seeds,
+                          sample_seed=args.sample_seed, per_function=args.per_function,
+                          declared={p["name"]: p["sha256"] for p in declared},
+                          no_declared=args.no_declared, map_only=args.map_only)
+        saved_path = out / "parameters.json"
+        plan = None
+        pending_map = out / "map.pending.json"
+        plan_path = out / "plan.json"
+        pending_plan = out / "plan.pending.json"
+        if saved_path.exists():
+            saved = _measure_json(saved_path)
+            for key, value in parameters.items():
+                if saved.get(key) != value:
+                    label = "--per-function" if key == "per_function" else key
+                    raise ValueError(f"расхождение параметра {label}")
+            if not args.map and not map_path.exists() and "map_sha256" in saved:
+                map_path = pending_map
+            if mapping is not None and "map_sha256" not in saved and not args.map:
+                raise ValueError("карта без сохранённой суммы")
+            if not plan_path.exists() and "plan_sha256" in saved:
+                plan_path = pending_plan
+            for key, path, name in [("map_sha256", map_path, "карта"),
+                                    ("plan_sha256", plan_path, "plan.json")]:
+                if key in saved:
+                    if not path.exists() or _measure_digest(path) != saved[key]:
+                        raise ValueError(f"расхождение суммы {name}")
+                    parameters[key] = saved[key]
+            if plan_path.exists() and (plan_path != pending_plan or "plan_sha256" in saved):
+                if "plan_sha256" not in saved:
+                    raise ValueError("plan.json без сохранённой суммы")
+                plan = _measure_json(plan_path)
+                for key in ("mutations", "others"):
+                    plan[key] = {int(k): v for k, v in plan[key].items()}
+                for test in plan["tests"].values():
+                    test["functions"] = [tuple(pair) for pair in test["functions"]]
+        elif out.exists() and any(out.iterdir()):
+            raise ValueError("--out без параметров предыдущего замера")
+        if mapping is None and "map_sha256" in parameters:
+            mapping = _measure_json(map_path)
+            _measure_validate_map(mapping, revision)
+        if map_digest is not None and _measure_digest(map_path) != map_digest:
+            raise ValueError("изменена карта после чтения")
+        if map_digest is not None:
+            parameters["map_sha256"] = map_digest
+        measurement = _Measurement(args, clone, revision, paths, out, parameters, declared)
+        print(f"measure: процесс {os.getpid()}")
+        with guarded():
+            if plan is not None and plan_path == pending_plan:
+                measurement.publish(pending_plan, out / "plan.json")
+            if mapping is None:
+                mapping = measurement.collect_map()
+                if not getattr(measurement, "arrived_map", False):
+                    measurement.write_json(pending_map, mapping)
+                    parameters["map_sha256"] = _measure_digest(pending_map)
+                    measurement.save_parameters()
+                    measurement.publish(pending_map, map_path)
+            elif map_path == pending_map:
+                measurement.publish(pending_map, out / "map.json")
+                map_path = out / "map.json"
+            measurement.mapping = mapping
+            parameters["map_sha256"] = _measure_digest(map_path)
+            if args.map_only:
+                measurement.save_parameters()
+                print(map_path)
+                return 0
+            if plan is None and "plan_sha256" in parameters:
+                plan_path = out / "plan.json"
+                if not plan_path.exists():
+                    plan_path = pending_plan
+                plan = _measure_json(plan_path)
+                for key in ("mutations", "others"):
+                    plan[key] = {int(k): v for k, v in plan[key].items()}
+                for test in plan["tests"].values():
+                    test["functions"] = [tuple(pair) for pair in test["functions"]]
+                if plan_path == pending_plan:
+                    measurement.publish(pending_plan, out / "plan.json")
+            plan, result = measurement.full(plan)
+            run_queue([], [], revision, measurement.state, (), resume=dict(
+                groups={}, basis=measurement.bases, continued=measurement.resumed_jobs,
+                check_inputs=measurement.check_out))
+            measurement.save_parameters()
+            measurement.write_text(out / "outcomes.tsv", outcomes_text(measurement.records))
+            measurement.write_text(out / "mutations.diff", mutations_diff(list(plan["mutations"].values())))
+            measurement.verify_basis()
+            measurement.write_json(out / "passport.json", dict(parameters=parameters, result=result))
+            measurement.write_text(out / "passport.md", _measure_report(measurement, plan, result))
+            measurement.verify_basis()
+            for name in ("plan.json", "outcomes.tsv", "passport.json", "passport.md", "mutations.diff"):
+                source = out / name
+                print(source)
+                print(f'doc-commit docs/research/test-consolidation/{stem}/{name} --from {shlex.quote(str(source))} --message "Замер {stem}: {name}"')
+        return 0
+    except Interrupted as exc:
+        print(str(exc), file=sys.stderr)
+        return 128 + exc.signum
+    except LockBusy as exc:
+        print(f"{exc}; повторите с тем же --out {out}", file=sys.stderr)
+        return EXIT_LOCK_BUSY
+    except (ValueError, OSError, QueueStalled, DirtyCopy, GitTimeout, CopyFailed) as exc:
+        print(str(exc), file=sys.stderr)
+        return EXIT_REFUSAL
+    finally:
+        if measurement is not None:
+            measurement.windows.close()

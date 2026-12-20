@@ -1166,24 +1166,20 @@ def _apply_artifact_conflict_guard(conn, task_id: str, files: dict[str, bytes],
     Пустой `baseline_sha` (материализации не было) — гвард не применяется
     вовсе, `files` возвращается как есть.
     """
-    from . import alerts, artifact_branch
+    from . import alerts
     if not baseline_sha:
         return files
     conflicted = []
     for rel in sorted(set(files) & set(existing)):
-        baseline_text, _ = artifact_branch.show(task_id, baseline_sha, rel)
-        if baseline_text is None:
+        baseline = _artifact_comparison_bytes(task_id, baseline_sha, rel)
+        if baseline is None:
             continue  # файл появился на этом шаге — конфликтовать не с чем
         content = files[rel]
-        try:
-            disk_text = (content.decode("utf-8")
-                        if isinstance(content, bytes) else content)
-        except UnicodeDecodeError:
-            continue  # бинарное содержимое — сравнение текстом бессмысленно
-        if disk_text != baseline_text:
+        disk = content if isinstance(content, bytes) else content.encode("utf-8")
+        if disk != baseline:
             continue  # роль сама поменяла файл — не конфликт, её правка идёт дальше
-        current_text, _ = artifact_branch.show(task_id, branch, rel)
-        if current_text is not None and current_text != baseline_text:
+        current = _artifact_comparison_bytes(task_id, branch, rel)
+        if current is not None and current != baseline:
             conflicted.append(rel)
     for rel in conflicted:
         del files[rel]
@@ -1265,8 +1261,8 @@ def _same_as_ref(task_id: str, files: dict[str, bytes]) -> bool:
     from . import artifact_branch
     branch = artifact_branch.branch_name(task_id)
     for rel, content in files.items():
-        text, _ = artifact_branch.show(task_id, branch, rel)
-        if text is None or text.encode("utf-8") != content:
+        data = _artifact_comparison_bytes(task_id, branch, rel)
+        if data is None or data != content:
             return False
     return True
 
@@ -1409,14 +1405,23 @@ def _merge_code_copy_docs(conn, task_id: str, files: dict[str, bytes],
     return merged
 
 
+def _artifact_comparison_bytes(task_id: str, rev: str, rel: str) -> bytes | None:
+    """SPEC сравнивается без потерь; остальные документы — как прежде."""
+    from . import artifact_branch
+    if rel == f"tasks/{task_id}/SPEC.md":
+        data, _ = artifact_branch.show_bytes(task_id, rev, rel)
+        return data
+    text, _ = artifact_branch.show(task_id, rev, rel)
+    return text.encode("utf-8") if text is not None else None
+
+
 def _same_as_commit(task_id: str, sha: str, rel: str, content: bytes) -> bool:
     """`content` совпадает байтами с путём `rel` коммита `sha` ссылки
     документов задачи; нет `sha`, нет пути или git не ответил — `False`."""
-    from . import artifact_branch
     if not sha:
         return False
-    text, _ = artifact_branch.show(task_id, sha, rel)
-    return text is not None and text.encode("utf-8") == content
+    data = _artifact_comparison_bytes(task_id, sha, rel)
+    return data is not None and data == content
 
 
 def _record_step_fixation(conn, task_id: str) -> None:

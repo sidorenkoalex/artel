@@ -16,6 +16,7 @@
 """
 import hashlib
 import re
+from dataclasses import dataclass
 
 from scripts import guard
 
@@ -68,24 +69,35 @@ def autocommit_prefix(task_id: str) -> str:
     return f"{task_id}: артефакты шага {ROLE} (автокоммит оркестратора"
 
 
-def blob_sha(text: str) -> str:
-    """sha объекта git, которым `text` лежит в дереве коммита."""
-    data = text.encode("utf-8")
+@dataclass(frozen=True)
+class SpecSnapshot:
+    """Исходные байты и текстовое представление одного чтения SPEC."""
+
+    data: bytes
+
+    @property
+    def text(self) -> str:
+        return self.data.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
+
+
+def blob_sha(text: str | bytes) -> str:
+    """sha объекта Git исходных байтов; текст кодируется в UTF-8."""
+    data = text.encode("utf-8") if isinstance(text, str) else text
     return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
 
 
 def content_sha(task_id: str, branch: str, name: str = "SPEC.md") -> str:
     """sha содержимого `tasks/<id>/<name>` в ссылке документов
     (`git rev-parse <ссылка>:<путь>`, требование 13) — не sha коммита её
-    головы. git не дал sha — тот же sha считается по тексту файла, прочитанному
+    головы. git не дал sha — тот же sha считается по байтам файла, прочитанным
     с той же ссылки; файла нет — пустая строка."""
     rel = _rel(task_id, name)
     res = artifact_branch.git(task_id, "rev-parse", f"{branch}:{rel}")
     out = res.stdout.strip() if res is not None and res.returncode == 0 else ""
     if _SHA_RE.fullmatch(out):
         return out
-    text, _ = artifact_branch.show(task_id, branch, rel)
-    return blob_sha(text) if text is not None else ""
+    data, _ = artifact_branch.show_bytes(task_id, branch, rel)
+    return blob_sha(data) if data is not None else ""
 
 
 def _answer_texts(task_id: str, branch: str) -> list[tuple[str, str]]:
@@ -143,18 +155,24 @@ def signals(spec_text: str, meta: dict, tz_text: str,
     return found
 
 
-def record_entry(conn, task_id: str, *, spec_text: str | None = None) -> dict:
+def record_entry(conn, task_id: str, *, snapshot: SpecSnapshot | None = None) -> dict:
     """Запись журнала входа в `spec_audit` (требования 7, 13): sha
     содержимого проверенного SPEC.md на момент входа, сработавшие
     сигналы и глубина разбора. Зовётся сразу после перехода в
-    `spec_audit` — любым из путей входа. Без переданного текста сохраняет
+    `spec_audit` — любым из путей входа. Без переданного снимка сохраняет
     чтение ссылки документов для прежних вызывающих."""
     branch, _ = artifact_source.resolve(conn, task_id)
-    if spec_text is None:
-        spec_text, _ = artifact_branch.show(task_id, branch, _rel(task_id, "SPEC.md"))
-    sha = blob_sha(spec_text) if spec_text is not None else ""
+    if snapshot is None:
+        data, _ = artifact_branch.show_bytes(task_id, branch, _rel(task_id, "SPEC.md"))
+        if data is not None:
+            snapshot = SpecSnapshot(data)
+    try:
+        spec_text = snapshot.text if snapshot is not None else ""
+    except UnicodeDecodeError:
+        snapshot = None
+        spec_text = ""
+    sha = blob_sha(snapshot.data) if snapshot is not None else ""
     tz_text, _ = artifact_branch.show(task_id, branch, _rel(task_id, "TZ.md"))
-    spec_text = spec_text or ""
     meta = yamlmini.frontmatter(spec_text) or {}
     answers = [text for _, text in _answer_texts(task_id, branch)]
     found = signals(spec_text, meta, tz_text or "", answers)
