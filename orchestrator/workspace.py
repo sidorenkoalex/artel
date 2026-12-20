@@ -550,6 +550,9 @@ def classify_copy(task_id: str, branch: str,
         root = _copy_git_path(candidate, "--show-toplevel", "чтение собственного корня")
         if root != resolved:
             raise _CopyReadError("собственный корень копии не совпадает с ожидаемым путём")
+        clone_root = _copy_git_path(clone, "--show-toplevel", "чтение собственного корня клона")
+        if clone_root != clone.resolve(strict=True):
+            raise _CopyReadError("собственный корень ожидаемого клона не совпадает с ожидаемым путём")
         common = _copy_git_path(candidate, "--git-common-dir", "чтение общего Git-каталога копии")
         expected_common = _copy_git_path(clone, "--git-common-dir", "чтение общего Git-каталога клона")
         if common != expected_common:
