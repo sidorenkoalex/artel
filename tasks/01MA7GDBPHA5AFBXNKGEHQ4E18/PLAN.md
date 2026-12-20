@@ -1149,3 +1149,128 @@ with TemporaryDirectory() as tmp, ExitStack() as st:
 SHA-256 measure.py: `1c10a750b6c576fc4f2d340d1e8436e14989d061bde837cb57d0321faeacce4d`.
 
 Итог ANSWER-16: штатный plank-run — **17 passed, 48.43 с**, код 0 (сводка раннера 46.03 с), включая AC-7 и D9. PLAN ready. Полный набор tests/ не запускался; merge и публикация не выполнялись. Живой AC-8 остаётся Оператору на итоговой версии.
+
+## Возврат ANSWER-17: план
+1. Сохранить снимок результатов, по которым очередь подготовила работу; после ожидания окна сверять его с текущей цепочкой до записи параметров и выдачи окна.
+2. Между собственными окнами обновлять снимок до ожидания, чтобы учитывать результаты текущего вызова.
+3. Проверить смену среза, неизменную цепочку и собственные окна безопасным опытом по ANSWER-17; повторить прежние опыты, модульные проверки и планку. Исполнитель и тесты не меняются.
+
+## Выполнение ANSWER-17
+Исходный HEAD 1b49de33a944ec54348d9fe3a88842123c88b9a3; база задачи по REVIEW — 890d1cae087a2910ffb4c17349dd2c9a23915ad8. Изменён только execute_batch командного слоя и регенерирована карта.
+
+Перед очередью сохраняются определения попыток и прочитанные результаты. После ожидания каждого окна проверяется актуальная цепочка, затем совместимость каждого подготовленного задания и неизменность ранее прочитанного результата. При смене среза родителя отказ называет его ключ и причину до записи параметров, получения копий и выдачи окна очереди. Проверка не ограничивается отпечатком родителя: сравнивается сам результат, определяющий retry/rest и судьбы тестов.
+
+После возврата управления из собственного окна снимок обновляется до следующего ожидания: собственные сохранения очереди доступны следующим окнам. Для второй очереди продолжений исходный снимок обновляется отдельно.
+
+С3.2: исправлена сохранность состояния требования 7; входы CLI, отказ роли, этапы и печать doc-commit сохранены. Инструкции conventions-core/coding-standards из миссии и ответственные за AC-8/9 не меняются. Модульные проверки подтверждают границы команды. Блок до EXIT_REFUSAL побайтно совпадает с HEAD; SPEC, тесты, гейты, лимиты и ТБ1а-2 не изменены. Дополнительных постоянных тестов нет; опыт разрешён ANSWER-17. Откат — revert штатного checkpoint. Риск зависимости читателя от договора retry/rest остаётся прежним. Живой AC-8 выполняет Оператор на итоговой версии.
+
+### Проверки ANSWER-17
+- 31 passed, 1.36 с: прежние четыре модульных файла, timeout=120.
+- Восемь прежних Python-блоков PLAN исполнены через python3 -c с timeout=60: все exit 0. Адаптация ANSWER-10 прежняя: подготовительная запись через obj.write_json.
+- Новый безопасный опыт: exit 0. Смена среза start(a) → passed(a), start(b) при одинаковом отпечатке родителя перед yield: отказ до вызовов устаревшей очереди, побайтная сохранность всего jobs, включая records/status retry(b), _saved retry(b) доступен. Проверен также код 2 публичного cmd_measure с ключом и причиной. Третий вызов завершает чтение без работы. Неизменная цепочка исполняет только retry(a)/rest(b). Собственные parent/retry/rest проходят три окна, повтор не исполняет работы.
+- Git/reset запрещены дублёрами, run_job/копии/окна подменены; run_queue, деление и сохранение настоящие. Тесты и планка не правились.
+- Карта регенерирована; git diff --check чист. SHA-256 measure.py: 0df315dcc1046cda778d68078184af9625b41a1b112827441c9bb315a94ecf1d. Полный набор не запускался.
+
+### Воспроизводимый безопасный опыт ANSWER-17
+Команда: PYTHONPATH=. python3 /tmp/measure-answer17-probe.py. Исходник разового опыта сохранён здесь по мандату ANSWER-17.
+```python
+from contextlib import ExitStack
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest.mock import patch
+import dataclasses
+from orchestrator import measure as m
+IDS=tuple('tests/test_o.py::'+x for x in 'abc')
+def forbidden(*a,**k): raise AssertionError('real Git/reset forbidden')
+class Window:
+    taken_at=0; deadline=600
+    def clock(self): return 0
+    def close(self): pass
+def windows(*a):
+    while True: yield Window()
+def rows(t):
+    return [dict(kind='start',id=t),dict(kind='stage',id=t,stage='call',outcome=m.PASSED,duration=1),dict(kind='stage',id=t,stage='teardown',outcome=m.PASSED,duration=0)]
+def obj(out):
+    x=m._Measurement(SimpleNamespace(test_file='tests/test_o.py',wait_lock=0,procs=1,seeds=['s1']),Path('/unused'),'e'*40,['tests/test_o.py'],out,{'revision':'e'*40},[])
+    x.mapping=dict(general_order_files=[])
+    return x
+def execute(x): x.execute(IDS[:2],1,m.SCOPE_OTHERS,'s1',1,dict.fromkeys(IDS,1))
+def snapshot(state): return {p.name:p.read_bytes() for p in state.iterdir()}
+
+with TemporaryDirectory() as tmp, ExitStack() as st:
+    root=Path(tmp)
+    for target,name,value in [(m,'lock_windows',windows),(m,'make_copies',lambda *a:[root/'copy']),(m,'reset_copy',forbidden),(m.suite_hold,'limit_bound',lambda:600)]: st.enter_context(patch.object(target,name,value))
+    for name in ('read','read_env','in_repo','git'): st.enter_context(patch.object(m.gitcmd,name,forbidden))
+    for changed in (False,True):
+        out=root/str(changed);calls=[];injected={};phase=[0]
+        def run(copy,rev,job,window):
+            calls.append(job)
+            if phase[0]==0:
+                if '~retry' in job.key: raise InterruptedError('before retry save')
+                rs=[dict(kind='start',id=IDS[0])]
+                return dict(m.job_status(job.ids,rs,True),records=rs,seconds=181)
+            rs=sum((rows(t) for t in job.ids),[])
+            return dict(m.job_status(job.ids,rs,False),records=rs)
+        with patch.object(m,'run_job',run):
+            x=obj(out)
+            try: execute(x)
+            except InterruptedError: pass
+            else: raise AssertionError('missing interruption')
+            parent=calls[0];phase[0]=1;count=len(calls)
+            target=dataclasses.replace(calls[1],ids=(IDS[1],))
+            def inject(*a):
+                if changed:
+                    rs=rows(IDS[0])+[dict(kind='start',id=IDS[1])]
+                    m._save(x.state,x.revision,parent,dict(m.job_status(parent.ids,rs,True),records=rs,seconds=181))
+                    m._save(x.state,x.revision,target,dict(status=m.JOB_DONE,records=rows(IDS[1])))
+                injected.update(snapshot(x.state))
+                yield Window()
+            with patch.object(m,'lock_windows',inject):
+                if changed:
+                    try: execute(obj(out))
+                    except ValueError as e:
+                        assert parent.key in str(e) and 'срезом' in str(e)
+                    else: raise AssertionError('stale queue accepted')
+                    assert len(calls)==count and snapshot(x.state)==injected
+                    assert m._saved(x.state,x.revision,target) is not None
+                    # Тот же конфликт проходит через публичный обработчик.
+                    for suffix in ('.status.json','.records.jsonl'):
+                        (x.state/(target.key+suffix)).unlink()
+                    rs=[dict(kind='start',id=IDS[0])]
+                    m._save(x.state,x.revision,parent,dict(m.job_status(parent.ids,rs,True),records=rs,seconds=181))
+                    mapping=dict(revision='e'*40,seed='s1',tests={IDS[0]:dict(cost=1,functions=[],processes=0,python_processes=0,outcome=m.PASSED)},outside_tests={},outside_files={},general_order_files=[])
+                    map_path=root/'map.json';m._measure_write(map_path,mapping)
+                    with patch.object(m.runner,'in_role_environment',lambda:False),patch.object(m.workspace,'repo',lambda *a:root),patch.object(m,'_measure_read',lambda clone,*a,**k:'tests/test_o.py\n' if a[0]=='ls-tree' else 'e'*40+'\n'),patch.object(m._Measurement,'full',lambda self,plan:execute(obj(out))):
+                        assert m.cmd_measure(['tests/test_o.py','--no-declared','--rev','e'*40,'--map',str(map_path),'--out',str(root/'command')])==2
+                    assert len(calls)==count and snapshot(x.state)==injected
+                else:
+                    y=obj(out);execute(y)
+                    assert [j.ids for j in calls[count:]]==[(IDS[0],),(IDS[1],)]
+            count=len(calls);z=obj(out);execute(z)
+            assert len(calls)==count and z.window_count==0
+            assert {r['id']:r['outcome'] for r in z.records}==dict.fromkeys(IDS[:2],m.PASSED)
+            print('changed cut' if changed else 'unchanged chain','OK')
+    # Собственные производные части переходят в следующие настоящие окна очереди.
+    calls=[];closed=[]
+    class ExpiringWindow(Window):
+        now=0
+        def clock(self): return self.now
+        def close(self): closed.append(1)
+    def own_windows(*a):
+        while True: yield ExpiringWindow()
+    def run(copy,rev,job,window):
+        calls.append(job);window.now=600
+        cut=len(job.ids)>1
+        rs=[dict(kind='start',id=job.ids[0])] if cut else rows(job.ids[0])
+        return dict(m.job_status(job.ids,rs,cut),records=rs,seconds=181)
+    with patch.object(m,'lock_windows',own_windows),patch.object(m,'run_job',run):
+        x=obj(root/'own');execute(x)
+        assert len(calls)==3 and len(closed)==3
+        y=obj(root/'own');execute(y)
+        assert len(calls)==3 and y.window_count==0 and y.records==x.records
+    print('own parent/retry/rest in three windows OK')
+
+```
+
+Итог ANSWER-17: штатный plank-run — **17 passed, 46.31 с**, код 0 (раннер 45.30 с), включая AC-7 и D9. PLAN ready. Полный набор, merge и публикация не выполнялись. Живой AC-8 остаётся Оператору на итоговой версии.
