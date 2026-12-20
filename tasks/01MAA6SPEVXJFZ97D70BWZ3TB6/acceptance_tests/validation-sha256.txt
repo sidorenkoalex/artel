@@ -1,0 +1,5 @@
+ab059f4c05603659f7d1fa044ed05807bd67aadc7661faee3bc068c3968f0ba1  tests/test_spec_contract.py
+cac1087a51136d8142149b4734424e86d401f4dff060ff5560733915e11d097c  /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/markers.py
+2de746a30b0c4683e5135bcad22284fe4e194aa6a15a81a3fddaeb5ebb9901a6  /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py
+9f61cadc0bd93024ec067366d6eeb6042609fc9d6154c239ca8820cb7c3cdd2d  /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_documents.py
+e7fa2bbe6caf5ff1692a4964761d454d9bfe8271c375c0344f9617bb880650b0  /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_random.py
