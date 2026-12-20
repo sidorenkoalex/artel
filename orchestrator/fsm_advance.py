@@ -324,10 +324,6 @@ def _spec_audit_escalate(conn, task_id: str, tdir, state: str) -> bool:
 
 def _review_approved(conn, task_id: str, t, tdir, target: str, state: str,
                      branch: str, review_text, meta) -> bool:
-    if guard.requires_registry(meta):
-        if _run_gates(conn, task_id,
-                      [lambda: _registry_gate(conn, task_id, tdir, review_text, meta)]):
-            return False
     # Прогон приёмки и сверка головы на origin переехали на переход
     # `in_dev -> verifying` (ADR-0015, требование 2; `fsm_advance.in_dev`
     # выше) — approved с зелёным CI ведёт прямиком в acceptance, второй
@@ -386,7 +382,7 @@ def _review_changes_requested(conn, task_id: str, t, state: str) -> bool:
     return False
 
 
-def _review_escalate(conn, task_id: str, t, tdir, state: str) -> bool:
+def _review_escalate(conn, task_id: str, t, tdir, state: str, answer_baseline) -> bool:
     # Третья точка эскалации по содержимому артефакта роли (SPEC
     # 01M31JWD10728N5YGWVQGWYACW, требование 1) — тот же класс, что
     # пометка `AC-n: escalate` и батч `QUESTIONS.md` выше: разрешить
@@ -401,9 +397,6 @@ def _review_escalate(conn, task_id: str, t, tdir, state: str) -> bool:
     # перехода в `escalated`: эскалация по бюджету из того же состояния
     # собственного основания переделки не несёт и лишнего шага роли
     # требовать не должна (требование 4).
-    answer_baseline = fsm._answer_baseline_or_refuse(conn, task_id, tdir)
-    if answer_baseline is None:
-        return False
     store.update_task(conn, task_id, answer_baseline=answer_baseline)
     detail = "эскалация от ревьювера"
     store.set_state(conn, task_id, "escalated", "fsm",
@@ -450,6 +443,16 @@ def review(conn, task_id: str, t, tdir, target: str, state: str) -> bool:
         # `in_dev` (`changes_requested`) не сверяется (Р4).
         if _long_lived_manifest_refuses(conn, task_id):
             return False
+        if guard.requires_registry(meta):
+            if _run_gates(conn, task_id,
+                          [lambda: _registry_gate(conn, task_id, tdir, review_text, meta)]):
+                return False
+
+    answer_baseline = None
+    if status == "escalate":
+        answer_baseline = fsm._answer_baseline_or_refuse(conn, task_id, tdir)
+        if answer_baseline is None:
+            return False
 
     iteration = artifacts.fresh_verdict_iteration(meta, t["reviewed_iter"])
     from . import fixation
@@ -464,7 +467,7 @@ def review(conn, task_id: str, t, tdir, target: str, state: str) -> bool:
                                 branch, review_text, meta)
     if status == "changes_requested":
         return _review_changes_requested(conn, task_id, t, state)
-    return _review_escalate(conn, task_id, t, tdir, state)
+    return _review_escalate(conn, task_id, t, tdir, state, answer_baseline)
 
 
 def verifying(conn, task_id: str, t, tdir, target: str, state: str) -> bool:
