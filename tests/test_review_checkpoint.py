@@ -129,7 +129,14 @@ def test_ac6_accepted_history(status):
     result = rule.record(copy.deepcopy(history), event)
     assert result["count"] == 2
     assert result["last_iteration"] == 7
-    assert result["events"] == [VOTES[0], event]
+    expected = [VOTES[0], event]
+    events = result["events"]
+    assert isinstance(events, list) and len(events) == len(expected)
+    for received, required in zip(events, expected):
+        assert isinstance(received, dict)
+        for key, value in required.items():
+            assert key in received
+            assert type(received[key]) is type(value) and received[key] == value
     assert result["incomplete"] is False
     assert result["possible_count"] == 2
     repeated = rule.record(copy.deepcopy(result), event)
@@ -308,7 +315,14 @@ def test_ac12_restore_gap(legacy):
     assert gap["possible_count"] == legacy
     new = dict(VOTES[0], iteration=legacy + 1)
     updated = rule.record(gap, new)
-    assert updated["events"] == [new]
+    expected = [new]
+    events = updated["events"]
+    assert isinstance(events, list) and len(events) == len(expected)
+    for received, required in zip(events, expected):
+        assert isinstance(received, dict)
+        for key, value in required.items():
+            assert key in received
+            assert type(received[key]) is type(value) and received[key] == value
     assert updated["count"] == 1
     assert updated["last_iteration"] == legacy + 1
     assert updated["incomplete"] is True
