@@ -1170,6 +1170,7 @@ class _CleanupRun:
         self.confirmation = None
         self.result_saved = False
         self.result_required = False
+        self.finalization_started = False
         self.suites_stopped = False
         self._registrations = {}
 
@@ -2514,7 +2515,11 @@ def _run_task_in_ephemeral_clone(
         except CanaryInterrupted as exc:
             _finalize_drive_report(dest, run_stamp, title, target_sha, expected,
                                    f"оборвана сигналом {signal.Signals(exc.signum).name}")
-            exc.result_handled = _CLEANUP_RUN.get() is not None and _CLEANUP_RUN.get().result_saved
+            run = _CLEANUP_RUN.get()
+            exc.result_handled = bool(run and run.result_saved)
+            # Не подменяем незаписанный новый итог легаси-строкой с нулём.
+            # Пара остаётся защищённой; родитель сможет принять резерв.
+            exc.result_pending = bool(run and run.result_required and not run.result_saved)
             raise
         if problem is not None:
             task_id = result["task_id"] if result is not None else None
@@ -2737,12 +2742,21 @@ def _drive_protocol_problem(result, run):
 
 def _finalize_drive_report(dest, run_stamp, title, target_sha, expected, reason,
                            *, normal_result=None):
-    # Защищён весь путь от чтения снимка до commit. Первый сигнал после
-    # commit доставляется вызывающему и получает keep уже записанной строки.
+    # release может вернуть первый сигнал в аварийную ветвь вызывающего.
+    # Она не должна повторять suite/pipe/SQL даже после неудачного commit:
+    # первый кандидат уже передан резервному писателю своим каналом.
     deferred = _SignalDeferral()
     try:
+        run = _CLEANUP_RUN.get()
+        if run is None or _RESULT_WRITER.get() is None or run.finalization_started:
+            return
+        run.finalization_started = True
         _save_drive_report(dest, run_stamp, title, target_sha, expected, reason,
                            normal_result)
+    except sqlite3.Error as exc:
+        # Отложенный сигнал при release может заменить исключение БД.
+        print(f"[canary] внешний итог не записан: {exc}", file=sys.stderr)
+        raise
     finally:
         deferred.release()
 
@@ -3829,7 +3843,8 @@ def cmd_canary(*, k: int, sha: str | None = None,
                     except CanaryInterrupted as exc:
                         note = (f"оборвана сигналом "
                                 f"{signal.Signals(exc.signum).name}")
-                        if not getattr(exc, "result_handled", False):
+                        if (not getattr(exc, "result_handled", False)
+                                and not getattr(exc, "result_pending", False)):
                             store.insert_canary_run(
                                 store.db(), run_stamp, template_path.stem, None,
                                 0, 0.0, 0, 0, note, None, False, False,
@@ -4387,7 +4402,8 @@ def cmd_canary_run_task(*, run_stamp: str, template_path: Path,
                 except CanaryInterrupted as exc:
                     note = f"оборвана сигналом {signal.Signals(exc.signum).name}"
                     try:
-                        if not getattr(exc, "result_handled", False):
+                        if (not getattr(exc, "result_handled", False)
+                                and not getattr(exc, "result_pending", False)):
                             _insert_interrupted_row(run_stamp, title, note,
                                                     target_sha, plan)
                     except Exception as write_exc:  # noqa: BLE001 — в журнал
