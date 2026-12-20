@@ -10,7 +10,7 @@ schema_version: 5
 
 ## Подход
 
-Текущий шаг по ANSWER-7: воспроизвести R1-F1, проверить появившиеся параметры и суммы до принятия карты, повторить пробы несовместимости/совместимости и штатные проверки. Закреплённые тесты не меняются.
+Текущий шаг по ANSWER-8: закрыть пять групп: проверка оснований при публикации, единый снимок внешней карты и повторная сверка declared, согласованные дополнения описи после ожидания, целостность DONE/records, структурная валидация JSON. Затем последовательно проверить модули и планку. Закреплённые тесты не меняются; новые постоянные проверки SPEC поручает test_author.
 
 Командная часть перенесена с донора 9b4296d87c644e8f2d33e0a1b36aab8ebb218c6a без самостоятельного восстановления saved_attempts/restore_finished/project_history и прежнего execute_batch. Восстановление принадлежит _QueueHistory внутри run_queue. Оба режима очереди используют один цикл окон, потоков и сохранения; _queue_children задаёт общий алгоритм потомков для чтения истории и живого исполнения.
 
@@ -154,3 +154,102 @@ for case in ("parameter", "map_digest", "plan_digest", "compatible", "map_only")
 - `git diff --check`: без замечаний. Diff tests/ пуст; очередь и защищённые узлы исполнителя текущим шагом не изменены.
 
 PLAN ready. Полный набор и CI не запускались; живой AC-8 остаётся на приёмке Оператора, повторное независимое ревью — следующий шаг по ANSWER-7.
+
+
+## Доработка по ANSWER-8
+
+Входной HEAD 927161e063b94660c8e235b3c8d481a5bb44d206, дерево чистое; состояние in_dev подтверждено штатным show. Это одна разрешённая доработка пяти групп. Исторические результаты выше относятся к предыдущим шагам.
+
+Изменён только orchestrator/measure.py и регенерирована docs/codebase-map.md. SHA-256 measure.py: 9a517f395e2064ed5c6f0ea27fe2a4c79170ea96363d10eeefbf1cd5985f3a2b. AST всех прежних функций/классов относительно базы SPEC совпадает, кроме разрешённого run_queue. tests/ и планка не менялись, новых тестовых функций нет. REVIEW approved предыдущего шага не изменён.
+
+1. C04/C07: запись обновляет в доверенном снимке только свой путь; изменение другого файла вызывает отказ. Перед паспортом и после отчёта выполняется публичная проверка basis через run_queue без работы. Ни восстановление, ни проверка истории не дублируются в командном слое.
+2. Карта разбирается и хешируется из одних байтов, затем сверяется перед использованием. Declared повторно проверяется по составу и суммам при check_out, включая ожидание окна; git apply получает именно сохранённые байты патча через временный файл. procs/wait-lock не добавлены в параметры неизменности.
+3. C03: scan после ожидания читает согласованное дополнение описи, сохраняя зарегистрированные задания соседа. Внешняя карта учитывается при принятии появившегося out; появившийся план читается после контроля вместо пересчёта.
+4. DONE: перед _saved строго проверяются JSONL, принадлежность id и завершённость всех тестов. Отсутствующий статус по-прежнему допускает новый запуск; CUT/JOB_NO_RECORDS не приравниваются к DONE. _saved, _save, job_status и остальные защищённые узлы не менялись.
+5. JSON: опись должна быть списком корректных заданий с ids; командные JSON должны быть объектами. Ошибки разбора называют файл, ошибки DONE — ключ. Широкого перехвата ошибок обработчиком не добавлено.
+
+Влияние: прежний маршрут Оператора и запрет роли сохранены (SPEC §1, conventions-core). Новое правило усиливает проверки §7.4 в разрешённом командном слое/очереди. Лимиты, гейты, инструкции и замки неизменны; малые AC-1/2 проверяют маршрут роли. Откат — отмена diff этого шага и регенерация карты, без удаления данных замеров.
+
+### Проверки пяти групп
+
+- Сквозная управляемая проба cmd_measure ниже: status/records/map/plan/parameters/external-map дают 2, passport.json отсутствует, чужие изменения сохранены; success даёт 0. Подмена records здесь меняет завершённый контроль passed→failed. Отдельные состояния создаются для каждой пробы, процессы/git не запускаются.
+- C03 через настоящую run_queue: исходный part(a), запрос part(ab); в выдаче окна сосед завершает part(ab). Итог a,b passed. Второй вариант — сосед записывает independent(z) группы other. Итог a,b passed, independent сохранён. В обоих вариантах публичная проверка с обоими basis успешна. Управляемый run_job возвращает три стадии passed, окно имеет clock=0; чужое выполнение происходит до yield окна. Ключи сохранённых исходных заданий part и independent; расширение назначается штатной очередью.
+- DONE: по отдельным каталогам после настоящего сохранения part(a) удалён records, записано `{`, записан скаляр `1`, заменён id a→z, удалена стадия teardown. Все пять запросов дают ValueError «противоречивые records DONE part», побайтовый снимок файлов после внесённого повреждения сохраняется.
+- Опись со значением 5 даёт «queue-history.json: ожидается список заданий», запись без ids — «опись: неверное задание или отсутствует ids». parameters.json со списком даёт «parameters.json: ожидается объект JSON».
+- Замена/удаление mutation-001.diff после снимка declared даёт «изменён --declared: состав или сумма патчей». Прямая проба check_out, без применения патчей.
+- Начальный прогон resume: 313 passed, один отказ из-за сообщения JSON без ключа part. Исправлен общий диагностический путь _measure_json. Тест не менялся.
+- Модули окончательного дерева: 32 passed, 11 subtests passed, 1.51 с; команда из раздела проверок выше, timeout=120.
+- Командная планка до последнего добавления чтения прибывшего плана: 17 passed, 55.70 с. Финальные результаты будут дописаны ниже.
+
+Полный набор, независимые 100 сценариев и живой AC-8 здесь не выполнялись. По ANSWER-8 диагностику до третьего ревью исполняет сессия Оператора; AC-9 с независимыми журналами остаётся reviewer. Этот шаг не запускает цикл и не мержит.
+
+### Воспроизводимая проба публикации и внешней карты
+
+Запуск: PYTHONPATH=. python3 <файл с кодом ниже>. Код сохранён здесь, временный файл /private/tmp/measure-answer8-probe.py не является единственным носителем.
+
+```python
+import tempfile, json, io, contextlib
+from pathlib import Path
+from unittest.mock import patch
+from orchestrator import measure as m, suite_hold
+class W:
+    deadline = suite_hold.limit_bound()
+    def clock(self): return 0
+    def close(self): pass
+def windows(*args):
+    while True: yield W()
+def read(clone, *args, **kw):
+    return "tests/test_x.py\n" if args[0] == "ls-tree" else "revision\n"
+def run(copy, revision, job, window):
+    rows = [dict(kind="stage", id=t, stage=s, outcome="passed", duration=1)
+            for t in job.ids for s in ("setup", "call", "teardown")]
+    return dict(status=m.JOB_DONE, tests=dict.fromkeys(job.ids, m.PASSED), records=rows)
+for case in ("status", "records", "map", "plan", "parameters", "external-map", "success"):
+    with tempfile.TemporaryDirectory() as d:
+        root = Path(d); out = root / "out"; external = root / "map.json"
+        mapping = dict(revision="revision", seed="s1", tests={"tests/test_x.py::fast":dict(
+            outcome="passed", cost=1, functions=[], processes=0, python_processes=0)},
+            outside_tests={}, outside_files={}, general_order_files=[])
+        external.write_text(json.dumps(mapping))
+        fired = []; foreign = {}
+        original = Path.write_text
+        def write(path, text, **kw):
+            result = original(path, text, **kw)
+            if path.name == "outcomes.tsv" and not fired and case not in ("external-map", "success"):
+                fired.append(True)
+                if case in ("status", "records"):
+                    target = sorted((out / "jobs").glob("*." + ("status.json" if case == "status" else "records.jsonl")))[0]
+                    if case == "status": target.unlink(); foreign[target] = None
+                    else:
+                        original(target, target.read_text().replace("passed", "failed")); foreign[target] = target.read_bytes()
+                else:
+                    target = external if case == "map" else out / (case + ".json")
+                    value = json.loads(target.read_text()); value["per_function" if case == "parameters" else "foreign"] = 9
+                    original(target, json.dumps(value)); foreign[target] = target.read_bytes()
+            return result
+        def declared(*args):
+            if case == "external-map":
+                original(external, json.dumps(dict(mapping, tests={})))
+            return []
+        err = io.StringIO()
+        with patch.object(m.runner, "in_role_environment", return_value=False), patch.object(m.workspace, "repo", return_value=root), patch.object(m, "_measure_read", read), patch.object(m, "_measure_declared", declared), patch.object(m, "lock_windows", windows), patch.object(m, "make_copies", return_value=[root / "copy"]), patch.object(m, "run_job", run), patch.object(Path, "write_text", write), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+            code = m.cmd_measure(["tests/test_x.py", "--no-declared", "--rev", "revision", "--map", str(external), "--out", str(out), "--procs", "1"])
+        assert code == (0 if case == "success" else 2), (case, code, err.getvalue())
+        assert (out / "passport.json").exists() == (case == "success")
+        for target, data in foreign.items():
+            assert (target.read_bytes() if target.exists() else None) == data
+        print(case, code, err.getvalue().strip())
+```
+
+## Итоговая проверка ANSWER-8
+
+Окончательное дерево measure.py SHA-256 9a517f395e2064ed5c6f0ea27fe2a4c79170ea96363d10eeefbf1cd5985f3a2b; после проверок код не менялся.
+
+- `python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py plank-run 01MA8XXY313DNJX67YXBKQMDMQ test_measure_resume.py`: 314 passed, 65.41 с, код 0.
+- Та же команда с `test_measure_command.py`: 17 passed, 55.10 с, код 0. Последовательные прогоны; выкладку убрал пульт.
+- Модули: 32 passed + 11 subtests, 1.51 с, код 0.
+- Дополнительная сквозная проба C03: cmd_measure сначала создаёт полный готовый каталог staged при внешней карте. В первом окне второго вызова staged переименован в запрошенный ранее отсутствовавший out. Второй вызов дал 0, ноль run_job; байты plan.json сохранены. Оба вызова используют управляемые окна и run_job из пробы выше. Попытка моделировать соседа вложенным cmd_measure в одном процессе была корректно отклонена guarded («уже открыт»); проба заменена последовательным созданием состояния и его появлением при ожидании.
+- `python3 scripts/codebase_map.py`: успешно. `git diff --check`: успешно; diff tests/ пуст.
+- `python3 scripts/guard.py <каталог документов>/PLAN.md`: успешно.
+
+PLAN ready; код оставлен в worktree для checkpoint пульта. Это результат разработчика, не независимое ревью или разрешение запуска следующего цикла. 100 сценариев Оператора, AC-8 и независимые журналы AC-9 остаются обязательными по ANSWER-8.
