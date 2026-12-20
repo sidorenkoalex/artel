@@ -373,3 +373,44 @@ def test_ac7_sort_deduplicate_and_keep_independent_fields():
     assert any(x["function"] == "z.call" and x["field"] == "examples[1].output"
                for x in result["issues"]), result
     assert result == decision(result["issues"])
+
+
+@pytest.mark.parametrize("change", ["missing_argument", "unknown_input", "required_not_bool", "empty_acs", "duplicate_acs", "kind", "outcomes_not_bool", "inputs_missing_parameter"])
+def test_ac4_parameter_and_example_shapes(change):
+    """Обязательность и перечень аргументов проверяются независимо от типов значений.
+
+    Ловит мутацию: пропущенный required аргумент принимается как необязательный.
+    """
+    row = contract()
+    if change == "missing_argument":
+        row["examples"][1]["input"] = {}
+    elif change == "unknown_input":
+        row["inputs"]["other"] = {"type": {"type": "integer"}, "required": False, "default": 0}
+    elif change == "required_not_bool":
+        row["inputs"]["count"]["required"] = 1
+    elif change == "empty_acs":
+        row["acs"] = []
+    elif change == "duplicate_acs":
+        row["acs"] = [1, 2, 2]
+    elif change == "kind":
+        row["examples"].append({"kind": "unknown", "input": {"count": 4}, "output": False})
+    elif change == "outcomes_not_bool":
+        row["multiple_outcomes"] = 1
+    else:
+        row["inputs"] = {}
+    assert check(document([row]))["issues"], change
+
+
+def test_ac7_damaged_declaration_keeps_other_example_error():
+    """Повреждённая декларация не подавляет доступную ошибку другой функции.
+
+    Ловит мутацию: ранний возврат на declaration теряет неверный output второго контракта.
+    """
+    row = contract("b.allowed", [2])
+    row["examples"][1]["output"] = "false"
+    text = document([row], [(1, "a.allowed(count)"), (2, "b.allowed(count)")])
+    text = text.replace("a.allowed(count) -> результат", "a.allowed(count)")
+    result = check(text)
+    assert [(x["function"], x["acs"], x["field"]) for x in result["issues"]] == [
+        ("a.allowed", [1], "declaration"), ("b.allowed", [2], "examples[1].output")]
+    assert result == decision(result["issues"])
