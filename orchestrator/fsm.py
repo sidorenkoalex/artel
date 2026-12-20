@@ -1729,7 +1729,8 @@ def _approve_spec_gate(conn, task_id: str, t, state: str, sid: str,
 
 def _acceptance_full_suite_ok(conn, task_id: str, t,
                               accept_red: str | None,
-                              fresh_suite: bool = False) -> bool:
+                              fresh_suite: bool = False,
+                              first_kind: str = "absent") -> bool:
     """Прогон полного набора tests/ в worktree ветки задачи на `approve`
     из `acceptance` (SPEC 01M3FQ3JVC3DGGM33XCX8TC7ME, требования 6-8);
     `True` — приёмку можно проводить дальше.
@@ -1739,12 +1740,9 @@ def _acceptance_full_suite_ok(conn, task_id: str, t,
     `approve` прошёл без повтора набора, и зелёность доказал только
     ручной прогон сессии.
 
-    Worktree задачи не заведён или стоит не на её ветке
-    (`workspace.on_task_branch` вернула не `True`) — гонять нечего:
-    именованная запись журнала и проход (требование 7). Не отказ: иначе
-    приёмка встала бы насмерть на каждом пульте, где worktree убран после
-    шага, и на каждой FSM-песочнице без реального git (инвариант
-    `tests/test_invariants.py::test_operator_approve_passes_each_gate`).
+    Недостоверный второй снимок и утрата подтверждённой своей копии/ветки
+    удерживают приёмку. Штатные отсутствие и иная ветка без утраты своей
+    сохраняют именованный пропуск. Флаг accept_red эти отказы не снимает.
 
     Не-зелёный набор без флага — отказ приёмки (задача остаётся в
     `acceptance`) тем же каналом `approve отклонён`, что и остальные
@@ -1757,9 +1755,14 @@ def _acceptance_full_suite_ok(conn, task_id: str, t,
     уходят основание Оператора, имена упавших тестов и итоговая строка
     pytest — что именно приняли и на каком основании (требование 8).
     """
-    wt_root = (workspace.path(task_id)
-              if workspace.on_task_branch(task_id, t["branch"]) is True
-              else None)
+    second = workspace.acceptance_copy_snapshot(task_id, t["branch"])
+    decision = workspace.acceptance_copy_decision(first_kind, second["kind"], second["reason"])
+    if decision["action"] == "refuse":
+        reason = decision["reason"]
+        store.journal(conn, task_id, "operator", "approve отклонён", reason)
+        print(f"[{task_id}] approve отклонён: {reason}")
+        return False
+    wt_root = workspace.path(task_id) if decision["action"] == "suite" else None
     if wt_root is None:
         detail = (f"worktree задачи не заведён или стоит не на ветке "
                   f"{t['branch']} — прогон полного набора tests/ пропущен")
@@ -1829,6 +1832,13 @@ def _approve_acceptance(conn, task_id: str, t, state: str, sid: str,
     from . import manual_check
     if manual_check.approve_refuses(conn, task_id, t):
         return
+    first = workspace.acceptance_copy_snapshot(task_id, t["branch"])
+    decision = workspace.acceptance_copy_decision(first["kind"], None, first["reason"])
+    if decision["action"] == "refuse":
+        reason = decision["reason"]
+        store.journal(conn, task_id, "operator", "approve отклонён", reason)
+        print(f"[{task_id}] approve отклонён: {reason}")
+        return
     # Сверка свежести ветки до гейта (SPEC T051, требования 1, 4):
     # тот же узел, что и на входе в review — approve не выносит на
     # merge_gate срез, который мог устареть, пока задача ждала приёмки.
@@ -1844,7 +1854,8 @@ def _approve_acceptance(conn, task_id: str, t, state: str, sid: str,
     # Полный набор tests/ — ПОСЛЕ подтяжки main (SPEC
     # 01M3FQ3JVC3DGGM33XCX8TC7ME, требование 6): гонять его до неё значило
     # бы проверять срез, которого на merge_gate уже не будет.
-    if not _acceptance_full_suite_ok(conn, task_id, t, accept_red, fresh_suite):
+    if not _acceptance_full_suite_ok(conn, task_id, t, accept_red, fresh_suite,
+                                      first_kind=first["kind"]):
         return
     store.set_state(conn, task_id, "merge_gate", "operator",
                     expected_state=state, detail="приёмка пройдена")
