@@ -730,3 +730,98 @@ with TemporaryDirectory() as tmp, ExitStack() as st:
 ```
 
 Итог ANSWER-13: штатный plank-run — **17 passed, 44.49 с**, код 0 (раннер 43.61 с). Карта регенерирована, git diff --check чист. ТБ1а-2 побайтно неизменён относительно HEAD. SHA-256 measure.py: `420a132b0f43e7a1c6291b1ccf5c517dcb8c6d0eb75ff72c384028c90a7070ce`. Полный набор не запускался; слияний и публикаций нет. PLAN ready.
+
+## Возврат ANSWER-14 / R7-F1: план
+1. Единая проверка существующего статуса для исходных частей, загруженной истории, старых продолжений и новых расширений/продолжений; проверка всех частей до публикации описи и передачи очереди.
+2. Безопасные малые опыты по мандату ANSWER-14: чужие отпечатки, неизменность records/status/описи, восстановление без status и сохранённый повтор.
+3. Прежние опыты, модульные тесты, штатный plank-run, карта и guard. Закреплённые проверки и исполнитель не меняются.
+
+## Выполнение ANSWER-14 / R7-F1
+Исходный HEAD 27baff1563dc9c46a67fe7468132a833d29d8eef. В execute_batch добавлена единая checked_saved: существующий status при отсутствии совместимого результата вызывает ValueError. Она применяется к исходным частям, подхватываемым старым продолжениям, загруженной истории, расширениям и новым продолжениям. Перед save_histories проверяется весь передаваемый пакет до первой записи описи. Отсутствующий status не блокирует восстановление оставшихся records.
+
+С3.2: исправлен внутренний механизм сохранности состояния требования 7 и ANSWER-14. Входы CLI, отказ роли, порядок этапов, публикация через печатаемые doc-commit и ответственность за проверки сохранены. Инструкции conventions-core/coding-standards из миссии не требуют изменения. Блок правил и исполнителя до EXIT_REFUSAL побайтно совпадает с HEAD. Тесты, SPEC, гейты и лимиты не менялись. Откат — revert checkpoint шага. Живой AC-8 остаётся Оператору на итоговом SHA.
+
+Проверки: 31 passed, 1.28 с, прежние четыре модульных файла с timeout=120. Пять прежних опытов PLAN (ANSWER-10/11/12, R5-F1, ANSWER-13) — exit 0; адаптация ANSWER-10 прежняя, подготовительная запись через obj.write_json. Новый безопасный опыт ниже — exit 0: восемь вариантов чужого статуса отклонены без исполнения и без изменения байтов всего jobs, включая опись; отсутствие status восстановлено, готовый повтор не исполняет заданий. Перехвачены run_job/копии/окна, Git/reset запрещены; очередь, деление и сохранение настоящие. Новых постоянных проверок не добавлено, опыт выполнен по прямому мандату ANSWER-14.
+
+### Воспроизводимый безопасный опыт ANSWER-14
+Команда: `PYTHONPATH=. python3 /tmp/measure-answer14-probe.py`.
+```python
+from contextlib import ExitStack
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest.mock import patch
+import dataclasses
+from orchestrator import measure as m
+IDS = tuple('tests/test_o.py::'+x for x in 'abcd')
+def forbidden(*a, **k): raise AssertionError('real Git/reset forbidden')
+class Window:
+    taken_at=0; deadline=10000
+    def clock(self): return 0
+    def close(self): pass
+def windows(*a):
+    while True: yield Window()
+def rows(t):
+    return [dict(kind='start',id=t),dict(kind='stage',id=t,stage='call',outcome='passed',duration=1),dict(kind='stage',id=t,stage='teardown',outcome='passed',duration=0)]
+def obj(out):
+    x=m._Measurement(SimpleNamespace(test_file='tests/test_a.py',wait_lock=0,procs=1,seeds=['s1']),Path('/unused'),'e'*40,['tests/test_o.py'],out,{'revision':'e'*40},[])
+    x.mapping=dict(general_order_files=[])
+    return x
+with TemporaryDirectory() as tmp, ExitStack() as st:
+    root=Path(tmp)
+    for target,name,value in [(m,'lock_windows',windows),(m,'make_copies',lambda *a:[root/'copy']),(m,'reset_copy',forbidden),(m.suite_hold,'limit_bound',lambda:600)]: st.enter_context(patch.object(target,name,value))
+    for name in ('read','read_env','in_repo','git'): st.enter_context(patch.object(m.gitcmd,name,forbidden))
+    for mode in ('original','loaded','legacy','continuation','extension','extension_split','continuation_split','loaded_continuation','missing_status','ready'):
+        out=root/mode; calls=[]; complete=[False]
+        def run(copy,rev,job,window):
+            calls.append(job)
+            records=sum((rows(t) for t in job.ids),[]) if complete[0] else []
+            return dict(m.job_status(job.ids,records,False),records=records)
+        with patch.object(m,'run_job',run):
+            x=obj(out)
+            ids=IDS[:2] if mode=='continuation_split' else IDS[:1]
+            costs=dict.fromkeys(IDS,1)
+            x.execute(ids,1,m.SCOPE_OTHERS,'s1',1,costs)
+            first=calls[0]; manifest=next(x.state.glob('*.jobs.json'))
+            if mode in ('original','legacy'): manifest.unlink()
+            if mode in ('original','loaded'): target=first
+            elif mode.startswith('extension'):
+                ids=IDS[:3] if mode.endswith('split') else IDS[:2]
+                if mode.endswith('split'): costs=dict.fromkeys(IDS,300)
+                target=m.split_job(dataclasses.replace(first,key=first.key+'~extend-1',ids=ids[1:],test_costs=costs),600)[-1]
+            elif mode=='continuation_split':
+                costs=dict.fromkeys(IDS,300)
+                target=m.split_job(dataclasses.replace(first,key=first.key+'~continue-1',test_costs=costs),600)[-1]
+            elif mode=='loaded_continuation':
+                x=obj(out); x.execute(ids,1,m.SCOPE_OTHERS,'s1',1,costs)
+                target=calls[-1]
+            else: target=dataclasses.replace(first,key=first.key+'~continue-1')
+            if mode in ('missing_status','ready'):
+                complete[0]=True
+                if mode=='missing_status':
+                    (x.state/(first.key+'.status.json')).unlink()
+                    assert (x.state/(first.key+'.records.jsonl')).exists()
+                else:
+                    m._save(x.state,x.revision,first,dict(status=m.JOB_DONE,records=rows(IDS[0])))
+                count=len(calls)
+                y=obj(out); y.execute(ids,1,m.SCOPE_OTHERS,'s1',1,costs)
+                assert len(calls)==count+(mode=='missing_status')
+                assert y.records[0]['outcome']==m.PASSED
+                count=len(calls); obj(out).execute(ids,1,m.SCOPE_OTHERS,'s1',1,costs)
+                assert len(calls)==count
+            else:
+                foreign=dataclasses.replace(target,ids=(IDS[3],))
+                m._save(x.state,x.revision,foreign,dict(status=m.JOB_DONE,records=rows(IDS[3])))
+                before={p.name:p.read_bytes() for p in x.state.iterdir()}
+                count=len(calls)
+                try: obj(out).execute(ids,1,m.SCOPE_OTHERS,'s1',1,costs)
+                except ValueError as e: assert target.key in str(e)
+                else: raise AssertionError('foreign status accepted: '+mode)
+                assert len(calls)==count
+                assert before=={p.name:p.read_bytes() for p in x.state.iterdir()}
+            print(mode,'OK')
+```
+
+SHA-256 measure.py: `397a7f01a8c676ea84ee1a68690353480f42c1b1d6cb06472cf1274be5a44f70`. Карта регенерирована; git diff --check чист. Полный набор tests/ не запускался.
+
+Итог ANSWER-14: штатный plank-run — **17 passed, 44.09 с**, код 0 (раннер 43.17 с). R7-F1 размечено fixed для подтверждения ревьювером. PLAN ready; merge и публикация не выполнялись.
