@@ -1908,6 +1908,12 @@ class _Measurement:
                                     overlay, record_map)])[0]
 
     def execute_batch(self, requests):
+        def checked_saved(part):
+            saved = _saved(self.state, self.revision, part)
+            if saved is None and (self.state / (part.key + ".status.json")).exists():
+                raise ValueError("несовпавшее сохранённое задание: " + part.key)
+            return saved
+
         jobs, owners, histories, templates = [], {}, {}, {}
         eligible = {}
         rows = [{} for _ in requests]
@@ -1938,15 +1944,13 @@ class _Measurement:
                 # Совместимость с прежними каталогами: не перезаписывать
                 # несовпавший отпечаток и подхватить сохранённые продолжения.
                 for part in list(history):
-                    saved = _saved(self.state, self.revision, part)
-                    if saved is None and (self.state / (part.key + ".status.json")).exists():
-                        raise ValueError("несовпавшее сохранённое задание: " + part.key)
+                    saved = checked_saved(part)
                     values = mutation_outcomes(part.ids, saved, paths) if saved else {}
                     attempt = 1
                     while saved is not None:
                         remaining = tuple(t for t in part.ids if t not in values)
                         continuation = dataclasses.replace(part, key=f"{part.key}~continue-{attempt}", ids=remaining)
-                        saved = _saved(self.state, self.revision, continuation) if remaining else None
+                        saved = checked_saved(continuation) if remaining else None
                         if saved is None:
                             break
                         history.append(continuation)
@@ -1958,7 +1962,7 @@ class _Measurement:
                 extra = dataclasses.replace(job, key=f"{safe_key}~extend-{len(history)}", ids=added)
                 history.extend(split_job(extra, suite_hold.limit_bound()))
             eligible[index] = {t for part in history
-                               if _saved(self.state, self.revision, part) is not None
+                               if checked_saved(part) is not None
                                for t in part.ids}
             histories[index] = (manifest, history)
             for part in history:
@@ -1995,6 +1999,10 @@ class _Measurement:
             first = next(active_windows)
             active_windows = itertools.chain([first], active_windows)
         def save_histories():
+            # Проверяем весь пакет до первой записи: чужой статус нельзя
+            # принять за отсутствие результата и затереть новой описью.
+            for part in jobs:
+                checked_saved(part)
             for manifest, history in histories.values():
                 entries = []
                 for part in history:
