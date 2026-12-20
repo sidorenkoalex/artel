@@ -619,7 +619,16 @@ def test_ac8_runs_reads_partial_history_without_missing_id_path(mode, monkeypatc
     output = capsys.readouterr().out
     assert "20311203T101112Z" in output
     assert "5.75" in output or "5,75" in output
-    assert any(word in output.lower() for word in ("неполн", "частич", "incomplete", "partial"))
+    partial_words = ("неполн", "частич", "incomplete", "partial")
+    assert any(word in output.lower() for word in partial_words)
+    # Имена синтетических строк различают представление трёх нулей в CLI,
+    # а не только результат history_view, вызванного непосредственно тестом.
+    rendered = {name: " ".join(line.lower().replace(name, "") for line in output.splitlines() if name in line)
+                for name in ("partial-zero", "full-zero", "unknown-zero")}
+    assert all(rendered.values()), "команда не показала строки трёх состояний нуля"
+    assert "0" in rendered["partial-zero"] and any(word in rendered["partial-zero"] for word in partial_words)
+    assert "0" in rendered["full-zero"] and not any(word in rendered["full-zero"] for word in partial_words)
+    assert any(word in rendered["unknown-zero"] for word in ("неизвест", "unknown", "н/д", "n/a", "?", "—"))
     assert None not in divides and "None" not in divides
     assert rows == before
     source.assert_called_once_with(conn)
@@ -784,12 +793,12 @@ class CanaryScenario:
                     "task_id": "01HF7YAT000000000000000002" if self.normal else "01HF7YAT000000000000000001", "stubborn": self.stubborn,
                     "observe_source": True, "attack": "control", "neighbour": self.neighbour.pid,
                     "paths": {"ROLES": str(config.ROLES)}, "no_roles": self.normal,
-                    "safety_fd": self.external_events, "safety_read": self.safety_read,
+                    "safety_fd": None, "safety_read": self.safety_read,
                     "witness_write": self.witness_write}
+        settings.update(getattr(self, "driver_settings", {}))
         script = "import json,runpy,sys; runpy.run_path(sys.argv[1])['controlled_driver'](json.loads(sys.argv[2]),json.loads(sys.argv[3]))"
-        extra_fds = () if self.external_events is None else (self.external_events,)
-        options = {**kwargs, "pass_fds": (*kwargs.get("pass_fds", ()), event_w, control_r, life_w, self.safety_read, self.witness_write, *extra_fds)}
-        proc = self.original_popen([sys.executable, "-u", "-c", script, str(Path(__file__).resolve()),
+        options = {**kwargs, "pass_fds": (*kwargs.get("pass_fds", ()), event_w, control_r, life_w, self.safety_read, self.witness_write)}
+        proc = self.original_popen([sys.executable, "-u", "-c", script, str(getattr(self, "driver_script_path", Path(__file__).resolve())),
                                    json.dumps(settings), json.dumps(list(argv[3:]))], *args, **options)
         self.owned_processes.append(proc)
         worker["proc"] = proc
@@ -861,6 +870,11 @@ class CanaryScenario:
         if self.closed:
             return
         self.closed = True
+        print("CANARY_TRACE " + json.dumps({
+            "parallel": getattr(self, "parallel_observations", None),
+            "events": [worker["events"] for worker in self.workers],
+            "errors": self.errors, "decisions": self.decisions, "removals": self.removals,
+        }, ensure_ascii=False), flush=True)
         # EOF не зависит от публикации PID; его видят также потомки роли.
         os.close(self.safety_write)
         os.close(self.witness_write)
@@ -874,6 +888,8 @@ class CanaryScenario:
             for child in getattr(self, "children", []):
                 if child["proc"] is not None:
                     child["proc"].wait(timeout=10)
+                    print("CHILD_REAPED", child["name"], child["proc"].returncode, flush=True)
+            print("WITNESS_EOF", flush=True)
             if getattr(self, "coordinator", None) is not None:
                 self.coordinator.join(22)
             for worker in self.workers:
@@ -891,6 +907,8 @@ class CanaryScenario:
             for worker in self.workers:
                 for fd in (worker["event_r"], worker["control_w"], worker["life_r"]):
                     os.close(fd)
+            for fd in getattr(self, "coordination_fds", ()):
+                os.close(fd)
             os.close(self.safety_read)
             os.close(self.witness_read)
 
@@ -923,18 +941,16 @@ def controlled_run_task(settings, argv):
 
     def finalized(conn, identity, started, candidate):
         if scenario.normal:
-            old_mask = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM})
-            try:
+            if not scenario.writes:
                 write_message(scenario.external_events, "normal_pending", identity=identity, candidate=candidate)
                 command = read_message(control)
                 if command["event"] != "write":
                     raise RuntimeError("нет освобождения барьера нормального результата B")
-                result = original_finalize(conn, identity, started, candidate)
-                write_message(scenario.external_events, "normal_written", result=result,
-                              rows=[dict(row) for row in store.all_canary_runs(conn)])
-                return result
-            finally:
-                signal.pthread_sigmask(signal.SIG_SETMASK, old_mask)
+            result = original_finalize(conn, identity, started, candidate)
+            scenario.writes.append(copy.deepcopy(result))
+            write_message(scenario.external_events, "normal_written", result=result,
+                          rows=[dict(row) for row in store.all_canary_runs(conn)])
+            return result
         stopped = [bool(select.select([worker["life_r"]], [], [], 0)[0]) for worker in scenario.workers]
         write_message(scenario.external_events, "candidate_ready", identity=identity, candidate=candidate,
                       roles_stopped=stopped, rows=[dict(row) for row in store.all_canary_runs(conn)])
@@ -957,6 +973,7 @@ def controlled_run_task(settings, argv):
                         if read_message(control)["event"] != "timeout":
                             raise RuntimeError("не получено событие продвижения часов")
                         clock["offset"] += canary.CANARY_DRIVE_TIMEOUT_SEC + 1
+                        write_message(scenario.external_events, "timeout_reached", offset=clock["offset"])
                         raise subprocess.TimeoutExpired(cmd, timeout)
                 return actual_wait(timeout=timeout)
             proc.wait = wait
@@ -995,9 +1012,13 @@ def parallel_command(scenario, mode):
 
     scenario.children, scenario.parallel_groups = [], []
     scenario.coordinator = None
+    normal_visible = threading.Event()
+    release_normal = threading.Event()
     observations = {"normal": None, "candidate": None, "before_loss": None,
                     "race": [], "early_reserve": False, "events": [], "errors": []}
     candidate_ready = threading.Event()
+    stop_r, stop_w = os.pipe()
+    scenario.coordination_fds = (stop_r, stop_w)
     scenario.neighbour = scenario.original_popen(
         [sys.executable, "-u", "-c", "import sys; print('ready',flush=True); [print('alive',flush=True) for line in sys.stdin]"],
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
@@ -1007,13 +1028,23 @@ def parallel_command(scenario, mode):
     def coordinate():
         waiting = normal_pending = triggered = writer_released = False
         active = {child["event_r"]: child for child in scenario.children}
+        active[stop_r] = None
         try:
-            while active:
+            while any(child is not None for child in active.values()):
                 selected = select.select(list(active), [], [], 20)[0]
                 if not selected:
                     raise TimeoutError("нет следующего события параллельного стенда")
                 for fd in selected:
                     child = active[fd]
+                    if child is None:
+                        event = read_message(fd)
+                        observations["events"].append(event)
+                        release_normal.set()
+                        b = next(item for item in scenario.children if item["name"] == "bravo")
+                        if not observations.get("normal_released"):
+                            observations["normal_released"] = True
+                            write_message(b["control_w"], "write")
+                        continue
                     try:
                         event = read_message(fd)
                     except EOFError:
@@ -1031,7 +1062,12 @@ def parallel_command(scenario, mode):
                     elif kind == "normal_pending":
                         normal_pending = True
                     elif kind == "normal_written":
-                        observations["normal"] = event
+                        if observations["normal"] is None:
+                            observations["normal"] = event
+                            observations["normal_visible"] = scenario.rows()
+                        normal_visible.set()
+                    elif kind == "timeout_reached":
+                        release_normal.set()
                     elif kind == "candidate_ready":
                         observations["candidate"] = event
                         observations["before_loss"] = scenario.rows()
@@ -1042,6 +1078,11 @@ def parallel_command(scenario, mode):
                         scenario.decisions.append(event["observation"])
                     elif kind == "child_error":
                         observations["errors"].append(event["trace"])
+                    elif kind == "child_done":
+                        observations["errors"].extend(event["errors"])
+                        child["terminal"] = event
+                        # Терминальное сообщение не является EOF. Дальше
+                        # читаем канал до реального закрытия всех писателей.
                     a = next(item for item in scenario.children if item["name"] == "alfa")
                     b = next(item for item in scenario.children if item["name"] == "bravo")
                     if waiting and normal_pending and not triggered:
@@ -1050,6 +1091,8 @@ def parallel_command(scenario, mode):
                             os.kill(os.getpid(), signal.SIGINT)
                         else:
                             write_message(a["control_w"], "timeout")
+                    if release_normal.is_set() and not observations.get("normal_released"):
+                        observations["normal_released"] = True
                         write_message(b["control_w"], "write")
                     if observations["candidate"] and observations["normal"] and not writer_released:
                         writer_released = True
@@ -1101,8 +1144,12 @@ def parallel_command(scenario, mode):
         a = next(child for child in scenario.children if child["name"] == "alfa")
         if a["proc"].poll() is None:
             observations["early_reserve"] = True
+            raise AssertionError("резервная запись вызвана до подтверждённого выхода A")
         if not candidate_ready.wait(15):
             raise TimeoutError("не наблюдался готовый candidate A")
+        observations["after_exit_before_reserve"] = scenario.rows()
+        observations["reserve_input"] = copy.deepcopy(candidate)
+        observations["writer_exit_code"] = a["proc"].returncode
         saved = observations["candidate"]["candidate"]
         barrier = threading.Barrier(2, timeout=10)
         errors = []
@@ -1126,7 +1173,24 @@ def parallel_command(scenario, mode):
             raise RuntimeError(f"конкурент не завершился: {errors}")
         return result
 
-    with mock.patch.object(subprocess, "Popen", launch), mock.patch.object(store, "finalize_canary_run", reserve):
+    original_killpg = os.killpg
+
+    def send(group_id, signum):
+        # Детерминированное расписание гонки: родитель уже обрабатывает
+        # SIGINT, но физическая доставка его первого TERM ещё не началась.
+        # B получает квант на свою готовую запись. Каждая попытка после
+        # барьера делегируется без изменения адреса/сигнала, включая B.
+        children = [child["proc"].pid for child in scenario.children if child["proc"]]
+        if mode == "sigint" and signum == signal.SIGTERM and group_id in children:
+            if not release_normal.is_set():
+                write_message(stop_w, "parent_stopping", group_id=group_id, signum=int(signum))
+                if not normal_visible.wait(15):
+                    raise TimeoutError("B не записал готовый нормальный итог после начала остановки")
+        observations["events"].append({"event": "parent_signal_attempt", "group_id": group_id, "signum": int(signum)})
+        return original_killpg(group_id, signum)
+
+    scenario.parallel_observations = observations
+    with mock.patch.object(subprocess, "Popen", launch), mock.patch.object(store, "finalize_canary_run", reserve), mock.patch.object(os, "killpg", send):
         try:
             canary.cmd_canary(k=3, sha=scenario.sha, templates=["alfa", "bravo", "charlie"], parallel=True)
             observations["code"] = 0
@@ -1174,7 +1238,7 @@ def test_ac5_sequential_command_stops_roles_before_record_and_removal(canary_sce
     worker = scenario.workers[0]
     assert any(event["event"] == "committed" and event["amount"] == 3.75 for event in worker["events"])
     assert any(event["event"] == "role_ready" for event in worker["events"])
-    assert not any(event["event"] == "step_returned" for event in worker["events"])
+    assert not any(event["event"] in ("step_returned", "extra_role_attempt") for event in worker["events"])
     assert result["neighbour_alive"]
     assert len(result["rows"]) == 1
     history = subject.history_view(result["rows"])
@@ -1217,6 +1281,7 @@ def test_ac6_parallel_command_and_atomic_recovery_keep_one_result(canary_scenari
     assert observed["code"] == subject.exit_decision(
         "external_interrupt" if mode == "sigint" else "timeout", 2 if mode == "sigint" else None, False)["exit_code"]
     assert [child["name"] for child in scenario.children] == ["alfa", "bravo"]
+    assert not any(event.get("data", {}).get("event") == "extra_role_attempt" for event in observed["events"])
     assert observed["neighbour_alive"] and not observed["early_reserve"]
     candidate = observed["candidate"]
     assert candidate and candidate["roles_stopped"] and all(candidate["roles_stopped"])
@@ -1228,13 +1293,28 @@ def test_ac6_parallel_command_and_atomic_recovery_keep_one_result(canary_scenari
     normal = observed["normal"]
     assert normal and normal["result"]["action"] == "insert"
     normal_record = normal["result"]["result"]
+    assert any(row["id"] == normal["result"]["row_id"] for row in observed["normal_visible"]), "нормальная запись B не видна независимому соединению"
+    normal_raw = next(row for row in observed["normal_visible"] if row["id"] == normal["result"]["row_id"])
+    assert normal_record["row"]["verdict"] == "green"
+    assert normal_record["row"]["outcome"] == "killed"
+    assert observed["writer_exit_code"] == 86
+    assert observed["reserve_input"] == saved
+    after_exit = subject.history_view(observed["after_exit_before_reserve"])
+    assert not any(item["identity"] and item["identity"]["run_id"] == saved["identity"]["run_id"] for item in after_exit["rows"])
+    assert next(row for row in observed["after_exit_before_reserve"] if row["id"] == normal_raw["id"]) == normal_raw
     assert normal_record["identity"]["task_id"] == "01HF7YAT000000000000000002"
     assert normal_record["expense"] == {"known_usd": 2.0, "complete": True}
+    persisted_a = [row for row in subject.history_view(observed["rows"])["rows"]
+                   if row["identity"] and row["identity"]["run_id"] == saved["identity"]["run_id"]]
+    assert len(persisted_a) == 1, "резерв и повтор создали больше одной строки задания A"
+    if mode == "timeout":
+        assert any(word in saved["row"]["outcome"].lower() for word in ("таймаут", "timeout"))
     assert sorted(item["action"] for item in observed["race"]) == ["insert", "keep"]
     assert len({item["row_id"] for item in observed["race"]}) == 1
     assert isinstance(observed["race"][0]["row_id"], int)
-    assert observed["race"][0]["result"] == observed["race"][1]["result"]
+    assert observed["race"][0]["result"] == observed["race"][1]["result"] == saved
     assert len(observed["rows"]) == 2
+    assert next(row for row in observed["rows"] if row["id"] == normal_raw["id"]) == normal_raw
     history = subject.history_view(observed["rows"])
     assert (history["known_usd"], history["complete"]) == (5.75, False)
     assert {item["task_id"]: (item["known_usd"], item["complete"]) for item in history["rows"]} == {
@@ -1256,7 +1336,14 @@ def test_ac6_parallel_command_and_atomic_recovery_keep_one_result(canary_scenari
     removed_pairs = set()
     for removal in scenario.removals:
         assert removal["role_stopped"] and removal["driver_stopped"] and removal["suite_stopped"], removal
-        assert subject.history_view(removal["rows"])["known_usd"] in (2.0, 5.75)
+        own = [row for row in subject.history_view(removal["rows"])["rows"]
+               if row["identity"] and removal["path"] in (row["identity"]["clone"], row["identity"]["origin"])]
+        assert len(own) == 1, removal
+        expected = saved if own[0]["task_id"] == saved["identity"]["task_id"] else normal_record
+        assert own[0]["identity"] == expected["identity"]
+        assert (own[0]["known_usd"], own[0]["complete"]) == (expected["expense"]["known_usd"], expected["expense"]["complete"])
+        assert any(item["run"].get("clone") == own[0]["identity"]["clone"]
+                   and item["result"] == {"remove": True, "reason": "confirmed"} for item in scenario.decisions)
         removed_pairs.add(removal["path"])
     for child in scenario.children:
         assert child["clone"] in removed_pairs and child["origin"] in removed_pairs
