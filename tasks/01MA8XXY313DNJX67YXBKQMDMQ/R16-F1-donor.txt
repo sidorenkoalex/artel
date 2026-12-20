@@ -1,0 +1,188 @@
+{
+  "code": "9b4296d87c644e8f2d33e0a1b36aab8ebb218c6a",
+  "input": "abc → bc → a",
+  "results": [
+    {
+      "code": 143,
+      "stderr": "прервано сигналом 15\n",
+      "calls": [
+        {
+          "key": "file-control-s1-1-f7747e07bcac",
+          "group": "file-control-s1-1",
+          "ids": [
+            "tests/test_sample.py::test_a",
+            "tests/test_sample.py::test_b",
+            "tests/test_sample.py::test_c"
+          ]
+        },
+        {
+          "key": "file-control-s1-2-d1d4d9fb7c90",
+          "group": "file-control-s1-2",
+          "ids": [
+            "tests/test_sample.py::test_a",
+            "tests/test_sample.py::test_b",
+            "tests/test_sample.py::test_c"
+          ]
+        },
+        {
+          "key": "file-control-s2-1-0fd227fd6e92",
+          "group": "file-control-s2-1",
+          "ids": [
+            "tests/test_sample.py::test_a",
+            "tests/test_sample.py::test_b",
+            "tests/test_sample.py::test_c"
+          ]
+        },
+        {
+          "key": "file-control-s2-2-3fea251b432f",
+          "group": "file-control-s2-2",
+          "ids": [
+            "tests/test_sample.py::test_a",
+            "tests/test_sample.py::test_b",
+            "tests/test_sample.py::test_c"
+          ]
+        },
+        {
+          "key": "file-control-s3-1-fdc0a3dc5719",
+          "group": "file-control-s3-1",
+          "ids": [
+            "tests/test_sample.py::test_a",
+            "tests/test_sample.py::test_b",
+            "tests/test_sample.py::test_c"
+          ]
+        },
+        {
+          "key": "file-control-s3-2-a54073475f70",
+          "group": "file-control-s3-2",
+          "ids": [
+            "tests/test_sample.py::test_a",
+            "tests/test_sample.py::test_b",
+            "tests/test_sample.py::test_c"
+          ]
+        },
+        {
+          "key": "file-1-s1-1-a8333a84cb0c",
+          "group": "file-1-s1-1",
+          "ids": [
+            "tests/test_sample.py::test_a",
+            "tests/test_sample.py::test_b",
+            "tests/test_sample.py::test_c"
+          ]
+        },
+        {
+          "key": "file-1-s2-1-af90cf45fbac",
+          "group": "file-1-s2-1",
+          "ids": [
+            "tests/test_sample.py::test_a",
+            "tests/test_sample.py::test_b",
+            "tests/test_sample.py::test_c"
+          ]
+        },
+        {
+          "key": "file-1-s3-1-57f9d1384b3c",
+          "group": "file-1-s3-1",
+          "ids": [
+            "tests/test_sample.py::test_a",
+            "tests/test_sample.py::test_b",
+            "tests/test_sample.py::test_c"
+          ]
+        },
+        {
+          "key": "file-2-s1-1-acfdd81c5769",
+          "group": "file-2-s1-1",
+          "ids": [
+            "tests/test_sample.py::test_a",
+            "tests/test_sample.py::test_b",
+            "tests/test_sample.py::test_c"
+          ]
+        },
+        {
+          "key": "file-2-s2-1-0a592f32d83f",
+          "group": "file-2-s2-1",
+          "ids": [
+            "tests/test_sample.py::test_a",
+            "tests/test_sample.py::test_b",
+            "tests/test_sample.py::test_c"
+          ]
+        },
+        {
+          "key": "file-2-s3-1-c6b07ea29960",
+          "group": "file-2-s3-1",
+          "ids": [
+            "tests/test_sample.py::test_a",
+            "tests/test_sample.py::test_b",
+            "tests/test_sample.py::test_c"
+          ]
+        },
+        {
+          "key": "file-1-s1-2-2634ae11f2ac",
+          "group": "file-1-s1-2",
+          "ids": [
+            "tests/test_sample.py::test_a",
+            "tests/test_sample.py::test_b",
+            "tests/test_sample.py::test_c"
+          ]
+        }
+      ]
+    },
+    {
+      "code": 0,
+      "stderr": "",
+      "calls": [
+        {
+          "key": "file-1-s1-1-a8333a84cb0c",
+          "group": "file-1-s1-1",
+          "ids": [
+            "tests/test_sample.py::test_a",
+            "tests/test_sample.py::test_b",
+            "tests/test_sample.py::test_c"
+          ]
+        },
+        {
+          "key": "file-1-s1-2-2634ae11f2ac~extend-1",
+          "group": "file-1-s1-2",
+          "ids": [
+            "tests/test_sample.py::test_b",
+            "tests/test_sample.py::test_c"
+          ]
+        },
+        {
+          "key": "file-1-s1-2-2634ae11f2ac~extend-1~retry",
+          "group": "file-1-s1-2",
+          "ids": [
+            "tests/test_sample.py::test_b"
+          ]
+        },
+        {
+          "key": "file-1-s1-2-2634ae11f2ac~extend-1~rest",
+          "group": "file-1-s1-2",
+          "ids": [
+            "tests/test_sample.py::test_c"
+          ]
+        },
+        {
+          "key": "file-1-s1-2-2634ae11f2ac~extend-1~rest~retry",
+          "group": "file-1-s1-2",
+          "ids": [
+            "tests/test_sample.py::test_c"
+          ]
+        }
+      ]
+    },
+    {
+      "code": 2,
+      "stderr": "несовпавшее сохранённое задание: file-1-s1-2-2634ae11f2ac~extend-1~retry\n",
+      "calls": [
+        {
+          "key": "file-1-s1-1-a8333a84cb0c",
+          "group": "file-1-s1-1",
+          "ids": [
+            "tests/test_sample.py::test_a",
+            "tests/test_sample.py::test_b",
+            "tests/test_sample.py::test_c"
+          ]
+        }
+      ]
+    }
+  ]
+}

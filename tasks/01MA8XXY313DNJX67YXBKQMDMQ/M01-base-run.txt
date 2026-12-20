@@ -1,0 +1,6 @@
+Код: a6bc82516, производственная база 4e0f3b6c. Без временного загрузчика.
+Команда: artel.py plank-run 01MA8XXY313DNJX67YXBKQMDMQ test_measure_resume.py
+Все 249 проверок красны утверждениями об отсутствии cmd_measure/resume.
+==================== 249 failed in 0.25s ====================
+
+[01MA8XXY313DNJX67YXBKQMDMQ] plank-run: итог pytest: 249 failed in 0.25s; код выхода pytest: 1

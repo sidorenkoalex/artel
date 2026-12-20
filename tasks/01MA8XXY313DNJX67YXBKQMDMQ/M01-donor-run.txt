@@ -1,0 +1,20 @@
+Код донора: 9b4296d87c644e8f2d33e0a1b36aab8ebb218c6a
+Команда: artel.py plank-run 01MA8XXY313DNJX67YXBKQMDMQ test_measure_resume.py
+Временная загрузка донора в память; производственные файлы не менялись.
+200 проверок нового resume ожидаемо красны: договор отсутствует.
+============================= test session starts ==============================
+=================================== FAILURES ===================================
+___________________ test_ac10_command_selection_matrix[a-bc] ___________________
+___________________ test_ac10_command_selection_matrix[b-ac] ___________________
+___________________ test_ac10_command_selection_matrix[c-ab] ___________________
+=========================== short test summary info ============================
+FAILED tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_resume.py::test_ac10_command_selection_matrix[a-bc]
+FAILED tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_resume.py::test_ac10_command_selection_matrix[b-ac]
+FAILED tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_resume.py::test_ac10_command_selection_matrix[c-ab]
+======================= 203 failed, 46 passed in 20.70s ========================
+==================== short test summary info ====================
+FAILED default:tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_resume.py::test_ac10_command_selection_matrix[a-bc] - AssertionError: {'code': 2, 'stderr': 'несовпавшее сохранённое задание: file-1-s1-2-2634ae11f2ac~extend-1~retry
+FAILED default:tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_resume.py::test_ac10_command_selection_matrix[b-ac] - AssertionError: {'code': 2, 'stderr': 'несовпавшее сохранённое задание: file-1-s1-2-2634ae11f2ac~extend-1~retry
+FAILED default:tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_resume.py::test_ac10_command_selection_matrix[c-ab] - AssertionError: {'code': 2, 'stderr': 'несовпавшее сохранённое задание: file-1-s1-2-2634ae11f2ac~extend-1~retry
+==================== 203 failed, 46 passed in 19.71s ====================
+[01MA8XXY313DNJX67YXBKQMDMQ] plank-run: итог pytest: 203 failed, 46 passed in 19.71s; код выхода pytest: 1

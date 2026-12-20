@@ -170,3 +170,45 @@ def test_ac10_basis_recheck_is_read_only(monkeypatch, tmp_path, change):
         assert "изменён plan.json" in str(caught.value)
     assert stand.calls == []
     assert snapshot(state) == changed
+
+
+@pytest.mark.parametrize("selected", ["a", "b", "c", "ab", "ac", "bc", "abc"])
+@pytest.mark.parametrize("wanted", ["a", "b", "c", "ab", "ac", "bc", "abc"])
+def test_ac10_command_selection_matrix(monkeypatch, tmp_path, selected, wanted):
+    """M01: команда восстанавливает второй прогон и публикует только актуальные id.
+
+    Ловит мутацию: восстановление retry по суженному родителю даёт отказ
+    вместо T минус S; фильтрация лишь TSV оставляет лишние фактические запуски.
+    """
+    assert hasattr(measure, "cmd_measure"), "нет команды measure"
+    from _resume_command import CommandStand
+    stand = CommandStand(tmp_path, monkeypatch)
+    first = stand.invoke()
+    assert first["code"] == 143, first
+    assert stand.target_group is not None
+    stand.select(selected)
+    stand.phase = "cut"
+    second = stand.invoke()
+    assert second["code"] == 0, second
+    stand.select(wanted)
+    stand.phase = "done"
+    third = stand.invoke()
+    assert third["code"] == 0, third
+    calls = [tid for call in third["calls"] if call["group"] == stand.target_group
+             for tid in call["ids"]]
+    assert calls == [stand.ids["abc".index(x)] for x in wanted if x not in selected]
+    names, rows = {}, []
+    for line in (stand.out / "outcomes.tsv").read_text().splitlines():
+        if line.startswith("# "):
+            short, full = line[2:].split("\t")
+            names[short] = full
+        else:
+            fields = line.split("\t")
+            if fields[:4] == ["1", "file", "s1", "2"]:
+                rows.append((names[fields[4]], fields[5]))
+    assert sorted(rows) == sorted((stand.ids["abc".index(x)], "passed") for x in wanted)
+    before = (stand.out / "outcomes.tsv").read_bytes()
+    fourth = stand.invoke()
+    assert fourth["code"] == 0, fourth
+    assert fourth["calls"] == []
+    assert (stand.out / "outcomes.tsv").read_bytes() == before
