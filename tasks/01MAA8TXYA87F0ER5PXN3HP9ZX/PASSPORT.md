@@ -8,3 +8,4 @@
 2026-12-20 20:41:02Z  spec_writing  actor=operator
 2026-12-20 20:43:59Z  escalated  actor=fsm
 2026-12-20 20:46:02Z  spec_writing  actor=operator
+2026-12-20 20:48:51Z  escalated  actor=fsm
