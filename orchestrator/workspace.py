@@ -561,7 +561,8 @@ def classify_copy(task_id: str, branch: str,
         if admin.parent != (common / "worktrees").resolve():
             raise _CopyReadError("Git-каталог копии не является регистрацией ожидаемого клона")
         backlink = (admin / "gitdir").read_text(encoding="utf-8").strip()
-        if not backlink or Path(backlink).resolve(strict=True) != (resolved / ".git").resolve(strict=True):
+        # Git хранит относительную обратную связь от административного каталога.
+        if not backlink or (admin / backlink).resolve(strict=True) != (resolved / ".git").resolve(strict=True):
             raise _CopyReadError("обратная связь регистрации указывает на другую копию")
         actual_ref = _copy_git(candidate, "чтение HEAD (нужна ветка, не detached HEAD)",
                                "symbolic-ref", "-q", "HEAD")
