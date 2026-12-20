@@ -1907,6 +1907,18 @@ class _Measurement:
                     rest, key=_derived_key(job.key, "rest", taken),
                     limit=job_limit(rest.cost)), origin, False))
             pending[0:0] = follow
+        # Без статуса предка его records не доказывают будущий срез:
+        # повторное исполнение может породить тот же ключ для другого id.
+        # Проверяем также недостижимые статусы, прежде чем очередь получит
+        # возможность записать retry/rest в текущем окне.
+        checked = {job.key for job, _, _, saved in attempts if saved is not None}
+        derived = re.compile("(?:" + "|".join(re.escape(job.key) for job in jobs)
+                             + r")(?:~(?:retry|rest)~*)+")
+        for path in sorted(self.state.glob("*.status.json")):
+            key = path.name.removesuffix(".status.json")
+            if key not in checked and derived.fullmatch(key):
+                raise ValueError("недостоверная связь производного задания: " + key
+                                 + " — нет подтверждённой цепочки статусов предков")
         return attempts
 
     def restore_finished(self, batch, attempts):
