@@ -7,6 +7,7 @@ import json
 import os
 import select
 import signal
+import sqlite3
 import shutil
 import subprocess
 import sys
@@ -132,6 +133,11 @@ def controlled_driver(settings, argv):
         stopping["pid"] = pgid
         write_message(event_fd, "before_publication", task_id=current_task, pgid=pgid,
                       lease_present=store.lease_row(conn, current_task) is not None)
+        if settings.get("attack") == "window":
+            if read_message(control_fd)["event"] != "interrupt":
+                raise RuntimeError("нет сигнала в окне публикации")
+            stopping["active"] = True
+            os.kill(os.getpid(), signal.SIGTERM)
         command = read_message(control_fd)
         if command["event"] != "continue":
             raise RuntimeError(f"неожиданное событие: {command}")
@@ -188,6 +194,29 @@ def controlled_driver(settings, argv):
                 address = subject.addressed_group_id
                 observe = subject.observe_group
                 send = subject.send_group_signal
+                if settings.get("attack") in ("own_snapshot", "foreign_snapshot"):
+                    original_db = store.db
+                    original_expense = subject.expense_decision
+                    def database():
+                        connection = original_db()
+                        def authorize(action, table, column, database_name, source):
+                            if action == sqlite3.SQLITE_READ and table == "tasks" and column == "spent_usd" and stopping["term"]:
+                                write_message(event_fd, "final_read_denied", task_id=task_id)
+                                return sqlite3.SQLITE_DENY
+                            return sqlite3.SQLITE_OK
+                        connection.set_authorizer(authorize)
+                        return connection
+                    def expense(identity, final_snapshot, previous_snapshot, unfinished):
+                        incoming = copy.deepcopy(previous_snapshot)
+                        selected = copy.deepcopy(previous_snapshot)
+                        if settings["attack"] == "foreign_snapshot" and selected is not None:
+                            selected["identity"]["attempt_id"] = "another-attempt"
+                        result = original_expense(identity, final_snapshot, selected, unfinished)
+                        write_message(event_fd, "expense_result", identity=identity, final=final_snapshot,
+                                      incoming=incoming, selected=selected, result=result)
+                        return result
+                    stack.enter_context(mock.patch.object(store, "db", database))
+                    stack.enter_context(mock.patch.object(subject, "expense_decision", expense))
 
                 def addressed(created):
                     actual = address(created)

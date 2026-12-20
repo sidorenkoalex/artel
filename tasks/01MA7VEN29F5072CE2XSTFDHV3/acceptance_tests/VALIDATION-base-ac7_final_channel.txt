@@ -1,0 +1,157 @@
+[01MA7VEN29F5072CE2XSTFDHV3] plank-run: черновик /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA7VEN29F5072CE2XSTFDHV3/acceptance_tests, cwd /Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01MA7VEN29F5072CE2XSTFDHV3
+============================= test session starts ==============================
+platform darwin -- Python 3.13.12, pytest-9.1.1, pluggy-1.6.0
+rootdir: /Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01MA7VEN29F5072CE2XSTFDHV3
+configfile: pyproject.toml
+plugins: xdist-3.8.0, timeout-2.4.0
+timeout: 120.0s
+timeout method: signal
+timeout func_only: False
+collected 6 items
+
+tasks/01MA7VEN29F5072CE2XSTFDHV3/acceptance_tests/test_ac7_final_channel.py F [ 16%]
+FFFFF                                                                    [100%]
+
+=================================== FAILURES ===================================
+_________ test_ac7_real_driver_confirms_closed_role_lifecycle[control] _________
+
+tmp_root = <tests.sandbox.TmpRootTest testMethod=runTest>, case = 'control'
+capfd = <_pytest.capture.CaptureFixture object at 0x107945940>
+
+    @pytest.mark.parametrize("case", ["control", "no_roles", "foreign_source", "foreign_run", "foreign_clone", "foreign_origin"])
+    def test_ac7_real_driver_confirms_closed_role_lifecycle(tmp_root, case, capfd):
+        """Роль остановлена либо реально не создавалась; одного кода выхода недостаточно.
+    
+        Ловит мутацию: ведущий не передаёт окончательное подтверждение, либо
+        пустой lease принимается за отсутствие запуска живой роли.
+        """
+>       assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "нового протокола ещё нет"
+E       AssertionError: нового протокола ещё нет
+E       assert None is not None
+E        +  where None = <function find_spec at 0x100c714e0>('orchestrator.canary_interruption')
+E        +    where <function find_spec at 0x100c714e0> = <module 'importlib.util' (frozen)>.find_spec
+E        +      where <module 'importlib.util' (frozen)> = importlib.util
+
+tasks/01MA7VEN29F5072CE2XSTFDHV3/acceptance_tests/test_ac7_final_channel.py:23: AssertionError
+________ test_ac7_real_driver_confirms_closed_role_lifecycle[no_roles] _________
+
+tmp_root = <tests.sandbox.TmpRootTest testMethod=runTest>, case = 'no_roles'
+capfd = <_pytest.capture.CaptureFixture object at 0x1079b2d50>
+
+    @pytest.mark.parametrize("case", ["control", "no_roles", "foreign_source", "foreign_run", "foreign_clone", "foreign_origin"])
+    def test_ac7_real_driver_confirms_closed_role_lifecycle(tmp_root, case, capfd):
+        """Роль остановлена либо реально не создавалась; одного кода выхода недостаточно.
+    
+        Ловит мутацию: ведущий не передаёт окончательное подтверждение, либо
+        пустой lease принимается за отсутствие запуска живой роли.
+        """
+>       assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "нового протокола ещё нет"
+E       AssertionError: нового протокола ещё нет
+E       assert None is not None
+E        +  where None = <function find_spec at 0x100c714e0>('orchestrator.canary_interruption')
+E        +    where <function find_spec at 0x100c714e0> = <module 'importlib.util' (frozen)>.find_spec
+E        +      where <module 'importlib.util' (frozen)> = importlib.util
+
+tasks/01MA7VEN29F5072CE2XSTFDHV3/acceptance_tests/test_ac7_final_channel.py:23: AssertionError
+_____ test_ac7_real_driver_confirms_closed_role_lifecycle[foreign_source] ______
+
+tmp_root = <tests.sandbox.TmpRootTest testMethod=runTest>
+case = 'foreign_source'
+capfd = <_pytest.capture.CaptureFixture object at 0x1079b20d0>
+
+    @pytest.mark.parametrize("case", ["control", "no_roles", "foreign_source", "foreign_run", "foreign_clone", "foreign_origin"])
+    def test_ac7_real_driver_confirms_closed_role_lifecycle(tmp_root, case, capfd):
+        """Роль остановлена либо реально не создавалась; одного кода выхода недостаточно.
+    
+        Ловит мутацию: ведущий не передаёт окончательное подтверждение, либо
+        пустой lease принимается за отсутствие запуска живой роли.
+        """
+>       assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "нового протокола ещё нет"
+E       AssertionError: нового протокола ещё нет
+E       assert None is not None
+E        +  where None = <function find_spec at 0x100c714e0>('orchestrator.canary_interruption')
+E        +    where <function find_spec at 0x100c714e0> = <module 'importlib.util' (frozen)>.find_spec
+E        +      where <module 'importlib.util' (frozen)> = importlib.util
+
+tasks/01MA7VEN29F5072CE2XSTFDHV3/acceptance_tests/test_ac7_final_channel.py:23: AssertionError
+_______ test_ac7_real_driver_confirms_closed_role_lifecycle[foreign_run] _______
+
+tmp_root = <tests.sandbox.TmpRootTest testMethod=runTest>, case = 'foreign_run'
+capfd = <_pytest.capture.CaptureFixture object at 0x1079ab490>
+
+    @pytest.mark.parametrize("case", ["control", "no_roles", "foreign_source", "foreign_run", "foreign_clone", "foreign_origin"])
+    def test_ac7_real_driver_confirms_closed_role_lifecycle(tmp_root, case, capfd):
+        """Роль остановлена либо реально не создавалась; одного кода выхода недостаточно.
+    
+        Ловит мутацию: ведущий не передаёт окончательное подтверждение, либо
+        пустой lease принимается за отсутствие запуска живой роли.
+        """
+>       assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "нового протокола ещё нет"
+E       AssertionError: нового протокола ещё нет
+E       assert None is not None
+E        +  where None = <function find_spec at 0x100c714e0>('orchestrator.canary_interruption')
+E        +    where <function find_spec at 0x100c714e0> = <module 'importlib.util' (frozen)>.find_spec
+E        +      where <module 'importlib.util' (frozen)> = importlib.util
+
+tasks/01MA7VEN29F5072CE2XSTFDHV3/acceptance_tests/test_ac7_final_channel.py:23: AssertionError
+______ test_ac7_real_driver_confirms_closed_role_lifecycle[foreign_clone] ______
+
+tmp_root = <tests.sandbox.TmpRootTest testMethod=runTest>
+case = 'foreign_clone'
+capfd = <_pytest.capture.CaptureFixture object at 0x1079c8180>
+
+    @pytest.mark.parametrize("case", ["control", "no_roles", "foreign_source", "foreign_run", "foreign_clone", "foreign_origin"])
+    def test_ac7_real_driver_confirms_closed_role_lifecycle(tmp_root, case, capfd):
+        """Роль остановлена либо реально не создавалась; одного кода выхода недостаточно.
+    
+        Ловит мутацию: ведущий не передаёт окончательное подтверждение, либо
+        пустой lease принимается за отсутствие запуска живой роли.
+        """
+>       assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "нового протокола ещё нет"
+E       AssertionError: нового протокола ещё нет
+E       assert None is not None
+E        +  where None = <function find_spec at 0x100c714e0>('orchestrator.canary_interruption')
+E        +    where <function find_spec at 0x100c714e0> = <module 'importlib.util' (frozen)>.find_spec
+E        +      where <module 'importlib.util' (frozen)> = importlib.util
+
+tasks/01MA7VEN29F5072CE2XSTFDHV3/acceptance_tests/test_ac7_final_channel.py:23: AssertionError
+_____ test_ac7_real_driver_confirms_closed_role_lifecycle[foreign_origin] ______
+
+tmp_root = <tests.sandbox.TmpRootTest testMethod=runTest>
+case = 'foreign_origin'
+capfd = <_pytest.capture.CaptureFixture object at 0x1079d0cb0>
+
+    @pytest.mark.parametrize("case", ["control", "no_roles", "foreign_source", "foreign_run", "foreign_clone", "foreign_origin"])
+    def test_ac7_real_driver_confirms_closed_role_lifecycle(tmp_root, case, capfd):
+        """Роль остановлена либо реально не создавалась; одного кода выхода недостаточно.
+    
+        Ловит мутацию: ведущий не передаёт окончательное подтверждение, либо
+        пустой lease принимается за отсутствие запуска живой роли.
+        """
+>       assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "нового протокола ещё нет"
+E       AssertionError: нового протокола ещё нет
+E       assert None is not None
+E        +  where None = <function find_spec at 0x100c714e0>('orchestrator.canary_interruption')
+E        +    where <function find_spec at 0x100c714e0> = <module 'importlib.util' (frozen)>.find_spec
+E        +      where <module 'importlib.util' (frozen)> = importlib.util
+
+tasks/01MA7VEN29F5072CE2XSTFDHV3/acceptance_tests/test_ac7_final_channel.py:23: AssertionError
+- generated xml file: /var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-report-d49gnq71/report.xml -
+=========================== short test summary info ============================
+FAILED tasks/01MA7VEN29F5072CE2XSTFDHV3/acceptance_tests/test_ac7_final_channel.py::test_ac7_real_driver_confirms_closed_role_lifecycle[control]
+FAILED tasks/01MA7VEN29F5072CE2XSTFDHV3/acceptance_tests/test_ac7_final_channel.py::test_ac7_real_driver_confirms_closed_role_lifecycle[no_roles]
+FAILED tasks/01MA7VEN29F5072CE2XSTFDHV3/acceptance_tests/test_ac7_final_channel.py::test_ac7_real_driver_confirms_closed_role_lifecycle[foreign_source]
+FAILED tasks/01MA7VEN29F5072CE2XSTFDHV3/acceptance_tests/test_ac7_final_channel.py::test_ac7_real_driver_confirms_closed_role_lifecycle[foreign_run]
+FAILED tasks/01MA7VEN29F5072CE2XSTFDHV3/acceptance_tests/test_ac7_final_channel.py::test_ac7_real_driver_confirms_closed_role_lifecycle[foreign_clone]
+FAILED tasks/01MA7VEN29F5072CE2XSTFDHV3/acceptance_tests/test_ac7_final_channel.py::test_ac7_real_driver_confirms_closed_role_lifecycle[foreign_origin]
+============================== 6 failed in 1.08s ===============================
+==================== short test summary info ====================
+FAILED default:tasks/01MA7VEN29F5072CE2XSTFDHV3/acceptance_tests/test_ac7_final_channel.py::test_ac7_real_driver_confirms_closed_role_lifecycle[control] - AssertionError: нового протокола ещё нет
+FAILED default:tasks/01MA7VEN29F5072CE2XSTFDHV3/acceptance_tests/test_ac7_final_channel.py::test_ac7_real_driver_confirms_closed_role_lifecycle[no_roles] - AssertionError: нового протокола ещё нет
+FAILED default:tasks/01MA7VEN29F5072CE2XSTFDHV3/acceptance_tests/test_ac7_final_channel.py::test_ac7_real_driver_confirms_closed_role_lifecycle[foreign_source] - AssertionError: нового протокола ещё нет
+FAILED default:tasks/01MA7VEN29F5072CE2XSTFDHV3/acceptance_tests/test_ac7_final_channel.py::test_ac7_real_driver_confirms_closed_role_lifecycle[foreign_run] - AssertionError: нового протокола ещё нет
+FAILED default:tasks/01MA7VEN29F5072CE2XSTFDHV3/acceptance_tests/test_ac7_final_channel.py::test_ac7_real_driver_confirms_closed_role_lifecycle[foreign_clone] - AssertionError: нового протокола ещё нет
+FAILED default:tasks/01MA7VEN29F5072CE2XSTFDHV3/acceptance_tests/test_ac7_final_channel.py::test_ac7_real_driver_confirms_closed_role_lifecycle[foreign_origin] - AssertionError: нового протокола ещё нет
+==================== 6 failed in 0.32s ====================
+
+[01MA7VEN29F5072CE2XSTFDHV3] plank-run: итог pytest: 6 failed in 0.32s; код выхода pytest: 1

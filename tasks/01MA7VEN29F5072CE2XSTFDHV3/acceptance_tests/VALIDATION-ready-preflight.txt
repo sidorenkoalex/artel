@@ -1,0 +1,18 @@
+[01MA7VEN29F5072CE2XSTFDHV3] предпроверка выхода из tests_writing: черновик /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA7VEN29F5072CE2XSTFDHV3
+профиль тестов: пройдена
+трассируемость AC: пройдена
+маркер красноты: пройдена
+образец id задачи: пройдена
+долгоживущие файлы: пройдена
+строка группы: пройдена
+не проверяется предпроверкой (проверит переход): сверка незакоммиченного результата шага (fsm._uncommitted_step_result_refuses)
+не проверяется предпроверкой (проверит переход): чтение SPEC.md и acceptance_tests/ со ссылки документов и путь чтения планки с диска (orchestrator/fsm.py:541–563) — guard.scan_acceptance_tests, guard.acceptance_traceability_errors, guard.scan_redness_markers, guard.scan_id_format_samples
+не проверяется предпроверкой (проверит переход): эскалация по пометкам escalate (orchestrator/fsm_advance.py:493–510)
+не проверяется предпроверкой (проверит переход): дифф кодовой ветки против базы и правило «только добавление» (_tests_writing_code_diff, _diff_entry_error)
+не проверяется предпроверкой (проверит переход): путь долгоживущего файла уже существует в main (orchestrator/advance_gates/tests_writing.py:449–451)
+не проверяется предпроверкой (проверит переход): рабочая копия кодовой ветки выписана (orchestrator/advance_gates/tests_writing.py:461–463)
+не проверяется предпроверкой (проверит переход): посторонние файлы планки (_tests_writing_stray_plank_files_gate)
+не проверяется предпроверкой (проверит переход): рабочая копия кода (_tests_writing_code_copy_gate)
+не проверяется предпроверкой (проверит переход): сухой сбор вместе с источником артефактов планки (_tests_writing_dry_collect_gate, _tests_writing_artifact_source_gate)
+не проверяется предпроверкой (проверит переход): перечень долгоживущих файлов (_tests_writing_manifest_gate)
+не проверяется предпроверкой (проверит переход): предел сценариев (scenario_limit.scenario_gate)

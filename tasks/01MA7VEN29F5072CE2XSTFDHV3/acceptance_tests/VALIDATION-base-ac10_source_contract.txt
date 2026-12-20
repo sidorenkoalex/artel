@@ -1,0 +1,253 @@
+[01MA7VEN29F5072CE2XSTFDHV3] plank-run: черновик /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA7VEN29F5072CE2XSTFDHV3/acceptance_tests, cwd /Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01MA7VEN29F5072CE2XSTFDHV3
+============================= test session starts ==============================
+platform darwin -- Python 3.13.12, pytest-9.1.1, pluggy-1.6.0
+rootdir: /Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01MA7VEN29F5072CE2XSTFDHV3
+configfile: pyproject.toml
+plugins: xdist-3.8.0, timeout-2.4.0
+timeout: 120.0s
+timeout method: signal
+timeout func_only: False
+collected 10 items
+
+tasks/01MA7VEN29F5072CE2XSTFDHV3/acceptance_tests/test_ac10_source_contract.py F [ 10%]
+FFFFFFFFF                                                                [100%]
+
+=================================== FAILURES ===================================
+_ test_ac10_real_source_rejects_independent_address_and_generation[neighbour] __
+
+tmp_root = <tests.sandbox.TmpRootTest testMethod=runTest>, attack = 'neighbour'
+capfd = <_pytest.capture.CaptureFixture object at 0x1073fdd30>
+
+    @pytest.mark.parametrize("attack", ["neighbour", "generation", "late_generation", "control"])
+    def test_ac10_real_source_rejects_independent_address_and_generation(tmp_root, attack, capfd):
+        """Своя созданная A остаётся зарегистрированной при подаче адреса B или иной жизни.
+    
+        Ловит мутацию: производственный источник доверяет доступности PGID;
+        наблюдатель видит запрещённую попытку TERM/KILL, либо пара удаляется
+        при unconfirmed. Положительный контроль отвергает безусловный запрет.
+        """
+>       assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "нового протокола ещё нет"
+E       AssertionError: нового протокола ещё нет
+E       assert None is not None
+E        +  where None = <function find_spec at 0x1007bd4e0>('orchestrator.canary_interruption')
+E        +    where <function find_spec at 0x1007bd4e0> = <module 'importlib.util' (frozen)>.find_spec
+E        +      where <module 'importlib.util' (frozen)> = importlib.util
+
+tasks/01MA7VEN29F5072CE2XSTFDHV3/acceptance_tests/test_ac10_source_contract.py:37: AssertionError
+_ test_ac10_real_source_rejects_independent_address_and_generation[generation] _
+
+tmp_root = <tests.sandbox.TmpRootTest testMethod=runTest>, attack = 'generation'
+capfd = <_pytest.capture.CaptureFixture object at 0x1074be210>
+
+    @pytest.mark.parametrize("attack", ["neighbour", "generation", "late_generation", "control"])
+    def test_ac10_real_source_rejects_independent_address_and_generation(tmp_root, attack, capfd):
+        """Своя созданная A остаётся зарегистрированной при подаче адреса B или иной жизни.
+    
+        Ловит мутацию: производственный источник доверяет доступности PGID;
+        наблюдатель видит запрещённую попытку TERM/KILL, либо пара удаляется
+        при unconfirmed. Положительный контроль отвергает безусловный запрет.
+        """
+>       assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "нового протокола ещё нет"
+E       AssertionError: нового протокола ещё нет
+E       assert None is not None
+E        +  where None = <function find_spec at 0x1007bd4e0>('orchestrator.canary_interruption')
+E        +    where <function find_spec at 0x1007bd4e0> = <module 'importlib.util' (frozen)>.find_spec
+E        +      where <module 'importlib.util' (frozen)> = importlib.util
+
+tasks/01MA7VEN29F5072CE2XSTFDHV3/acceptance_tests/test_ac10_source_contract.py:37: AssertionError
+_ test_ac10_real_source_rejects_independent_address_and_generation[late_generation] _
+
+tmp_root = <tests.sandbox.TmpRootTest testMethod=runTest>
+attack = 'late_generation'
+capfd = <_pytest.capture.CaptureFixture object at 0x1074be5d0>
+
+    @pytest.mark.parametrize("attack", ["neighbour", "generation", "late_generation", "control"])
+    def test_ac10_real_source_rejects_independent_address_and_generation(tmp_root, attack, capfd):
+        """Своя созданная A остаётся зарегистрированной при подаче адреса B или иной жизни.
+    
+        Ловит мутацию: производственный источник доверяет доступности PGID;
+        наблюдатель видит запрещённую попытку TERM/KILL, либо пара удаляется
+        при unconfirmed. Положительный контроль отвергает безусловный запрет.
+        """
+>       assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "нового протокола ещё нет"
+E       AssertionError: нового протокола ещё нет
+E       assert None is not None
+E        +  where None = <function find_spec at 0x1007bd4e0>('orchestrator.canary_interruption')
+E        +    where <function find_spec at 0x1007bd4e0> = <module 'importlib.util' (frozen)>.find_spec
+E        +      where <module 'importlib.util' (frozen)> = importlib.util
+
+tasks/01MA7VEN29F5072CE2XSTFDHV3/acceptance_tests/test_ac10_source_contract.py:37: AssertionError
+__ test_ac10_real_source_rejects_independent_address_and_generation[control] ___
+
+tmp_root = <tests.sandbox.TmpRootTest testMethod=runTest>, attack = 'control'
+capfd = <_pytest.capture.CaptureFixture object at 0x107457950>
+
+    @pytest.mark.parametrize("attack", ["neighbour", "generation", "late_generation", "control"])
+    def test_ac10_real_source_rejects_independent_address_and_generation(tmp_root, attack, capfd):
+        """Своя созданная A остаётся зарегистрированной при подаче адреса B или иной жизни.
+    
+        Ловит мутацию: производственный источник доверяет доступности PGID;
+        наблюдатель видит запрещённую попытку TERM/KILL, либо пара удаляется
+        при unconfirmed. Положительный контроль отвергает безусловный запрет.
+        """
+>       assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "нового протокола ещё нет"
+E       AssertionError: нового протокола ещё нет
+E       assert None is not None
+E        +  where None = <function find_spec at 0x1007bd4e0>('orchestrator.canary_interruption')
+E        +    where <function find_spec at 0x1007bd4e0> = <module 'importlib.util' (frozen)>.find_spec
+E        +      where <module 'importlib.util' (frozen)> = importlib.util
+
+tasks/01MA7VEN29F5072CE2XSTFDHV3/acceptance_tests/test_ac10_source_contract.py:37: AssertionError
+___________ test_ac10_creation_window_and_finished_lifecycle[window] ___________
+
+tmp_root = <tests.sandbox.TmpRootTest testMethod=runTest>, case = 'window'
+capfd = <_pytest.capture.CaptureFixture object at 0x1074fc180>
+
+    @pytest.mark.parametrize("case", ["window", "term_exit", "no_roles"])
+    def test_ac10_creation_window_and_finished_lifecycle(tmp_root, case, capfd):
+        """Прерывание до lease не теряет созданную роль, штатный выход без роли успешен.
+    
+        Ловит мутацию: поздняя регистрация теряет группу в окне публикации;
+        пустая после TERM группа получает лишний KILL, плановый kill объявлен обрывом.
+        """
+>       assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "нового протокола ещё нет"
+E       AssertionError: нового протокола ещё нет
+E       assert None is not None
+E        +  where None = <function find_spec at 0x1007bd4e0>('orchestrator.canary_interruption')
+E        +    where <function find_spec at 0x1007bd4e0> = <module 'importlib.util' (frozen)>.find_spec
+E        +      where <module 'importlib.util' (frozen)> = importlib.util
+
+tasks/01MA7VEN29F5072CE2XSTFDHV3/acceptance_tests/test_ac10_source_contract.py:100: AssertionError
+_________ test_ac10_creation_window_and_finished_lifecycle[term_exit] __________
+
+tmp_root = <tests.sandbox.TmpRootTest testMethod=runTest>, case = 'term_exit'
+capfd = <_pytest.capture.CaptureFixture object at 0x107478290>
+
+    @pytest.mark.parametrize("case", ["window", "term_exit", "no_roles"])
+    def test_ac10_creation_window_and_finished_lifecycle(tmp_root, case, capfd):
+        """Прерывание до lease не теряет созданную роль, штатный выход без роли успешен.
+    
+        Ловит мутацию: поздняя регистрация теряет группу в окне публикации;
+        пустая после TERM группа получает лишний KILL, плановый kill объявлен обрывом.
+        """
+>       assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "нового протокола ещё нет"
+E       AssertionError: нового протокола ещё нет
+E       assert None is not None
+E        +  where None = <function find_spec at 0x1007bd4e0>('orchestrator.canary_interruption')
+E        +    where <function find_spec at 0x1007bd4e0> = <module 'importlib.util' (frozen)>.find_spec
+E        +      where <module 'importlib.util' (frozen)> = importlib.util
+
+tasks/01MA7VEN29F5072CE2XSTFDHV3/acceptance_tests/test_ac10_source_contract.py:100: AssertionError
+__________ test_ac10_creation_window_and_finished_lifecycle[no_roles] __________
+
+tmp_root = <tests.sandbox.TmpRootTest testMethod=runTest>, case = 'no_roles'
+capfd = <_pytest.capture.CaptureFixture object at 0x1074a05a0>
+
+    @pytest.mark.parametrize("case", ["window", "term_exit", "no_roles"])
+    def test_ac10_creation_window_and_finished_lifecycle(tmp_root, case, capfd):
+        """Прерывание до lease не теряет созданную роль, штатный выход без роли успешен.
+    
+        Ловит мутацию: поздняя регистрация теряет группу в окне публикации;
+        пустая после TERM группа получает лишний KILL, плановый kill объявлен обрывом.
+        """
+>       assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "нового протокола ещё нет"
+E       AssertionError: нового протокола ещё нет
+E       assert None is not None
+E        +  where None = <function find_spec at 0x1007bd4e0>('orchestrator.canary_interruption')
+E        +    where <function find_spec at 0x1007bd4e0> = <module 'importlib.util' (frozen)>.find_spec
+E        +      where <module 'importlib.util' (frozen)> = importlib.util
+
+tasks/01MA7VEN29F5072CE2XSTFDHV3/acceptance_tests/test_ac10_source_contract.py:100: AssertionError
+_ test_ac10_failed_final_read_uses_only_snapshot_of_this_attempt[own_snapshot-3.75] _
+
+real_git = <tests.sandbox.RealGitSandbox testMethod=runTest>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x1074576f0>
+case = 'own_snapshot', amount = 3.75
+capfd = <_pytest.capture.CaptureFixture object at 0x1074a1f20>
+
+    @pytest.mark.parametrize("case,amount", [("own_snapshot", 3.75), ("foreign_snapshot", None)])
+    def test_ac10_failed_final_read_uses_only_snapshot_of_this_attempt(real_git, monkeypatch, case, amount, capfd):
+        """Финальный SQL-read запрещён после TERM; внешний итог сохраняет свой снимок или неизвестность.
+    
+        Ловит мутацию: исключение чтения обнуляет расходы, либо чужой attempt_id
+        на входе рабочего правила проходит в итог. Подменяется вход снимка,
+        возвращаемое решение и писатель остаются настоящими.
+        """
+>       assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "нового протокола ещё нет"
+E       AssertionError: нового протокола ещё нет
+E       assert None is not None
+E        +  where None = <function find_spec at 0x1007bd4e0>('orchestrator.canary_interruption')
+E        +    where <function find_spec at 0x1007bd4e0> = <module 'importlib.util' (frozen)>.find_spec
+E        +      where <module 'importlib.util' (frozen)> = importlib.util
+
+tasks/01MA7VEN29F5072CE2XSTFDHV3/acceptance_tests/test_ac10_source_contract.py:127: AssertionError
+_ test_ac10_failed_final_read_uses_only_snapshot_of_this_attempt[foreign_snapshot-None] _
+
+real_git = <tests.sandbox.RealGitSandbox testMethod=runTest>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x1074fcd60>
+case = 'foreign_snapshot', amount = None
+capfd = <_pytest.capture.CaptureFixture object at 0x1074e4e50>
+
+    @pytest.mark.parametrize("case,amount", [("own_snapshot", 3.75), ("foreign_snapshot", None)])
+    def test_ac10_failed_final_read_uses_only_snapshot_of_this_attempt(real_git, monkeypatch, case, amount, capfd):
+        """Финальный SQL-read запрещён после TERM; внешний итог сохраняет свой снимок или неизвестность.
+    
+        Ловит мутацию: исключение чтения обнуляет расходы, либо чужой attempt_id
+        на входе рабочего правила проходит в итог. Подменяется вход снимка,
+        возвращаемое решение и писатель остаются настоящими.
+        """
+>       assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "нового протокола ещё нет"
+E       AssertionError: нового протокола ещё нет
+E       assert None is not None
+E        +  where None = <function find_spec at 0x1007bd4e0>('orchestrator.canary_interruption')
+E        +    where <function find_spec at 0x1007bd4e0> = <module 'importlib.util' (frozen)>.find_spec
+E        +      where <module 'importlib.util' (frozen)> = importlib.util
+
+tasks/01MA7VEN29F5072CE2XSTFDHV3/acceptance_tests/test_ac10_source_contract.py:127: AssertionError
+________ test_ac10_old_driver_and_ordinary_spawn_keep_their_boundaries _________
+
+tmp_root = <tests.sandbox.TmpRootTest testMethod=runTest>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x10747a450>
+capsys = <_pytest.capture.CaptureFixture object at 0x1074e5750>
+
+    def test_ac10_old_driver_and_ordinary_spawn_keep_their_boundaries(tmp_root, monkeypatch, capsys):
+        """Молчащий старый ведущий не разрешает уборку, обычный spawn не входит в новый протокол.
+    
+        Ловит мутацию: exit 0 старого ведущего превращается в never_started;
+        глобальное подключение canary-контекста меняет обычный запуск/посылает сигнал.
+        """
+>       assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "нового протокола ещё нет"
+E       AssertionError: нового протокола ещё нет
+E       assert None is not None
+E        +  where None = <function find_spec at 0x1007bd4e0>('orchestrator.canary_interruption')
+E        +    where <function find_spec at 0x1007bd4e0> = <module 'importlib.util' (frozen)>.find_spec
+E        +      where <module 'importlib.util' (frozen)> = importlib.util
+
+tasks/01MA7VEN29F5072CE2XSTFDHV3/acceptance_tests/test_ac10_source_contract.py:165: AssertionError
+- generated xml file: /var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-report-bz_9upzw/report.xml -
+=========================== short test summary info ============================
+FAILED tasks/01MA7VEN29F5072CE2XSTFDHV3/acceptance_tests/test_ac10_source_contract.py::test_ac10_real_source_rejects_independent_address_and_generation[neighbour]
+FAILED tasks/01MA7VEN29F5072CE2XSTFDHV3/acceptance_tests/test_ac10_source_contract.py::test_ac10_real_source_rejects_independent_address_and_generation[generation]
+FAILED tasks/01MA7VEN29F5072CE2XSTFDHV3/acceptance_tests/test_ac10_source_contract.py::test_ac10_real_source_rejects_independent_address_and_generation[late_generation]
+FAILED tasks/01MA7VEN29F5072CE2XSTFDHV3/acceptance_tests/test_ac10_source_contract.py::test_ac10_real_source_rejects_independent_address_and_generation[control]
+FAILED tasks/01MA7VEN29F5072CE2XSTFDHV3/acceptance_tests/test_ac10_source_contract.py::test_ac10_creation_window_and_finished_lifecycle[window]
+FAILED tasks/01MA7VEN29F5072CE2XSTFDHV3/acceptance_tests/test_ac10_source_contract.py::test_ac10_creation_window_and_finished_lifecycle[term_exit]
+FAILED tasks/01MA7VEN29F5072CE2XSTFDHV3/acceptance_tests/test_ac10_source_contract.py::test_ac10_creation_window_and_finished_lifecycle[no_roles]
+FAILED tasks/01MA7VEN29F5072CE2XSTFDHV3/acceptance_tests/test_ac10_source_contract.py::test_ac10_failed_final_read_uses_only_snapshot_of_this_attempt[own_snapshot-3.75]
+FAILED tasks/01MA7VEN29F5072CE2XSTFDHV3/acceptance_tests/test_ac10_source_contract.py::test_ac10_failed_final_read_uses_only_snapshot_of_this_attempt[foreign_snapshot-None]
+FAILED tasks/01MA7VEN29F5072CE2XSTFDHV3/acceptance_tests/test_ac10_source_contract.py::test_ac10_old_driver_and_ordinary_spawn_keep_their_boundaries
+============================== 10 failed in 1.19s ==============================
+==================== short test summary info ====================
+FAILED default:tasks/01MA7VEN29F5072CE2XSTFDHV3/acceptance_tests/test_ac10_source_contract.py::test_ac10_real_source_rejects_independent_address_and_generation[neighbour] - AssertionError: нового протокола ещё нет
+FAILED default:tasks/01MA7VEN29F5072CE2XSTFDHV3/acceptance_tests/test_ac10_source_contract.py::test_ac10_real_source_rejects_independent_address_and_generation[generation] - AssertionError: нового протокола ещё нет
+FAILED default:tasks/01MA7VEN29F5072CE2XSTFDHV3/acceptance_tests/test_ac10_source_contract.py::test_ac10_real_source_rejects_independent_address_and_generation[late_generation] - AssertionError: нового протокола ещё нет
+FAILED default:tasks/01MA7VEN29F5072CE2XSTFDHV3/acceptance_tests/test_ac10_source_contract.py::test_ac10_real_source_rejects_independent_address_and_generation[control] - AssertionError: нового протокола ещё нет
+FAILED default:tasks/01MA7VEN29F5072CE2XSTFDHV3/acceptance_tests/test_ac10_source_contract.py::test_ac10_creation_window_and_finished_lifecycle[window] - AssertionError: нового протокола ещё нет
+FAILED default:tasks/01MA7VEN29F5072CE2XSTFDHV3/acceptance_tests/test_ac10_source_contract.py::test_ac10_creation_window_and_finished_lifecycle[term_exit] - AssertionError: нового протокола ещё нет
+FAILED default:tasks/01MA7VEN29F5072CE2XSTFDHV3/acceptance_tests/test_ac10_source_contract.py::test_ac10_creation_window_and_finished_lifecycle[no_roles] - AssertionError: нового протокола ещё нет
+FAILED default:tasks/01MA7VEN29F5072CE2XSTFDHV3/acceptance_tests/test_ac10_source_contract.py::test_ac10_failed_final_read_uses_only_snapshot_of_this_attempt[own_snapshot-3.75] - AssertionError: нового протокола ещё нет
+FAILED default:tasks/01MA7VEN29F5072CE2XSTFDHV3/acceptance_tests/test_ac10_source_contract.py::test_ac10_failed_final_read_uses_only_snapshot_of_this_attempt[foreign_snapshot-None] - AssertionError: нового протокола ещё нет
+FAILED default:tasks/01MA7VEN29F5072CE2XSTFDHV3/acceptance_tests/test_ac10_source_contract.py::test_ac10_old_driver_and_ordinary_spawn_keep_their_boundaries - AssertionError: нового протокола ещё нет
+==================== 10 failed in 0.46s ====================
+
+[01MA7VEN29F5072CE2XSTFDHV3] plank-run: итог pytest: 10 failed in 0.46s; код выхода pytest: 1

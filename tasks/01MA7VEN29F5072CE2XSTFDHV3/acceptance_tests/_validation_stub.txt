@@ -1,4 +1,4 @@
-import copy, json, os, signal, subprocess
+import copy, json, os, select, signal, subprocess
 
 def group_decision(identity, evidence, progress, now, deadline):
     def answer(sig, state): return dict(signal=sig,state=state,reason=state)
@@ -63,9 +63,15 @@ def exit_decision(reason, first_signal, normal_finished):
 def addressed_group_id(created): return created["group_id"]
 REGISTRY={}
 def observe_group(group_id,handle):
-    try: os.killpg(group_id,0); state="live"
-    except ProcessLookupError: state="empty"
-    return dict(group_id=group_id,generation=REGISTRY.get(group_id,{}).get("generation"),group_state=state,is_pult_group=group_id==os.getpgrp())
+    owned=REGISTRY.get(group_id)
+    if owned:
+        # Удерживаемый при создании собственный канал жизни: наследуется
+        # ролью и потомком. EOF доказывает выход обоих, не только лидера.
+        state="empty" if select.select([owned["life_read"]],[],[],0)[0] else "live"
+    else:
+        try: os.killpg(group_id,0); state="live"
+        except ProcessLookupError: state="empty"
+    return dict(group_id=group_id,generation=owned["generation"] if owned else None,group_state=state,is_pult_group=group_id==os.getpgrp())
 def send_group_signal(group_id,signum): os.killpg(group_id,signum)
 
 from orchestrator import canary,store
@@ -74,6 +80,8 @@ def runs(since=None,run_stamp=None):
     rows=store.all_canary_runs(store.db())
     view=history_view(rows)
     print(rows[0]["run_stamp"],view["known_usd"],"неполно" if not view["complete"] else "полно")
+    for row in view["rows"]:
+        print(row["row"]["title"],row["known_usd"] if row["known_usd"] is not None else "неизвестно", "полно" if row["complete"] else "неполно")
 canary.cmd_canary_runs=runs
 
 from orchestrator import canary_drive,runner
@@ -87,13 +95,20 @@ def driver(argv=None):
     if not os.environ.get("ARTEL_CANARY_RUN_ID"): return original_main(argv)
     identity=dict(run_id=os.environ["ARTEL_CANARY_RUN_ID"],clone=os.environ["ARTEL_CANARY_CLONE"],origin=os.environ["ARTEL_CANARY_ORIGIN"],task_id=None,attempt_id=None)
     processes=[]
+    snapshots={}
     def once(conn,task_id,role,prompt,attempt,*args,**kwargs):
         identity.update(task_id=task_id,attempt_id=str(attempt))
+        snapshots["previous"]=dict(identity=dict(identity),spent_usd=store.get_task(conn,task_id)["spent_usd"],read_ok=True)
         return original_once(conn,task_id,role,prompt,attempt,*args,**kwargs)
     def spawn(cmd,**kwargs):
-        proc=original_spawn(cmd,**kwargs)
+        life_read,life_write=os.pipe()
+        kwargs["pass_fds"]=(*kwargs.get("pass_fds",()),life_write)
+        try:
+            proc=original_spawn(cmd,**kwargs)
+        finally:
+            os.close(life_write)
         created=dict(source_identity=dict(identity),identity=dict(identity),group_id=proc.pid,generation="held-life-"+str(proc.pid))
-        REGISTRY[proc.pid]=created
+        REGISTRY[proc.pid]={**created,"life_read":life_read}
         processes.append((proc,created))
         return proc
     def interrupted(signum,frame): raise canary.CanaryInterrupted(signum)
@@ -122,11 +137,20 @@ def driver(argv=None):
                     proc.wait(timeout=10)
                     break
         if confirmed:
+            with store.db() as conn:
+                try:
+                    final=dict(identity=dict(identity),spent_usd=store.get_task(conn,identity["task_id"])["spent_usd"],read_ok=True)
+                except Exception:
+                    final=dict(identity=dict(identity),spent_usd=None,read_ok=False)
+            selected=expense_decision(identity,final,snapshots.get("previous"),bool(processes))
             payload={key:identity[key] for key in ("run_id","clone","origin")}
-            payload.update(source_run_id=identity["run_id"],final=True,role_state="stopped" if processes else "never_started", identity=dict(identity), expense=dict(known_usd=3.75 if processes else 2.0,complete=not processes))
+            payload.update(source_run_id=identity["run_id"],final=True,role_state="stopped" if processes else "never_started", identity=dict(identity), expense=dict(known_usd=selected["known_usd"],complete=selected["complete"]))
             os.write(int(os.environ["ARTEL_CANARY_CLEANUP_FD"]),(json.dumps(payload)+"\n").encode())
         return result
-    finally: signal.signal(signal.SIGTERM,old)
+    finally:
+        signal.signal(signal.SIGTERM,old)
+        for proc,created in processes:
+            os.close(REGISTRY[proc.pid]["life_read"])
 canary_drive.main=driver
 
 
@@ -160,6 +184,8 @@ original_cleanup=canary._CleanupRun.cleanup
 original_command=canary.cmd_canary
 original_insert=store.insert_canary_run
 STAMP={}
+class DriveTimeout(BaseException): pass
+TIMEOUT_CHILDREN=set()
 def command(**kwargs):
     callback=kwargs.get("on_run_stamp")
     def received(stamp):
@@ -169,33 +195,51 @@ def command(**kwargs):
     STAMP["sha"]=kwargs.get("sha")
     def timeout_signal(signum,frame):
         STAMP["timeout"] = True
-        raise canary.CanaryInterrupted(signal.SIGINT)
+        # Таймаут имеет отдельную причину. A уже обрабатывает свой срок;
+        # родитель прекращает очередь, но не прерывает его повторным TERM.
+        from pathlib import Path
+        from orchestrator import config
+        for path in (config.ROOT/".artel"/"canary-cleanup").glob("*.timeout"):
+            TIMEOUT_CHILDREN.add(int(path.read_text()))
+        raise DriveTimeout()
     previous=signal.signal(signal.SIGUSR1,timeout_signal)
     try:
         return original_command(**kwargs)
-    except SystemExit as exc:
-        if STAMP.get("timeout"): raise SystemExit(1)
-        raise
+    except DriveTimeout:
+        raise SystemExit(1)
     finally: signal.signal(signal.SIGUSR1,previous)
 canary.cmd_canary=command
+original_stop_children=canary._stop_children
+def stop_children(children):
+    original_stop_children([child for child in children if child.proc.pid not in TIMEOUT_CHILDREN])
+    for child in children:
+        if child.proc.pid in TIMEOUT_CHILDREN:
+            child.proc.wait(timeout=canary.PARALLEL_STOP_GRACE_SEC)
+canary._stop_children=stop_children
+
+
 
 def cleanup(self):
     message=self.confirmation
     if message and message.get("identity") and STAMP.get("stamp"):
         identity=message["identity"]
-        row=dict(run_stamp=STAMP["stamp"],title="bravo" if message["expense"]["complete"] else "alfa",task_id=identity["task_id"],steps=1,cost_usd=message["expense"]["known_usd"],review_iterations=0,escalations=0,outcome="оборвана сигналом SIGTERM",expected_escalation=None,actual_escalation=False,marker_mismatch=False,created_at="2031-12-03 10:11:12Z",main_sha=STAMP["sha"],verdict="green" if message["expense"]["complete"] else "red",set_name="default",models_summary="local",acceptance_route=None,autogate_refusal=None,escalation_roles=None)
+        row=dict(run_stamp=STAMP["stamp"],title="bravo" if message["expense"]["complete"] else "alfa",task_id=identity["task_id"],steps=1,cost_usd=message["expense"]["known_usd"],review_iterations=0,escalations=0,outcome="killed" if message["expense"]["complete"] else "таймаут" if STAMP.get("timeout") else "оборвана сигналом SIGTERM",expected_escalation=None,actual_escalation=False,marker_mismatch=False,created_at="2031-12-03 10:11:12Z",main_sha=STAMP["sha"],verdict="green" if message["expense"]["complete"] else "red",set_name="default",models_summary="local",acceptance_route=None,autogate_refusal=None,escalation_roles=None)
         candidate=dict(identity=identity,row=row,expense=message["expense"])
+        STAMP["candidate"] = candidate
         data=json.loads(self.record.read_text())
         data.update(pending=candidate,confirmation=message)
         self.record.write_text(json.dumps(data))
         with store.db() as conn:
-            store.finalize_canary_run(conn,identity,True,candidate)
+            STAMP["finalized"] = store.finalize_canary_run(conn,identity,True,candidate)
     return original_cleanup(self)
 canary._CleanupRun.cleanup=cleanup
 
 def insert(conn,stamp,title,*args,**kwargs):
-    if any(row["run_stamp"]==stamp and row["title"]==title for row in store.all_canary_runs(conn)):
-        return
+    # Адаптер старого писателя пользуется той же атомарной операцией и
+    # неизменной identity текущего задания; нет фильтра по серии/названию.
+    candidate=STAMP.get("candidate")
+    if candidate is not None:
+        return STAMP["finalized"]  # старый маршрут уже заменён записью перед cleanup
     return original_insert(conn,stamp,title,*args,**kwargs)
 store.insert_canary_run=insert
 
@@ -203,7 +247,8 @@ original_run_task=canary.cmd_canary_run_task
 original_finish_child=canary._finish_child
 
 def run_task(**kwargs):
-    STAMP.update(stamp=kwargs["run_stamp"],sha=kwargs["target_sha"])
+    from orchestrator import config
+    STAMP.update(stamp=kwargs["run_stamp"],sha=kwargs["target_sha"],root=str(config.ROOT))
     return original_run_task(**kwargs)
 canary.cmd_canary_run_task=run_task
 
@@ -233,6 +278,12 @@ original_wait_for_drive=canary._wait_for_drive
 def wait_for_drive(proc,timeout):
     try: return original_wait_for_drive(proc,timeout)
     except subprocess.TimeoutExpired:
+        from pathlib import Path
+        from orchestrator import config
+        STAMP["timeout"] = True
+        path=Path(STAMP["root"])/".artel"/"canary-cleanup"/(str(os.getpid())+".timeout")
+        path.parent.mkdir(parents=True,exist_ok=True)
+        path.write_text(str(os.getpid()))
         os.kill(os.getppid(),signal.SIGUSR1)
         raise
 canary._wait_for_drive=wait_for_drive

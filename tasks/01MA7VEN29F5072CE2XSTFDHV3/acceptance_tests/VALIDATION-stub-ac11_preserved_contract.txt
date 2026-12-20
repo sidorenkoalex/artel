@@ -1,0 +1,26 @@
+[01MA7VEN29F5072CE2XSTFDHV3] plank-run: черновик /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA7VEN29F5072CE2XSTFDHV3/acceptance_tests, cwd /Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01MA7VEN29F5072CE2XSTFDHV3
+============================= test session starts ==============================
+platform darwin -- Python 3.13.12, pytest-9.1.1, pluggy-1.6.0
+rootdir: /Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01MA7VEN29F5072CE2XSTFDHV3
+configfile: pyproject.toml
+plugins: xdist-3.8.0, timeout-2.4.0
+timeout: 120.0s
+timeout method: signal
+timeout func_only: False
+collected 2 items
+
+tasks/01MA7VEN29F5072CE2XSTFDHV3/acceptance_tests/test_ac11_preserved_contract.py ........................................................................ [ 93%]
+.....                                                                    [100%]
+77 passed in 1.83s
+
+. [ 50%]
+doctor 1 pair retained; ordinary removed; owner reaped
+doctor 2 pair retained; ordinary removed; owner reaped
+.                                                                        [100%]
+
+- generated xml file: /var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-report-shzs7xls/report.xml -
+============================== 2 passed in 3.05s ===============================
+==================== short test summary info ====================
+==================== 2 passed in 2.35s ====================
+
+[01MA7VEN29F5072CE2XSTFDHV3] plank-run: итог pytest: 2 passed in 2.35s; код выхода pytest: 0

@@ -1,0 +1,138 @@
+FF
+=================================== FAILURES ===================================
+______ test_ac8_runs_reads_partial_history_without_missing_id_path[stamp] ______
+
+mode = 'stamp'
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x10b33a650>
+capsys = <_pytest.capture.CaptureFixture object at 0x10a9e4ec0>
+
+    @pytest.mark.parametrize("mode", ["stamp", "since"])
+    def test_ac8_runs_reads_partial_history_without_missing_id_path(mode, monkeypatch, capsys):
+        """Оба режима читают одну историю; неполнота видна и без клона/писателя.
+    
+        Ловит мутацию: команда оставляет прежнюю сумму без пометки неполноты,
+        строит путь из None или пытается записать историю во время чтения.
+        """
+        assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+        from orchestrator import canary_interruption as subject
+        from orchestrator import canary, config, store
+    
+        assert hasattr(subject, "history_row"), "history_row ещё нет"
+        assert hasattr(subject, "history_view"), "history_view ещё нет"
+        missing = record({**IDENTITY, "task_id": None}, 3.75, False)
+        full = record({**IDENTITY, "run_id": "run-B", "task_id": "task-B"}, 2.0, True, "killed")
+        partial_zero = record({**IDENTITY, "run_id": "run-Z"}, 0.0, False)
+        partial_zero["row"]["title"] = "partial-zero"
+        full_zero = record({**IDENTITY, "run_id": "run-F"}, 0.0, True, "killed")
+        full_zero["row"]["title"] = "full-zero"
+        old_zero = record({**IDENTITY, "task_id": None}, 0.0, False)["row"]
+        old_zero["title"] = "unknown-zero"
+        rows = [subject.history_row(item) for item in (missing, full, partial_zero, full_zero)] + [old_zero]
+        before = copy.deepcopy(rows)
+        decision = subject.history_view(rows)
+        assert (decision["known_usd"], decision["complete"]) == (5.75, False)
+        assert [(row["known_usd"], row["complete"]) for row in decision["rows"][-3:]] == [
+            (0.0, False), (0.0, True), (None, False)]
+        # Источник строк полностью подменён; любая SQL-запись через это соединение
+        # недоступна. Никакие файлы/таблицы настоящего пульта не нужны чтению.
+        conn = mock.Mock(spec=[])
+        monkeypatch.setattr(store, "db", lambda: conn)
+        source = mock.Mock(side_effect=lambda connection: copy.deepcopy(rows))
+        monkeypatch.setattr(store, "all_canary_runs", source)
+        monkeypatch.setattr(config, "ROOT", Path("/nonexistent-canary-history-fixture"))
+        divides = []
+        original_divide = Path.__truediv__
+    
+        def divide(path, component):
+            divides.append(component)
+            return original_divide(path, component)
+    
+        with mock.patch.object(Path, "__truediv__", divide), \
+                mock.patch.object(Path, "is_dir", return_value=False):
+            canary.cmd_canary_runs(**({"run_stamp": "20311203T101112Z"} if mode == "stamp"
+                                     else {"since": "2031-12-03"}))
+        output = capsys.readouterr().out
+        assert "20311203T101112Z" in output
+        assert "5.75" in output or "5,75" in output
+        partial_words = ("неполн", "частич", "incomplete", "partial")
+        assert any(word in output.lower() for word in partial_words)
+        # Имена синтетических строк различают представление трёх нулей в CLI,
+        # а не только результат history_view, вызванного непосредственно тестом.
+        rendered = {name: " ".join(line.lower().replace(name, "") for line in output.splitlines() if name in line)
+                    for name in ("partial-zero", "full-zero", "unknown-zero")}
+        assert all(rendered.values()), "команда не показала строки трёх состояний нуля"
+>       assert "0" in rendered["partial-zero"] and any(word in rendered["partial-zero"] for word in partial_words)
+E       AssertionError: assert ('0' in ' 0.0' and False)
+E        +  where False = any(<generator object test_ac8_runs_reads_partial_history_without_missing_id_path.<locals>.<genexpr> at 0x10bcf98c0>)
+
+tests/test_canary_interruption.py:629: AssertionError
+______ test_ac8_runs_reads_partial_history_without_missing_id_path[since] ______
+
+mode = 'since'
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x10b33a9e0>
+capsys = <_pytest.capture.CaptureFixture object at 0x10b31f4d0>
+
+    @pytest.mark.parametrize("mode", ["stamp", "since"])
+    def test_ac8_runs_reads_partial_history_without_missing_id_path(mode, monkeypatch, capsys):
+        """Оба режима читают одну историю; неполнота видна и без клона/писателя.
+    
+        Ловит мутацию: команда оставляет прежнюю сумму без пометки неполноты,
+        строит путь из None или пытается записать историю во время чтения.
+        """
+        assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+        from orchestrator import canary_interruption as subject
+        from orchestrator import canary, config, store
+    
+        assert hasattr(subject, "history_row"), "history_row ещё нет"
+        assert hasattr(subject, "history_view"), "history_view ещё нет"
+        missing = record({**IDENTITY, "task_id": None}, 3.75, False)
+        full = record({**IDENTITY, "run_id": "run-B", "task_id": "task-B"}, 2.0, True, "killed")
+        partial_zero = record({**IDENTITY, "run_id": "run-Z"}, 0.0, False)
+        partial_zero["row"]["title"] = "partial-zero"
+        full_zero = record({**IDENTITY, "run_id": "run-F"}, 0.0, True, "killed")
+        full_zero["row"]["title"] = "full-zero"
+        old_zero = record({**IDENTITY, "task_id": None}, 0.0, False)["row"]
+        old_zero["title"] = "unknown-zero"
+        rows = [subject.history_row(item) for item in (missing, full, partial_zero, full_zero)] + [old_zero]
+        before = copy.deepcopy(rows)
+        decision = subject.history_view(rows)
+        assert (decision["known_usd"], decision["complete"]) == (5.75, False)
+        assert [(row["known_usd"], row["complete"]) for row in decision["rows"][-3:]] == [
+            (0.0, False), (0.0, True), (None, False)]
+        # Источник строк полностью подменён; любая SQL-запись через это соединение
+        # недоступна. Никакие файлы/таблицы настоящего пульта не нужны чтению.
+        conn = mock.Mock(spec=[])
+        monkeypatch.setattr(store, "db", lambda: conn)
+        source = mock.Mock(side_effect=lambda connection: copy.deepcopy(rows))
+        monkeypatch.setattr(store, "all_canary_runs", source)
+        monkeypatch.setattr(config, "ROOT", Path("/nonexistent-canary-history-fixture"))
+        divides = []
+        original_divide = Path.__truediv__
+    
+        def divide(path, component):
+            divides.append(component)
+            return original_divide(path, component)
+    
+        with mock.patch.object(Path, "__truediv__", divide), \
+                mock.patch.object(Path, "is_dir", return_value=False):
+            canary.cmd_canary_runs(**({"run_stamp": "20311203T101112Z"} if mode == "stamp"
+                                     else {"since": "2031-12-03"}))
+        output = capsys.readouterr().out
+        assert "20311203T101112Z" in output
+        assert "5.75" in output or "5,75" in output
+        partial_words = ("неполн", "частич", "incomplete", "partial")
+        assert any(word in output.lower() for word in partial_words)
+        # Имена синтетических строк различают представление трёх нулей в CLI,
+        # а не только результат history_view, вызванного непосредственно тестом.
+        rendered = {name: " ".join(line.lower().replace(name, "") for line in output.splitlines() if name in line)
+                    for name in ("partial-zero", "full-zero", "unknown-zero")}
+        assert all(rendered.values()), "команда не показала строки трёх состояний нуля"
+>       assert "0" in rendered["partial-zero"] and any(word in rendered["partial-zero"] for word in partial_words)
+E       AssertionError: assert ('0' in ' 0.0' and False)
+E        +  where False = any(<generator object test_ac8_runs_reads_partial_history_without_missing_id_path.<locals>.<genexpr> at 0x10bd88120>)
+
+tests/test_canary_interruption.py:629: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_canary_interruption.py::test_ac8_runs_reads_partial_history_without_missing_id_path[stamp]
+FAILED tests/test_canary_interruption.py::test_ac8_runs_reads_partial_history_without_missing_id_path[since]
+2 failed, 73 deselected in 0.18s

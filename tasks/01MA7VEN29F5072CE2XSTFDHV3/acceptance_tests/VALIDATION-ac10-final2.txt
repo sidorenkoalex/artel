@@ -1,0 +1,20 @@
+[01MA7VEN29F5072CE2XSTFDHV3] plank-run: черновик /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA7VEN29F5072CE2XSTFDHV3/acceptance_tests, cwd /Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01MA7VEN29F5072CE2XSTFDHV3
+============================= test session starts ==============================
+platform darwin -- Python 3.13.12, pytest-9.1.1, pluggy-1.6.0
+rootdir: /Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01MA7VEN29F5072CE2XSTFDHV3
+configfile: pyproject.toml
+plugins: xdist-3.8.0, timeout-2.4.0
+timeout: 120.0s
+timeout method: signal
+timeout func_only: False
+collected 10 items
+
+tasks/01MA7VEN29F5072CE2XSTFDHV3/acceptance_tests/test_ac10_source_contract.py . [ 10%]
+.........                                                                [100%]
+
+- generated xml file: /var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-report-dw9mrmqo/report.xml -
+============================= 10 passed in 18.04s ==============================
+==================== short test summary info ====================
+==================== 10 passed in 17.41s ====================
+
+[01MA7VEN29F5072CE2XSTFDHV3] plank-run: итог pytest: 10 passed in 17.41s; код выхода pytest: 0

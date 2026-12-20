@@ -76,7 +76,7 @@ def source_probe(sandbox, attack):
         template.write_text("# synthetic local task\n")
         settings = {"events": event_w, "control": control_r, "life_fd": life_w,
                     "task_id": "01HF7YAT000000000000000001", "paths": paths,
-                    "stubborn": attack in ("late_generation", "control", "foreign_source", "foreign_run", "foreign_clone", "foreign_origin"),
+                    "stubborn": attack in ("late_generation", "control", "window", "foreign_source", "foreign_run", "foreign_clone", "foreign_origin"),
                     "observe_source": True, "attack": attack, "no_roles": attack == "no_roles",
                     "neighbour": neighbour.pid, "safety_read": safety_r, "witness_write": witness_w}
         import _source_driver as helper
@@ -115,13 +115,14 @@ def source_probe(sandbox, attack):
                             role_pid = event["pgid"]
                         if event["event"] == "driver_done":
                             raise RuntimeError(f"ведущий завершился до готовности: {events}")
-                    write_message(control_w, "continue")
-                    while True:
+                    write_message(control_w, "interrupt" if attack == "window" else "continue")
+                    while attack != "window":
                         event = read_message(event_r)
                         events.append(event)
                         if event["event"] == "publication_allowed":
                             break
-                    os.kill(driver.pid, signal.SIGTERM)
+                    if attack != "window":
+                        os.kill(driver.pid, signal.SIGTERM)
                     term_barrier = descendant_term = False
                     while True:
                         event = read_message(event_r)
@@ -129,6 +130,9 @@ def source_probe(sandbox, attack):
                         term_barrier |= event["event"] == "term_sent"
                         descendant_term |= event["event"] == "descendant_term"
                         if term_barrier and descendant_term:
+                            if attack == "term_exit":
+                                if not select.select([life_r], [], [], 10)[0] or os.read(life_r, 1) != b"":
+                                    raise RuntimeError("роль и потомок не завершились в барьере TERM")
                             write_message(control_w, "continue")
                             term_barrier = descendant_term = False
                         if event["event"] == "driver_done":
@@ -151,9 +155,10 @@ def source_probe(sandbox, attack):
                             raise RuntimeError("передача повреждённого подтверждения не состоялась")
                     finally:
                         stop_group(sender)
-        role_stopped = attack == "no_roles" or bool(select.select([life_r], [], [], 10 if attack in ("control", "foreign_source", "foreign_run", "foreign_clone", "foreign_origin") else 0)[0]) and os.read(life_r, 1) == b""
+        role_stopped = attack == "no_roles" or bool(select.select([life_r], [], [], 10 if attack in ("control", "window", "foreign_source", "foreign_run", "foreign_clone", "foreign_origin") else 0)[0]) and os.read(life_r, 1) == b""
         before = {"clone": clone.exists(), "origin": origin.exists()}
         decision = canary.cleanup_decision(cleanup.run, cleanup.confirmation)
+        print("SOURCE_TRACE " + json.dumps({"case": attack, "events": events, "decision": decision, "confirmation": cleanup.confirmation}, ensure_ascii=False), flush=True)
         cleanup.cleanup()
         neighbour.stdin.write(b"ping\n")
         neighbour.stdin.flush()
@@ -173,6 +178,7 @@ def source_probe(sandbox, attack):
             raise RuntimeError("страховочная уборка не получила EOF всей иерархии")
         stop_group(driver)
         stop_group(neighbour)
+        print("SOURCE_WITNESS_EOF", attack, "driver and neighbour reaped", flush=True)
         for fd in (event_r, event_w, control_r, control_w, life_r, life_w, relay_r, relay_w, safety_r, witness_r):
             if fd is not None:
                 os.close(fd)

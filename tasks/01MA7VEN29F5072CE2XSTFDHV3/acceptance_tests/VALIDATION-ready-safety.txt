@@ -1,0 +1,2 @@
+before_registration intentional failure; intermediary reaped; role and descendant EOF
+after_ready intentional failure; intermediary reaped; role and descendant EOF

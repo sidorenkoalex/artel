@@ -1,0 +1,74 @@
+Текущая редакция — продолжение 20.12.2026 после ANSWER-2.
+Статус: escalate по AC-6; фиксация планки не готова.
+Код worktree/исходный HEAD: c81cd70a8a082b4ff2e3b1e5a9cbe093f970080f.
+База реализации, названная SPEC: 09cf54a3a9fff578f19fdad44fb6ddf7541c3ffd.
+Отсутствие закрепления черновика подтверждено Оператором в ANSWER-2.
+Сохранены изменения только своего черновика; SPEC и прежние чужие тесты неизменны.
+
+Команды и фактические результаты текущего шага:
+1. python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py show 01MA7VEN29F5072CE2XSTFDHV3
+   tests_writing, бюджет $41.00/62.65. Это сверка БД до записи документов.
+2. python3 <каталог документов>/acceptance_tests/_validate_safety.py
+   rc=0. before_registration и after_ready: намеренный RuntimeError,
+   потеря промежуточного создателя (код 86), его wait; общий witness EOF
+   и life EOF роли/потомка. Успех проверки страховки, не реализации AC.
+3. python3 -m pytest tests/test_canary_interruption.py -p no:cacheprovider -p timeout -o timeout=120 --tb=no -q
+   Без стаба: 75 failed in 2.23s, rc=1 (модуля нового протокола нет).
+4. Та же команда с --tb=short вместо --tb=no, временный стаб из
+   _validation_stub.txt установлен только на время валидации:
+   73 passed, 2 failed in 72.07s, rc=1. Полный вывод VALIDATION-stub.txt.
+   AC-6 sigint: TimeoutError чтения события; timeout: нет следующего события.
+   Teardown обоих вариантов без ошибок: witness EOF, прямые процессы/сосед
+   пожаты. Это не подтверждает успешную остановку рабочим протоколом:
+   страховочная уборка происходит после неудавшихся утверждений.
+   Третья неудачная попытка подхода для timeout — дальнейшие пробы остановлены.
+5. python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py task-rm 01MA7VEN29F5072CE2XSTFDHV3 orchestrator/canary_interruption.py
+   rc=0; временный исполняемый стаб удалён. Оставлен только текст приложения.
+6. python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py plank-run 01MA7VEN29F5072CE2XSTFDHV3 test_ac7_final_channel.py
+   rc=1; итог раннера 6 failed in 0.20s; каждый AssertionError нового протокола.
+7. python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py plank-run 01MA7VEN29F5072CE2XSTFDHV3 test_ac10_source_contract.py
+   rc=1; итог раннера 4 failed in 0.15s; каждый AssertionError нового протокола.
+   Обе выкладки штатно завершены; повторной зелени этих редакций нет.
+8. python3 scripts/codebase_map.py — rc=0; AST всех текущих .py — OK.
+9. python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py preflight 01MA7VEN29F5072CE2XSTFDHV3
+   rc=1: нет покрытия AC-11/12; профиль, краснота, ID, долгоживущие файлы
+   и группа пройдены. Новая эскалация — в markers.py. Не выдаётся за ready.
+
+SHA256 актуальных файлов; изменение любого требует нового свидетельства:
+ecaa2fddc49975ac30e92ee64843cca94c6df6e036b76bb0a47bff76d91916bf  tests/test_canary_interruption.py
+e39468b3d26305904a11e298054edc89d1ec33b507c513711995e5abe6f64d1f  acceptance_tests/_source_driver.py
+42eb7fe22a9d2e27d1e39fd923f207503ee8c8c0c3192303cb7ccbf760be62db  acceptance_tests/_source_probe.py
+a182a7423107f4b6e64d5ac087c56a6dfcc74285347eab7ddd404e2dd290024f  acceptance_tests/_validate_safety.py
+d2a9e5e9ab26094019bf596c32e00f250b56821f908d034f30b453faa281c653  acceptance_tests/markers.py
+61950b3de84eb7af20cccf95c68b6fccb0f695d4ef159d81473febdf2ced06d4  acceptance_tests/test_ac10_source_contract.py
+f5ceb345c9783fd56bf057550e21d2c392c114158e8e0f956ca18a8e0681cf44  acceptance_tests/test_ac7_final_channel.py
+9887eabfc1cb659b8f591638eb0a894454498be130508e43382463799e154777  acceptance_tests/_validation_stub.txt
+a3fd21d7e6bc04562eb0141dd1ff0d995eb7c4b963a8a03b1abfe4b6c9f71387  acceptance_tests/REPRODUCTION_CHECKLIST.txt
+
+--- Историческая редакция предыдущего шага (не результаты текущих хешей) ---
+Текущее состояние: escalate по AC-6; это черновик, не готовая планка.
+Код/база: 09cf54a3a9fff578f19fdad44fb6ddf7541c3ffd.
+Временный orchestrator/canary_interruption.py удалён штатной task-rm, код 0.
+Старые тесты и SPEC не менялись; docs/codebase-map.md регенерирована.
+AST всех файлов Python ниже разобран после остановки опытов.
+
+SHA256 текущих файлов (результаты прежних версий им НЕ приписываются):
+281e5938b6651c07a4dafbabf72eb779f7134e8fb0a5fd72acbd44a2c358ce43  tests/test_canary_interruption.py
+70c8e04fa615ea2166f0bd9e4eb8f012dad6e9e8ef70f1ecf935e6a15df72aa8  acceptance_tests/_source_driver.py
+6ef2813f53b4b838c5571f1eb8b63e633f6cfc3f7271404f0e8561d15c5681c2  acceptance_tests/_source_probe.py
+6d88a3da793b4825634cf5e7c141e62a2863edbceb525e9a559369f5ff80759f  acceptance_tests/markers.py
+61950b3de84eb7af20cccf95c68b6fccb0f695d4ef159d81473febdf2ced06d4  acceptance_tests/test_ac10_source_contract.py
+f5ceb345c9783fd56bf057550e21d2c392c114158e8e0f956ca18a8e0681cf44  acceptance_tests/test_ac7_final_channel.py
+dfd9c4b65feceeb7c7f96ac326773177b6df58b74141b7587499ab4afcdea295  acceptance_tests/_validation_stub.txt
+
+Подтверждённые прогоны более ранних редакций:
+1. python3 -m pytest tests/test_canary_interruption.py -p no:cacheprovider -p timeout -o timeout=120 --tb=short -q: 69 failed/0.39 s, все AssertionError «модуля ещё нет». После AC-8: 71 failed/0.14 s.
+2. Временный стаб, тот же малый набор: 71 passed/0.11 s. Он не подтверждает процессный код, добавленный позднее.
+3. artel.py plank-run 01MA7VEN29F5072CE2XSTFDHV3 test_ac10_source_contract.py: база 4 failed/0.16 s (AssertionError); стаб 4 passed/1.78 s, после дескриптора жизни 4 passed/1.27 s. Затем помощники перенесены в _source_driver.py/_source_probe.py и расширены — это новая версия.
+4. python3 -m pytest tests/test_canary_interruption.py -k test_ac5 -p no:cacheprovider -p timeout -o timeout=120 --tb=short -q: временный стаб, 2 passed/19.10 s. Затем общий процессный код расширен для AC-6.
+5. artel.py plank-run ... test_ac7_final_channel.py: стаб, 5 passed/1 failed (поле run вместо run_id), 1.89 s. Исправлено в черновике; нового результата нет.
+6. AC-6, точная команда и обстоятельства обоих опытов в markers.py: 2 failed/41.65 s; затем 1 passed (sigint), 1 failed (timeout)/44.28 s. Никакой зелёной приёмки AC-6 не утверждается.
+7. После обнаружения пробела учёта третьего задания процессные опыты остановлены. Проверка /bin/ps недоступна: PermissionError [Errno 1] Operation not permitted; сведения для адресной проверки переданы в markers.py.
+8. Последняя preflight: rc=1, нет покрытия AC-11/12; профиль, маркер красноты, образец ID, форма долгоживущих файлов и группы пройдены. Эскалацию/лимит сценариев preflight не проверяет.
+
+Никакие оставшиеся сценарии, отсутствие собственных процессов или успех текущей версии из этих записей не следуют.

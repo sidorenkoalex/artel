@@ -14,7 +14,7 @@ from _source_probe import source_probe
 
 
 @pytest.mark.parametrize("case", ["control", "no_roles", "foreign_source", "foreign_run", "foreign_clone", "foreign_origin"])
-def test_ac7_real_driver_confirms_closed_role_lifecycle(tmp_root, case):
+def test_ac7_real_driver_confirms_closed_role_lifecycle(tmp_root, case, capfd):
     """Роль остановлена либо реально не создавалась; одного кода выхода недостаточно.
 
     Ловит мутацию: ведущий не передаёт окончательное подтверждение, либо
@@ -22,7 +22,8 @@ def test_ac7_real_driver_confirms_closed_role_lifecycle(tmp_root, case):
     """
     assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "нового протокола ещё нет"
     tmp_root.use_role_map()
-    result = source_probe(tmp_root, case)
+    with capfd.disabled():
+        result = source_probe(tmp_root, case)
     if case.startswith("foreign_"):
         assert result["role_stopped"] and result["neighbour_alive"]
         assert result["relayed_message"]["role_state"] == "stopped"

@@ -1,0 +1,1598 @@
+[
+  {
+    "log": "VALIDATION-stub-ready.txt",
+    "code": 130,
+    "rows": [
+      {
+        "id": 1,
+        "run_stamp": "20261220T013446Z",
+        "title": "bravo",
+        "task_id": "01HF7YAT000000000000000002",
+        "steps": 1,
+        "cost_usd": 2.0,
+        "review_iterations": 0,
+        "escalations": 0,
+        "outcome": "killed",
+        "expected_escalation": null,
+        "actual_escalation": 0,
+        "marker_mismatch": 0,
+        "created_at": "2031-12-03 10:11:12Z",
+        "main_sha": "4bfd823e6b668e4e81b278cba7eb9c0946daa8ea",
+        "verdict": "green",
+        "set_name": "default",
+        "models_summary": "local",
+        "acceptance_route": null,
+        "autogate_refusal": "{\"identity\": {\"run_id\": \"32371b90d468471ebe8db2a6a7b04d8e\", \"clone\": \"/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmpe0lss1ws/.artel/local-temp/artel-canary-ai5iioeu\", \"origin\": \"/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmpe0lss1ws/.artel/local-temp/artel-canary-origin-y38q7u9f\", \"task_id\": \"01HF7YAT000000000000000002\", \"attempt_id\": null}, \"row\": {\"run_stamp\": \"20261220T013446Z\", \"title\": \"bravo\", \"task_id\": \"01HF7YAT000000000000000002\", \"steps\": 1, \"cost_usd\": 2.0, \"review_iterations\": 0, \"escalations\": 0, \"outcome\": \"killed\", \"expected_escalation\": null, \"actual_escalation\": false, \"marker_mismatch\": false, \"created_at\": \"2031-12-03 10:11:12Z\", \"main_sha\": \"4bfd823e6b668e4e81b278cba7eb9c0946daa8ea\", \"verdict\": \"green\", \"set_name\": \"default\", \"models_summary\": \"local\", \"acceptance_route\": null, \"autogate_refusal\": null, \"escalation_roles\": null}, \"expense\": {\"known_usd\": 2.0, \"complete\": true}}",
+        "escalation_roles": null
+      },
+      {
+        "id": 2,
+        "run_stamp": "20261220T013446Z",
+        "title": "alfa",
+        "task_id": "01HF7YAT000000000000000001",
+        "steps": 1,
+        "cost_usd": 3.75,
+        "review_iterations": 0,
+        "escalations": 0,
+        "outcome": "оборвана сигналом SIGTERM",
+        "expected_escalation": null,
+        "actual_escalation": 0,
+        "marker_mismatch": 0,
+        "created_at": "2031-12-03 10:11:12Z",
+        "main_sha": "4bfd823e6b668e4e81b278cba7eb9c0946daa8ea",
+        "verdict": "red",
+        "set_name": "default",
+        "models_summary": "local",
+        "acceptance_route": null,
+        "autogate_refusal": "{\"identity\": {\"run_id\": \"576c3d111e6b4caf8fb07ccfc9603a37\", \"clone\": \"/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmpe0lss1ws/.artel/local-temp/artel-canary-ceoxcfur\", \"origin\": \"/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmpe0lss1ws/.artel/local-temp/artel-canary-origin-53rc44on\", \"task_id\": \"01HF7YAT000000000000000001\", \"attempt_id\": \"1\"}, \"row\": {\"run_stamp\": \"20261220T013446Z\", \"title\": \"alfa\", \"task_id\": \"01HF7YAT000000000000000001\", \"steps\": 1, \"cost_usd\": 3.75, \"review_iterations\": 0, \"escalations\": 0, \"outcome\": \"\\u043e\\u0431\\u043e\\u0440\\u0432\\u0430\\u043d\\u0430 \\u0441\\u0438\\u0433\\u043d\\u0430\\u043b\\u043e\\u043c SIGTERM\", \"expected_escalation\": null, \"actual_escalation\": false, \"marker_mismatch\": false, \"created_at\": \"2031-12-03 10:11:12Z\", \"main_sha\": \"4bfd823e6b668e4e81b278cba7eb9c0946daa8ea\", \"verdict\": \"red\", \"set_name\": \"default\", \"models_summary\": \"local\", \"acceptance_route\": null, \"autogate_refusal\": null, \"escalation_roles\": null}, \"expense\": {\"known_usd\": 3.75, \"complete\": false}}",
+        "escalation_roles": null
+      }
+    ],
+    "normal_visible": [
+      {
+        "id": 1,
+        "run_stamp": "20261220T013446Z",
+        "title": "bravo",
+        "task_id": "01HF7YAT000000000000000002",
+        "steps": 1,
+        "cost_usd": 2.0,
+        "review_iterations": 0,
+        "escalations": 0,
+        "outcome": "killed",
+        "expected_escalation": null,
+        "actual_escalation": 0,
+        "marker_mismatch": 0,
+        "created_at": "2031-12-03 10:11:12Z",
+        "main_sha": "4bfd823e6b668e4e81b278cba7eb9c0946daa8ea",
+        "verdict": "green",
+        "set_name": "default",
+        "models_summary": "local",
+        "acceptance_route": null,
+        "autogate_refusal": "{\"identity\": {\"run_id\": \"32371b90d468471ebe8db2a6a7b04d8e\", \"clone\": \"/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmpe0lss1ws/.artel/local-temp/artel-canary-ai5iioeu\", \"origin\": \"/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmpe0lss1ws/.artel/local-temp/artel-canary-origin-y38q7u9f\", \"task_id\": \"01HF7YAT000000000000000002\", \"attempt_id\": null}, \"row\": {\"run_stamp\": \"20261220T013446Z\", \"title\": \"bravo\", \"task_id\": \"01HF7YAT000000000000000002\", \"steps\": 1, \"cost_usd\": 2.0, \"review_iterations\": 0, \"escalations\": 0, \"outcome\": \"killed\", \"expected_escalation\": null, \"actual_escalation\": false, \"marker_mismatch\": false, \"created_at\": \"2031-12-03 10:11:12Z\", \"main_sha\": \"4bfd823e6b668e4e81b278cba7eb9c0946daa8ea\", \"verdict\": \"green\", \"set_name\": \"default\", \"models_summary\": \"local\", \"acceptance_route\": null, \"autogate_refusal\": null, \"escalation_roles\": null}, \"expense\": {\"known_usd\": 2.0, \"complete\": true}}",
+        "escalation_roles": null
+      }
+    ],
+    "after_exit_before_reserve": [
+      {
+        "id": 1,
+        "run_stamp": "20261220T013446Z",
+        "title": "bravo",
+        "task_id": "01HF7YAT000000000000000002",
+        "steps": 1,
+        "cost_usd": 2.0,
+        "review_iterations": 0,
+        "escalations": 0,
+        "outcome": "killed",
+        "expected_escalation": null,
+        "actual_escalation": 0,
+        "marker_mismatch": 0,
+        "created_at": "2031-12-03 10:11:12Z",
+        "main_sha": "4bfd823e6b668e4e81b278cba7eb9c0946daa8ea",
+        "verdict": "green",
+        "set_name": "default",
+        "models_summary": "local",
+        "acceptance_route": null,
+        "autogate_refusal": "{\"identity\": {\"run_id\": \"32371b90d468471ebe8db2a6a7b04d8e\", \"clone\": \"/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmpe0lss1ws/.artel/local-temp/artel-canary-ai5iioeu\", \"origin\": \"/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmpe0lss1ws/.artel/local-temp/artel-canary-origin-y38q7u9f\", \"task_id\": \"01HF7YAT000000000000000002\", \"attempt_id\": null}, \"row\": {\"run_stamp\": \"20261220T013446Z\", \"title\": \"bravo\", \"task_id\": \"01HF7YAT000000000000000002\", \"steps\": 1, \"cost_usd\": 2.0, \"review_iterations\": 0, \"escalations\": 0, \"outcome\": \"killed\", \"expected_escalation\": null, \"actual_escalation\": false, \"marker_mismatch\": false, \"created_at\": \"2031-12-03 10:11:12Z\", \"main_sha\": \"4bfd823e6b668e4e81b278cba7eb9c0946daa8ea\", \"verdict\": \"green\", \"set_name\": \"default\", \"models_summary\": \"local\", \"acceptance_route\": null, \"autogate_refusal\": null, \"escalation_roles\": null}, \"expense\": {\"known_usd\": 2.0, \"complete\": true}}",
+        "escalation_roles": null
+      }
+    ],
+    "reserve_input": {
+      "identity": {
+        "run_id": "576c3d111e6b4caf8fb07ccfc9603a37",
+        "clone": "/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmpe0lss1ws/.artel/local-temp/artel-canary-ceoxcfur",
+        "origin": "/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmpe0lss1ws/.artel/local-temp/artel-canary-origin-53rc44on",
+        "task_id": "01HF7YAT000000000000000001",
+        "attempt_id": "1"
+      },
+      "row": {
+        "run_stamp": "20261220T013446Z",
+        "title": "alfa",
+        "task_id": "01HF7YAT000000000000000001",
+        "steps": 1,
+        "cost_usd": 3.75,
+        "review_iterations": 0,
+        "escalations": 0,
+        "outcome": "оборвана сигналом SIGTERM",
+        "expected_escalation": null,
+        "actual_escalation": false,
+        "marker_mismatch": false,
+        "created_at": "2031-12-03 10:11:12Z",
+        "main_sha": "4bfd823e6b668e4e81b278cba7eb9c0946daa8ea",
+        "verdict": "red",
+        "set_name": "default",
+        "models_summary": "local",
+        "acceptance_route": null,
+        "autogate_refusal": null,
+        "escalation_roles": null
+      },
+      "expense": {
+        "known_usd": 3.75,
+        "complete": false
+      }
+    },
+    "writer_exit_code": 86,
+    "race": [
+      {
+        "action": "insert",
+        "result": {
+          "identity": {
+            "run_id": "576c3d111e6b4caf8fb07ccfc9603a37",
+            "clone": "/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmpe0lss1ws/.artel/local-temp/artel-canary-ceoxcfur",
+            "origin": "/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmpe0lss1ws/.artel/local-temp/artel-canary-origin-53rc44on",
+            "task_id": "01HF7YAT000000000000000001",
+            "attempt_id": "1"
+          },
+          "row": {
+            "run_stamp": "20261220T013446Z",
+            "title": "alfa",
+            "task_id": "01HF7YAT000000000000000001",
+            "steps": 1,
+            "cost_usd": 3.75,
+            "review_iterations": 0,
+            "escalations": 0,
+            "outcome": "оборвана сигналом SIGTERM",
+            "expected_escalation": null,
+            "actual_escalation": false,
+            "marker_mismatch": false,
+            "created_at": "2031-12-03 10:11:12Z",
+            "main_sha": "4bfd823e6b668e4e81b278cba7eb9c0946daa8ea",
+            "verdict": "red",
+            "set_name": "default",
+            "models_summary": "local",
+            "acceptance_route": null,
+            "autogate_refusal": null,
+            "escalation_roles": null
+          },
+          "expense": {
+            "known_usd": 3.75,
+            "complete": false
+          }
+        },
+        "reason": "new",
+        "row_id": 2
+      },
+      {
+        "action": "keep",
+        "result": {
+          "identity": {
+            "run_id": "576c3d111e6b4caf8fb07ccfc9603a37",
+            "clone": "/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmpe0lss1ws/.artel/local-temp/artel-canary-ceoxcfur",
+            "origin": "/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmpe0lss1ws/.artel/local-temp/artel-canary-origin-53rc44on",
+            "task_id": "01HF7YAT000000000000000001",
+            "attempt_id": "1"
+          },
+          "row": {
+            "run_stamp": "20261220T013446Z",
+            "title": "alfa",
+            "task_id": "01HF7YAT000000000000000001",
+            "steps": 1,
+            "cost_usd": 3.75,
+            "review_iterations": 0,
+            "escalations": 0,
+            "outcome": "оборвана сигналом SIGTERM",
+            "expected_escalation": null,
+            "actual_escalation": false,
+            "marker_mismatch": false,
+            "created_at": "2031-12-03 10:11:12Z",
+            "main_sha": "4bfd823e6b668e4e81b278cba7eb9c0946daa8ea",
+            "verdict": "red",
+            "set_name": "default",
+            "models_summary": "local",
+            "acceptance_route": null,
+            "autogate_refusal": null,
+            "escalation_roles": null
+          },
+          "expense": {
+            "known_usd": 3.75,
+            "complete": false
+          }
+        },
+        "reason": "own",
+        "row_id": 2
+      }
+    ],
+    "neighbour_alive": true,
+    "errors": [],
+    "events": [
+      {
+        "name": "bravo",
+        "event": "driver_ready",
+        "driver_event": null
+      },
+      {
+        "name": "bravo",
+        "event": "driver_event",
+        "driver_event": "task_created"
+      },
+      {
+        "name": "bravo",
+        "event": "driver_event",
+        "driver_event": "merge_gate"
+      },
+      {
+        "name": "bravo",
+        "event": "driver_event",
+        "driver_event": "driver_returned"
+      },
+      {
+        "name": "bravo",
+        "event": "driver_event",
+        "driver_event": "driver_done"
+      },
+      {
+        "name": "alfa",
+        "event": "driver_ready",
+        "driver_event": null
+      },
+      {
+        "name": "alfa",
+        "event": "drive_waiting",
+        "driver_event": null
+      },
+      {
+        "name": "bravo",
+        "event": "normal_pending",
+        "driver_event": null
+      },
+      {
+        "name": null,
+        "event": "parent_stopping",
+        "driver_event": null
+      },
+      {
+        "name": "bravo",
+        "event": "normal_written",
+        "driver_event": null
+      },
+      {
+        "name": null,
+        "event": "parent_signal_attempt",
+        "driver_event": null
+      },
+      {
+        "name": null,
+        "event": "parent_signal_attempt",
+        "driver_event": null
+      },
+      {
+        "name": "bravo",
+        "event": "decision",
+        "driver_event": null
+      },
+      {
+        "name": "bravo",
+        "event": "removal",
+        "driver_event": null
+      },
+      {
+        "name": "bravo",
+        "event": "child_done",
+        "driver_event": null
+      },
+      {
+        "name": "alfa",
+        "event": "driver_event",
+        "driver_event": "addressed"
+      },
+      {
+        "name": "alfa",
+        "event": "driver_event",
+        "driver_event": "observed"
+      },
+      {
+        "name": "alfa",
+        "event": "driver_event",
+        "driver_event": "signal_attempt"
+      },
+      {
+        "name": "alfa",
+        "event": "driver_event",
+        "driver_event": "term_sent"
+      },
+      {
+        "name": "alfa",
+        "event": "driver_event",
+        "driver_event": "descendant_term"
+      },
+      {
+        "name": "alfa",
+        "event": "driver_event",
+        "driver_event": "addressed"
+      },
+      {
+        "name": "alfa",
+        "event": "driver_event",
+        "driver_event": "observed"
+      },
+      {
+        "name": "alfa",
+        "event": "driver_event",
+        "driver_event": "signal_attempt"
+      },
+      {
+        "name": "alfa",
+        "event": "driver_event",
+        "driver_event": "driver_returned"
+      },
+      {
+        "name": "alfa",
+        "event": "driver_event",
+        "driver_event": "driver_done"
+      },
+      {
+        "name": "alfa",
+        "event": "candidate_ready",
+        "driver_event": null
+      },
+      {
+        "name": "alfa",
+        "event": "writer_lost",
+        "driver_event": null
+      },
+      {
+        "name": null,
+        "event": "parent_signal_attempt",
+        "driver_event": null
+      },
+      {
+        "name": null,
+        "event": "parent_signal_attempt",
+        "driver_event": null
+      },
+      {
+        "name": null,
+        "event": "parent_signal_attempt",
+        "driver_event": null
+      },
+      {
+        "name": null,
+        "event": "parent_signal_attempt",
+        "driver_event": null
+      },
+      {
+        "name": null,
+        "event": "parent_signal_attempt",
+        "driver_event": null
+      },
+      {
+        "name": null,
+        "event": "parent_signal_attempt",
+        "driver_event": null
+      },
+      {
+        "name": null,
+        "event": "parent_signal_attempt",
+        "driver_event": null
+      },
+      {
+        "name": null,
+        "event": "parent_signal_attempt",
+        "driver_event": null
+      },
+      {
+        "name": null,
+        "event": "parent_signal_attempt",
+        "driver_event": null
+      },
+      {
+        "name": null,
+        "event": "parent_signal_attempt",
+        "driver_event": null
+      }
+    ]
+  },
+  {
+    "log": "VALIDATION-stub-ready.txt",
+    "code": 1,
+    "rows": [
+      {
+        "id": 1,
+        "run_stamp": "20261220T013458Z",
+        "title": "bravo",
+        "task_id": "01HF7YAT000000000000000002",
+        "steps": 1,
+        "cost_usd": 2.0,
+        "review_iterations": 0,
+        "escalations": 0,
+        "outcome": "killed",
+        "expected_escalation": null,
+        "actual_escalation": 0,
+        "marker_mismatch": 0,
+        "created_at": "2031-12-03 10:11:12Z",
+        "main_sha": "cefd6456becad4052c9bccd1a3c5cdf066abd266",
+        "verdict": "green",
+        "set_name": "default",
+        "models_summary": "local",
+        "acceptance_route": null,
+        "autogate_refusal": "{\"identity\": {\"run_id\": \"3b699d2c96594ac4a3041f5da99fbcfd\", \"clone\": \"/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmpdnu4u1yc/.artel/local-temp/artel-canary-04keuq7b\", \"origin\": \"/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmpdnu4u1yc/.artel/local-temp/artel-canary-origin-d64n9g6p\", \"task_id\": \"01HF7YAT000000000000000002\", \"attempt_id\": null}, \"row\": {\"run_stamp\": \"20261220T013458Z\", \"title\": \"bravo\", \"task_id\": \"01HF7YAT000000000000000002\", \"steps\": 1, \"cost_usd\": 2.0, \"review_iterations\": 0, \"escalations\": 0, \"outcome\": \"killed\", \"expected_escalation\": null, \"actual_escalation\": false, \"marker_mismatch\": false, \"created_at\": \"2031-12-03 10:11:12Z\", \"main_sha\": \"cefd6456becad4052c9bccd1a3c5cdf066abd266\", \"verdict\": \"green\", \"set_name\": \"default\", \"models_summary\": \"local\", \"acceptance_route\": null, \"autogate_refusal\": null, \"escalation_roles\": null}, \"expense\": {\"known_usd\": 2.0, \"complete\": true}}",
+        "escalation_roles": null
+      },
+      {
+        "id": 2,
+        "run_stamp": "20261220T013458Z",
+        "title": "alfa",
+        "task_id": "01HF7YAT000000000000000001",
+        "steps": 1,
+        "cost_usd": 3.75,
+        "review_iterations": 0,
+        "escalations": 0,
+        "outcome": "таймаут",
+        "expected_escalation": null,
+        "actual_escalation": 0,
+        "marker_mismatch": 0,
+        "created_at": "2031-12-03 10:11:12Z",
+        "main_sha": "cefd6456becad4052c9bccd1a3c5cdf066abd266",
+        "verdict": "red",
+        "set_name": "default",
+        "models_summary": "local",
+        "acceptance_route": null,
+        "autogate_refusal": "{\"identity\": {\"run_id\": \"9f99e078fac94d1a915c5c9f5cdbd3d3\", \"clone\": \"/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmpdnu4u1yc/.artel/local-temp/artel-canary-ph0kfjeb\", \"origin\": \"/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmpdnu4u1yc/.artel/local-temp/artel-canary-origin-8j4_svaf\", \"task_id\": \"01HF7YAT000000000000000001\", \"attempt_id\": \"1\"}, \"row\": {\"run_stamp\": \"20261220T013458Z\", \"title\": \"alfa\", \"task_id\": \"01HF7YAT000000000000000001\", \"steps\": 1, \"cost_usd\": 3.75, \"review_iterations\": 0, \"escalations\": 0, \"outcome\": \"\\u0442\\u0430\\u0439\\u043c\\u0430\\u0443\\u0442\", \"expected_escalation\": null, \"actual_escalation\": false, \"marker_mismatch\": false, \"created_at\": \"2031-12-03 10:11:12Z\", \"main_sha\": \"cefd6456becad4052c9bccd1a3c5cdf066abd266\", \"verdict\": \"red\", \"set_name\": \"default\", \"models_summary\": \"local\", \"acceptance_route\": null, \"autogate_refusal\": null, \"escalation_roles\": null}, \"expense\": {\"known_usd\": 3.75, \"complete\": false}}",
+        "escalation_roles": null
+      }
+    ],
+    "normal_visible": [
+      {
+        "id": 1,
+        "run_stamp": "20261220T013458Z",
+        "title": "bravo",
+        "task_id": "01HF7YAT000000000000000002",
+        "steps": 1,
+        "cost_usd": 2.0,
+        "review_iterations": 0,
+        "escalations": 0,
+        "outcome": "killed",
+        "expected_escalation": null,
+        "actual_escalation": 0,
+        "marker_mismatch": 0,
+        "created_at": "2031-12-03 10:11:12Z",
+        "main_sha": "cefd6456becad4052c9bccd1a3c5cdf066abd266",
+        "verdict": "green",
+        "set_name": "default",
+        "models_summary": "local",
+        "acceptance_route": null,
+        "autogate_refusal": "{\"identity\": {\"run_id\": \"3b699d2c96594ac4a3041f5da99fbcfd\", \"clone\": \"/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmpdnu4u1yc/.artel/local-temp/artel-canary-04keuq7b\", \"origin\": \"/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmpdnu4u1yc/.artel/local-temp/artel-canary-origin-d64n9g6p\", \"task_id\": \"01HF7YAT000000000000000002\", \"attempt_id\": null}, \"row\": {\"run_stamp\": \"20261220T013458Z\", \"title\": \"bravo\", \"task_id\": \"01HF7YAT000000000000000002\", \"steps\": 1, \"cost_usd\": 2.0, \"review_iterations\": 0, \"escalations\": 0, \"outcome\": \"killed\", \"expected_escalation\": null, \"actual_escalation\": false, \"marker_mismatch\": false, \"created_at\": \"2031-12-03 10:11:12Z\", \"main_sha\": \"cefd6456becad4052c9bccd1a3c5cdf066abd266\", \"verdict\": \"green\", \"set_name\": \"default\", \"models_summary\": \"local\", \"acceptance_route\": null, \"autogate_refusal\": null, \"escalation_roles\": null}, \"expense\": {\"known_usd\": 2.0, \"complete\": true}}",
+        "escalation_roles": null
+      }
+    ],
+    "after_exit_before_reserve": [
+      {
+        "id": 1,
+        "run_stamp": "20261220T013458Z",
+        "title": "bravo",
+        "task_id": "01HF7YAT000000000000000002",
+        "steps": 1,
+        "cost_usd": 2.0,
+        "review_iterations": 0,
+        "escalations": 0,
+        "outcome": "killed",
+        "expected_escalation": null,
+        "actual_escalation": 0,
+        "marker_mismatch": 0,
+        "created_at": "2031-12-03 10:11:12Z",
+        "main_sha": "cefd6456becad4052c9bccd1a3c5cdf066abd266",
+        "verdict": "green",
+        "set_name": "default",
+        "models_summary": "local",
+        "acceptance_route": null,
+        "autogate_refusal": "{\"identity\": {\"run_id\": \"3b699d2c96594ac4a3041f5da99fbcfd\", \"clone\": \"/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmpdnu4u1yc/.artel/local-temp/artel-canary-04keuq7b\", \"origin\": \"/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmpdnu4u1yc/.artel/local-temp/artel-canary-origin-d64n9g6p\", \"task_id\": \"01HF7YAT000000000000000002\", \"attempt_id\": null}, \"row\": {\"run_stamp\": \"20261220T013458Z\", \"title\": \"bravo\", \"task_id\": \"01HF7YAT000000000000000002\", \"steps\": 1, \"cost_usd\": 2.0, \"review_iterations\": 0, \"escalations\": 0, \"outcome\": \"killed\", \"expected_escalation\": null, \"actual_escalation\": false, \"marker_mismatch\": false, \"created_at\": \"2031-12-03 10:11:12Z\", \"main_sha\": \"cefd6456becad4052c9bccd1a3c5cdf066abd266\", \"verdict\": \"green\", \"set_name\": \"default\", \"models_summary\": \"local\", \"acceptance_route\": null, \"autogate_refusal\": null, \"escalation_roles\": null}, \"expense\": {\"known_usd\": 2.0, \"complete\": true}}",
+        "escalation_roles": null
+      }
+    ],
+    "reserve_input": {
+      "identity": {
+        "run_id": "9f99e078fac94d1a915c5c9f5cdbd3d3",
+        "clone": "/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmpdnu4u1yc/.artel/local-temp/artel-canary-ph0kfjeb",
+        "origin": "/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmpdnu4u1yc/.artel/local-temp/artel-canary-origin-8j4_svaf",
+        "task_id": "01HF7YAT000000000000000001",
+        "attempt_id": "1"
+      },
+      "row": {
+        "run_stamp": "20261220T013458Z",
+        "title": "alfa",
+        "task_id": "01HF7YAT000000000000000001",
+        "steps": 1,
+        "cost_usd": 3.75,
+        "review_iterations": 0,
+        "escalations": 0,
+        "outcome": "таймаут",
+        "expected_escalation": null,
+        "actual_escalation": false,
+        "marker_mismatch": false,
+        "created_at": "2031-12-03 10:11:12Z",
+        "main_sha": "cefd6456becad4052c9bccd1a3c5cdf066abd266",
+        "verdict": "red",
+        "set_name": "default",
+        "models_summary": "local",
+        "acceptance_route": null,
+        "autogate_refusal": null,
+        "escalation_roles": null
+      },
+      "expense": {
+        "known_usd": 3.75,
+        "complete": false
+      }
+    },
+    "writer_exit_code": 86,
+    "race": [
+      {
+        "action": "insert",
+        "result": {
+          "identity": {
+            "run_id": "9f99e078fac94d1a915c5c9f5cdbd3d3",
+            "clone": "/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmpdnu4u1yc/.artel/local-temp/artel-canary-ph0kfjeb",
+            "origin": "/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmpdnu4u1yc/.artel/local-temp/artel-canary-origin-8j4_svaf",
+            "task_id": "01HF7YAT000000000000000001",
+            "attempt_id": "1"
+          },
+          "row": {
+            "run_stamp": "20261220T013458Z",
+            "title": "alfa",
+            "task_id": "01HF7YAT000000000000000001",
+            "steps": 1,
+            "cost_usd": 3.75,
+            "review_iterations": 0,
+            "escalations": 0,
+            "outcome": "таймаут",
+            "expected_escalation": null,
+            "actual_escalation": false,
+            "marker_mismatch": false,
+            "created_at": "2031-12-03 10:11:12Z",
+            "main_sha": "cefd6456becad4052c9bccd1a3c5cdf066abd266",
+            "verdict": "red",
+            "set_name": "default",
+            "models_summary": "local",
+            "acceptance_route": null,
+            "autogate_refusal": null,
+            "escalation_roles": null
+          },
+          "expense": {
+            "known_usd": 3.75,
+            "complete": false
+          }
+        },
+        "reason": "new",
+        "row_id": 2
+      },
+      {
+        "action": "keep",
+        "result": {
+          "identity": {
+            "run_id": "9f99e078fac94d1a915c5c9f5cdbd3d3",
+            "clone": "/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmpdnu4u1yc/.artel/local-temp/artel-canary-ph0kfjeb",
+            "origin": "/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmpdnu4u1yc/.artel/local-temp/artel-canary-origin-8j4_svaf",
+            "task_id": "01HF7YAT000000000000000001",
+            "attempt_id": "1"
+          },
+          "row": {
+            "run_stamp": "20261220T013458Z",
+            "title": "alfa",
+            "task_id": "01HF7YAT000000000000000001",
+            "steps": 1,
+            "cost_usd": 3.75,
+            "review_iterations": 0,
+            "escalations": 0,
+            "outcome": "таймаут",
+            "expected_escalation": null,
+            "actual_escalation": false,
+            "marker_mismatch": false,
+            "created_at": "2031-12-03 10:11:12Z",
+            "main_sha": "cefd6456becad4052c9bccd1a3c5cdf066abd266",
+            "verdict": "red",
+            "set_name": "default",
+            "models_summary": "local",
+            "acceptance_route": null,
+            "autogate_refusal": null,
+            "escalation_roles": null
+          },
+          "expense": {
+            "known_usd": 3.75,
+            "complete": false
+          }
+        },
+        "reason": "own",
+        "row_id": 2
+      }
+    ],
+    "neighbour_alive": true,
+    "errors": [],
+    "events": [
+      {
+        "name": "bravo",
+        "event": "driver_ready",
+        "driver_event": null
+      },
+      {
+        "name": "bravo",
+        "event": "driver_event",
+        "driver_event": "task_created"
+      },
+      {
+        "name": "bravo",
+        "event": "driver_event",
+        "driver_event": "merge_gate"
+      },
+      {
+        "name": "bravo",
+        "event": "driver_event",
+        "driver_event": "driver_returned"
+      },
+      {
+        "name": "bravo",
+        "event": "driver_event",
+        "driver_event": "driver_done"
+      },
+      {
+        "name": "alfa",
+        "event": "driver_ready",
+        "driver_event": null
+      },
+      {
+        "name": "alfa",
+        "event": "drive_waiting",
+        "driver_event": null
+      },
+      {
+        "name": "bravo",
+        "event": "normal_pending",
+        "driver_event": null
+      },
+      {
+        "name": "alfa",
+        "event": "timeout_reached",
+        "driver_event": null
+      },
+      {
+        "name": null,
+        "event": "parent_signal_attempt",
+        "driver_event": null
+      },
+      {
+        "name": "bravo",
+        "event": "normal_written",
+        "driver_event": null
+      },
+      {
+        "name": "alfa",
+        "event": "driver_event",
+        "driver_event": "addressed"
+      },
+      {
+        "name": "bravo",
+        "event": "decision",
+        "driver_event": null
+      },
+      {
+        "name": "alfa",
+        "event": "driver_event",
+        "driver_event": "observed"
+      },
+      {
+        "name": "bravo",
+        "event": "child_done",
+        "driver_event": null
+      },
+      {
+        "name": "alfa",
+        "event": "driver_event",
+        "driver_event": "signal_attempt"
+      },
+      {
+        "name": "alfa",
+        "event": "driver_event",
+        "driver_event": "term_sent"
+      },
+      {
+        "name": "alfa",
+        "event": "driver_event",
+        "driver_event": "descendant_term"
+      },
+      {
+        "name": "alfa",
+        "event": "driver_event",
+        "driver_event": "addressed"
+      },
+      {
+        "name": "alfa",
+        "event": "driver_event",
+        "driver_event": "observed"
+      },
+      {
+        "name": "alfa",
+        "event": "driver_event",
+        "driver_event": "signal_attempt"
+      },
+      {
+        "name": "alfa",
+        "event": "driver_event",
+        "driver_event": "driver_returned"
+      },
+      {
+        "name": "alfa",
+        "event": "driver_event",
+        "driver_event": "driver_done"
+      },
+      {
+        "name": "alfa",
+        "event": "candidate_ready",
+        "driver_event": null
+      },
+      {
+        "name": "alfa",
+        "event": "writer_lost",
+        "driver_event": null
+      },
+      {
+        "name": null,
+        "event": "parent_signal_attempt",
+        "driver_event": null
+      },
+      {
+        "name": null,
+        "event": "parent_signal_attempt",
+        "driver_event": null
+      },
+      {
+        "name": null,
+        "event": "parent_signal_attempt",
+        "driver_event": null
+      },
+      {
+        "name": null,
+        "event": "parent_signal_attempt",
+        "driver_event": null
+      },
+      {
+        "name": null,
+        "event": "parent_signal_attempt",
+        "driver_event": null
+      },
+      {
+        "name": null,
+        "event": "parent_signal_attempt",
+        "driver_event": null
+      },
+      {
+        "name": null,
+        "event": "parent_signal_attempt",
+        "driver_event": null
+      },
+      {
+        "name": null,
+        "event": "parent_signal_attempt",
+        "driver_event": null
+      },
+      {
+        "name": null,
+        "event": "parent_signal_attempt",
+        "driver_event": null
+      },
+      {
+        "name": null,
+        "event": "parent_signal_attempt",
+        "driver_event": null
+      }
+    ]
+  },
+  {
+    "log": "VALIDATION-ready-duplicate.txt",
+    "code": 130,
+    "rows": [
+      {
+        "id": 1,
+        "run_stamp": "20261220T013536Z",
+        "title": "bravo",
+        "task_id": "01HF7YAT000000000000000002",
+        "steps": 1,
+        "cost_usd": 2.0,
+        "review_iterations": 0,
+        "escalations": 0,
+        "outcome": "killed",
+        "expected_escalation": null,
+        "actual_escalation": 0,
+        "marker_mismatch": 0,
+        "created_at": "2031-12-03 10:11:12Z",
+        "main_sha": "1f53e3c1c2fa8691e990e3786306d7b98958d1ab",
+        "verdict": "green",
+        "set_name": "default",
+        "models_summary": "local",
+        "acceptance_route": null,
+        "autogate_refusal": "{\"identity\": {\"run_id\": \"66c9e2b45bf741608ed0e6174580d301\", \"clone\": \"/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmp2203rb7w/.artel/local-temp/artel-canary-dir2i7k3\", \"origin\": \"/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmp2203rb7w/.artel/local-temp/artel-canary-origin-6soejk9w\", \"task_id\": \"01HF7YAT000000000000000002\", \"attempt_id\": null}, \"row\": {\"run_stamp\": \"20261220T013536Z\", \"title\": \"bravo\", \"task_id\": \"01HF7YAT000000000000000002\", \"steps\": 1, \"cost_usd\": 2.0, \"review_iterations\": 0, \"escalations\": 0, \"outcome\": \"killed\", \"expected_escalation\": null, \"actual_escalation\": false, \"marker_mismatch\": false, \"created_at\": \"2031-12-03 10:11:12Z\", \"main_sha\": \"1f53e3c1c2fa8691e990e3786306d7b98958d1ab\", \"verdict\": \"green\", \"set_name\": \"default\", \"models_summary\": \"local\", \"acceptance_route\": null, \"autogate_refusal\": null, \"escalation_roles\": null}, \"expense\": {\"known_usd\": 2.0, \"complete\": true}}",
+        "escalation_roles": null
+      },
+      {
+        "id": 2,
+        "run_stamp": "20261220T013536Z",
+        "title": "alfa",
+        "task_id": "01HF7YAT000000000000000001",
+        "steps": 1,
+        "cost_usd": 3.75,
+        "review_iterations": 0,
+        "escalations": 0,
+        "outcome": "оборвана сигналом SIGTERM",
+        "expected_escalation": null,
+        "actual_escalation": 0,
+        "marker_mismatch": 0,
+        "created_at": "2031-12-03 10:11:12Z",
+        "main_sha": "1f53e3c1c2fa8691e990e3786306d7b98958d1ab",
+        "verdict": "red",
+        "set_name": "default",
+        "models_summary": "local",
+        "acceptance_route": null,
+        "autogate_refusal": "{\"identity\": {\"run_id\": \"d78616961d7d45e183ca8298c24942f4\", \"clone\": \"/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmp2203rb7w/.artel/local-temp/artel-canary-2eviaqez\", \"origin\": \"/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmp2203rb7w/.artel/local-temp/artel-canary-origin-g92tlsvh\", \"task_id\": \"01HF7YAT000000000000000001\", \"attempt_id\": \"1\"}, \"row\": {\"run_stamp\": \"20261220T013536Z\", \"title\": \"alfa\", \"task_id\": \"01HF7YAT000000000000000001\", \"steps\": 1, \"cost_usd\": 3.75, \"review_iterations\": 0, \"escalations\": 0, \"outcome\": \"\\u043e\\u0431\\u043e\\u0440\\u0432\\u0430\\u043d\\u0430 \\u0441\\u0438\\u0433\\u043d\\u0430\\u043b\\u043e\\u043c SIGTERM\", \"expected_escalation\": null, \"actual_escalation\": false, \"marker_mismatch\": false, \"created_at\": \"2031-12-03 10:11:12Z\", \"main_sha\": \"1f53e3c1c2fa8691e990e3786306d7b98958d1ab\", \"verdict\": \"red\", \"set_name\": \"default\", \"models_summary\": \"local\", \"acceptance_route\": null, \"autogate_refusal\": null, \"escalation_roles\": null}, \"expense\": {\"known_usd\": 3.75, \"complete\": false}}",
+        "escalation_roles": null
+      },
+      {
+        "id": 3,
+        "run_stamp": "20261220T013536Z",
+        "title": "alfa",
+        "task_id": "01HF7YAT000000000000000001",
+        "steps": 1,
+        "cost_usd": 3.75,
+        "review_iterations": 0,
+        "escalations": 0,
+        "outcome": "оборвана сигналом SIGTERM",
+        "expected_escalation": null,
+        "actual_escalation": 0,
+        "marker_mismatch": 0,
+        "created_at": "2031-12-03 10:11:12Z",
+        "main_sha": "1f53e3c1c2fa8691e990e3786306d7b98958d1ab",
+        "verdict": "red",
+        "set_name": "default",
+        "models_summary": "local",
+        "acceptance_route": null,
+        "autogate_refusal": "{\"identity\": {\"run_id\": \"d78616961d7d45e183ca8298c24942f4\", \"clone\": \"/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmp2203rb7w/.artel/local-temp/artel-canary-2eviaqez\", \"origin\": \"/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmp2203rb7w/.artel/local-temp/artel-canary-origin-g92tlsvh\", \"task_id\": \"01HF7YAT000000000000000001\", \"attempt_id\": \"1\"}, \"row\": {\"run_stamp\": \"20261220T013536Z\", \"title\": \"alfa\", \"task_id\": \"01HF7YAT000000000000000001\", \"steps\": 1, \"cost_usd\": 3.75, \"review_iterations\": 0, \"escalations\": 0, \"outcome\": \"\\u043e\\u0431\\u043e\\u0440\\u0432\\u0430\\u043d\\u0430 \\u0441\\u0438\\u0433\\u043d\\u0430\\u043b\\u043e\\u043c SIGTERM\", \"expected_escalation\": null, \"actual_escalation\": false, \"marker_mismatch\": false, \"created_at\": \"2031-12-03 10:11:12Z\", \"main_sha\": \"1f53e3c1c2fa8691e990e3786306d7b98958d1ab\", \"verdict\": \"red\", \"set_name\": \"default\", \"models_summary\": \"local\", \"acceptance_route\": null, \"autogate_refusal\": null, \"escalation_roles\": null}, \"expense\": {\"known_usd\": 3.75, \"complete\": false}}",
+        "escalation_roles": null
+      },
+      {
+        "id": 4,
+        "run_stamp": "20261220T013536Z",
+        "title": "bravo",
+        "task_id": "01HF7YAT000000000000000002",
+        "steps": 1,
+        "cost_usd": 2.0,
+        "review_iterations": 0,
+        "escalations": 0,
+        "outcome": "killed",
+        "expected_escalation": null,
+        "actual_escalation": 0,
+        "marker_mismatch": 0,
+        "created_at": "2031-12-03 10:11:12Z",
+        "main_sha": "1f53e3c1c2fa8691e990e3786306d7b98958d1ab",
+        "verdict": "green",
+        "set_name": "default",
+        "models_summary": "local",
+        "acceptance_route": null,
+        "autogate_refusal": "{\"identity\": {\"run_id\": \"66c9e2b45bf741608ed0e6174580d301\", \"clone\": \"/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmp2203rb7w/.artel/local-temp/artel-canary-dir2i7k3\", \"origin\": \"/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmp2203rb7w/.artel/local-temp/artel-canary-origin-6soejk9w\", \"task_id\": \"01HF7YAT000000000000000002\", \"attempt_id\": null}, \"row\": {\"run_stamp\": \"20261220T013536Z\", \"title\": \"bravo\", \"task_id\": \"01HF7YAT000000000000000002\", \"steps\": 1, \"cost_usd\": 2.0, \"review_iterations\": 0, \"escalations\": 0, \"outcome\": \"killed\", \"expected_escalation\": null, \"actual_escalation\": false, \"marker_mismatch\": false, \"created_at\": \"2031-12-03 10:11:12Z\", \"main_sha\": \"1f53e3c1c2fa8691e990e3786306d7b98958d1ab\", \"verdict\": \"green\", \"set_name\": \"default\", \"models_summary\": \"local\", \"acceptance_route\": null, \"autogate_refusal\": null, \"escalation_roles\": null}, \"expense\": {\"known_usd\": 2.0, \"complete\": true}}",
+        "escalation_roles": null
+      }
+    ],
+    "normal_visible": [
+      {
+        "id": 1,
+        "run_stamp": "20261220T013536Z",
+        "title": "bravo",
+        "task_id": "01HF7YAT000000000000000002",
+        "steps": 1,
+        "cost_usd": 2.0,
+        "review_iterations": 0,
+        "escalations": 0,
+        "outcome": "killed",
+        "expected_escalation": null,
+        "actual_escalation": 0,
+        "marker_mismatch": 0,
+        "created_at": "2031-12-03 10:11:12Z",
+        "main_sha": "1f53e3c1c2fa8691e990e3786306d7b98958d1ab",
+        "verdict": "green",
+        "set_name": "default",
+        "models_summary": "local",
+        "acceptance_route": null,
+        "autogate_refusal": "{\"identity\": {\"run_id\": \"66c9e2b45bf741608ed0e6174580d301\", \"clone\": \"/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmp2203rb7w/.artel/local-temp/artel-canary-dir2i7k3\", \"origin\": \"/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmp2203rb7w/.artel/local-temp/artel-canary-origin-6soejk9w\", \"task_id\": \"01HF7YAT000000000000000002\", \"attempt_id\": null}, \"row\": {\"run_stamp\": \"20261220T013536Z\", \"title\": \"bravo\", \"task_id\": \"01HF7YAT000000000000000002\", \"steps\": 1, \"cost_usd\": 2.0, \"review_iterations\": 0, \"escalations\": 0, \"outcome\": \"killed\", \"expected_escalation\": null, \"actual_escalation\": false, \"marker_mismatch\": false, \"created_at\": \"2031-12-03 10:11:12Z\", \"main_sha\": \"1f53e3c1c2fa8691e990e3786306d7b98958d1ab\", \"verdict\": \"green\", \"set_name\": \"default\", \"models_summary\": \"local\", \"acceptance_route\": null, \"autogate_refusal\": null, \"escalation_roles\": null}, \"expense\": {\"known_usd\": 2.0, \"complete\": true}}",
+        "escalation_roles": null
+      }
+    ],
+    "after_exit_before_reserve": [
+      {
+        "id": 1,
+        "run_stamp": "20261220T013536Z",
+        "title": "bravo",
+        "task_id": "01HF7YAT000000000000000002",
+        "steps": 1,
+        "cost_usd": 2.0,
+        "review_iterations": 0,
+        "escalations": 0,
+        "outcome": "killed",
+        "expected_escalation": null,
+        "actual_escalation": 0,
+        "marker_mismatch": 0,
+        "created_at": "2031-12-03 10:11:12Z",
+        "main_sha": "1f53e3c1c2fa8691e990e3786306d7b98958d1ab",
+        "verdict": "green",
+        "set_name": "default",
+        "models_summary": "local",
+        "acceptance_route": null,
+        "autogate_refusal": "{\"identity\": {\"run_id\": \"66c9e2b45bf741608ed0e6174580d301\", \"clone\": \"/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmp2203rb7w/.artel/local-temp/artel-canary-dir2i7k3\", \"origin\": \"/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmp2203rb7w/.artel/local-temp/artel-canary-origin-6soejk9w\", \"task_id\": \"01HF7YAT000000000000000002\", \"attempt_id\": null}, \"row\": {\"run_stamp\": \"20261220T013536Z\", \"title\": \"bravo\", \"task_id\": \"01HF7YAT000000000000000002\", \"steps\": 1, \"cost_usd\": 2.0, \"review_iterations\": 0, \"escalations\": 0, \"outcome\": \"killed\", \"expected_escalation\": null, \"actual_escalation\": false, \"marker_mismatch\": false, \"created_at\": \"2031-12-03 10:11:12Z\", \"main_sha\": \"1f53e3c1c2fa8691e990e3786306d7b98958d1ab\", \"verdict\": \"green\", \"set_name\": \"default\", \"models_summary\": \"local\", \"acceptance_route\": null, \"autogate_refusal\": null, \"escalation_roles\": null}, \"expense\": {\"known_usd\": 2.0, \"complete\": true}}",
+        "escalation_roles": null
+      }
+    ],
+    "reserve_input": {
+      "identity": {
+        "run_id": "d78616961d7d45e183ca8298c24942f4",
+        "clone": "/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmp2203rb7w/.artel/local-temp/artel-canary-2eviaqez",
+        "origin": "/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmp2203rb7w/.artel/local-temp/artel-canary-origin-g92tlsvh",
+        "task_id": "01HF7YAT000000000000000001",
+        "attempt_id": "1"
+      },
+      "row": {
+        "run_stamp": "20261220T013536Z",
+        "title": "alfa",
+        "task_id": "01HF7YAT000000000000000001",
+        "steps": 1,
+        "cost_usd": 3.75,
+        "review_iterations": 0,
+        "escalations": 0,
+        "outcome": "оборвана сигналом SIGTERM",
+        "expected_escalation": null,
+        "actual_escalation": false,
+        "marker_mismatch": false,
+        "created_at": "2031-12-03 10:11:12Z",
+        "main_sha": "1f53e3c1c2fa8691e990e3786306d7b98958d1ab",
+        "verdict": "red",
+        "set_name": "default",
+        "models_summary": "local",
+        "acceptance_route": null,
+        "autogate_refusal": null,
+        "escalation_roles": null
+      },
+      "expense": {
+        "known_usd": 3.75,
+        "complete": false
+      }
+    },
+    "writer_exit_code": 86,
+    "race": [
+      {
+        "action": "insert",
+        "result": {
+          "identity": {
+            "run_id": "d78616961d7d45e183ca8298c24942f4",
+            "clone": "/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmp2203rb7w/.artel/local-temp/artel-canary-2eviaqez",
+            "origin": "/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmp2203rb7w/.artel/local-temp/artel-canary-origin-g92tlsvh",
+            "task_id": "01HF7YAT000000000000000001",
+            "attempt_id": "1"
+          },
+          "row": {
+            "run_stamp": "20261220T013536Z",
+            "title": "alfa",
+            "task_id": "01HF7YAT000000000000000001",
+            "steps": 1,
+            "cost_usd": 3.75,
+            "review_iterations": 0,
+            "escalations": 0,
+            "outcome": "оборвана сигналом SIGTERM",
+            "expected_escalation": null,
+            "actual_escalation": false,
+            "marker_mismatch": false,
+            "created_at": "2031-12-03 10:11:12Z",
+            "main_sha": "1f53e3c1c2fa8691e990e3786306d7b98958d1ab",
+            "verdict": "red",
+            "set_name": "default",
+            "models_summary": "local",
+            "acceptance_route": null,
+            "autogate_refusal": null,
+            "escalation_roles": null
+          },
+          "expense": {
+            "known_usd": 3.75,
+            "complete": false
+          }
+        },
+        "reason": "new",
+        "row_id": 2
+      },
+      {
+        "action": "insert",
+        "result": {
+          "identity": {
+            "run_id": "d78616961d7d45e183ca8298c24942f4",
+            "clone": "/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmp2203rb7w/.artel/local-temp/artel-canary-2eviaqez",
+            "origin": "/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmp2203rb7w/.artel/local-temp/artel-canary-origin-g92tlsvh",
+            "task_id": "01HF7YAT000000000000000001",
+            "attempt_id": "1"
+          },
+          "row": {
+            "run_stamp": "20261220T013536Z",
+            "title": "alfa",
+            "task_id": "01HF7YAT000000000000000001",
+            "steps": 1,
+            "cost_usd": 3.75,
+            "review_iterations": 0,
+            "escalations": 0,
+            "outcome": "оборвана сигналом SIGTERM",
+            "expected_escalation": null,
+            "actual_escalation": false,
+            "marker_mismatch": false,
+            "created_at": "2031-12-03 10:11:12Z",
+            "main_sha": "1f53e3c1c2fa8691e990e3786306d7b98958d1ab",
+            "verdict": "red",
+            "set_name": "default",
+            "models_summary": "local",
+            "acceptance_route": null,
+            "autogate_refusal": null,
+            "escalation_roles": null
+          },
+          "expense": {
+            "known_usd": 3.75,
+            "complete": false
+          }
+        },
+        "reason": "new",
+        "row_id": 3
+      }
+    ],
+    "neighbour_alive": true,
+    "errors": [],
+    "events": [
+      {
+        "name": "bravo",
+        "event": "driver_ready",
+        "driver_event": null
+      },
+      {
+        "name": "bravo",
+        "event": "driver_event",
+        "driver_event": "task_created"
+      },
+      {
+        "name": "bravo",
+        "event": "driver_event",
+        "driver_event": "merge_gate"
+      },
+      {
+        "name": "bravo",
+        "event": "driver_event",
+        "driver_event": "driver_returned"
+      },
+      {
+        "name": "bravo",
+        "event": "driver_event",
+        "driver_event": "driver_done"
+      },
+      {
+        "name": "alfa",
+        "event": "driver_ready",
+        "driver_event": null
+      },
+      {
+        "name": "alfa",
+        "event": "drive_waiting",
+        "driver_event": null
+      },
+      {
+        "name": "bravo",
+        "event": "normal_pending",
+        "driver_event": null
+      },
+      {
+        "name": null,
+        "event": "parent_stopping",
+        "driver_event": null
+      },
+      {
+        "name": "bravo",
+        "event": "normal_written",
+        "driver_event": null
+      },
+      {
+        "name": null,
+        "event": "parent_signal_attempt",
+        "driver_event": null
+      },
+      {
+        "name": null,
+        "event": "parent_signal_attempt",
+        "driver_event": null
+      },
+      {
+        "name": "bravo",
+        "event": "decision",
+        "driver_event": null
+      },
+      {
+        "name": "bravo",
+        "event": "removal",
+        "driver_event": null
+      },
+      {
+        "name": "bravo",
+        "event": "child_done",
+        "driver_event": null
+      },
+      {
+        "name": "alfa",
+        "event": "driver_event",
+        "driver_event": "addressed"
+      },
+      {
+        "name": "alfa",
+        "event": "driver_event",
+        "driver_event": "observed"
+      },
+      {
+        "name": "alfa",
+        "event": "driver_event",
+        "driver_event": "signal_attempt"
+      },
+      {
+        "name": "alfa",
+        "event": "driver_event",
+        "driver_event": "term_sent"
+      },
+      {
+        "name": "alfa",
+        "event": "driver_event",
+        "driver_event": "descendant_term"
+      },
+      {
+        "name": "alfa",
+        "event": "driver_event",
+        "driver_event": "addressed"
+      },
+      {
+        "name": "alfa",
+        "event": "driver_event",
+        "driver_event": "observed"
+      },
+      {
+        "name": "alfa",
+        "event": "driver_event",
+        "driver_event": "signal_attempt"
+      },
+      {
+        "name": "alfa",
+        "event": "driver_event",
+        "driver_event": "driver_returned"
+      },
+      {
+        "name": "alfa",
+        "event": "driver_event",
+        "driver_event": "driver_done"
+      },
+      {
+        "name": "alfa",
+        "event": "candidate_ready",
+        "driver_event": null
+      },
+      {
+        "name": "alfa",
+        "event": "writer_lost",
+        "driver_event": null
+      },
+      {
+        "name": null,
+        "event": "parent_signal_attempt",
+        "driver_event": null
+      },
+      {
+        "name": null,
+        "event": "parent_signal_attempt",
+        "driver_event": null
+      },
+      {
+        "name": null,
+        "event": "parent_signal_attempt",
+        "driver_event": null
+      },
+      {
+        "name": null,
+        "event": "parent_signal_attempt",
+        "driver_event": null
+      },
+      {
+        "name": null,
+        "event": "parent_signal_attempt",
+        "driver_event": null
+      },
+      {
+        "name": null,
+        "event": "parent_signal_attempt",
+        "driver_event": null
+      },
+      {
+        "name": null,
+        "event": "parent_signal_attempt",
+        "driver_event": null
+      },
+      {
+        "name": null,
+        "event": "parent_signal_attempt",
+        "driver_event": null
+      },
+      {
+        "name": null,
+        "event": "parent_signal_attempt",
+        "driver_event": null
+      },
+      {
+        "name": null,
+        "event": "parent_signal_attempt",
+        "driver_event": null
+      }
+    ]
+  },
+  {
+    "log": "VALIDATION-ready-no-write.txt",
+    "code": 130,
+    "rows": [
+      {
+        "id": 1,
+        "run_stamp": "20261220T013548Z",
+        "title": "alfa",
+        "task_id": null,
+        "steps": 0,
+        "cost_usd": 0.0,
+        "review_iterations": 0,
+        "escalations": 0,
+        "outcome": "drive_failed",
+        "expected_escalation": null,
+        "actual_escalation": 0,
+        "marker_mismatch": 0,
+        "created_at": "2026-12-20 01:36:00Z",
+        "main_sha": null,
+        "verdict": "red",
+        "set_name": "default",
+        "models_summary": "analyst → claude-opus-5, test_author → claude-opus-5, developer → claude-opus-5, reviewer → claude-opus-5, spec_auditor → claude-opus-5; источник: слой пульта",
+        "acceptance_route": null,
+        "autogate_refusal": null,
+        "escalation_roles": null
+      },
+      {
+        "id": 2,
+        "run_stamp": "20261220T013548Z",
+        "title": "bravo",
+        "task_id": null,
+        "steps": 0,
+        "cost_usd": 0.0,
+        "review_iterations": 0,
+        "escalations": 0,
+        "outcome": "drive_failed",
+        "expected_escalation": null,
+        "actual_escalation": 0,
+        "marker_mismatch": 0,
+        "created_at": "2026-12-20 01:36:00Z",
+        "main_sha": null,
+        "verdict": "red",
+        "set_name": "default",
+        "models_summary": "analyst → claude-opus-5, test_author → claude-opus-5, developer → claude-opus-5, reviewer → claude-opus-5, spec_auditor → claude-opus-5; источник: слой пульта",
+        "acceptance_route": null,
+        "autogate_refusal": null,
+        "escalation_roles": null
+      }
+    ],
+    "normal_visible": [],
+    "after_exit_before_reserve": [],
+    "reserve_input": {
+      "identity": {
+        "run_id": "cc2eeb7e73604952bdac59ef32d7bbe6",
+        "clone": "/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmp46ohnafd/.artel/local-temp/artel-canary-auocwo4z",
+        "origin": "/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmp46ohnafd/.artel/local-temp/artel-canary-origin-oicmazwg",
+        "task_id": "01HF7YAT000000000000000001",
+        "attempt_id": "1"
+      },
+      "row": {
+        "run_stamp": "20261220T013548Z",
+        "title": "alfa",
+        "task_id": "01HF7YAT000000000000000001",
+        "steps": 1,
+        "cost_usd": 3.75,
+        "review_iterations": 0,
+        "escalations": 0,
+        "outcome": "оборвана сигналом SIGTERM",
+        "expected_escalation": null,
+        "actual_escalation": false,
+        "marker_mismatch": false,
+        "created_at": "2031-12-03 10:11:12Z",
+        "main_sha": "cc50298231a6cdff9ebe05cf94c7cf78510ee8ce",
+        "verdict": "red",
+        "set_name": "default",
+        "models_summary": "local",
+        "acceptance_route": null,
+        "autogate_refusal": null,
+        "escalation_roles": null
+      },
+      "expense": {
+        "known_usd": 3.75,
+        "complete": false
+      }
+    },
+    "writer_exit_code": 86,
+    "race": [
+      {
+        "action": "insert",
+        "result": {
+          "identity": {
+            "run_id": "cc2eeb7e73604952bdac59ef32d7bbe6",
+            "clone": "/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmp46ohnafd/.artel/local-temp/artel-canary-auocwo4z",
+            "origin": "/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmp46ohnafd/.artel/local-temp/artel-canary-origin-oicmazwg",
+            "task_id": "01HF7YAT000000000000000001",
+            "attempt_id": "1"
+          },
+          "row": {
+            "run_stamp": "20261220T013548Z",
+            "title": "alfa",
+            "task_id": "01HF7YAT000000000000000001",
+            "steps": 1,
+            "cost_usd": 3.75,
+            "review_iterations": 0,
+            "escalations": 0,
+            "outcome": "оборвана сигналом SIGTERM",
+            "expected_escalation": null,
+            "actual_escalation": false,
+            "marker_mismatch": false,
+            "created_at": "2031-12-03 10:11:12Z",
+            "main_sha": "cc50298231a6cdff9ebe05cf94c7cf78510ee8ce",
+            "verdict": "red",
+            "set_name": "default",
+            "models_summary": "local",
+            "acceptance_route": null,
+            "autogate_refusal": null,
+            "escalation_roles": null
+          },
+          "expense": {
+            "known_usd": 3.75,
+            "complete": false
+          }
+        },
+        "reason": "new",
+        "row_id": 777
+      },
+      {
+        "action": "insert",
+        "result": {
+          "identity": {
+            "run_id": "cc2eeb7e73604952bdac59ef32d7bbe6",
+            "clone": "/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmp46ohnafd/.artel/local-temp/artel-canary-auocwo4z",
+            "origin": "/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmp46ohnafd/.artel/local-temp/artel-canary-origin-oicmazwg",
+            "task_id": "01HF7YAT000000000000000001",
+            "attempt_id": "1"
+          },
+          "row": {
+            "run_stamp": "20261220T013548Z",
+            "title": "alfa",
+            "task_id": "01HF7YAT000000000000000001",
+            "steps": 1,
+            "cost_usd": 3.75,
+            "review_iterations": 0,
+            "escalations": 0,
+            "outcome": "оборвана сигналом SIGTERM",
+            "expected_escalation": null,
+            "actual_escalation": false,
+            "marker_mismatch": false,
+            "created_at": "2031-12-03 10:11:12Z",
+            "main_sha": "cc50298231a6cdff9ebe05cf94c7cf78510ee8ce",
+            "verdict": "red",
+            "set_name": "default",
+            "models_summary": "local",
+            "acceptance_route": null,
+            "autogate_refusal": null,
+            "escalation_roles": null
+          },
+          "expense": {
+            "known_usd": 3.75,
+            "complete": false
+          }
+        },
+        "reason": "new",
+        "row_id": 777
+      }
+    ],
+    "neighbour_alive": true,
+    "errors": [],
+    "events": [
+      {
+        "name": "bravo",
+        "event": "driver_ready",
+        "driver_event": null
+      },
+      {
+        "name": "bravo",
+        "event": "driver_event",
+        "driver_event": "task_created"
+      },
+      {
+        "name": "bravo",
+        "event": "driver_event",
+        "driver_event": "merge_gate"
+      },
+      {
+        "name": "bravo",
+        "event": "driver_event",
+        "driver_event": "driver_returned"
+      },
+      {
+        "name": "bravo",
+        "event": "driver_event",
+        "driver_event": "driver_done"
+      },
+      {
+        "name": "alfa",
+        "event": "driver_ready",
+        "driver_event": null
+      },
+      {
+        "name": "alfa",
+        "event": "drive_waiting",
+        "driver_event": null
+      },
+      {
+        "name": "bravo",
+        "event": "normal_pending",
+        "driver_event": null
+      },
+      {
+        "name": null,
+        "event": "parent_stopping",
+        "driver_event": null
+      },
+      {
+        "name": "bravo",
+        "event": "normal_written",
+        "driver_event": null
+      },
+      {
+        "name": null,
+        "event": "parent_signal_attempt",
+        "driver_event": null
+      },
+      {
+        "name": null,
+        "event": "parent_signal_attempt",
+        "driver_event": null
+      },
+      {
+        "name": "bravo",
+        "event": "decision",
+        "driver_event": null
+      },
+      {
+        "name": "bravo",
+        "event": "removal",
+        "driver_event": null
+      },
+      {
+        "name": "bravo",
+        "event": "child_done",
+        "driver_event": null
+      },
+      {
+        "name": "alfa",
+        "event": "driver_event",
+        "driver_event": "addressed"
+      },
+      {
+        "name": "alfa",
+        "event": "driver_event",
+        "driver_event": "observed"
+      },
+      {
+        "name": "alfa",
+        "event": "driver_event",
+        "driver_event": "signal_attempt"
+      },
+      {
+        "name": "alfa",
+        "event": "driver_event",
+        "driver_event": "term_sent"
+      },
+      {
+        "name": "alfa",
+        "event": "driver_event",
+        "driver_event": "descendant_term"
+      },
+      {
+        "name": "alfa",
+        "event": "driver_event",
+        "driver_event": "addressed"
+      },
+      {
+        "name": "alfa",
+        "event": "driver_event",
+        "driver_event": "observed"
+      },
+      {
+        "name": "alfa",
+        "event": "driver_event",
+        "driver_event": "signal_attempt"
+      },
+      {
+        "name": "alfa",
+        "event": "driver_event",
+        "driver_event": "driver_returned"
+      },
+      {
+        "name": "alfa",
+        "event": "driver_event",
+        "driver_event": "driver_done"
+      },
+      {
+        "name": "alfa",
+        "event": "candidate_ready",
+        "driver_event": null
+      },
+      {
+        "name": "alfa",
+        "event": "writer_lost",
+        "driver_event": null
+      },
+      {
+        "name": null,
+        "event": "parent_signal_attempt",
+        "driver_event": null
+      },
+      {
+        "name": null,
+        "event": "parent_signal_attempt",
+        "driver_event": null
+      },
+      {
+        "name": null,
+        "event": "parent_signal_attempt",
+        "driver_event": null
+      },
+      {
+        "name": null,
+        "event": "parent_signal_attempt",
+        "driver_event": null
+      },
+      {
+        "name": null,
+        "event": "parent_signal_attempt",
+        "driver_event": null
+      },
+      {
+        "name": null,
+        "event": "parent_signal_attempt",
+        "driver_event": null
+      },
+      {
+        "name": null,
+        "event": "parent_signal_attempt",
+        "driver_event": null
+      },
+      {
+        "name": null,
+        "event": "parent_signal_attempt",
+        "driver_event": null
+      },
+      {
+        "name": null,
+        "event": "parent_signal_attempt",
+        "driver_event": null
+      },
+      {
+        "name": null,
+        "event": "parent_signal_attempt",
+        "driver_event": null
+      }
+    ]
+  }
+]

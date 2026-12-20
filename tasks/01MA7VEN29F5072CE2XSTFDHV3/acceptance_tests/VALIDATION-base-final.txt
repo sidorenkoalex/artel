@@ -1,0 +1,692 @@
+FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF [ 96%]
+FFF                                                                      [100%]
+=================================== FAILURES ===================================
+____________ test_ac1_group_phases[own-False-False-11-SIGTERM-live] ____________
+tests/test_canary_interruption.py:291: in test_ac1_group_phases
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+______________ test_ac1_group_phases[own-True-False-11-None-live] ______________
+tests/test_canary_interruption.py:291: in test_ac1_group_phases
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+____________ test_ac1_group_phases[own-True-False-13-SIGKILL-live] _____________
+tests/test_canary_interruption.py:291: in test_ac1_group_phases
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+______________ test_ac1_group_phases[own-True-True-15-None-live] _______________
+tests/test_canary_interruption.py:291: in test_ac1_group_phases
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+___________ test_ac1_group_phases[empty-True-False-13-None-stopped] ____________
+tests/test_canary_interruption.py:291: in test_ac1_group_phases
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+___________ test_ac1_group_phases[empty-False-False-11-None-stopped] ___________
+tests/test_canary_interruption.py:291: in test_ac1_group_phases
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+____ test_ac1_group_phases[never_started-False-False-11-None-never_started] ____
+tests/test_canary_interruption.py:291: in test_ac1_group_phases
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+____ test_ac1_group_phases[foreign_source-False-False-11-None-unconfirmed] _____
+tests/test_canary_interruption.py:291: in test_ac1_group_phases
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+___ test_ac1_group_phases[foreign_identity-False-False-11-None-unconfirmed] ____
+tests/test_canary_interruption.py:291: in test_ac1_group_phases
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_____ test_ac1_group_phases[foreign_group-False-False-11-None-unconfirmed] _____
+tests/test_canary_interruption.py:291: in test_ac1_group_phases
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_______ test_ac1_group_phases[no_proof-False-False-11-None-unconfirmed] ________
+tests/test_canary_interruption.py:291: in test_ac1_group_phases
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_____ test_ac1_group_phases[unknown_state-False-False-11-None-unconfirmed] _____
+tests/test_canary_interruption.py:291: in test_ac1_group_phases
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_________ test_ac1_group_phases[pult-False-False-11-None-unconfirmed] __________
+tests/test_canary_interruption.py:291: in test_ac1_group_phases
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_____ test_ac1_group_phases[foreign_group-True-False-13-None-unconfirmed] ______
+tests/test_canary_interruption.py:291: in test_ac1_group_phases
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+________ test_ac1_group_phases[no_proof-True-False-13-None-unconfirmed] ________
+tests/test_canary_interruption.py:291: in test_ac1_group_phases
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+____ test_ac1_group_phases[foreign_identity-True-False-13-None-unconfirmed] ____
+tests/test_canary_interruption.py:291: in test_ac1_group_phases
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+________ test_ac1_group_phases[missing-False-False-11-None-unconfirmed] ________
+tests/test_canary_interruption.py:291: in test_ac1_group_phases
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_______ test_ac1_creation_and_fresh_observation[same-True-SIGTERM-live] ________
+tests/test_canary_interruption.py:346: in test_ac1_creation_and_fresh_observation
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_ test_ac1_creation_and_fresh_observation[other_group-False-None-unconfirmed] __
+tests/test_canary_interruption.py:346: in test_ac1_creation_and_fresh_observation
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_ test_ac1_creation_and_fresh_observation[reused_number-False-None-unconfirmed] _
+tests/test_canary_interruption.py:346: in test_ac1_creation_and_fresh_observation
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_ test_ac1_creation_and_fresh_observation[created_source-False-None-unconfirmed] _
+tests/test_canary_interruption.py:346: in test_ac1_creation_and_fresh_observation
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_ test_ac1_creation_and_fresh_observation[created_identity-False-None-unconfirmed] _
+tests/test_canary_interruption.py:346: in test_ac1_creation_and_fresh_observation
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_____ test_ac1_creation_and_fresh_observation[pult-False-None-unconfirmed] _____
+tests/test_canary_interruption.py:346: in test_ac1_creation_and_fresh_observation
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_ test_ac1_creation_and_fresh_observation[created_missing-None-None-unconfirmed] _
+tests/test_canary_interruption.py:346: in test_ac1_creation_and_fresh_observation
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_ test_ac1_creation_and_fresh_observation[observed_missing-None-None-unconfirmed] _
+tests/test_canary_interruption.py:346: in test_ac1_creation_and_fresh_observation
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_ test_ac1_creation_and_fresh_observation[created_generation_missing-None-None-unconfirmed] _
+tests/test_canary_interruption.py:346: in test_ac1_creation_and_fresh_observation
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_ test_ac1_creation_and_fresh_observation[observed_generation_missing-None-None-unconfirmed] _
+tests/test_canary_interruption.py:346: in test_ac1_creation_and_fresh_observation
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_ test_ac1_creation_and_fresh_observation[unknown_state-None-None-unconfirmed] _
+tests/test_canary_interruption.py:346: in test_ac1_creation_and_fresh_observation
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_____ test_ac1_creation_and_fresh_observation[own_empty-True-None-stopped] _____
+tests/test_canary_interruption.py:346: in test_ac1_creation_and_fresh_observation
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_ test_ac1_creation_and_fresh_observation[foreign_empty-False-None-unconfirmed] _
+tests/test_canary_interruption.py:346: in test_ac1_creation_and_fresh_observation
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_ test_ac1_creation_and_fresh_observation[changed_after_term-False-None-unconfirmed] _
+tests/test_canary_interruption.py:346: in test_ac1_creation_and_fresh_observation
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+__ test_ac2_expense_uses_only_own_confirmed_snapshot[final-3.75-False-final] ___
+tests/test_canary_interruption.py:409: in test_ac2_expense_uses_only_own_confirmed_snapshot
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_ test_ac2_expense_uses_only_own_confirmed_snapshot[finished-3.75-True-final] __
+tests/test_canary_interruption.py:409: in test_ac2_expense_uses_only_own_confirmed_snapshot
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_ test_ac2_expense_uses_only_own_confirmed_snapshot[previous-3.75-False-previous] _
+tests/test_canary_interruption.py:409: in test_ac2_expense_uses_only_own_confirmed_snapshot
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+___ test_ac2_expense_uses_only_own_confirmed_snapshot[zero-0.0-False-final] ____
+tests/test_canary_interruption.py:409: in test_ac2_expense_uses_only_own_confirmed_snapshot
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_ test_ac2_expense_uses_only_own_confirmed_snapshot[unknown-None-False-unknown] _
+tests/test_canary_interruption.py:409: in test_ac2_expense_uses_only_own_confirmed_snapshot
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_ test_ac2_expense_uses_only_own_confirmed_snapshot[run_id-None-False-unknown] _
+tests/test_canary_interruption.py:409: in test_ac2_expense_uses_only_own_confirmed_snapshot
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_ test_ac2_expense_uses_only_own_confirmed_snapshot[clone-None-False-unknown] __
+tests/test_canary_interruption.py:409: in test_ac2_expense_uses_only_own_confirmed_snapshot
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_ test_ac2_expense_uses_only_own_confirmed_snapshot[origin-None-False-unknown] _
+tests/test_canary_interruption.py:409: in test_ac2_expense_uses_only_own_confirmed_snapshot
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_ test_ac2_expense_uses_only_own_confirmed_snapshot[task_id-None-False-unknown] _
+tests/test_canary_interruption.py:409: in test_ac2_expense_uses_only_own_confirmed_snapshot
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_ test_ac2_expense_uses_only_own_confirmed_snapshot[attempt_id-None-False-unknown] _
+tests/test_canary_interruption.py:409: in test_ac2_expense_uses_only_own_confirmed_snapshot
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_ test_ac2_expense_uses_only_own_confirmed_snapshot[bad_final-1.25-False-previous] _
+tests/test_canary_interruption.py:409: in test_ac2_expense_uses_only_own_confirmed_snapshot
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_ test_ac2_expense_uses_only_own_confirmed_snapshot[missing-None-False-unknown] _
+tests/test_canary_interruption.py:409: in test_ac2_expense_uses_only_own_confirmed_snapshot
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+____ test_ac3_final_result_identity_is_the_started_job[absent-True-insert] _____
+tests/test_canary_interruption.py:450: in test_ac3_final_result_identity_is_the_started_job
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_____ test_ac3_final_result_identity_is_the_started_job[absent-False-skip] _____
+tests/test_canary_interruption.py:450: in test_ac3_final_result_identity_is_the_started_job
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+______ test_ac3_final_result_identity_is_the_started_job[same-True-keep] _______
+tests/test_canary_interruption.py:450: in test_ac3_final_result_identity_is_the_started_job
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+______ test_ac3_final_result_identity_is_the_started_job[same-False-keep] ______
+tests/test_canary_interruption.py:450: in test_ac3_final_result_identity_is_the_started_job
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_____ test_ac3_final_result_identity_is_the_started_job[normal-True-keep] ______
+tests/test_canary_interruption.py:450: in test_ac3_final_result_identity_is_the_started_job
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+___ test_ac3_final_result_identity_is_the_started_job[unknown_ids-True-keep] ___
+tests/test_canary_interruption.py:450: in test_ac3_final_result_identity_is_the_started_job
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_ test_ac3_final_result_identity_is_the_started_job[another_attempt-True-keep] _
+tests/test_canary_interruption.py:450: in test_ac3_final_result_identity_is_the_started_job
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+____ test_ac3_final_result_identity_is_the_started_job[run_id-True-insert] _____
+tests/test_canary_interruption.py:450: in test_ac3_final_result_identity_is_the_started_job
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_____ test_ac3_final_result_identity_is_the_started_job[clone-True-insert] _____
+tests/test_canary_interruption.py:450: in test_ac3_final_result_identity_is_the_started_job
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+____ test_ac3_final_result_identity_is_the_started_job[origin-True-insert] _____
+tests/test_canary_interruption.py:450: in test_ac3_final_result_identity_is_the_started_job
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+___ test_ac4_history_roundtrip_preserves_explicit_record[3.75-False-task-A] ____
+tests/test_canary_interruption.py:484: in test_ac4_history_roundtrip_preserves_explicit_record
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+____ test_ac4_history_roundtrip_preserves_explicit_record[None-False-None] _____
+tests/test_canary_interruption.py:484: in test_ac4_history_roundtrip_preserves_explicit_record
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+____ test_ac4_history_roundtrip_preserves_explicit_record[0.0-False-task-A] ____
+tests/test_canary_interruption.py:484: in test_ac4_history_roundtrip_preserves_explicit_record
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+____ test_ac4_history_roundtrip_preserves_explicit_record[0.0-True-task-A] _____
+tests/test_canary_interruption.py:484: in test_ac4_history_roundtrip_preserves_explicit_record
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+____ test_ac4_history_roundtrip_preserves_explicit_record[2.0-True-task-A] _____
+tests/test_canary_interruption.py:484: in test_ac4_history_roundtrip_preserves_explicit_record
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_ test_ac4_history_aggregates_known_parts_in_every_order[partial_and_full-5.75-False] _
+tests/test_canary_interruption.py:518: in test_ac4_history_aggregates_known_parts_in_every_order
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_ test_ac4_history_aggregates_known_parts_in_every_order[zero_and_full-2.0-False] _
+tests/test_canary_interruption.py:518: in test_ac4_history_aggregates_known_parts_in_every_order
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_ test_ac4_history_aggregates_known_parts_in_every_order[three_zeros-0.0-False] _
+tests/test_canary_interruption.py:518: in test_ac4_history_aggregates_known_parts_in_every_order
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_ test_ac4_history_aggregates_known_parts_in_every_order[old_unknown-None-False] _
+tests/test_canary_interruption.py:518: in test_ac4_history_aggregates_known_parts_in_every_order
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_ test_ac4_history_aggregates_known_parts_in_every_order[old_full_zero-0.0-True] _
+tests/test_canary_interruption.py:518: in test_ac4_history_aggregates_known_parts_in_every_order
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_ test_ac9_exit_retains_first_cause[external_interrupt-15-False-143-True-True] _
+tests/test_canary_interruption.py:563: in test_ac9_exit_retains_first_cause
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_ test_ac9_exit_retains_first_cause[external_interrupt-1-False-129-True-True] __
+tests/test_canary_interruption.py:563: in test_ac9_exit_retains_first_cause
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_ test_ac9_exit_retains_first_cause[external_interrupt-2-False-130-True-True] __
+tests/test_canary_interruption.py:563: in test_ac9_exit_retains_first_cause
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+__ test_ac9_exit_retains_first_cause[external_interrupt-2-True-130-True-True] __
+tests/test_canary_interruption.py:563: in test_ac9_exit_retains_first_cause
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+______ test_ac9_exit_retains_first_cause[timeout-None-False-1-True-True] _______
+tests/test_canary_interruption.py:563: in test_ac9_exit_retains_first_cause
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+______ test_ac9_exit_retains_first_cause[normal-None-True-0-False-False] _______
+tests/test_canary_interruption.py:563: in test_ac9_exit_retains_first_cause
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+______ test_ac8_runs_reads_partial_history_without_missing_id_path[stamp] ______
+tests/test_canary_interruption.py:581: in test_ac8_runs_reads_partial_history_without_missing_id_path
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+______ test_ac8_runs_reads_partial_history_without_missing_id_path[since] ______
+tests/test_canary_interruption.py:581: in test_ac8_runs_reads_partial_history_without_missing_id_path
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_ test_ac5_sequential_command_stops_roles_before_record_and_removal[15-False] __
+tests/test_canary_interruption.py:1218: in test_ac5_sequential_command_stops_roles_before_record_and_removal
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "нового протокола ещё нет"
+E   AssertionError: нового протокола ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+--------------------------- Captured stdout teardown ---------------------------
+CANARY_TRACE {"parallel": null, "events": [], "errors": [], "decisions": [], "removals": []}
+WITNESS_EOF
+__ test_ac5_sequential_command_stops_roles_before_record_and_removal[1-True] ___
+tests/test_canary_interruption.py:1218: in test_ac5_sequential_command_stops_roles_before_record_and_removal
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "нового протокола ещё нет"
+E   AssertionError: нового протокола ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+--------------------------- Captured stdout teardown ---------------------------
+CANARY_TRACE {"parallel": null, "events": [], "errors": [], "decisions": [], "removals": []}
+WITNESS_EOF
+____ test_ac6_parallel_command_and_atomic_recovery_keep_one_result[sigint] _____
+tests/test_canary_interruption.py:1265: in test_ac6_parallel_command_and_atomic_recovery_keep_one_result
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "нового протокола ещё нет"
+E   AssertionError: нового протокола ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+--------------------------- Captured stdout teardown ---------------------------
+CANARY_TRACE {"parallel": null, "events": [], "errors": [], "decisions": [], "removals": []}
+WITNESS_EOF
+____ test_ac6_parallel_command_and_atomic_recovery_keep_one_result[timeout] ____
+tests/test_canary_interruption.py:1265: in test_ac6_parallel_command_and_atomic_recovery_keep_one_result
+    assert importlib.util.find_spec("orchestrator.canary_interruption") is not None, "нового протокола ещё нет"
+E   AssertionError: нового протокола ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x107391620>('orchestrator.canary_interruption')
+E    +    where <function find_spec at 0x107391620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+--------------------------- Captured stdout teardown ---------------------------
+CANARY_TRACE {"parallel": null, "events": [], "errors": [], "decisions": [], "removals": []}
+WITNESS_EOF
+=========================== short test summary info ============================
+FAILED tests/test_canary_interruption.py::test_ac1_group_phases[own-False-False-11-SIGTERM-live]
+FAILED tests/test_canary_interruption.py::test_ac1_group_phases[own-True-False-11-None-live]
+FAILED tests/test_canary_interruption.py::test_ac1_group_phases[own-True-False-13-SIGKILL-live]
+FAILED tests/test_canary_interruption.py::test_ac1_group_phases[own-True-True-15-None-live]
+FAILED tests/test_canary_interruption.py::test_ac1_group_phases[empty-True-False-13-None-stopped]
+FAILED tests/test_canary_interruption.py::test_ac1_group_phases[empty-False-False-11-None-stopped]
+FAILED tests/test_canary_interruption.py::test_ac1_group_phases[never_started-False-False-11-None-never_started]
+FAILED tests/test_canary_interruption.py::test_ac1_group_phases[foreign_source-False-False-11-None-unconfirmed]
+FAILED tests/test_canary_interruption.py::test_ac1_group_phases[foreign_identity-False-False-11-None-unconfirmed]
+FAILED tests/test_canary_interruption.py::test_ac1_group_phases[foreign_group-False-False-11-None-unconfirmed]
+FAILED tests/test_canary_interruption.py::test_ac1_group_phases[no_proof-False-False-11-None-unconfirmed]
+FAILED tests/test_canary_interruption.py::test_ac1_group_phases[unknown_state-False-False-11-None-unconfirmed]
+FAILED tests/test_canary_interruption.py::test_ac1_group_phases[pult-False-False-11-None-unconfirmed]
+FAILED tests/test_canary_interruption.py::test_ac1_group_phases[foreign_group-True-False-13-None-unconfirmed]
+FAILED tests/test_canary_interruption.py::test_ac1_group_phases[no_proof-True-False-13-None-unconfirmed]
+FAILED tests/test_canary_interruption.py::test_ac1_group_phases[foreign_identity-True-False-13-None-unconfirmed]
+FAILED tests/test_canary_interruption.py::test_ac1_group_phases[missing-False-False-11-None-unconfirmed]
+FAILED tests/test_canary_interruption.py::test_ac1_creation_and_fresh_observation[same-True-SIGTERM-live]
+FAILED tests/test_canary_interruption.py::test_ac1_creation_and_fresh_observation[other_group-False-None-unconfirmed]
+FAILED tests/test_canary_interruption.py::test_ac1_creation_and_fresh_observation[reused_number-False-None-unconfirmed]
+FAILED tests/test_canary_interruption.py::test_ac1_creation_and_fresh_observation[created_source-False-None-unconfirmed]
+FAILED tests/test_canary_interruption.py::test_ac1_creation_and_fresh_observation[created_identity-False-None-unconfirmed]
+FAILED tests/test_canary_interruption.py::test_ac1_creation_and_fresh_observation[pult-False-None-unconfirmed]
+FAILED tests/test_canary_interruption.py::test_ac1_creation_and_fresh_observation[created_missing-None-None-unconfirmed]
+FAILED tests/test_canary_interruption.py::test_ac1_creation_and_fresh_observation[observed_missing-None-None-unconfirmed]
+FAILED tests/test_canary_interruption.py::test_ac1_creation_and_fresh_observation[created_generation_missing-None-None-unconfirmed]
+FAILED tests/test_canary_interruption.py::test_ac1_creation_and_fresh_observation[observed_generation_missing-None-None-unconfirmed]
+FAILED tests/test_canary_interruption.py::test_ac1_creation_and_fresh_observation[unknown_state-None-None-unconfirmed]
+FAILED tests/test_canary_interruption.py::test_ac1_creation_and_fresh_observation[own_empty-True-None-stopped]
+FAILED tests/test_canary_interruption.py::test_ac1_creation_and_fresh_observation[foreign_empty-False-None-unconfirmed]
+FAILED tests/test_canary_interruption.py::test_ac1_creation_and_fresh_observation[changed_after_term-False-None-unconfirmed]
+FAILED tests/test_canary_interruption.py::test_ac2_expense_uses_only_own_confirmed_snapshot[final-3.75-False-final]
+FAILED tests/test_canary_interruption.py::test_ac2_expense_uses_only_own_confirmed_snapshot[finished-3.75-True-final]
+FAILED tests/test_canary_interruption.py::test_ac2_expense_uses_only_own_confirmed_snapshot[previous-3.75-False-previous]
+FAILED tests/test_canary_interruption.py::test_ac2_expense_uses_only_own_confirmed_snapshot[zero-0.0-False-final]
+FAILED tests/test_canary_interruption.py::test_ac2_expense_uses_only_own_confirmed_snapshot[unknown-None-False-unknown]
+FAILED tests/test_canary_interruption.py::test_ac2_expense_uses_only_own_confirmed_snapshot[run_id-None-False-unknown]
+FAILED tests/test_canary_interruption.py::test_ac2_expense_uses_only_own_confirmed_snapshot[clone-None-False-unknown]
+FAILED tests/test_canary_interruption.py::test_ac2_expense_uses_only_own_confirmed_snapshot[origin-None-False-unknown]
+FAILED tests/test_canary_interruption.py::test_ac2_expense_uses_only_own_confirmed_snapshot[task_id-None-False-unknown]
+FAILED tests/test_canary_interruption.py::test_ac2_expense_uses_only_own_confirmed_snapshot[attempt_id-None-False-unknown]
+FAILED tests/test_canary_interruption.py::test_ac2_expense_uses_only_own_confirmed_snapshot[bad_final-1.25-False-previous]
+FAILED tests/test_canary_interruption.py::test_ac2_expense_uses_only_own_confirmed_snapshot[missing-None-False-unknown]
+FAILED tests/test_canary_interruption.py::test_ac3_final_result_identity_is_the_started_job[absent-True-insert]
+FAILED tests/test_canary_interruption.py::test_ac3_final_result_identity_is_the_started_job[absent-False-skip]
+FAILED tests/test_canary_interruption.py::test_ac3_final_result_identity_is_the_started_job[same-True-keep]
+FAILED tests/test_canary_interruption.py::test_ac3_final_result_identity_is_the_started_job[same-False-keep]
+FAILED tests/test_canary_interruption.py::test_ac3_final_result_identity_is_the_started_job[normal-True-keep]
+FAILED tests/test_canary_interruption.py::test_ac3_final_result_identity_is_the_started_job[unknown_ids-True-keep]
+FAILED tests/test_canary_interruption.py::test_ac3_final_result_identity_is_the_started_job[another_attempt-True-keep]
+FAILED tests/test_canary_interruption.py::test_ac3_final_result_identity_is_the_started_job[run_id-True-insert]
+FAILED tests/test_canary_interruption.py::test_ac3_final_result_identity_is_the_started_job[clone-True-insert]
+FAILED tests/test_canary_interruption.py::test_ac3_final_result_identity_is_the_started_job[origin-True-insert]
+FAILED tests/test_canary_interruption.py::test_ac4_history_roundtrip_preserves_explicit_record[3.75-False-task-A]
+FAILED tests/test_canary_interruption.py::test_ac4_history_roundtrip_preserves_explicit_record[None-False-None]
+FAILED tests/test_canary_interruption.py::test_ac4_history_roundtrip_preserves_explicit_record[0.0-False-task-A]
+FAILED tests/test_canary_interruption.py::test_ac4_history_roundtrip_preserves_explicit_record[0.0-True-task-A]
+FAILED tests/test_canary_interruption.py::test_ac4_history_roundtrip_preserves_explicit_record[2.0-True-task-A]
+FAILED tests/test_canary_interruption.py::test_ac4_history_aggregates_known_parts_in_every_order[partial_and_full-5.75-False]
+FAILED tests/test_canary_interruption.py::test_ac4_history_aggregates_known_parts_in_every_order[zero_and_full-2.0-False]
+FAILED tests/test_canary_interruption.py::test_ac4_history_aggregates_known_parts_in_every_order[three_zeros-0.0-False]
+FAILED tests/test_canary_interruption.py::test_ac4_history_aggregates_known_parts_in_every_order[old_unknown-None-False]
+FAILED tests/test_canary_interruption.py::test_ac4_history_aggregates_known_parts_in_every_order[old_full_zero-0.0-True]
+FAILED tests/test_canary_interruption.py::test_ac9_exit_retains_first_cause[external_interrupt-15-False-143-True-True]
+FAILED tests/test_canary_interruption.py::test_ac9_exit_retains_first_cause[external_interrupt-1-False-129-True-True]
+FAILED tests/test_canary_interruption.py::test_ac9_exit_retains_first_cause[external_interrupt-2-False-130-True-True]
+FAILED tests/test_canary_interruption.py::test_ac9_exit_retains_first_cause[external_interrupt-2-True-130-True-True]
+FAILED tests/test_canary_interruption.py::test_ac9_exit_retains_first_cause[timeout-None-False-1-True-True]
+FAILED tests/test_canary_interruption.py::test_ac9_exit_retains_first_cause[normal-None-True-0-False-False]
+FAILED tests/test_canary_interruption.py::test_ac8_runs_reads_partial_history_without_missing_id_path[stamp]
+FAILED tests/test_canary_interruption.py::test_ac8_runs_reads_partial_history_without_missing_id_path[since]
+FAILED tests/test_canary_interruption.py::test_ac5_sequential_command_stops_roles_before_record_and_removal[15-False]
+FAILED tests/test_canary_interruption.py::test_ac5_sequential_command_stops_roles_before_record_and_removal[1-True]
+FAILED tests/test_canary_interruption.py::test_ac6_parallel_command_and_atomic_recovery_keep_one_result[sigint]
+FAILED tests/test_canary_interruption.py::test_ac6_parallel_command_and_atomic_recovery_keep_one_result[timeout]
+75 failed in 5.02s
