@@ -2079,6 +2079,41 @@ class _Measurement:
         self.out_snapshot = self.snapshot_out()
         self.state.mkdir(exist_ok=True)
 
+    def accept_arrived_map(self):
+        current = self.snapshot_out()
+        if self.out_snapshot is not None:
+            if current[:2] != self.out_snapshot[:2]:
+                raise ValueError("--out заменён во время ожидания")
+            for name, digest in self.out_snapshot[2].items():
+                if name != "parameters.json" and current[2].get(name) != digest:
+                    raise ValueError(f"--out: изменён {name}")
+        saved_path = self.out / "parameters.json"
+        checksums = {}
+        if saved_path.exists():
+            saved = _measure_json(saved_path)
+            for key, value in self.parameters.items():
+                if saved.get(key) != value:
+                    label = "--per-function" if key == "per_function" else key
+                    raise ValueError(f"расхождение параметра {label}")
+            for key, name in (("map_sha256", "map"), ("plan_sha256", "plan")):
+                path = self.out / (name + ".json")
+                if key not in saved:
+                    if path.exists():
+                        raise ValueError(f"{name}.json без сохранённой суммы")
+                    continue
+                if not path.exists():
+                    path = self.out / (name + ".pending.json")
+                if not path.exists() or _measure_digest(path) != saved[key]:
+                    raise ValueError(f"расхождение суммы {name}.json")
+                checksums[key] = saved[key]
+        elif (set(current[2]) != {"map.json"}
+              or (self.out_snapshot is not None and "parameters.json" in self.out_snapshot[2])
+              or (self.state.exists() and any(self.state.iterdir()))):
+            raise ValueError("--out без параметров предыдущего замера")
+        # Снимок становится нашим только после проверки всех появившихся входов.
+        self.parameters.update(checksums)
+        self.out_snapshot = current
+
     def collect_map(self):
         window = next(self.windows)
         path = self.out / "map.json"
@@ -2086,7 +2121,7 @@ class _Measurement:
             try:
                 mapping = _measure_json(path)
                 _measure_validate_map(mapping, self.revision)
-                self.out_snapshot = self.snapshot_out()
+                self.accept_arrived_map()
                 self.arrived_map = True
                 return mapping
             finally:
@@ -2527,6 +2562,17 @@ def cmd_measure(argv):
                 measurement.save_parameters()
                 print(map_path)
                 return 0
+            if plan is None and "plan_sha256" in parameters:
+                plan_path = out / "plan.json"
+                if not plan_path.exists():
+                    plan_path = pending_plan
+                plan = _measure_json(plan_path)
+                for key in ("mutations", "others"):
+                    plan[key] = {int(k): v for k, v in plan[key].items()}
+                for test in plan["tests"].values():
+                    test["functions"] = [tuple(pair) for pair in test["functions"]]
+                if plan_path == pending_plan:
+                    measurement.publish(pending_plan, out / "plan.json")
             plan, result = measurement.full(plan)
             run_queue([], [], revision, measurement.state, (), resume=dict(
                 groups={}, basis=measurement.bases, continued=measurement.resumed_jobs,
