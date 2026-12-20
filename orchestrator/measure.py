@@ -1921,6 +1921,15 @@ class _Measurement:
                                  + " — нет подтверждённой цепочки статусов предков")
         return attempts
 
+    def reconcile_attempts(self, previous, current):
+        """Сохранённый результат — основание уже подготовленной работы."""
+        for job, _, _, saved in previous:
+            if saved is not None and self.checked_saved(job) != saved:
+                raise ValueError(
+                    "изменён результат подготовленного задания: " + job.key
+                    + " — цепочка после ожидания окна не совпадает со срезом очереди")
+        return current
+
     def restore_finished(self, batch, attempts):
         # settle вправе остановить неисполненную часть, но это не отменяет
         # исход уже закончившегося параллельного задания на диске.
@@ -1945,21 +1954,34 @@ class _Measurement:
         return batch
 
     def map_jobs(self, jobs):
+        observed = getattr(self, "map_attempts", [])
+        self.reconcile_attempts(observed, [])
         results = {}
         pending = []
+        observed = list(observed)
         for job in jobs:
             saved = self.checked_saved(job)
+            observed.append((job, job.key, False, saved))
             if saved is None:
                 pending.append(job)
             else:
                 results[job.key] = saved
+        self.map_attempts = observed
         while pending:
             window = next(self.windows)
             began = window.clock()
             self.window_count += 1
             try:
-                for job in jobs:
-                    self.checked_saved(job)
+                current = [(job, origin, retry, self.checked_saved(job))
+                           for job, origin, retry, _ in observed]
+                observed = self.reconcile_attempts(observed, current)
+                self.map_attempts = observed
+                for job, _, _, saved in observed:
+                    if saved is not None and job in jobs:
+                        results[job.key] = saved
+                pending = [job for job in pending if job.key not in results]
+                if not pending:
+                    break
                 self.save_parameters()
                 copies = self.copies_for_jobs()
                 # Неизвестные id сохраняются после каждого завершения;
@@ -1972,6 +1994,10 @@ class _Measurement:
                     self.check_out()
                     _save(self.state, self.revision, job, result)
                     results[job.key] = result
+                    observed = [(item, origin, retry,
+                                 self.checked_saved(item) if item.key == job.key else saved)
+                                for item, origin, retry, saved in observed]
+                    self.map_attempts = observed
                     started = True
                     print(f"карта: сделано {len(results)}, осталось {len(pending)}, окно {self.window_count}")
                 if not started:
@@ -2045,23 +2071,18 @@ class _Measurement:
         if not jobs:
             return rows
         prepared_attempts = self.saved_attempts(jobs)
+        attempts = list(prepared_attempts)
 
         def windows():
             before_wait = prepared_attempts
             while True:
                 window = next(self.windows)
                 try:
-                    self.saved_attempts(jobs)
-                    # settle уже построил retry/rest и судьбы по этим
-                    # результатам. Новая достоверная цепочка не делает
-                    # ранее подготовленную очередь совместимой с ней.
-                    for job, _, _, saved in before_wait:
-                        current = self.checked_saved(job)
-                        if saved is not None and current != saved:
-                            raise ValueError(
-                                "изменён результат подготовленного задания: "
-                                + job.key + " — цепочка после ожидания окна "
-                                "не совпадает со срезом очереди")
+                    current = self.saved_attempts(jobs)
+                    self.reconcile_attempts(before_wait, current)
+                    # Новые готовые исходы нужны и восстановлению STOPPED:
+                    # settle может снять часть раньше чтения её статуса.
+                    attempts[:] = current
                     self.save_parameters()
                 except BaseException:
                     window.close()
