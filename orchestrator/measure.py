@@ -1868,11 +1868,75 @@ class _Measurement:
         return dict(revision=self.revision, seed=self.args.seeds[0], tests=tests,
                     outside_files=outside, outside_tests=outside_tests, general_order_files=general)
 
+    def checked_saved(self, job):
+        saved = _saved(self.state, self.revision, job)
+        if saved is None and (self.state / (job.key + ".status.json")).exists():
+            raise ValueError("несовпавшее сохранённое задание: " + job.key)
+        return saved
+
+    def saved_attempts(self, jobs):
+        """Определения производных частей повторяют договор run_queue.
+
+        Читаем и снятые попытки ради проверки владения; окончательными
+        исходами они от этого не становятся.
+        """
+        taken = {job.key for job in jobs}
+        pending = [(job, job.key, False) for job in jobs]
+        attempts = []
+        top = max_job_limit(suite_hold.limit_bound())
+        while pending:
+            job, origin, retry = pending.pop(0)
+            saved = self.checked_saved(job)
+            attempts.append((job, origin, retry, saved))
+            if saved is None or saved["status"] != JOB_CUT or retry:
+                continue
+            cut = job_status(job.ids, saved["records"], True)
+            if cut["running"] is None and not any(
+                    r.get("kind") == "start" for r in saved["records"]):
+                continue
+            follow = []
+            if cut["running"] is not None:
+                follow.append((dataclasses.replace(
+                    job, key=_derived_key(job.key, "retry", taken),
+                    ids=(cut["running"],),
+                    limit=min(stack.PER_TEST_TIMEOUT_SEC + JOB_LIMIT_PAD_SEC, top)),
+                    origin, True))
+            if cut["unstarted"]:
+                rest = dataclasses.replace(job, ids=tuple(cut["unstarted"]))
+                follow.append((dataclasses.replace(
+                    rest, key=_derived_key(job.key, "rest", taken),
+                    limit=job_limit(rest.cost)), origin, False))
+            pending[0:0] = follow
+        return attempts
+
+    def restore_finished(self, batch, attempts):
+        # settle вправе остановить неисполненную часть, но это не отменяет
+        # исход уже закончившегося параллельного задания на диске.
+        stopped = {key for key, result in batch["results"].items()
+                   if result["status"] == JOB_STOPPED}
+        for key in stopped:
+            batch["results"][key]["records"] = []
+        for job, origin, retry, saved in attempts:
+            if saved is None or origin not in stopped:
+                continue
+            result = batch["results"][origin]
+            result["records"].extend(saved["records"])
+            finished = {tid: value for tid, value in saved["tests"].items()
+                        if value != NOT_RUN}
+            if retry and saved["status"] == JOB_CUT:
+                finished = dict.fromkeys(job.ids, TIMEOUT)
+            result["tests"].update(finished)
+        for key in stopped:
+            result = batch["results"][key]
+            if all(value != NOT_RUN for value in result["tests"].values()):
+                result["status"] = JOB_DONE
+        return batch
+
     def map_jobs(self, jobs):
         results = {}
         pending = []
         for job in jobs:
-            saved = _saved(self.state, self.revision, job)
+            saved = self.checked_saved(job)
             if saved is None:
                 pending.append(job)
             else:
@@ -1882,6 +1946,8 @@ class _Measurement:
             began = window.clock()
             self.window_count += 1
             try:
+                for job in jobs:
+                    self.checked_saved(job)
                 self.save_parameters()
                 copies = self.copies_for_jobs()
                 # Неизвестные id сохраняются после каждого завершения;
@@ -1908,11 +1974,7 @@ class _Measurement:
                                     overlay, record_map)])[0]
 
     def execute_batch(self, requests):
-        def checked_saved(part):
-            saved = _saved(self.state, self.revision, part)
-            if saved is None and (self.state / (part.key + ".status.json")).exists():
-                raise ValueError("несовпавшее сохранённое задание: " + part.key)
-            return saved
+        checked_saved = self.checked_saved
 
         jobs, owners, histories, templates = [], {}, {}, {}
         eligible = {}
@@ -1973,6 +2035,7 @@ class _Measurement:
         def windows():
             for window in self.windows:
                 try:
+                    self.saved_attempts(jobs)
                     self.save_parameters()
                 except BaseException:
                     window.close()
@@ -2001,8 +2064,7 @@ class _Measurement:
         def save_histories():
             # Проверяем весь пакет до первой записи: чужой статус нельзя
             # принять за отсутствие результата и затереть новой описью.
-            for part in jobs:
-                checked_saved(part)
+            self.saved_attempts(jobs)
             for manifest, history in histories.values():
                 entries = []
                 for part in history:
@@ -2013,7 +2075,9 @@ class _Measurement:
                 self.write_json(manifest, entries)
 
         save_histories()
-        batch = run_queue(jobs, Copies(), self.revision, self.state, active_windows)
+        attempts = self.saved_attempts(jobs)
+        batch = self.restore_finished(run_queue(
+            jobs, Copies(), self.revision, self.state, active_windows), attempts)
         self.window_count += batch["windows"]
         self.lock_seconds += batch["lock_seconds"]
         additions = []
@@ -2041,7 +2105,9 @@ class _Measurement:
             save_histories()
             # Вся история поступает в единственную очередь: она сама
             # восстанавливает завершённость, сброс счётчика и остановку.
-            batch = run_queue(jobs, Copies(), self.revision, self.state, windows())
+            attempts = self.saved_attempts(jobs)
+            batch = self.restore_finished(run_queue(
+                jobs, Copies(), self.revision, self.state, windows()), attempts)
             self.window_count += batch["windows"]
             self.lock_seconds += batch["lock_seconds"]
         outcomes = [{} for _ in requests]
