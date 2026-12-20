@@ -296,6 +296,107 @@ class StreamToLogTest(TmpRootTest):
 
 
 class OutputPumpTest(TmpRootTest):
+    def test_ac1_write_failure_drains_events_and_keeps_first_error(self):
+        """Отказ открытого файла не лишает насос хвоста событий.
+
+        Группа: долгоживущий
+        Связка: открытый файл — OutputPump — EOF, события, консоль.
+        Два входа различают отказ первой записи с итогом и второй с usage.
+        Ловит мутацию: выход на ошибке теряет EOF, консоль и поздний итог;
+        повтор обработки удваивает доставку и токены, повтор записи меняет
+        список обращений, а ошибка close подменяет первую ошибку в error.
+        """
+        from orchestrator.providers.base import RunResult, StreamEvent
+
+        class ObservedStream(FakeStream):
+            def __init__(self, lines):
+                super().__init__(lines)
+                self.eof = False
+
+            def __next__(self):
+                try:
+                    return super().__next__()
+                except StopIteration:
+                    self.eof = True
+                    raise
+
+        class OpenedLog:
+            def __init__(self, fail_at, close_error):
+                self.fail_at = fail_at
+                self.close_error = close_error
+                self.calls = []
+                self.written = []
+                self.closed = 0
+                self.error = OSError("write-first")
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                self.close()
+
+            def write(self, text):
+                self.calls.append(text)
+                if len(self.calls) == self.fail_at:
+                    raise self.error
+                self.written.append(text)
+                return len(text)
+
+            def close(self):
+                self.closed += 1
+                if self.close_error:
+                    raise OSError("close-second")
+
+        # Первая и промежуточная запись; ненулевой usage второй строки
+        # делает повтор обработки отказавшей строки наблюдаемым.
+        for fail_at, with_result, close_error in [(1, True, False), (2, False, True)]:
+            with self.subTest(fail_at=fail_at, with_result=with_result):
+                events = [
+                    StreamEvent("один\n", None, (), (), {"input": 2}, None),
+                    StreamEvent("два\n", None, (), (), {"input": 3, "output": 5}, None),
+                    StreamEvent("три\n", None, (), (), None, None),
+                    StreamEvent("четыре\n", None, (), (), {"output": 13}, None),
+                    StreamEvent("", None, (), (), {"input": 7}, None),
+                    StreamEvent("", None, (), (), {"input": 11, "cache_read": 17}, None),
+                ]
+                if with_result:
+                    events.append(StreamEvent(
+                        "", None, (), (), None,
+                        RunResult({"input": 23, "output": 19}, 0.37, False, "готово")))
+                raw = ["first\n", "second\n", "third\n", "fourth\n", "usage-a\n", "usage-b\n"]
+                if with_result:
+                    raw.append("result\n")
+                provider = mock.Mock()
+                provider.parse_output_line.side_effect = dict(zip(raw, events)).__getitem__
+                stream = ObservedStream(raw)
+                log = OpenedLog(fail_at, close_error)
+                pump = agent_log.OutputPump(stream, self.root / "write-failure.log", provider)
+                console = io.StringIO()
+                with mock.patch.object(agent_log, "open", return_value=log, create=True), \
+                        mock.patch.object(pump, "catch_event", wraps=pump.catch_event) as sink, \
+                        redirect_stdout(console):
+                    pump.start()
+                    pump.join(5)
+
+                self.assertFalse(pump.is_alive())
+                self.assertTrue(stream.eof, "после отказа записи требуется EOF")
+                self.assertEqual(provider.parse_output_line.call_args_list,
+                                 [mock.call(line) for line in raw])
+                self.assertEqual(sink.call_args_list, [mock.call(item) for item in events])
+                self.assertEqual(console.getvalue(), "один\nдва\nтри\nчетыре\n")
+                self.assertEqual(log.calls, ["один\n", "два\n"][:fail_at])
+                self.assertEqual(log.written, ["один\n"][:fail_at - 1])
+                self.assertEqual(log.closed, 1)
+                self.assertIs(pump.error, log.error)
+                self.assertTrue(pump.saw_usage_event)
+                self.assertEqual(pump.partial_tokens,
+                                 {"input": 23, "output": 18, "cache_read": 17})
+                if with_result:
+                    self.assertEqual(pump.cost, {"usd": 0.37, "tokens": 42,
+                                                "tokens_by_type": {"input": 23, "output": 19}})
+                else:
+                    self.assertIsNone(pump.cost)
+
     def test_pump_is_daemon(self):
         """Не-демон не дал бы интерпретатору выйти, если EOF не пришёл."""
         pump = agent_log.OutputPump(iter([]), agent_log.new_agent_log("T005", "developer"))
@@ -435,6 +536,133 @@ class RealSubprocessPumpTest(TmpRootTest):
 
 
 class CmdRunLoggingTest(TmpRootTest):
+    def test_ac2_write_failure_accounts_late_result_or_usage_once(self):
+        """Успешная попытка сохраняет поздние деньги при неполном логе.
+
+        Группа: долгоживущий
+        Связка: cmd_run в in_dev — OutputPump — журнал и изолированная БД.
+        Каждый вход создаёт PLAN при запуске имитатора; журнал и сумма
+        сравниваются относительно начала этого входа. close_pump и обе
+        ветви учёта работают штатно, файл открывается успешно.
+        Ловит мутацию: остановка чтения теряет итог или поздние usage,
+        меняя единственное списание; повтор доставки завышает сумму;
+        подавление ошибки убирает INCOMPLETE, замена ошибкой close меняет
+        диагностику, незавершённая перекачка оставляет stdout незакрытым.
+        """
+        from tests.sandbox import patch_sleep
+
+        class ObservedStream(FakeStream):
+            def __init__(self, lines):
+                super().__init__(lines)
+                self.eof = False
+                self.close_after_eof = []
+
+            def __next__(self):
+                try:
+                    return super().__next__()
+                except StopIteration:
+                    self.eof = True
+                    raise
+
+            def close(self):
+                self.close_after_eof.append(self.eof)
+                super().close()
+
+        class OpenedLog:
+            def __init__(self, fail_at, close_error):
+                self.fail_at = fail_at
+                self.close_error = close_error
+                self.calls = []
+                self.closed = 0
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                self.close()
+
+            def write(self, text):
+                self.calls.append(text)
+                if len(self.calls) == self.fail_at:
+                    raise OSError("write-first")
+                return len(text)
+
+            def close(self):
+                self.closed += 1
+                if self.close_error:
+                    raise OSError("close-second")
+
+        self.use_role_map()
+        self.use_catalog_fixture()
+        conn = store.db()
+        # Итог 0.37 отличим от тарифа полного usage и далеко от бюджета.
+        for fail_at, with_result, close_error in [(1, True, False), (2, False, True)]:
+            with self.subTest(fail_at=fail_at, with_result=with_result):
+                before_steps = len(store.task_steps(conn, self.TASK))
+                before_spent = store.get_task(conn, self.TASK)["spent_usd"]
+                lines = [
+                    event(type="assistant", message={"role": "assistant",
+                          "content": [{"type": "text", "text": "один"}],
+                          "usage": {"input_tokens": 2000}}),
+                    event(type="assistant", message={"role": "assistant",
+                          "content": [{"type": "text", "text": "два"}],
+                          "usage": {"input_tokens": 3000, "output_tokens": 500}}),
+                    "три\n", "четыре\n",
+                    event(type="assistant", message={"role": "assistant", "content": [],
+                          "usage": {"input_tokens": 7000, "output_tokens": 1100}}),
+                    event(type="assistant", message={"role": "assistant", "content": [],
+                          "usage": {"input_tokens": 11000, "cache_read_input_tokens": 1700}}),
+                ]
+                if with_result:
+                    lines.append(event(type="result", total_cost_usd=0.37, is_error=False,
+                                       usage={"input_tokens": 23000, "output_tokens": 1900}))
+                stream = ObservedStream(lines)
+                proc = FakeProc([], 0)
+                log = OpenedLog(fail_at, close_error)
+                total_usage = {"input": 23000, "output": 1600, "cache_read": 1700}
+                fallback = spend.partial_cost_usd(
+                    "developer", total_usage, store.get_task(conn, self.TASK))
+                self.assertIsNotNone(fallback)
+                self.assertNotEqual(fallback, 0.37)
+                expected = 0.37 if with_result else fallback
+                self.assertLess(before_spent + expected,
+                                store.get_task(conn, self.TASK)["budget_usd"])
+
+                def spawn(*args, **kwargs):
+                    docs = self.root / ".artel" / "projects" / config.DEFAULT_TARGET / "tasks" / self.TASK
+                    docs.mkdir(parents=True, exist_ok=True)
+                    (docs / "PLAN.md").write_text("маркер\n", encoding="utf-8")
+                    return proc
+
+                with mock.patch.object(proc, "stdout", stream), \
+                        mock.patch.object(agent_log, "open", return_value=log, create=True), \
+                        mock.patch.object(runner, "spawn_agent", side_effect=spawn) as started, \
+                        patch_sleep(runner, lambda _: None):
+                    out = self.capture(runner.cmd_run, self.TASK)
+
+                self.assertTrue(stream.eof, "поздние события должны быть дочитаны")
+                self.assertTrue(stream.closed)
+                self.assertEqual(stream.close_after_eof, [True])
+                self.assertEqual(log.closed, 1)
+                self.assertEqual(len(log.calls), fail_at)
+                self.assertEqual(started.call_count, 1)
+                steps = store.task_steps(conn, self.TASK)[before_steps:]
+                incomplete = [r for r in steps if r["action"] == "agent log INCOMPLETE"]
+                self.assertEqual(len(incomplete), 1)
+                self.assertIn("write-first", incomplete[0]["detail"])
+                self.assertNotIn("close-second", incomplete[0]["detail"])
+                self.assertIn("лог не записан: write-first", out)
+                self.assertNotIn("перекачка не завершилась", out)
+                self.assertNotIn("таймаут шага", out)
+                costs = [r for r in steps if r["action"].startswith("agent cost ")]
+                self.assertEqual([r["action"] for r in costs],
+                                 ["agent cost KNOWN" if with_result else "agent cost PARTIAL"])
+                self.assertAlmostEqual(store.get_task(conn, self.TASK)["spent_usd"] - before_spent,
+                                       expected)
+                finished = [r for r in steps if r["action"] == "agent run finished"]
+                self.assertEqual(len(finished), 1)
+                self.assertIn("rc=0", finished[0]["detail"])
+
     def setUp(self):
         super().setUp()
         # ДО `cmd_new` (SPEC T048) — сам заводит ветку/worktree через

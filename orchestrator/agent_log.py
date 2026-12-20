@@ -244,6 +244,7 @@ def tee_lines(stream, log, sink=None, provider=None) -> None:
     line` и три функции внутри `sink`, и разойтись они могли молча.
     """
     provider = providers.or_default(provider)
+    write_error = None
     for raw_line in stream:
         event = provider.parse_output_line(raw_line)
         if sink is not None:
@@ -253,7 +254,15 @@ def tee_lines(stream, log, sink=None, provider=None) -> None:
         sys.stdout.write(event.log_text)
         sys.stdout.flush()
         if log is not None:
-            log.write(event.log_text)
+            try:
+                log.write(event.log_text)
+            except OSError as exc:
+                # Отказ файла не должен запереть агента на полном пайпе
+                # или лишить учёт поздних событий usage и итога.
+                write_error = exc
+                log = None
+    if write_error is not None:
+        raise write_error
 
 
 def stream_to_log(stream, log_path: Path, sink=None, provider=None) -> None:
@@ -270,8 +279,18 @@ def stream_to_log(stream, log_path: Path, sink=None, provider=None) -> None:
         # Стоимость собираем и здесь: деньги потрачены независимо от лога.
         tee_lines(stream, None, sink, provider)
         raise
-    with log:
+    try:
         tee_lines(stream, log, sink, provider)
+    except BaseException:
+        # Закрытие обязано состояться, но его OSError не заменяет
+        # причину сбоя перекачки (включая отложенный отказ записи).
+        try:
+            log.close()
+        except OSError:
+            pass
+        raise
+    else:
+        log.close()
 
 
 # ------------------------------------------ метрика «трение» шага (T095)
