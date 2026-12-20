@@ -2043,9 +2043,17 @@ class _Measurement:
                         if value != NOT_RUN and
                         not (saved["status"] == JOB_CUT and not retry)}
             saved = attempts[0][3]
-            # Одноэлементная оболочка retry уже безопасно отделена от rest.
+            # При пересечении частей rest нельзя продолжать целиком: часть
+            # его id уже может принадлежать готовому или ожидающему потомку.
+            overlaps = any(
+                other.key != root.key
+                and (set(root.ids) - terminal) & set(other.ids)
+                and (value := self.checked_saved(other)) is not None
+                and (value["status"] == JOB_CUT
+                     or any(v != NOT_RUN for v in value["tests"].values()))
+                for other in history)
             if (not saved or saved["status"] != JOB_CUT or len(root.ids) == 1
-                    or not (set(root.ids) - terminal - wanted)):
+                    or not (set(root.ids) - terminal - wanted or overlaps)):
                 projected.append(root)
                 continue
             sources.extend((job, origin, retry, value)
@@ -2169,8 +2177,11 @@ class _Measurement:
             # старого отбора не должны запускать уже исключённые тесты.
             selected = [part for part in history if relevant(part)]
             covered = {t for part in selected for t in part.ids}
+            # Выбранный CUT резервирует и исходы потомков, и работу,
+            # которую run_queue восстановит из него без нового задания.
             occupied = {t for part in selected
-                        for t in mutation_outcomes(part.ids, prepared(part), paths)}
+                        for t in (part.ids if prepared(part)["status"] == JOB_CUT
+                                  else mutation_outcomes(part.ids, prepared(part), paths))}
             wanted = set(ids)
             for part in history:
                 if part in selected or prepared(part) is not None:
