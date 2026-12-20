@@ -1274,3 +1274,149 @@ with TemporaryDirectory() as tmp, ExitStack() as st:
 ```
 
 Итог ANSWER-17: штатный plank-run — **17 passed, 46.31 с**, код 0 (раннер 45.30 с), включая AC-7 и D9. PLAN ready. Полный набор, merge и публикация не выполнялись. Живой AC-8 остаётся Оператору на итоговой версии.
+
+## Возврат ANSWER-18: план
+1. Сверять все прочитанные результаты карты, включая основание общего повтора, после каждого ожидания; подхватывать новые совместимые готовые задания.
+2. Обновлять доказательства завершённых исходов очереди после ожидания для обеих ветвей execute_batch.
+3. Проверить безопасные опыты ANSWER-18 и прежние опыты, модульные тесты, планку, карту и guard. Исполнитель и закреплённые тесты сохраняются.
+
+## Выполнение ANSWER-18
+Исходный HEAD 3dfa7937068d39267904f8aeca65c7706d2bafbe; база по REVIEW 890d1cae087a2910ffb4c17349dd2c9a23915ad8. Изменён командный слой measure.py, карта регенерирована. Блок до EXIT_REFUSAL побайтно сохранён. SPEC, тесты, гейты, лимиты и исполнитель ТБ1а-2 не менялись. Новых постоянных проверок нет: безопасные опыты разрешены ANSWER-18.
+
+Общий reconcile_attempts сверяет ранее использованные результаты. Карта хранит снимок исходных заданий между вызовами map_jobs, поэтому основание map-repeat также проверяется после ожидания. Появившиеся совместимые результаты включаются в карту и исключаются из pending; полностью готовая карта заканчивается без QueueStalled и без копий. Собственные сохранения обновляют снимок. Смена/исчезновение прочитанного результата вызывает отказ с ключом и причиной до записи.
+
+Обе очереди execute_batch обновляют attempts после ожидания, до выдачи окна исполнителю. restore_finished получает подтверждённые новые результаты и сохраняет завершённый failed вместо синтетического timeout. Результаты текущей очереди по-прежнему приоритетны; восстановление применяется только к STOPPED. Сверка прежнего среза ANSWER-17 сохранена.
+
+С3.2: CLI, отказ роли, порядок стадий, печать doc-commit и владельцы AC-8/9 сохранены. Изменён внутренний алгоритм исполнения требований 3, 6, 7; инструкции conventions-core/coding-standards из миссии не требуют смены. Модульные проверки подтверждают прежние входы. Откат — revert checkpoint этого шага. Живой AC-8 выполняет сессия Оператора на итоговой версии.
+
+### Проверки ANSWER-18
+31 модульный тест прошёл (1.36 с), прежняя команда четырёх модульных файлов с timeout=120. Девять прежних Python-блоков PLAN исполнены через python3 -c с timeout=60, все exit 0; адаптация ANSWER-10 прежняя — подготовительная запись через obj.write_json. Полный набор tests/ не запускался.
+
+Новый опыт ниже: exit 0. Подменены git, make_copies, lock_windows, run_job; reset запрещён. Настоящие очередь, split_job, _save/_saved. Публичный map-only: обрыв 143, появление готового map-0 перед yield, итог 0/passed/цена 1 без повторного запуска и изменения файлов. Частичная карта запускает только map-0/map-2; готовые map-1 и map-repeat сохраняются. Смена passed → failed, исчезновение status и смена collect-error → passed перед общим повтором дают отказ с ключом до записи/исполнения.
+
+Четыре варианта очереди (исходная/продолжения × все три результата появились/два уже были) сохраняют timeout, timeout, failed и исполняют только недостающее из второй группы. Повтор без работы даёт те же records и details по ключам; второй прогон failed сохранён. В первой версии опыта сравнивался порядок details разных групп: он меняется после сохранения описи продолжений; сравнение исправлено на полное равенство записей по ключу, без изменения кода. Прежние опыты проверяют собственные окна, производные цепочки и приоритет реального исхода.
+
+### Воспроизводимый безопасный опыт ANSWER-18
+Команда: PYTHONPATH=. python3 /tmp/measure-answer18-probe.py. Разовый опыт сохранён целиком, tests/ и планка не расширяются.
+```python
+from contextlib import ExitStack
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest.mock import patch
+from orchestrator import measure as m
+import dataclasses
+REV='e'*40
+IDS=tuple('tests/test_o.py::'+x for x in 'abcd')
+def forbidden(*a,**k): raise AssertionError('real Git/reset forbidden')
+class Window:
+ taken_at=0; deadline=600
+ def clock(self): return 0
+ def close(self): pass
+def windows(*a):
+ while True: yield Window()
+def rows(t,value=m.PASSED,cost=1):
+ return [dict(kind='start',id=t),dict(kind='stage',id=t,stage='call',outcome=m.FAILED if value==m.TIMEOUT else value,timeout=value==m.TIMEOUT,duration=cost),dict(kind='stage',id=t,stage='teardown',outcome=m.PASSED,duration=0)]
+def result(ids,value=m.PASSED,cost=1):
+ rs=sum((rows(t,value,cost) for t in ids),[])
+ return dict(m.job_status(ids,rs,False),records=rs,seconds=cost)
+def snap(state):return {p.name:p.read_bytes() for p in state.iterdir() if p.suffix!='tmp'}
+def obj(out):
+ x=m._Measurement(SimpleNamespace(test_file='tests/test_o.py',wait_lock=0,procs=1,seeds=['s1']),Path('/unused'),REV,['tests/test_o.py'],out,{'revision':REV},[])
+ x.mapping=dict(general_order_files=[]);return x
+with TemporaryDirectory() as tmp,ExitStack() as st:
+ root=Path(tmp)
+ for target,name,value in [(m,'lock_windows',windows),(m,'make_copies',lambda *a:[root/'copy']),(m,'reset_copy',forbidden),(m.suite_hold,'limit_bound',lambda:600),(m.runner,'in_role_environment',lambda:False),(m.workspace,'repo',lambda *a:root)]:st.enter_context(patch.object(target,name,value))
+ for name in ('read','read_env','in_repo','git'):st.enter_context(patch.object(m.gitcmd,name,forbidden))
+ # Команда: обрыв карты и появление готового результата до yield.
+ out=root/'command';calls=[]
+ def interrupted(copy,rev,job,window):calls.append(job);raise m.Interrupted(15)
+ argv=['--map-only','--rev',REV,'--procs','1','--out',str(out)]
+ with patch.object(m,'_measure_read',lambda clone,*a,**k:'tests/test_o.py\n' if a[0]=='ls-tree' else REV+'\n'):
+  with patch.object(m,'run_job',interrupted):assert m.cmd_measure(argv)==143
+  job=calls[0];saved={}
+  def inject(*a):
+   m._save(out/'jobs',REV,job,result([IDS[0]]));assert m._saved(out/'jobs',REV,job)
+   saved.update(snap(out/'jobs'));yield Window()
+  def wrong(*a):calls.append(a[2]);return result([IDS[0]],m.FAILED,2)
+  with patch.object(m,'lock_windows',inject),patch.object(m,'run_job',wrong):assert m.cmd_measure(argv)==0
+  assert len(calls)==1 and snap(out/'jobs')==saved
+  mapping=m._measure_json(out/'map.json');assert mapping['tests'][IDS[0]]['cost']==1 and mapping['tests'][IDS[0]]['outcome']==m.PASSED
+ print('command interrupted -> completed during wait: passed/cost 1, no overwrite OK')
+ # Все исходные задания и основание общего повтора.
+ for mode in ('partial','repeat','changed','missing','basis'):
+  x=obj(root/mode);x.paths=[f'tests/test_{c}.py' for c in 'abc'];x.save_parameters()
+  jobs=[m.Job(key=f'map-{i}',paths=(p,),select_paths=(p,),record_map=True,seed='s1',limit=300) for i,p in enumerate(x.paths)]
+  b=jobs[1];calls=[];saved={};n=[0]
+  if mode!='partial':
+   for j in jobs:
+    value=dict(status=m.JOB_COLLECT_ERROR,records=[dict(kind='collect-error',path=j.paths[0])]) if j==b and mode in ('repeat','basis') else result([j.paths[0]+'::t'])
+    m._save(x.state,REV,j,value)
+  if mode in ('changed','missing'):(x.state/(jobs[2].key+'.status.json')).unlink()
+  def inject(*a):
+   n[0]+=1
+   if mode=='repeat':target=m.Job(key='map-repeat',paths=tuple(x.paths),select_paths=(b.paths[0],),record_map=True,seed='s1',limit=m.max_job_limit(600))
+   else:target=b
+   if mode=='missing':(x.state/(b.key+'.status.json')).unlink()
+   else:m._save(x.state,REV,target,result([b.paths[0]+'::t'],m.FAILED if mode=='changed' else m.PASSED))
+   saved.update(snap(x.state));yield Window()
+  def run(copy,rev,job,window):calls.append(job.key);return result([job.paths[0]+'::t'])
+  with patch.object(m,'lock_windows',inject),patch.object(m,'run_job',run):
+   # Объект создаёт итератор окон в __init__.
+   x.windows=inject()
+   if mode in ('changed','missing','basis'):
+    try:x.collect_map()
+    except ValueError as e:assert b.key in str(e) and 'срезом' in str(e)
+    else:raise AssertionError(mode)
+    assert not calls and snap(x.state)==saved
+   else:
+    mapping=x.collect_map();assert mapping['tests'][b.paths[0]+'::t']['outcome']==m.PASSED
+    assert calls==(['map-0','map-2'] if mode=='partial' else [])
+    for name,data in saved.items():assert (x.state/name).read_bytes()==data
+  print('map',mode,'OK')
+ # Исходные и продолжения: завершённый failed после двух timeout.
+ for continuation in (False,True):
+  for preset in (False,True):
+   out=root/f'queue-{continuation}-{preset}';x=obj(out);x.save_parameters();calls=[];captured=[]
+   requests=[(IDS[:3],1,m.SCOPE_OTHERS,'s1',1,dict.fromkeys(IDS,300),None,False),(IDS[3:],2,m.SCOPE_OTHERS,'s1',1,dict.fromkeys(IDS,300),None,False)]
+   real_queue=m.run_queue
+   def capture(jobs,*a):captured[:]=jobs;return real_queue(jobs,*a)
+   def run(copy,rev,job,window):calls.append(job);return dict(status=m.JOB_NO_RECORDS,records=[],tests=dict.fromkeys(job.ids,m.NOT_RUN))
+   if continuation:
+    with patch.object(m,'run_job',run),patch.object(m,'run_queue',capture):x.execute_batch(requests)
+    original=list(captured)
+   else:
+    # Получить настоящие определения, прервав очередь до исполнения.
+    def stop(jobs,*a):captured[:]=jobs;raise m.Interrupted(15)
+    with patch.object(m,'run_queue',stop):
+     try:x.execute_batch(requests)
+     except m.Interrupted:pass
+    original=list(captured)
+   targets=[j for j in original if j.group=='others-1-s1-1']
+   if continuation:
+    targets=[dataclasses.replace(j,key=original[0].key.split('~part')[0]+'~continue-3'+f'~part{i+1}') for i,j in enumerate(targets)]
+   def save_target(j):m._save(x.state,REV,j,result(j.ids,m.FAILED if IDS[2] in j.ids else m.TIMEOUT))
+   if preset:
+    for j in targets[:2]:save_target(j)
+   def inject(*a):
+    for j in targets[2:] if preset else targets:save_target(j)
+    yield Window()
+   calls.clear()
+   with patch.object(m,'lock_windows',inject),patch.object(m,'run_job',lambda copy,rev,j,w:calls.append(j) or result(j.ids)):
+    y=obj(out);y.execute_batch(requests)
+   values={r['id']:r['outcome'] for r in y.records};assert values[IDS[2]]==m.FAILED,values
+   assert all(IDS[2] not in j.ids for j in calls)
+   with patch.object(m,'run_job',forbidden):
+    z=obj(out);z.execute_batch(requests)
+   assert z.records==y.records and {d['key']:d for d in z.details}=={d['key']:d for d in y.details} and z.window_count==0
+   with patch.object(m,'run_job',lambda copy,rev,j,w:calls.append(j) or result(j.ids,m.FAILED)):
+    z.execute([IDS[2]],1,m.SCOPE_OTHERS,'s1',2,{IDS[2]:300})
+   assert z.records[-1]['run']==2 and z.records[-1]['outcome']==m.FAILED
+   print('queue',continuation,preset,'same records/details, second failed OK')
+
+```
+
+После итогового уточнения снимка (сохраняется результат первого чтения карты) модульные проверки: 31 passed, 1.47 с; опыт ANSWER-18 повторён, exit 0. Первый штатный plank-run: 17 passed, 46.63 с, код 0.
+SHA-256 итогового measure.py: fc86e7090aade46ce3942a8a1cc726d8969a43342ee331a25d43684fe529cff3.
+
+Итог ANSWER-18: повтор девяти прежних опытов на итоговом коде — все exit 0; итоговая штатная планка — **17 passed, 46.68 с**, код 0 (раннер 45.70 с), включая D9 и AC-7. PLAN ready, guard — ок; git diff --check чист. Слияний и публикации нет. Живой AC-8 остаётся Оператору.
