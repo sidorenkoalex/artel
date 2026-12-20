@@ -1,5 +1,5 @@
 ---
-built_at_sha: e1dee1b644afcfbd999f031c2e181a6479395674
+built_at_sha: a9cc17d0966815d00f1df888f697eb7a746370cc
 ---
 
 # Codebase-map пульта
@@ -14841,10 +14841,13 @@ built_at_sha: e1dee1b644afcfbd999f031c2e181a6479395674
 
 **Публичные функции:**
 - `doctor_memory`
+- `test_ac1_no_candidates_do_not_read_history_or_leases`
 - `test_ac1_selection_and_exact_stop`
 - `test_ac1_stop_has_no_age_threshold`
 - `test_ac2_episode_order_and_restart`
+- `test_ac2_history_requests_and_events_are_limited_to_idle_candidates`
 - `test_ac2_other_task_does_not_cancel`
+- `test_ac3_none_connection_does_not_access_storage_or_leases`
 - `test_ac3_specific_start_role_and_address`
 - `test_ac3_terminal_order_and_live_lease`
 - `test_ac4_detail_is_limited_diagnostic`

@@ -86,9 +86,14 @@ def check_idle_after_zone(conn) -> list[doctor.Check]:
     """Читает наблюдаемые данные без восстановления и решений о запуске."""
     if conn is None:
         return []
-    tasks = [dict(row) for row in doctor.store.all_tasks(conn)]
-    steps = [dict(row) for row in doctor.store.all_steps(conn)]
-    live = [task["id"] for task in tasks
-            if doctor.lease.is_live(conn, task["id"])]
+    candidates = [dict(row) for row in doctor.store.all_tasks(conn)
+                  if row["target"] in (None, "artel")
+                  and row["state"] == "in_dev" and not row["paused"]]
+    if not candidates:
+        return []
+    tasks = [task for task in candidates
+             if not doctor.lease.is_live(conn, task["id"])]
+    steps = [dict(row) for task in tasks
+             for row in doctor.store.task_steps(conn, task["id"])]
     return [doctor.Check("idle-after-zone", item["status"], item["detail"])
-            for item in warnings(tasks, steps, live)]
+            for item in warnings(tasks, steps, [])]
