@@ -53,7 +53,7 @@ def installed_tree(tmp_path):
     root = tmp_path / "installed"
     root.mkdir()
     # Отдельное дерево: защищённые файлы живой копии никогда не меняются.
-    for name in DOCUMENTS + (TEST_FILE,):
+    for name in DOCUMENTS + (TEST_FILE, "docs/operator-gates.md", "docs/operator-session.md"):
         dest = root / name
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(Path(CODE_ROOT) / name, dest)
@@ -71,10 +71,24 @@ def bounds(data, key):
     opening = ("<!-- artel-contract:" + key + " -->\n").encode()
     closing = ("<!-- /artel-contract:" + key + " -->").encode()
     lines = data.splitlines(keepends=True)
-    opens = [i for i, line in enumerate(lines) if line == opening]
-    closes = [i for i, line in enumerate(lines) if line.rstrip(b"\r\n") == closing]
+    fence = None
+    eligible = set()
+    for i, line in enumerate(lines):
+        mark = re.match(rb"^\s*(`{3,}|~{3,})", line)
+        if mark:
+            if fence is None:
+                fence = mark[1][:1]
+            elif mark[1][:1] == fence:
+                fence = None
+            continue
+        if fence is None and not line.lstrip().startswith(b">"):
+            eligible.add(i)
+    opens = [i for i, line in enumerate(lines) if line == opening and i in eligible]
+    closes = [i for i, line in enumerate(lines) if line.rstrip(b"\r\n") == closing and i in eligible]
     assert len(opens) == len(closes) == 1, key
     assert opens[0] < closes[0], key
+    assert not any(b"<!-- artel-contract:" in line or b"<!-- /artel-contract:" in line
+                   for line in lines[opens[0] + 1:closes[0]]), "Вложение или пересечение блоков"
     start = sum(map(len, lines[:opens[0] + 1]))
     end = sum(map(len, lines[:closes[0]]))
     return start, end
@@ -203,3 +217,135 @@ def test_ac2_observation_obligations_are_local(tmp_path):
 
 
 # AC-3: manual — независимость и смысл произвольного бумажного вызова оценивает Оператор по AC-3; синтаксис не доказывает самостоятельный вывод.
+
+
+# Проверочный лист смысла AC-1/2 применяется Оператором ОТДЕЛЬНО к каждому
+# skills/spec-authoring.md и templates/SPEC.md в установленном дереве.
+# Для каждого пункта записать путь:строки, цитату, результат и основание.
+# Непустой блок сам по себе не удостоверяет содержание; пропуск свидетельства
+# или неверный смысл блокирует приёмку даже при зелёных автоматических тестах.
+SEMANTIC_CHECKLIST = (
+    ("AC-1: полнота", "все функции всех AC, включая читатель", "читатель результата пропущен"),
+    ("AC-1: параметры", "имя, тип integer, required/default каждого аргумента", "count без типа"),
+    ("AC-1: результат", "boolean false для count=3 и способ чтения", "вернёт решение"),
+    ("AC-1: структуры", "поля и различение отсутствия, null, 0, пустоты", "null объявлен отсутствием"),
+    ("AC-1: повтор", "одна функция с двумя AC имеет общий контракт", "две несовместимые записи функции"),
+    ("AC-1: модули", "a.allowed и b.allowed имеют разные записи", "сведены по короткому имени"),
+    ("AC-1: вызов", "sample.allowed(count=3)", "только sample.allowed"),
+    ("AC-1: граница", "count < 3: 3/false и 2/true", "только 3/false при двух исходах"),
+    ("AC-1: независимость", "сведения для собственного вывода аудитора", "копия готового ответа достаточна"),
+    ("AC-2: виды", "разделены возврат, состояние, запрет и сбой", "stdout заменяет все виды наблюдения"),
+    ("AC-2: reread", "закрыть писателя, другой публичный читатель, ожидаемые поля", "сохранено при пустом чтении принято"),
+    ("AC-2: positive_control", "наблюдатель видит специально вызванное действие", "отключённый наблюдатель с нулём принят"),
+    ("AC-2: fault_point", "достижимая точка сбоя и наблюдаемый исход", "недоступная точка названа достаточной"),
+    ("AC-2: блокировка", "непригодное чтение решается до согласования", "согласовать, читатель появится потом"),
+)
+
+# AC-11: ручной критерий смысла (дополняет тест ниже, не заменяет его).
+# В обоих документах сверить непосредственно порядок наблюдения; для каждого
+# поля записать путь:строки и цитату. Наблюдаются три следующие применимые
+# задачи, а не требуется их завершение для приёмки реализации. По фактическим
+# строкам будущего наблюдения: ID, число контрактов, расхождения ДО согласования,
+# число остановок из-за формата ПОСЛЕ согласования, ложные отказы. Если события
+# нет, записывается именно 0. Различающий пример: задача X, 7 контрактов,
+# 1 расхождение, 2 остановки, 0 ложных отказов. Контрпример: X / 7 / 1 / pass / 0
+# теряет две остановки и не принимается. Одни заголовки не доказывают смысл.
+OBSERVATION_FIELDS = {
+    "идентификатор": (r"\bid\b|идентификатор",),
+    "число контрактов": (r"числ|количеств", r"контракт"),
+    "расхождения до согласования": (r"расхожд", r"до\s+согласован"),
+    "остановки после согласования": (r"останов", r"формат", r"после", r"числ|количеств"),
+    "ложные отказы": (r"ложн", r"отказ"),
+}
+
+
+def observation_evidence(text):
+    # Выбирается раздел с локальным указанием трёх применимых задач.
+    # Заголовок произвольный; порядок полей и слов не задаётся.
+    lines = text.splitlines()
+    sections = []
+    start = 0
+    for i, line in enumerate(lines):
+        if re.match(r"^#{1,6}\s", line):
+            if i > start:
+                sections.append((start, lines[start:i]))
+            start = i
+    sections.append((start, lines[start:]))
+    for start, body in sections:
+        joined = " ".join(body).lower().replace("ё", "е")
+        if not (re.search(r"\b(трех|три|3)\b", joined) and
+                "применим" in joined and "задач" in joined):
+            continue
+        found = {}
+        # Весь локальный порядок допустим как фрагмент: поля могут находиться
+        # в таблице, списке либо прозе и переноситься через строки.
+        for field, patterns in OBSERVATION_FIELDS.items():
+            if all(re.search(pattern, joined) for pattern in patterns):
+                found[field] = (start + 1, "\n".join(body))
+        if len(found) == len(OBSERVATION_FIELDS):
+            assert re.search(r"\b0\b|нул", joined), "Нет явного нуля при отсутствии события"
+            return found
+    raise AssertionError("В локальном порядке наблюдения нет всех пяти полей для трёх применимых задач")
+
+
+def test_ac11_observation_fields_in_direct_documents():
+    """Пять полей находятся в самом порядке наблюдения обоих прямых документов.
+
+    Ловит мутацию: число остановок заменено pass аудита и исчезает из порядка.
+    Смысл проверяется отдельно по проверочному листу выше, наличие его не доказывает.
+    """
+    for name in ("docs/operator-gates.md", "docs/operator-session.md"):
+        path = Path(CODE_ROOT) / name
+        assert path.is_file(), name
+        evidence = observation_evidence(path.read_text())
+        for field, (line, fragment) in evidence.items():
+            print(f"AC-11 {field}: {name}:{line}\n{fragment}")
+
+
+def test_ac3_auditor_form_has_local_obligations(tmp_path):
+    """Оба аудиторских документа предоставляют адресуемые обязанности независимой сверки.
+
+    Ловит мутацию: шаблон аудита теряет собственный блок independent при сохранённой инструкции.
+    Независимость вывода и исключение исчерпанной области проверяет Оператор по AC-3.
+    """
+    root = installed_tree(tmp_path)
+    for name in DOCUMENTS[2:]:
+        data = (root / name).read_bytes()
+        for key in KEYS:
+            start, end = bounds(data, key)
+            assert data[start:end].strip(), (name, key)
+
+# Дополнительная обязательная сверка AC-3/10: в матрице поставки для каждого
+# требования 1–6 указаны поля шаблонов, вопросы аудита, ручное наблюдение,
+# ошибки программы и исход полного/испорченного примера. Сверить сохранение
+# ADR-0032/0033, D1, контрпримеров, зон, стоимости, аудита и мандатов.
+# observe отсутствует -> отказ программы; структурно полный бесполезный
+# читатель -> отказ аудитора. Аудитор выводит вход, которого нет среди примеров;
+# при исчерпанной области сам выводит результат из правила и отличает ошибку.
+# Для sample.allowed(count < 3) копирование 3/false ИЛИ 2/true не принимается.
+# Записать реальные строки и результаты; отсутствие записи блокирует приёмку.
+
+
+def test_ac1_sample_contract_is_usable():
+    """Контракт check в образце задаёт типизированный вызов и воспроизводимые ответы.
+
+    Ловит мутацию: положительный пример образца содержит неполный контракт и получает отказ.
+    """
+    import json
+    text = artifact_text("SPEC.md")
+    assert text, "Нет образца SPEC"
+    blocks = re.findall(r"^```json\n(.*?)^```", text, re.M | re.S)
+    registries = [json.loads(block) for block in blocks]
+    rows = [row for registry in registries for row in registry.get("contracts", [])
+            if row.get("function") == "orchestrator.spec_contract.check"]
+    assert len(rows) == 1, "Образец должен иметь согласованный контракт check"
+    row = rows[0]
+    assert row["inputs"]["spec_text"]["type"] == {"type": "string"}
+    assert row["inputs"]["spec_text"]["required"] is True
+    assert row["observe"].strip()
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+    from orchestrator import spec_contract
+    assert hasattr(spec_contract, "check"), "функции ещё нет"
+    assert spec_contract.check(text) == {"issues": [], "refusal": None}
+    for example in row["examples"]:
+        assert spec_contract.check(**example["input"]) == example["output"]

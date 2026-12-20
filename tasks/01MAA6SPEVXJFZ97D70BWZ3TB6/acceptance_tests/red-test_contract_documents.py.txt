@@ -1,0 +1,151 @@
+[01MAA6SPEVXJFZ97D70BWZ3TB6] plank-run: черновик /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests, cwd /Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01MAA6SPEVXJFZ97D70BWZ3TB6
+============================= test session starts ==============================
+platform darwin -- Python 3.13.12, pytest-9.1.1, pluggy-1.6.0
+rootdir: /Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01MAA6SPEVXJFZ97D70BWZ3TB6
+configfile: pyproject.toml
+plugins: xdist-3.8.0, timeout-2.4.0
+timeout: 120.0s
+timeout method: signal
+timeout func_only: False
+collected 5 items
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_documents.py F [ 20%]
+.FFF                                                                     [100%]
+
+=================================== FAILURES ===================================
+___________________ test_ac10_real_guard_each_local_omission ___________________
+
+tmp_path = PosixPath('/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/pytest-of-al.sidorenko/pytest-15146/test_ac10_real_guard_each_loca0')
+
+    def test_ac10_real_guard_each_local_omission(tmp_path):
+        """Настоящий метод приложения видит каждое из 26 удалений и восстановлений.
+    
+        Ловит мутацию: сторож берёт обязанность из соседнего файла и пропускает локально пустой input.
+        """
+>       root = installed_tree(tmp_path)
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_documents.py:128: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+tmp_path = PosixPath('/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/pytest-of-al.sidorenko/pytest-15146/test_ac10_real_guard_each_loca0')
+
+    def installed_tree(tmp_path):
+        plan = artifact_text("PLAN.md")
+>       assert plan, "PLAN с приложением ещё не поставлен"
+E       AssertionError: PLAN с приложением ещё не поставлен
+E       assert None
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_documents.py:49: AssertionError
+_____________ test_ac1_author_documents_have_local_contract_fields _____________
+
+tmp_path = PosixPath('/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/pytest-of-al.sidorenko/pytest-15146/test_ac1_author_documents_have0')
+
+    def test_ac1_author_documents_have_local_contract_fields(tmp_path):
+        """Оба авторских документа содержат самостоятельные непустые поля контракта.
+    
+        Ловит мутацию: шаблон оставляет только метки input без тела.
+        """
+>       root = installed_tree(tmp_path)
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_documents.py:184: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+tmp_path = PosixPath('/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/pytest-of-al.sidorenko/pytest-15146/test_ac1_author_documents_have0')
+
+    def installed_tree(tmp_path):
+        plan = artifact_text("PLAN.md")
+>       assert plan, "PLAN с приложением ещё не поставлен"
+E       AssertionError: PLAN с приложением ещё не поставлен
+E       assert None
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_documents.py:49: AssertionError
+__________________ test_ac2_observation_obligations_are_local __________________
+
+tmp_path = PosixPath('/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/pytest-of-al.sidorenko/pytest-15146/test_ac2_observation_obligatio0')
+
+    def test_ac2_observation_obligations_are_local(tmp_path):
+        """Повторное чтение, контроль наблюдателя и точка сбоя присутствуют в обоих документах.
+    
+        Ловит мутацию: шаблон SPEC оставляет обязанность reread только в инструкции.
+        """
+>       root = installed_tree(tmp_path)
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_documents.py:197: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+tmp_path = PosixPath('/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/pytest-of-al.sidorenko/pytest-15146/test_ac2_observation_obligatio0')
+
+    def installed_tree(tmp_path):
+        plan = artifact_text("PLAN.md")
+>       assert plan, "PLAN с приложением ещё не поставлен"
+E       AssertionError: PLAN с приложением ещё не поставлен
+E       assert None
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_documents.py:49: AssertionError
+_______________ test_ac11_observation_fields_in_direct_documents _______________
+
+    def test_ac11_observation_fields_in_direct_documents():
+        """Пять полей находятся в самом порядке наблюдения обоих прямых документов.
+    
+        Ловит мутацию: число остановок заменено pass аудита и исчезает из порядка.
+        Смысл проверяется отдельно по проверочному листу выше, наличие его не доказывает.
+        """
+        for name in ("docs/operator-gates.md", "docs/operator-session.md"):
+            path = Path(CODE_ROOT) / name
+            assert path.is_file(), name
+>           evidence = observation_evidence(path.read_text())
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_documents.py:286: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+text = '# Протокол ручных гейтов Оператора\n\nНормативный документ. Действует с 26.08.2026 (решение Оператора после\nволны T0...ение\nдиффа) — её результат называется в сводке до `approve`, чтобы через\nнеделю было видно, на чём стояло решение.\n'
+
+    def observation_evidence(text):
+        # Выбирается раздел с локальным указанием трёх применимых задач.
+        # Заголовок произвольный; порядок полей и слов не задаётся.
+        lines = text.splitlines()
+        sections = []
+        start = 0
+        for i, line in enumerate(lines):
+            if re.match(r"^#{1,6}\s", line):
+                if i > start:
+                    sections.append((start, lines[start:i]))
+                start = i
+        sections.append((start, lines[start:]))
+        for start, body in sections:
+            joined = " ".join(body).lower().replace("ё", "е")
+            if not (re.search(r"\b(трех|три|3)\b", joined) and
+                    "применим" in joined and "задач" in joined):
+                continue
+            found = {}
+            # Весь локальный порядок допустим как фрагмент: поля могут находиться
+            # в таблице, списке либо прозе и переноситься через строки.
+            for field, patterns in OBSERVATION_FIELDS.items():
+                if all(re.search(pattern, joined) for pattern in patterns):
+                    found[field] = (start + 1, "\n".join(body))
+            if len(found) == len(OBSERVATION_FIELDS):
+                assert re.search(r"\b0\b|нул", joined), "Нет явного нуля при отсутствии события"
+                return found
+>       raise AssertionError("В локальном порядке наблюдения нет всех пяти полей для трёх применимых задач")
+E       AssertionError: В локальном порядке наблюдения нет всех пяти полей для трёх применимых задач
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_documents.py:274: AssertionError
+- generated xml file: /var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-report-4bmg1k1a/report.xml -
+=========================== short test summary info ============================
+FAILED tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_documents.py::test_ac10_real_guard_each_local_omission
+FAILED tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_documents.py::test_ac1_author_documents_have_local_contract_fields
+FAILED tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_documents.py::test_ac2_observation_obligations_are_local
+FAILED tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_documents.py::test_ac11_observation_fields_in_direct_documents
+========================= 4 failed, 1 passed in 0.25s ==========================
+==================== short test summary info ====================
+FAILED default:tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_documents.py::test_ac10_real_guard_each_local_omission - AssertionError: PLAN с приложением ещё не поставлен
+FAILED default:tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_documents.py::test_ac1_author_documents_have_local_contract_fields - AssertionError: PLAN с приложением ещё не поставлен
+FAILED default:tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_documents.py::test_ac2_observation_obligations_are_local - AssertionError: PLAN с приложением ещё не поставлен
+FAILED default:tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_documents.py::test_ac11_observation_fields_in_direct_documents - AssertionError: В локальном порядке наблюдения нет всех пяти полей для трёх применимых задач
+==================== 4 failed, 1 passed in 0.04s ====================
+
+[01MAA6SPEVXJFZ97D70BWZ3TB6] plank-run: итог pytest: 4 failed, 1 passed in 0.04s; код выхода pytest: 1

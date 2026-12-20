@@ -1,0 +1,108 @@
+import json,re
+
+def check(spec_text):
+    issues=[]; declarations={}; bad=set(); section=''; ac=0; fence=None; blocks=[]; buf=[]; started=False
+    def add(fn,acs,field,fix='Исправьте поле контракта'):
+        item=dict(function=fn,acs=sorted(set(acs)),field=field,fix=fix)
+        if item not in issues: issues.append(item)
+    for line in spec_text.splitlines():
+        if line.lstrip().startswith('>'): continue
+        mark=re.match(r'^\s*(`{3,}|~{3,})(.*)$',line)
+        if fence:
+            if mark and mark[1][0]==fence[0]:
+                if section=='Контракты проверок' and fence[1]=='json': blocks.append('\n'.join(buf))
+                fence=None
+            elif section=='Контракты проверок': buf.append(line)
+            continue
+        if mark: fence=(mark[1][0],mark[2].strip());buf=[];continue
+        head=re.match(r'^#+\s+(.+)',line)
+        if head:
+            section=head[1];started |= section=='Контракты проверок';continue
+        if section!='Критерии приёмки':continue
+        m=re.match(r'AC-(\d+)\.',line)
+        if m: ac=int(m[1])
+        m=re.match(r'Поверхность решения: ([\w.]+)\(([^)]*)\)(.*)',line)
+        if m:
+            fn,args,tail=m.groups(); sig=fn+'('+args+')'
+            if not re.match(r'\s*->\s*\S',tail):
+                bad.add(fn);add(fn,[ac],'declaration','Восстановите объявление: функция(аргументы) -> описание результата')
+            else:
+                old=declarations.setdefault(fn,[sig,[]]);old[1].append(ac)
+                if old[0]!=sig:add(fn,old[1],'signature')
+    rows=[];schemas={}; parsed=True
+    if started:
+        try:
+            def pairs(items):
+                d={}
+                for k,v in items:
+                    if k in d:raise ValueError()
+                    d[k]=v
+                return d
+            if len(blocks)!=1:raise ValueError()
+            data=json.loads(blocks[0],object_pairs_hook=pairs)
+            if not isinstance(data,dict) or data.get('version')!=1 or not isinstance(data.get('schemas'),dict) or not isinstance(data.get('contracts'),list):raise ValueError()
+            rows=data['contracts'];schemas=data['schemas']
+        except (ValueError,TypeError):
+            parsed=False;add('',[],'contracts','Исправьте формат блока контрактов')
+    def valid_schema(s,trail=()):
+        if not isinstance(s,dict):return False
+        if 'ref' in s:
+            ref=s['ref'];return ref in schemas and ref not in trail and valid_schema(schemas[ref],trail+(ref,))
+        if 'anyOf' in s:return isinstance(s['anyOf'],list) and bool(s['anyOf']) and all(valid_schema(x,trail) for x in s['anyOf'])
+        t=s.get('type')
+        if t=='array':return valid_schema(s.get('items'),trail)
+        if t=='object':return isinstance(s.get('properties'),dict) and isinstance(s.get('required'),list) and type(s.get('additional')) is bool and all(x in s['properties'] for x in s['required']) and all(valid_schema(x,trail) for x in s['properties'].values())
+        return t in ('integer','number','boolean','null','string','any')
+    def matches(s,v):
+        if not valid_schema(s):return False
+        if 'ref' in s:return matches(schemas[s['ref']],v)
+        if 'anyOf' in s:return any(matches(x,v) for x in s['anyOf'])
+        t=s['type']
+        if t=='any':return True
+        if t=='integer':return type(v) is int
+        if t=='number':return type(v) in (int,float)
+        if t=='boolean':return type(v) is bool
+        if t=='null':return v is None
+        if t=='string':return isinstance(v,str)
+        if t=='array':return isinstance(v,list) and all(matches(s['items'],x) for x in v)
+        return isinstance(v,dict) and all(k in v for k in s['required']) and (s['additional'] or all(k in s['properties'] for k in v)) and all(matches(s['properties'][k],x) for k,x in v.items() if k in s['properties'])
+    if parsed:
+        names=[r.get('function') for r in rows if isinstance(r,dict)]
+        for fn,(sig,acs) in declarations.items():
+            if fn not in names and fn not in bad:add(fn,acs,'contract','Добавьте полный контракт функции')
+        for row in rows:
+            fn=row.get('function',''); acs=row.get('acs',declarations.get(fn,['',[]])[1]);acs=acs if isinstance(acs,list) else []
+            def err(field):add(fn,acs,field)
+            for field in ('function','acs','signature','inputs','output','observe','multiple_outcomes','examples'):
+                if field not in row:err(field)
+            if fn not in declarations and fn not in bad and fn:add(fn,acs,'acs','Согласуйте привязки контракта с объявлениями AC')
+            if fn in declarations:
+                if sorted(acs)!=sorted(set(declarations[fn][1])):err('acs')
+                if row.get('signature')!=declarations[fn][0]:err('signature')
+            if names.count(fn)>1:err('function')
+            if 'acs' in row and (not acs or len(acs)!=len(set(acs))):err('acs')
+            if 'observe' in row and (not isinstance(row['observe'],str) or row['observe'].strip() in ('','TODO','TBD','...','<...>')):err('observe')
+            if 'multiple_outcomes' in row and type(row['multiple_outcomes']) is not bool:err('multiple_outcomes')
+            if 'output' in row and not valid_schema(row['output']):err('output')
+            inputs=row.get('inputs',{})
+            sig=row.get('signature','');m=re.search(r'\((.*)\)',sig); args=[x.strip() for x in m[1].split(',') if x.strip()] if m else []
+            if 'inputs' in row and set(inputs)!=set(args):err('inputs')
+            for k,v in inputs.items():
+                for f in ('type','required'):
+                    if f not in v:err('inputs.'+k+'.'+f)
+                if 'required' in v and type(v['required']) is not bool:err('inputs.'+k+'.required')
+                if 'type' in v and not valid_schema(v['type']):err('inputs.'+k+'.type')
+                if v.get('required') is True and 'default' in v:err('inputs.'+k+'.default')
+                if v.get('required') is False and ('default' not in v or not matches(v.get('type'),v['default'])):err('inputs.'+k+'.default')
+            examples=row.get('examples',[])
+            if 'examples' in row and (not examples or not any(x.get('kind')=='normal' for x in examples) or (row.get('multiple_outcomes') and not any(x.get('kind')=='boundary' for x in examples))):err('examples')
+            for i,e in enumerate(examples):
+                base='examples['+str(i)+']'
+                if e.get('kind') not in ('normal','boundary'):err(base+'.kind')
+                if 'output' not in e or ('output' in row and not matches(row['output'],e['output'])):err(base+'.output')
+                inp=e.get('input',{})
+                if any(k not in inputs for k in inp) or any(v.get('required') is True and k not in inp for k,v in inputs.items()):err(base+'.input')
+                for k,v in inp.items():
+                    if k in inputs and 'type' in inputs[k] and not matches(inputs[k]['type'],v):err(base+'.input.'+k)
+    issues.sort(key=lambda x:(x['function'],x['acs'],x['field']))
+    return dict(issues=issues,refusal=None if not issues else 'Неполные контракты: '+'; '.join(f"{x['function'] or '<формат>'} | {','.join('AC-'+str(n) for n in x['acs']) or '—'} | {x['field']} | {x['fix']}" for x in issues))

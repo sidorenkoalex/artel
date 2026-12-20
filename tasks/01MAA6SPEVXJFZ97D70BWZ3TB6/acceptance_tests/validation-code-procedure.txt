@@ -1,0 +1,30 @@
+from pathlib import Path
+import subprocess,sys,hashlib,os,signal
+root=Path.cwd(); task='01MAA6SPEVXJFZ97D70BWZ3TB6'
+artel='/Users/al.sidorenko/projects/artel/orchestrator/artel.py'
+out=Path('/Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks')/task/'acceptance_tests'
+def run(label,args):
+ p=subprocess.Popen([sys.executable,*args],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,start_new_session=True)
+ try: text=p.communicate(timeout=180)[0]
+ except subprocess.TimeoutExpired:
+  os.killpg(p.pid,signal.SIGKILL);text=p.communicate()[0];raise
+ (out/(label+'.txt')).write_text(text)
+ print(label,p.returncode,text[-350:],flush=True)
+ return p.returncode
+original=Path('orchestrator/fsm.py').read_bytes()
+before={str(p):hashlib.sha256(p.read_bytes()).hexdigest() for p in [Path('orchestrator/fsm.py'),Path('tests/test_spec_contract.py')]}
+try:
+ Path('orchestrator/spec_contract.py').write_bytes(Path('/tmp/contract_rule_stub.py').read_bytes())
+ s=original.decode();old='        decision = spec_green_check.check(spec_text)\n        if decision["refusal"] is None:\n            return False'
+ new='        decision = spec_green_check.check(spec_text)\n        if decision["refusal"] is None and stage == "spec_approve":\n            from . import spec_contract\n            decision = spec_contract.check(spec_text)\n            if decision["refusal"] is not None:\n                store.journal(conn, task_id, "operator", "approve отклонён", decision["refusal"])\n                print(decision["refusal"])\n                return True\n        if decision["refusal"] is None:\n            return False'
+ assert s.count(old)==1
+ Path('orchestrator/fsm.py').write_text(s.replace(old,new))
+ run('current-green-rule',['-m','pytest','tests/test_spec_contract.py','-p','no:cacheprovider','-p','timeout','-o','timeout=120','--tb=short'])
+ for f in ['test_contract_connection.py','test_contract_random.py']:
+  run('current-green-'+f,[artel,'plank-run',task,f])
+finally:
+ Path('orchestrator/fsm.py').write_bytes(original)
+ run('stub-removal',[artel,'task-rm',task,'orchestrator/spec_contract.py'])
+ after={p:hashlib.sha256(Path(p).read_bytes()).hexdigest() for p in before}
+ assert before==after
+ (out/'current-restoration.txt').write_text(str(before)+'\nRestored: '+str(before==after)+'\n')

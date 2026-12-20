@@ -1,0 +1,771 @@
+COMMAND: ['/Users/al.sidorenko/projects/artel/.artel/venv/bin/python3', '/Users/al.sidorenko/projects/artel/orchestrator/artel.py', 'plank-run', '01MAA6SPEVXJFZ97D70BWZ3TB6', 'test_contract_connection.py']
+[01MAA6SPEVXJFZ97D70BWZ3TB6] plank-run: черновик /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests, cwd /Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01MAA6SPEVXJFZ97D70BWZ3TB6
+============================= test session starts ==============================
+platform darwin -- Python 3.13.12, pytest-9.1.1, pluggy-1.6.0
+rootdir: /Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01MAA6SPEVXJFZ97D70BWZ3TB6
+configfile: pyproject.toml
+plugins: xdist-3.8.0, timeout-2.4.0
+timeout: 120.0s
+timeout method: signal
+timeout func_only: False
+collected 26 items
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py F [  3%]
+FFFFFFFFFFFFFFFFFFFFFFFFF                                                [100%]
+
+=================================== FAILURES ===================================
+______ test_ac8_refusal_preserves_state_and_selected_source[False-False] _______
+
+foreign = False, accept_fail = False
+
+    @pytest.mark.parametrize("foreign,accept_fail", [(False, False), (True, False), (False, True), (True, True)])
+    def test_ac8_refusal_preserves_state_and_selected_source(foreign, accept_fail):
+        """Неполный выбранный источник отказывает при полном альтернативном.
+    
+        Ловит мутацию: отказ после записи zones меняет строку; журнал по дефекту даёт два события.
+        """
+>       check = checker()
+                ^^^^^^^^^
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py:135: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def checker():
+>       assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E       AssertionError: модуля ещё нет
+E       assert None is not None
+E        +  where None = <function find_spec at 0x1095f14e0>('orchestrator.spec_contract')
+E        +    where <function find_spec at 0x1095f14e0> = <module 'importlib.util' (frozen)>.find_spec
+E        +      where <module 'importlib.util' (frozen)> = importlib.util
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py:24: AssertionError
+_______ test_ac8_refusal_preserves_state_and_selected_source[True-False] _______
+
+foreign = True, accept_fail = False
+
+    @pytest.mark.parametrize("foreign,accept_fail", [(False, False), (True, False), (False, True), (True, True)])
+    def test_ac8_refusal_preserves_state_and_selected_source(foreign, accept_fail):
+        """Неполный выбранный источник отказывает при полном альтернативном.
+    
+        Ловит мутацию: отказ после записи zones меняет строку; журнал по дефекту даёт два события.
+        """
+>       check = checker()
+                ^^^^^^^^^
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py:135: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def checker():
+>       assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E       AssertionError: модуля ещё нет
+E       assert None is not None
+E        +  where None = <function find_spec at 0x1095f14e0>('orchestrator.spec_contract')
+E        +    where <function find_spec at 0x1095f14e0> = <module 'importlib.util' (frozen)>.find_spec
+E        +      where <module 'importlib.util' (frozen)> = importlib.util
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py:24: AssertionError
+_______ test_ac8_refusal_preserves_state_and_selected_source[False-True] _______
+
+foreign = False, accept_fail = True
+
+    @pytest.mark.parametrize("foreign,accept_fail", [(False, False), (True, False), (False, True), (True, True)])
+    def test_ac8_refusal_preserves_state_and_selected_source(foreign, accept_fail):
+        """Неполный выбранный источник отказывает при полном альтернативном.
+    
+        Ловит мутацию: отказ после записи zones меняет строку; журнал по дефекту даёт два события.
+        """
+>       check = checker()
+                ^^^^^^^^^
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py:135: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def checker():
+>       assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E       AssertionError: модуля ещё нет
+E       assert None is not None
+E        +  where None = <function find_spec at 0x1095f14e0>('orchestrator.spec_contract')
+E        +    where <function find_spec at 0x1095f14e0> = <module 'importlib.util' (frozen)>.find_spec
+E        +      where <module 'importlib.util' (frozen)> = importlib.util
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py:24: AssertionError
+_______ test_ac8_refusal_preserves_state_and_selected_source[True-True] ________
+
+foreign = True, accept_fail = True
+
+    @pytest.mark.parametrize("foreign,accept_fail", [(False, False), (True, False), (False, True), (True, True)])
+    def test_ac8_refusal_preserves_state_and_selected_source(foreign, accept_fail):
+        """Неполный выбранный источник отказывает при полном альтернативном.
+    
+        Ловит мутацию: отказ после записи zones меняет строку; журнал по дефекту даёт два события.
+        """
+>       check = checker()
+                ^^^^^^^^^
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py:135: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def checker():
+>       assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E       AssertionError: модуля ещё нет
+E       assert None is not None
+E        +  where None = <function find_spec at 0x1095f14e0>('orchestrator.spec_contract')
+E        +    where <function find_spec at 0x1095f14e0> = <module 'importlib.util' (frozen)>.find_spec
+E        +      where <module 'importlib.util' (frozen)> = importlib.util
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py:24: AssertionError
+_____________ test_ac9_repair_and_compatible_sources[False-fixed] ______________
+
+foreign = False, kind = 'fixed'
+
+    @pytest.mark.parametrize("foreign,kind", [(False, "fixed"), (True, "fixed"), (False, "legacy"),
+                                              (True, "legacy"), (False, "justified"), (True, "justified")])
+    def test_ac9_repair_and_compatible_sources(foreign, kind):
+        """После отказа исправленный выбранный текст продолжает обычное одобрение.
+    
+        Ловит мутацию: безусловный отказ или чтение неполного альтернативного источника блокирует исправление.
+        """
+>       check = checker()
+                ^^^^^^^^^
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py:176: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def checker():
+>       assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E       AssertionError: модуля ещё нет
+E       assert None is not None
+E        +  where None = <function find_spec at 0x1095f14e0>('orchestrator.spec_contract')
+E        +    where <function find_spec at 0x1095f14e0> = <module 'importlib.util' (frozen)>.find_spec
+E        +      where <module 'importlib.util' (frozen)> = importlib.util
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py:24: AssertionError
+______________ test_ac9_repair_and_compatible_sources[True-fixed] ______________
+
+foreign = True, kind = 'fixed'
+
+    @pytest.mark.parametrize("foreign,kind", [(False, "fixed"), (True, "fixed"), (False, "legacy"),
+                                              (True, "legacy"), (False, "justified"), (True, "justified")])
+    def test_ac9_repair_and_compatible_sources(foreign, kind):
+        """После отказа исправленный выбранный текст продолжает обычное одобрение.
+    
+        Ловит мутацию: безусловный отказ или чтение неполного альтернативного источника блокирует исправление.
+        """
+>       check = checker()
+                ^^^^^^^^^
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py:176: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def checker():
+>       assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E       AssertionError: модуля ещё нет
+E       assert None is not None
+E        +  where None = <function find_spec at 0x1095f14e0>('orchestrator.spec_contract')
+E        +    where <function find_spec at 0x1095f14e0> = <module 'importlib.util' (frozen)>.find_spec
+E        +      where <module 'importlib.util' (frozen)> = importlib.util
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py:24: AssertionError
+_____________ test_ac9_repair_and_compatible_sources[False-legacy] _____________
+
+foreign = False, kind = 'legacy'
+
+    @pytest.mark.parametrize("foreign,kind", [(False, "fixed"), (True, "fixed"), (False, "legacy"),
+                                              (True, "legacy"), (False, "justified"), (True, "justified")])
+    def test_ac9_repair_and_compatible_sources(foreign, kind):
+        """После отказа исправленный выбранный текст продолжает обычное одобрение.
+    
+        Ловит мутацию: безусловный отказ или чтение неполного альтернативного источника блокирует исправление.
+        """
+>       check = checker()
+                ^^^^^^^^^
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py:176: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def checker():
+>       assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E       AssertionError: модуля ещё нет
+E       assert None is not None
+E        +  where None = <function find_spec at 0x1095f14e0>('orchestrator.spec_contract')
+E        +    where <function find_spec at 0x1095f14e0> = <module 'importlib.util' (frozen)>.find_spec
+E        +      where <module 'importlib.util' (frozen)> = importlib.util
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py:24: AssertionError
+_____________ test_ac9_repair_and_compatible_sources[True-legacy] ______________
+
+foreign = True, kind = 'legacy'
+
+    @pytest.mark.parametrize("foreign,kind", [(False, "fixed"), (True, "fixed"), (False, "legacy"),
+                                              (True, "legacy"), (False, "justified"), (True, "justified")])
+    def test_ac9_repair_and_compatible_sources(foreign, kind):
+        """После отказа исправленный выбранный текст продолжает обычное одобрение.
+    
+        Ловит мутацию: безусловный отказ или чтение неполного альтернативного источника блокирует исправление.
+        """
+>       check = checker()
+                ^^^^^^^^^
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py:176: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def checker():
+>       assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E       AssertionError: модуля ещё нет
+E       assert None is not None
+E        +  where None = <function find_spec at 0x1095f14e0>('orchestrator.spec_contract')
+E        +    where <function find_spec at 0x1095f14e0> = <module 'importlib.util' (frozen)>.find_spec
+E        +      where <module 'importlib.util' (frozen)> = importlib.util
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py:24: AssertionError
+___________ test_ac9_repair_and_compatible_sources[False-justified] ____________
+
+foreign = False, kind = 'justified'
+
+    @pytest.mark.parametrize("foreign,kind", [(False, "fixed"), (True, "fixed"), (False, "legacy"),
+                                              (True, "legacy"), (False, "justified"), (True, "justified")])
+    def test_ac9_repair_and_compatible_sources(foreign, kind):
+        """После отказа исправленный выбранный текст продолжает обычное одобрение.
+    
+        Ловит мутацию: безусловный отказ или чтение неполного альтернативного источника блокирует исправление.
+        """
+>       check = checker()
+                ^^^^^^^^^
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py:176: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def checker():
+>       assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E       AssertionError: модуля ещё нет
+E       assert None is not None
+E        +  where None = <function find_spec at 0x1095f14e0>('orchestrator.spec_contract')
+E        +    where <function find_spec at 0x1095f14e0> = <module 'importlib.util' (frozen)>.find_spec
+E        +      where <module 'importlib.util' (frozen)> = importlib.util
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py:24: AssertionError
+____________ test_ac9_repair_and_compatible_sources[True-justified] ____________
+
+foreign = True, kind = 'justified'
+
+    @pytest.mark.parametrize("foreign,kind", [(False, "fixed"), (True, "fixed"), (False, "legacy"),
+                                              (True, "legacy"), (False, "justified"), (True, "justified")])
+    def test_ac9_repair_and_compatible_sources(foreign, kind):
+        """После отказа исправленный выбранный текст продолжает обычное одобрение.
+    
+        Ловит мутацию: безусловный отказ или чтение неполного альтернативного источника блокирует исправление.
+        """
+>       check = checker()
+                ^^^^^^^^^
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py:176: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def checker():
+>       assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E       AssertionError: модуля ещё нет
+E       assert None is not None
+E        +  where None = <function find_spec at 0x1095f14e0>('orchestrator.spec_contract')
+E        +    where <function find_spec at 0x1095f14e0> = <module 'importlib.util' (frozen)>.find_spec
+E        +      where <module 'importlib.util' (frozen)> = importlib.util
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py:24: AssertionError
+____________ test_ac8_previous_refusals_keep_priority[False-audit] _____________
+
+foreign = False, reason = 'audit'
+
+    @pytest.mark.parametrize("foreign,reason", [(False, "audit"), (True, "audit"), (False, "zones"),
+                                                (True, "zones"), (False, "d2"), (True, "d2"),
+                                                (False, "source"), (True, "source")])
+    def test_ac8_previous_refusals_keep_priority(foreign, reason):
+        """Предшествующий отказ не дополняется структурным отказом контрактов.
+    
+        Ловит мутацию: новый рубеж до D2 скрывает неверную строку ожидания зелёных AC.
+        """
+>       check = checker()
+                ^^^^^^^^^
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py:198: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def checker():
+>       assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E       AssertionError: модуля ещё нет
+E       assert None is not None
+E        +  where None = <function find_spec at 0x1095f14e0>('orchestrator.spec_contract')
+E        +    where <function find_spec at 0x1095f14e0> = <module 'importlib.util' (frozen)>.find_spec
+E        +      where <module 'importlib.util' (frozen)> = importlib.util
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py:24: AssertionError
+_____________ test_ac8_previous_refusals_keep_priority[True-audit] _____________
+
+foreign = True, reason = 'audit'
+
+    @pytest.mark.parametrize("foreign,reason", [(False, "audit"), (True, "audit"), (False, "zones"),
+                                                (True, "zones"), (False, "d2"), (True, "d2"),
+                                                (False, "source"), (True, "source")])
+    def test_ac8_previous_refusals_keep_priority(foreign, reason):
+        """Предшествующий отказ не дополняется структурным отказом контрактов.
+    
+        Ловит мутацию: новый рубеж до D2 скрывает неверную строку ожидания зелёных AC.
+        """
+>       check = checker()
+                ^^^^^^^^^
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py:198: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def checker():
+>       assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E       AssertionError: модуля ещё нет
+E       assert None is not None
+E        +  where None = <function find_spec at 0x1095f14e0>('orchestrator.spec_contract')
+E        +    where <function find_spec at 0x1095f14e0> = <module 'importlib.util' (frozen)>.find_spec
+E        +      where <module 'importlib.util' (frozen)> = importlib.util
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py:24: AssertionError
+____________ test_ac8_previous_refusals_keep_priority[False-zones] _____________
+
+foreign = False, reason = 'zones'
+
+    @pytest.mark.parametrize("foreign,reason", [(False, "audit"), (True, "audit"), (False, "zones"),
+                                                (True, "zones"), (False, "d2"), (True, "d2"),
+                                                (False, "source"), (True, "source")])
+    def test_ac8_previous_refusals_keep_priority(foreign, reason):
+        """Предшествующий отказ не дополняется структурным отказом контрактов.
+    
+        Ловит мутацию: новый рубеж до D2 скрывает неверную строку ожидания зелёных AC.
+        """
+>       check = checker()
+                ^^^^^^^^^
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py:198: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def checker():
+>       assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E       AssertionError: модуля ещё нет
+E       assert None is not None
+E        +  where None = <function find_spec at 0x1095f14e0>('orchestrator.spec_contract')
+E        +    where <function find_spec at 0x1095f14e0> = <module 'importlib.util' (frozen)>.find_spec
+E        +      where <module 'importlib.util' (frozen)> = importlib.util
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py:24: AssertionError
+_____________ test_ac8_previous_refusals_keep_priority[True-zones] _____________
+
+foreign = True, reason = 'zones'
+
+    @pytest.mark.parametrize("foreign,reason", [(False, "audit"), (True, "audit"), (False, "zones"),
+                                                (True, "zones"), (False, "d2"), (True, "d2"),
+                                                (False, "source"), (True, "source")])
+    def test_ac8_previous_refusals_keep_priority(foreign, reason):
+        """Предшествующий отказ не дополняется структурным отказом контрактов.
+    
+        Ловит мутацию: новый рубеж до D2 скрывает неверную строку ожидания зелёных AC.
+        """
+>       check = checker()
+                ^^^^^^^^^
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py:198: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def checker():
+>       assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E       AssertionError: модуля ещё нет
+E       assert None is not None
+E        +  where None = <function find_spec at 0x1095f14e0>('orchestrator.spec_contract')
+E        +    where <function find_spec at 0x1095f14e0> = <module 'importlib.util' (frozen)>.find_spec
+E        +      where <module 'importlib.util' (frozen)> = importlib.util
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py:24: AssertionError
+______________ test_ac8_previous_refusals_keep_priority[False-d2] ______________
+
+foreign = False, reason = 'd2'
+
+    @pytest.mark.parametrize("foreign,reason", [(False, "audit"), (True, "audit"), (False, "zones"),
+                                                (True, "zones"), (False, "d2"), (True, "d2"),
+                                                (False, "source"), (True, "source")])
+    def test_ac8_previous_refusals_keep_priority(foreign, reason):
+        """Предшествующий отказ не дополняется структурным отказом контрактов.
+    
+        Ловит мутацию: новый рубеж до D2 скрывает неверную строку ожидания зелёных AC.
+        """
+>       check = checker()
+                ^^^^^^^^^
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py:198: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def checker():
+>       assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E       AssertionError: модуля ещё нет
+E       assert None is not None
+E        +  where None = <function find_spec at 0x1095f14e0>('orchestrator.spec_contract')
+E        +    where <function find_spec at 0x1095f14e0> = <module 'importlib.util' (frozen)>.find_spec
+E        +      where <module 'importlib.util' (frozen)> = importlib.util
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py:24: AssertionError
+______________ test_ac8_previous_refusals_keep_priority[True-d2] _______________
+
+foreign = True, reason = 'd2'
+
+    @pytest.mark.parametrize("foreign,reason", [(False, "audit"), (True, "audit"), (False, "zones"),
+                                                (True, "zones"), (False, "d2"), (True, "d2"),
+                                                (False, "source"), (True, "source")])
+    def test_ac8_previous_refusals_keep_priority(foreign, reason):
+        """Предшествующий отказ не дополняется структурным отказом контрактов.
+    
+        Ловит мутацию: новый рубеж до D2 скрывает неверную строку ожидания зелёных AC.
+        """
+>       check = checker()
+                ^^^^^^^^^
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py:198: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def checker():
+>       assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E       AssertionError: модуля ещё нет
+E       assert None is not None
+E        +  where None = <function find_spec at 0x1095f14e0>('orchestrator.spec_contract')
+E        +    where <function find_spec at 0x1095f14e0> = <module 'importlib.util' (frozen)>.find_spec
+E        +      where <module 'importlib.util' (frozen)> = importlib.util
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py:24: AssertionError
+____________ test_ac8_previous_refusals_keep_priority[False-source] ____________
+
+foreign = False, reason = 'source'
+
+    @pytest.mark.parametrize("foreign,reason", [(False, "audit"), (True, "audit"), (False, "zones"),
+                                                (True, "zones"), (False, "d2"), (True, "d2"),
+                                                (False, "source"), (True, "source")])
+    def test_ac8_previous_refusals_keep_priority(foreign, reason):
+        """Предшествующий отказ не дополняется структурным отказом контрактов.
+    
+        Ловит мутацию: новый рубеж до D2 скрывает неверную строку ожидания зелёных AC.
+        """
+>       check = checker()
+                ^^^^^^^^^
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py:198: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def checker():
+>       assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E       AssertionError: модуля ещё нет
+E       assert None is not None
+E        +  where None = <function find_spec at 0x1095f14e0>('orchestrator.spec_contract')
+E        +    where <function find_spec at 0x1095f14e0> = <module 'importlib.util' (frozen)>.find_spec
+E        +      where <module 'importlib.util' (frozen)> = importlib.util
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py:24: AssertionError
+____________ test_ac8_previous_refusals_keep_priority[True-source] _____________
+
+foreign = True, reason = 'source'
+
+    @pytest.mark.parametrize("foreign,reason", [(False, "audit"), (True, "audit"), (False, "zones"),
+                                                (True, "zones"), (False, "d2"), (True, "d2"),
+                                                (False, "source"), (True, "source")])
+    def test_ac8_previous_refusals_keep_priority(foreign, reason):
+        """Предшествующий отказ не дополняется структурным отказом контрактов.
+    
+        Ловит мутацию: новый рубеж до D2 скрывает неверную строку ожидания зелёных AC.
+        """
+>       check = checker()
+                ^^^^^^^^^
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py:198: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def checker():
+>       assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E       AssertionError: модуля ещё нет
+E       assert None is not None
+E        +  where None = <function find_spec at 0x1095f14e0>('orchestrator.spec_contract')
+E        +    where <function find_spec at 0x1095f14e0> = <module 'importlib.util' (frozen)>.find_spec
+E        +      where <module 'importlib.util' (frozen)> = importlib.util
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py:24: AssertionError
+_____ test_ac9_other_entries_do_not_check_contracts[False-analyst_submit] ______
+
+foreign = False, stage = 'analyst_submit'
+
+    @pytest.mark.parametrize("foreign,stage", [(False, "analyst_submit"), (True, "analyst_submit"),
+                                               (False, "operator_submit"), (True, "operator_submit"),
+                                               (False, "manual_audit"), (True, "manual_audit"),
+                                               (False, "audit_return"), (True, "audit_return")])
+    def test_ac9_other_entries_do_not_check_contracts(foreign, stage):
+        """Неполный контракт не добавляет отказ на четырёх прежних входах.
+    
+        Ловит мутацию: общий рубеж проверяет контракты независимо от стадии и блокирует аудит.
+        """
+>       check = checker()
+                ^^^^^^^^^
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py:245: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def checker():
+>       assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E       AssertionError: модуля ещё нет
+E       assert None is not None
+E        +  where None = <function find_spec at 0x1095f14e0>('orchestrator.spec_contract')
+E        +    where <function find_spec at 0x1095f14e0> = <module 'importlib.util' (frozen)>.find_spec
+E        +      where <module 'importlib.util' (frozen)> = importlib.util
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py:24: AssertionError
+______ test_ac9_other_entries_do_not_check_contracts[True-analyst_submit] ______
+
+foreign = True, stage = 'analyst_submit'
+
+    @pytest.mark.parametrize("foreign,stage", [(False, "analyst_submit"), (True, "analyst_submit"),
+                                               (False, "operator_submit"), (True, "operator_submit"),
+                                               (False, "manual_audit"), (True, "manual_audit"),
+                                               (False, "audit_return"), (True, "audit_return")])
+    def test_ac9_other_entries_do_not_check_contracts(foreign, stage):
+        """Неполный контракт не добавляет отказ на четырёх прежних входах.
+    
+        Ловит мутацию: общий рубеж проверяет контракты независимо от стадии и блокирует аудит.
+        """
+>       check = checker()
+                ^^^^^^^^^
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py:245: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def checker():
+>       assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E       AssertionError: модуля ещё нет
+E       assert None is not None
+E        +  where None = <function find_spec at 0x1095f14e0>('orchestrator.spec_contract')
+E        +    where <function find_spec at 0x1095f14e0> = <module 'importlib.util' (frozen)>.find_spec
+E        +      where <module 'importlib.util' (frozen)> = importlib.util
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py:24: AssertionError
+_____ test_ac9_other_entries_do_not_check_contracts[False-operator_submit] _____
+
+foreign = False, stage = 'operator_submit'
+
+    @pytest.mark.parametrize("foreign,stage", [(False, "analyst_submit"), (True, "analyst_submit"),
+                                               (False, "operator_submit"), (True, "operator_submit"),
+                                               (False, "manual_audit"), (True, "manual_audit"),
+                                               (False, "audit_return"), (True, "audit_return")])
+    def test_ac9_other_entries_do_not_check_contracts(foreign, stage):
+        """Неполный контракт не добавляет отказ на четырёх прежних входах.
+    
+        Ловит мутацию: общий рубеж проверяет контракты независимо от стадии и блокирует аудит.
+        """
+>       check = checker()
+                ^^^^^^^^^
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py:245: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def checker():
+>       assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E       AssertionError: модуля ещё нет
+E       assert None is not None
+E        +  where None = <function find_spec at 0x1095f14e0>('orchestrator.spec_contract')
+E        +    where <function find_spec at 0x1095f14e0> = <module 'importlib.util' (frozen)>.find_spec
+E        +      where <module 'importlib.util' (frozen)> = importlib.util
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py:24: AssertionError
+_____ test_ac9_other_entries_do_not_check_contracts[True-operator_submit] ______
+
+foreign = True, stage = 'operator_submit'
+
+    @pytest.mark.parametrize("foreign,stage", [(False, "analyst_submit"), (True, "analyst_submit"),
+                                               (False, "operator_submit"), (True, "operator_submit"),
+                                               (False, "manual_audit"), (True, "manual_audit"),
+                                               (False, "audit_return"), (True, "audit_return")])
+    def test_ac9_other_entries_do_not_check_contracts(foreign, stage):
+        """Неполный контракт не добавляет отказ на четырёх прежних входах.
+    
+        Ловит мутацию: общий рубеж проверяет контракты независимо от стадии и блокирует аудит.
+        """
+>       check = checker()
+                ^^^^^^^^^
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py:245: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def checker():
+>       assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E       AssertionError: модуля ещё нет
+E       assert None is not None
+E        +  where None = <function find_spec at 0x1095f14e0>('orchestrator.spec_contract')
+E        +    where <function find_spec at 0x1095f14e0> = <module 'importlib.util' (frozen)>.find_spec
+E        +      where <module 'importlib.util' (frozen)> = importlib.util
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py:24: AssertionError
+______ test_ac9_other_entries_do_not_check_contracts[False-manual_audit] _______
+
+foreign = False, stage = 'manual_audit'
+
+    @pytest.mark.parametrize("foreign,stage", [(False, "analyst_submit"), (True, "analyst_submit"),
+                                               (False, "operator_submit"), (True, "operator_submit"),
+                                               (False, "manual_audit"), (True, "manual_audit"),
+                                               (False, "audit_return"), (True, "audit_return")])
+    def test_ac9_other_entries_do_not_check_contracts(foreign, stage):
+        """Неполный контракт не добавляет отказ на четырёх прежних входах.
+    
+        Ловит мутацию: общий рубеж проверяет контракты независимо от стадии и блокирует аудит.
+        """
+>       check = checker()
+                ^^^^^^^^^
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py:245: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def checker():
+>       assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E       AssertionError: модуля ещё нет
+E       assert None is not None
+E        +  where None = <function find_spec at 0x1095f14e0>('orchestrator.spec_contract')
+E        +    where <function find_spec at 0x1095f14e0> = <module 'importlib.util' (frozen)>.find_spec
+E        +      where <module 'importlib.util' (frozen)> = importlib.util
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py:24: AssertionError
+_______ test_ac9_other_entries_do_not_check_contracts[True-manual_audit] _______
+
+foreign = True, stage = 'manual_audit'
+
+    @pytest.mark.parametrize("foreign,stage", [(False, "analyst_submit"), (True, "analyst_submit"),
+                                               (False, "operator_submit"), (True, "operator_submit"),
+                                               (False, "manual_audit"), (True, "manual_audit"),
+                                               (False, "audit_return"), (True, "audit_return")])
+    def test_ac9_other_entries_do_not_check_contracts(foreign, stage):
+        """Неполный контракт не добавляет отказ на четырёх прежних входах.
+    
+        Ловит мутацию: общий рубеж проверяет контракты независимо от стадии и блокирует аудит.
+        """
+>       check = checker()
+                ^^^^^^^^^
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py:245: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def checker():
+>       assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E       AssertionError: модуля ещё нет
+E       assert None is not None
+E        +  where None = <function find_spec at 0x1095f14e0>('orchestrator.spec_contract')
+E        +    where <function find_spec at 0x1095f14e0> = <module 'importlib.util' (frozen)>.find_spec
+E        +      where <module 'importlib.util' (frozen)> = importlib.util
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py:24: AssertionError
+______ test_ac9_other_entries_do_not_check_contracts[False-audit_return] _______
+
+foreign = False, stage = 'audit_return'
+
+    @pytest.mark.parametrize("foreign,stage", [(False, "analyst_submit"), (True, "analyst_submit"),
+                                               (False, "operator_submit"), (True, "operator_submit"),
+                                               (False, "manual_audit"), (True, "manual_audit"),
+                                               (False, "audit_return"), (True, "audit_return")])
+    def test_ac9_other_entries_do_not_check_contracts(foreign, stage):
+        """Неполный контракт не добавляет отказ на четырёх прежних входах.
+    
+        Ловит мутацию: общий рубеж проверяет контракты независимо от стадии и блокирует аудит.
+        """
+>       check = checker()
+                ^^^^^^^^^
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py:245: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def checker():
+>       assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E       AssertionError: модуля ещё нет
+E       assert None is not None
+E        +  where None = <function find_spec at 0x1095f14e0>('orchestrator.spec_contract')
+E        +    where <function find_spec at 0x1095f14e0> = <module 'importlib.util' (frozen)>.find_spec
+E        +      where <module 'importlib.util' (frozen)> = importlib.util
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py:24: AssertionError
+_______ test_ac9_other_entries_do_not_check_contracts[True-audit_return] _______
+
+foreign = True, stage = 'audit_return'
+
+    @pytest.mark.parametrize("foreign,stage", [(False, "analyst_submit"), (True, "analyst_submit"),
+                                               (False, "operator_submit"), (True, "operator_submit"),
+                                               (False, "manual_audit"), (True, "manual_audit"),
+                                               (False, "audit_return"), (True, "audit_return")])
+    def test_ac9_other_entries_do_not_check_contracts(foreign, stage):
+        """Неполный контракт не добавляет отказ на четырёх прежних входах.
+    
+        Ловит мутацию: общий рубеж проверяет контракты независимо от стадии и блокирует аудит.
+        """
+>       check = checker()
+                ^^^^^^^^^
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py:245: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def checker():
+>       assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E       AssertionError: модуля ещё нет
+E       assert None is not None
+E        +  where None = <function find_spec at 0x1095f14e0>('orchestrator.spec_contract')
+E        +    where <function find_spec at 0x1095f14e0> = <module 'importlib.util' (frozen)>.find_spec
+E        +      where <module 'importlib.util' (frozen)> = importlib.util
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py:24: AssertionError
+- generated xml file: /var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-report-cgya68ce/report.xml -
+=========================== short test summary info ============================
+FAILED tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py::test_ac8_refusal_preserves_state_and_selected_source[False-False]
+FAILED tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py::test_ac8_refusal_preserves_state_and_selected_source[True-False]
+FAILED tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py::test_ac8_refusal_preserves_state_and_selected_source[False-True]
+FAILED tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py::test_ac8_refusal_preserves_state_and_selected_source[True-True]
+FAILED tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py::test_ac9_repair_and_compatible_sources[False-fixed]
+FAILED tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py::test_ac9_repair_and_compatible_sources[True-fixed]
+FAILED tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py::test_ac9_repair_and_compatible_sources[False-legacy]
+FAILED tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py::test_ac9_repair_and_compatible_sources[True-legacy]
+FAILED tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py::test_ac9_repair_and_compatible_sources[False-justified]
+FAILED tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py::test_ac9_repair_and_compatible_sources[True-justified]
+FAILED tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py::test_ac8_previous_refusals_keep_priority[False-audit]
+FAILED tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py::test_ac8_previous_refusals_keep_priority[True-audit]
+FAILED tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py::test_ac8_previous_refusals_keep_priority[False-zones]
+FAILED tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py::test_ac8_previous_refusals_keep_priority[True-zones]
+FAILED tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py::test_ac8_previous_refusals_keep_priority[False-d2]
+FAILED tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py::test_ac8_previous_refusals_keep_priority[True-d2]
+FAILED tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py::test_ac8_previous_refusals_keep_priority[False-source]
+FAILED tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py::test_ac8_previous_refusals_keep_priority[True-source]
+FAILED tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py::test_ac9_other_entries_do_not_check_contracts[False-analyst_submit]
+FAILED tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py::test_ac9_other_entries_do_not_check_contracts[True-analyst_submit]
+FAILED tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py::test_ac9_other_entries_do_not_check_contracts[False-operator_submit]
+FAILED tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py::test_ac9_other_entries_do_not_check_contracts[True-operator_submit]
+FAILED tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py::test_ac9_other_entries_do_not_check_contracts[False-manual_audit]
+FAILED tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py::test_ac9_other_entries_do_not_check_contracts[True-manual_audit]
+FAILED tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py::test_ac9_other_entries_do_not_check_contracts[False-audit_return]
+FAILED tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py::test_ac9_other_entries_do_not_check_contracts[True-audit_return]
+============================== 26 failed in 0.51s ==============================
+==================== short test summary info ====================
+FAILED default:tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py::test_ac8_refusal_preserves_state_and_selected_source[False-False] - AssertionError: модуля ещё нет
+FAILED default:tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py::test_ac8_refusal_preserves_state_and_selected_source[True-False] - AssertionError: модуля ещё нет
+FAILED default:tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py::test_ac8_refusal_preserves_state_and_selected_source[False-True] - AssertionError: модуля ещё нет
+FAILED default:tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py::test_ac8_refusal_preserves_state_and_selected_source[True-True] - AssertionError: модуля ещё нет
+FAILED default:tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py::test_ac9_repair_and_compatible_sources[False-fixed] - AssertionError: модуля ещё нет
+FAILED default:tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py::test_ac9_repair_and_compatible_sources[True-fixed] - AssertionError: модуля ещё нет
+FAILED default:tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py::test_ac9_repair_and_compatible_sources[False-legacy] - AssertionError: модуля ещё нет
+FAILED default:tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py::test_ac9_repair_and_compatible_sources[True-legacy] - AssertionError: модуля ещё нет
+FAILED default:tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py::test_ac9_repair_and_compatible_sources[False-justified] - AssertionError: модуля ещё нет
+FAILED default:tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py::test_ac9_repair_and_compatible_sources[True-justified] - AssertionError: модуля ещё нет
+FAILED default:tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py::test_ac8_previous_refusals_keep_priority[False-audit] - AssertionError: модуля ещё нет
+FAILED default:tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py::test_ac8_previous_refusals_keep_priority[True-audit] - AssertionError: модуля ещё нет
+FAILED default:tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py::test_ac8_previous_refusals_keep_priority[False-zones] - AssertionError: модуля ещё нет
+FAILED default:tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py::test_ac8_previous_refusals_keep_priority[True-zones] - AssertionError: модуля ещё нет
+FAILED default:tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py::test_ac8_previous_refusals_keep_priority[False-d2] - AssertionError: модуля ещё нет
+FAILED default:tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py::test_ac8_previous_refusals_keep_priority[True-d2] - AssertionError: модуля ещё нет
+FAILED default:tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py::test_ac8_previous_refusals_keep_priority[False-source] - AssertionError: модуля ещё нет
+FAILED default:tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py::test_ac8_previous_refusals_keep_priority[True-source] - AssertionError: модуля ещё нет
+FAILED default:tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py::test_ac9_other_entries_do_not_check_contracts[False-analyst_submit] - AssertionError: модуля ещё нет
+FAILED default:tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py::test_ac9_other_entries_do_not_check_contracts[True-analyst_submit] - AssertionError: модуля ещё нет
+FAILED default:tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py::test_ac9_other_entries_do_not_check_contracts[False-operator_submit] - AssertionError: модуля ещё нет
+FAILED default:tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py::test_ac9_other_entries_do_not_check_contracts[True-operator_submit] - AssertionError: модуля ещё нет
+FAILED default:tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py::test_ac9_other_entries_do_not_check_contracts[False-manual_audit] - AssertionError: модуля ещё нет
+FAILED default:tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py::test_ac9_other_entries_do_not_check_contracts[True-manual_audit] - AssertionError: модуля ещё нет
+FAILED default:tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py::test_ac9_other_entries_do_not_check_contracts[False-audit_return] - AssertionError: модуля ещё нет
+FAILED default:tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_connection.py::test_ac9_other_entries_do_not_check_contracts[True-audit_return] - AssertionError: модуля ещё нет
+==================== 26 failed in 0.00s ====================
+
+[01MAA6SPEVXJFZ97D70BWZ3TB6] plank-run: итог pytest: 26 failed in 0.00s; код выхода pytest: 1

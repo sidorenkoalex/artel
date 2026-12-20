@@ -1,0 +1,1 @@
+удалён /Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01MAA6SPEVXJFZ97D70BWZ3TB6/orchestrator/spec_contract.py

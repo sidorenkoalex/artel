@@ -1,0 +1,2 @@
+{'orchestrator/fsm.py': '7a70c56be78751a9c602c45b43816e2b39ba03cddd1ab66fedbd9e93b5a0a6f0', 'tests/test_spec_contract.py': 'ab059f4c05603659f7d1fa044ed05807bd67aadc7661faee3bc068c3968f0ba1'}
+Restored: True

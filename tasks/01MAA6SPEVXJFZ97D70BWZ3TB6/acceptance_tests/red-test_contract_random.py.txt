@@ -1,0 +1,43 @@
+[01MAA6SPEVXJFZ97D70BWZ3TB6] plank-run: черновик /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests, cwd /Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01MAA6SPEVXJFZ97D70BWZ3TB6
+============================= test session starts ==============================
+platform darwin -- Python 3.13.12, pytest-9.1.1, pluggy-1.6.0
+rootdir: /Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01MAA6SPEVXJFZ97D70BWZ3TB6
+configfile: pyproject.toml
+plugins: xdist-3.8.0, timeout-2.4.0
+timeout: 120.0s
+timeout method: signal
+timeout func_only: False
+collected 1 item
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_random.py F [100%]
+
+=================================== FAILURES ===================================
+________________________ test_ac6_random_typed_examples ________________________
+
+    def test_ac6_random_typed_examples():
+        """Случайные имена, значения и позиции выявляют подгонку под фиксированные образцы.
+    
+        Ловит мутацию: проверяется только первый элемент массива, неверный последний проходит.
+        """
+        seed = secrets.randbits(64)
+        print(f"contract random seed={seed}", flush=True)
+        rng = random.Random(seed)
+>       assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E       AssertionError: модуля ещё нет
+E       assert None is not None
+E        +  where None = <function find_spec at 0x105a514e0>('orchestrator.spec_contract')
+E        +    where <function find_spec at 0x105a514e0> = <module 'importlib.util' (frozen)>.find_spec
+E        +      where <module 'importlib.util' (frozen)> = importlib.util
+
+tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_random.py:20: AssertionError
+----------------------------- Captured stdout call -----------------------------
+contract random seed=15231159437990673415
+- generated xml file: /var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-report-5imhw4_t/report.xml -
+=========================== short test summary info ============================
+FAILED tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_random.py::test_ac6_random_typed_examples
+============================== 1 failed in 0.03s ===============================
+==================== short test summary info ====================
+FAILED default:tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests/test_contract_random.py::test_ac6_random_typed_examples - AssertionError: модуля ещё нет
+==================== 1 failed in 0.00s ====================
+
+[01MAA6SPEVXJFZ97D70BWZ3TB6] plank-run: итог pytest: 1 failed in 0.00s; код выхода pytest: 1

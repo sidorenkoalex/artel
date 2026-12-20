@@ -1,0 +1,950 @@
+COMMAND: ['/Users/al.sidorenko/projects/artel/.artel/venv/bin/python3', '-m', 'pytest', 'tests/test_spec_contract.py', '-p', 'no:cacheprovider', '-p', 'timeout', '-o', 'timeout=120', '--tb=short']
+============================= test session starts ==============================
+platform darwin -- Python 3.13.12, pytest-9.1.1, pluggy-1.6.0
+rootdir: /Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01MAA6SPEVXJFZ97D70BWZ3TB6
+configfile: pyproject.toml
+plugins: timeout-2.4.0, xdist-3.8.0
+timeout: 120.0s
+timeout method: signal
+timeout func_only: False
+collected 78 items
+
+tests/test_spec_contract.py FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF [ 56%]
+FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF                                       [100%]
+
+=================================== FAILURES ===================================
+___________________________ test_ac4_required_fields ___________________________
+tests/test_spec_contract.py:53: in test_ac4_required_fields
+    assert check(document([baseline])) == decision([])
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+________________________ test_ac4_damaged_declaration[] ________________________
+tests/test_spec_contract.py:74: in test_ac4_damaged_declaration
+    assert check(text) == decision([{"function": "sample.allowed", "acs": [3], "field": "declaration",
+           ^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+______________________ test_ac4_damaged_declaration[ ->] _______________________
+tests/test_spec_contract.py:74: in test_ac4_damaged_declaration
+    assert check(text) == decision([{"function": "sample.allowed", "acs": [3], "field": "declaration",
+           ^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+____________________ test_ac4_damaged_declaration[ boolean] ____________________
+tests/test_spec_contract.py:74: in test_ac4_damaged_declaration
+    assert check(text) == decision([{"function": "sample.allowed", "acs": [3], "field": "declaration",
+           ^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_ test_ac4_quoted_headers_do_not_rebind[```text\n## \u041f\u043e\u0441\u0442\u043e\u0440\u043e\u043d\u043d\u0435\u0435\nAC-99. \u041b\u043e\u0436\u043d\u044b\u0439\n\u041f\u043e\u0432\u0435\u0440\u0445\u043d\u043e\u0441\u0442\u044c \u0440\u0435\u0448\u0435\u043d\u0438\u044f: fake.call() -> \u0440\u0435\u0437\u0443\u043b\u044c\u0442\u0430\u0442\n```\n] _
+tests/test_spec_contract.py:89: in test_ac4_quoted_headers_do_not_rebind
+    assert check(text) == decision([])
+           ^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_ test_ac4_quoted_headers_do_not_rebind[~~~text\n# \u041f\u043e\u0441\u0442\u043e\u0440\u043e\u043d\u043d\u0435\u0435\nAC-99. \u041b\u043e\u0436\u043d\u044b\u0439\n\u041f\u043e\u0432\u0435\u0440\u0445\u043d\u043e\u0441\u0442\u044c \u0440\u0435\u0448\u0435\u043d\u0438\u044f: fake.call() -> \u0440\u0435\u0437\u0443\u043b\u044c\u0442\u0430\u0442\n~~~\n] _
+tests/test_spec_contract.py:89: in test_ac4_quoted_headers_do_not_rebind
+    assert check(text) == decision([])
+           ^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_ test_ac4_quoted_headers_do_not_rebind[> ## \u041f\u043e\u0441\u0442\u043e\u0440\u043e\u043d\u043d\u0435\u0435\n> AC-99. \u041b\u043e\u0436\u043d\u044b\u0439\n> \u041f\u043e\u0432\u0435\u0440\u0445\u043d\u043e\u0441\u0442\u044c \u0440\u0435\u0448\u0435\u043d\u0438\u044f: fake.call() -> \u0440\u0435\u0437\u0443\u043b\u044c\u0442\u0430\u0442\n] _
+tests/test_spec_contract.py:89: in test_ac4_quoted_headers_do_not_rebind
+    assert check(text) == decision([])
+           ^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_______________________ test_ac4_bad_registry_format[{] ________________________
+tests/test_spec_contract.py:101: in test_ac4_bad_registry_format
+    assert check("## Контракты проверок\n```json\n" + raw + "\n```\n") == decision([
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_______________________ test_ac4_bad_registry_format[[]] _______________________
+tests/test_spec_contract.py:101: in test_ac4_bad_registry_format
+    assert check("## Контракты проверок\n```json\n" + raw + "\n```\n") == decision([
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+______________________ test_ac4_bad_registry_format[null] ______________________
+tests/test_spec_contract.py:101: in test_ac4_bad_registry_format
+    assert check("## Контракты проверок\n```json\n" + raw + "\n```\n") == decision([
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_______________________ test_ac4_bad_registry_format[{}] _______________________
+tests/test_spec_contract.py:101: in test_ac4_bad_registry_format
+    assert check("## Контракты проверок\n```json\n" + raw + "\n```\n") == decision([
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_ test_ac4_bad_registry_format[{"version":1,"version":1,"schemas":{},"contracts":[]}] _
+tests/test_spec_contract.py:101: in test_ac4_bad_registry_format
+    assert check("## Контракты проверок\n```json\n" + raw + "\n```\n") == decision([
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_ test_ac4_bad_registry_format[{"version":1,"schemas":{},"contracts":[]}\n```\n```json\n{}] _
+tests/test_spec_contract.py:101: in test_ac4_bad_registry_format
+    assert check("## Контракты проверок\n```json\n" + raw + "\n```\n") == decision([
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+____________________ test_ac4_observe_is_not_placeholder[] _____________________
+tests/test_spec_contract.py:113: in test_ac4_observe_is_not_placeholder
+    result = check(document([row]))
+             ^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+___________________ test_ac4_observe_is_not_placeholder[   ] ___________________
+tests/test_spec_contract.py:113: in test_ac4_observe_is_not_placeholder
+    result = check(document([row]))
+             ^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+__________________ test_ac4_observe_is_not_placeholder[TODO] ___________________
+tests/test_spec_contract.py:113: in test_ac4_observe_is_not_placeholder
+    result = check(document([row]))
+             ^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+___________________ test_ac4_observe_is_not_placeholder[TBD] ___________________
+tests/test_spec_contract.py:113: in test_ac4_observe_is_not_placeholder
+    result = check(document([row]))
+             ^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+___________________ test_ac4_observe_is_not_placeholder[...] ___________________
+tests/test_spec_contract.py:113: in test_ac4_observe_is_not_placeholder
+    result = check(document([row]))
+             ^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+__________________ test_ac4_observe_is_not_placeholder[<...>] __________________
+tests/test_spec_contract.py:113: in test_ac4_observe_is_not_placeholder
+    result = check(document([row]))
+             ^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+____________________ test_ac5_seven_functions_thirteen_acs _____________________
+tests/test_spec_contract.py:133: in test_ac5_seven_functions_thirteen_acs
+    assert check(document([], declarations)) == decision(expected)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_______________________ test_ac5_orphan_and_restoration ________________________
+tests/test_spec_contract.py:146: in test_ac5_orphan_and_restoration
+    assert check(document([row], [])) == decision([issue])
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+___________________ test_ac5_conflicting_bindings[duplicate] ___________________
+tests/test_spec_contract.py:172: in test_ac5_conflicting_bindings
+    assert check(document(rows, declarations))["issues"], change
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+____________________ test_ac5_conflicting_bindings[binding] ____________________
+tests/test_spec_contract.py:172: in test_ac5_conflicting_bindings
+    assert check(document(rows, declarations))["issues"], change
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+________________ test_ac5_conflicting_bindings[rename_contract] ________________
+tests/test_spec_contract.py:172: in test_ac5_conflicting_bindings
+    assert check(document(rows, declarations))["issues"], change
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+______________ test_ac5_conflicting_bindings[rename_declaration] _______________
+tests/test_spec_contract.py:172: in test_ac5_conflicting_bindings
+    assert check(document(rows, declarations))["issues"], change
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+___________________ test_ac5_conflicting_bindings[signature] ___________________
+tests/test_spec_contract.py:172: in test_ac5_conflicting_bindings
+    assert check(document(rows, declarations))["issues"], change
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+______________________ test_ac6_every_example[input_type] ______________________
+tests/test_spec_contract.py:196: in test_ac6_every_example
+    result = check(document([row]))
+             ^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+____________________ test_ac6_every_example[output_missing] ____________________
+tests/test_spec_contract.py:196: in test_ac6_every_example
+    result = check(document([row]))
+             ^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_____________________ test_ac6_every_example[output_null] ______________________
+tests/test_spec_contract.py:196: in test_ac6_every_example
+    result = check(document([row]))
+             ^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+______________________ test_ac6_every_example[extra_arg] _______________________
+tests/test_spec_contract.py:196: in test_ac6_every_example
+    result = check(document([row]))
+             ^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+___________________ test_ac6_every_example[boundary_missing] ___________________
+tests/test_spec_contract.py:196: in test_ac6_every_example
+    result = check(document([row]))
+             ^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+__________________ test_ac6_every_example[second_output_type] __________________
+tests/test_spec_contract.py:196: in test_ac6_every_example
+    result = check(document([row]))
+             ^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+____________________ test_ac6_every_example[normal_missing] ____________________
+tests/test_spec_contract.py:196: in test_ac6_every_example
+    result = check(document([row]))
+             ^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+________________ test_ac6_falsey_values_and_defaults[schema0-0] ________________
+tests/test_spec_contract.py:219: in test_ac6_falsey_values_and_defaults
+    assert check(document([row])) == decision([])
+           ^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+________________ test_ac6_falsey_values_and_defaults[schema1-0] ________________
+tests/test_spec_contract.py:219: in test_ac6_falsey_values_and_defaults
+    assert check(document([row])) == decision([])
+           ^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_______________ test_ac6_falsey_values_and_defaults[schema2-1.5] _______________
+tests/test_spec_contract.py:219: in test_ac6_falsey_values_and_defaults
+    assert check(document([row])) == decision([])
+           ^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+______________ test_ac6_falsey_values_and_defaults[schema3-False] ______________
+tests/test_spec_contract.py:219: in test_ac6_falsey_values_and_defaults
+    assert check(document([row])) == decision([])
+           ^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+______________ test_ac6_falsey_values_and_defaults[schema4-None] _______________
+tests/test_spec_contract.py:219: in test_ac6_falsey_values_and_defaults
+    assert check(document([row])) == decision([])
+           ^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+________________ test_ac6_falsey_values_and_defaults[schema5-] _________________
+tests/test_spec_contract.py:219: in test_ac6_falsey_values_and_defaults
+    assert check(document([row])) == decision([])
+           ^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_____________ test_ac6_falsey_values_and_defaults[schema6-value6] ______________
+tests/test_spec_contract.py:219: in test_ac6_falsey_values_and_defaults
+    assert check(document([row])) == decision([])
+           ^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_____________ test_ac6_falsey_values_and_defaults[schema7-value7] ______________
+tests/test_spec_contract.py:219: in test_ac6_falsey_values_and_defaults
+    assert check(document([row])) == decision([])
+           ^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+______________ test_ac6_falsey_values_and_defaults[schema8-None] _______________
+tests/test_spec_contract.py:219: in test_ac6_falsey_values_and_defaults
+    assert check(document([row])) == decision([])
+           ^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+________________ test_ac6_falsey_values_and_defaults[schema9-0] ________________
+tests/test_spec_contract.py:219: in test_ac6_falsey_values_and_defaults
+    assert check(document([row])) == decision([])
+           ^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+________________ test_ac6_nested_required_null_and_no_arguments ________________
+tests/test_spec_contract.py:236: in test_ac6_nested_required_null_and_no_arguments
+    assert check(document([row])) == decision([])
+           ^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_____________________ test_ac6_semantics_are_not_executed ______________________
+tests/test_spec_contract.py:254: in test_ac6_semantics_are_not_executed
+    assert check(document([row], [(1, row["signature"]), (2, row["signature"])])) == decision([])
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_______________________ test_ac7_legacy_compatibility[] ________________________
+tests/test_spec_contract.py:263: in test_ac7_legacy_compatibility
+    assert check(text) == {"issues": [], "refusal": None}
+           ^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_ test_ac7_legacy_compatibility[# SPEC\n## \u041a\u0440\u0438\u0442\u0435\u0440\u0438\u0438 \u043f\u0440\u0438\u0451\u043c\u043a\u0438\nAC-1. \u041f\u043e\u0432\u0435\u0440\u0445\u043d\u043e\u0441\u0442\u0435\u0439 \u043d\u0435\u0442: \u0434\u043e\u043a\u0443\u043c\u0435\u043d\u0442\u043d\u0430\u044f \u0437\u0430\u0434\u0430\u0447\u0430.\n] _
+tests/test_spec_contract.py:263: in test_ac7_legacy_compatibility
+    assert check(text) == {"issues": [], "refusal": None}
+           ^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_ test_ac7_legacy_compatibility[---\nschema_version: 5\n---\n# \u0421\u0442\u0430\u0440\u044b\u0439 \u0434\u043e\u043a\u0443\u043c\u0435\u043d\u0442\n] _
+tests/test_spec_contract.py:263: in test_ac7_legacy_compatibility
+    assert check(text) == {"issues": [], "refusal": None}
+           ^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+___________________ test_ac7_independent_errors_and_repairs ____________________
+tests/test_spec_contract.py:274: in test_ac7_independent_errors_and_repairs
+    assert check(prefix + "## Контракты проверок\n```json\n{\n```\n") == decision([malformed, declaration])
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_______________ test_ac4_invalid_schema_shapes[schema0-schemas0] _______________
+tests/test_spec_contract.py:300: in test_ac4_invalid_schema_shapes
+    result = check(document([row], schemas=schemas))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_______________ test_ac4_invalid_schema_shapes[schema1-schemas1] _______________
+tests/test_spec_contract.py:300: in test_ac4_invalid_schema_shapes
+    result = check(document([row], schemas=schemas))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_______________ test_ac4_invalid_schema_shapes[schema2-schemas2] _______________
+tests/test_spec_contract.py:300: in test_ac4_invalid_schema_shapes
+    result = check(document([row], schemas=schemas))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_______________ test_ac4_invalid_schema_shapes[schema3-schemas3] _______________
+tests/test_spec_contract.py:300: in test_ac4_invalid_schema_shapes
+    result = check(document([row], schemas=schemas))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_______________ test_ac4_invalid_schema_shapes[schema4-schemas4] _______________
+tests/test_spec_contract.py:300: in test_ac4_invalid_schema_shapes
+    result = check(document([row], schemas=schemas))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_______________ test_ac4_invalid_schema_shapes[schema5-schemas5] _______________
+tests/test_spec_contract.py:300: in test_ac4_invalid_schema_shapes
+    result = check(document([row], schemas=schemas))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_______________ test_ac4_invalid_schema_shapes[schema6-schemas6] _______________
+tests/test_spec_contract.py:300: in test_ac4_invalid_schema_shapes
+    result = check(document([row], schemas=schemas))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_______________ test_ac4_invalid_schema_shapes[schema7-schemas7] _______________
+tests/test_spec_contract.py:300: in test_ac4_invalid_schema_shapes
+    result = check(document([row], schemas=schemas))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_______________ test_ac4_invalid_schema_shapes[schema8-schemas8] _______________
+tests/test_spec_contract.py:300: in test_ac4_invalid_schema_shapes
+    result = check(document([row], schemas=schemas))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_________ test_ac6_invalid_defaults_and_required_default[schema0-True] _________
+tests/test_spec_contract.py:322: in test_ac6_invalid_defaults_and_required_default
+    result = check(document([row]))
+             ^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+________ test_ac6_invalid_defaults_and_required_default[schema1-False] _________
+tests/test_spec_contract.py:322: in test_ac6_invalid_defaults_and_required_default
+    result = check(document([row]))
+             ^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+__________ test_ac6_invalid_defaults_and_required_default[schema2-0] ___________
+tests/test_spec_contract.py:322: in test_ac6_invalid_defaults_and_required_default
+    result = check(document([row]))
+             ^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_________ test_ac6_invalid_defaults_and_required_default[schema3-None] _________
+tests/test_spec_contract.py:322: in test_ac6_invalid_defaults_and_required_default
+    result = check(document([row]))
+             ^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_________ test_ac6_invalid_defaults_and_required_default[schema4-bad4] _________
+tests/test_spec_contract.py:322: in test_ac6_invalid_defaults_and_required_default
+    result = check(document([row]))
+             ^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_________ test_ac6_invalid_defaults_and_required_default[schema5-bad5] _________
+tests/test_spec_contract.py:322: in test_ac6_invalid_defaults_and_required_default
+    result = check(document([row]))
+             ^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+___________________ test_ac6_shared_schema_and_keyword_call ____________________
+tests/test_spec_contract.py:334: in test_ac6_shared_schema_and_keyword_call
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_________________ test_ac7_started_registry_must_be_complete[] _________________
+tests/test_spec_contract.py:353: in test_ac7_started_registry_must_be_complete
+    assert check("## Контракты проверок\n" + body) == decision([
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+___________ test_ac7_started_registry_must_be_complete[```json\n{}] ____________
+tests/test_spec_contract.py:353: in test_ac7_started_registry_must_be_complete
+    assert check("## Контракты проверок\n" + body) == decision([
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+________ test_ac7_started_registry_must_be_complete[```json\n[]\n```\n] ________
+tests/test_spec_contract.py:353: in test_ac7_started_registry_must_be_complete
+    assert check("## Контракты проверок\n" + body) == decision([
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+____________ test_ac7_sort_deduplicate_and_keep_independent_fields _____________
+tests/test_spec_contract.py:368: in test_ac7_sort_deduplicate_and_keep_independent_fields
+    assert check(document([], declarations)) == decision(expected)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+___________ test_ac4_parameter_and_example_shapes[missing_argument] ____________
+tests/test_spec_contract.py:401: in test_ac4_parameter_and_example_shapes
+    assert check(document([row]))["issues"], change
+           ^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_____________ test_ac4_parameter_and_example_shapes[unknown_input] _____________
+tests/test_spec_contract.py:401: in test_ac4_parameter_and_example_shapes
+    assert check(document([row]))["issues"], change
+           ^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+___________ test_ac4_parameter_and_example_shapes[required_not_bool] ___________
+tests/test_spec_contract.py:401: in test_ac4_parameter_and_example_shapes
+    assert check(document([row]))["issues"], change
+           ^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_______________ test_ac4_parameter_and_example_shapes[empty_acs] _______________
+tests/test_spec_contract.py:401: in test_ac4_parameter_and_example_shapes
+    assert check(document([row]))["issues"], change
+           ^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_____________ test_ac4_parameter_and_example_shapes[duplicate_acs] _____________
+tests/test_spec_contract.py:401: in test_ac4_parameter_and_example_shapes
+    assert check(document([row]))["issues"], change
+           ^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_________________ test_ac4_parameter_and_example_shapes[kind] __________________
+tests/test_spec_contract.py:401: in test_ac4_parameter_and_example_shapes
+    assert check(document([row]))["issues"], change
+           ^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+___________ test_ac4_parameter_and_example_shapes[outcomes_not_bool] ___________
+tests/test_spec_contract.py:401: in test_ac4_parameter_and_example_shapes
+    assert check(document([row]))["issues"], change
+           ^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+_______ test_ac4_parameter_and_example_shapes[inputs_missing_parameter] ________
+tests/test_spec_contract.py:401: in test_ac4_parameter_and_example_shapes
+    assert check(document([row]))["issues"], change
+           ^^^^^^^^^^^^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+____________ test_ac7_damaged_declaration_keeps_other_example_error ____________
+tests/test_spec_contract.py:413: in test_ac7_damaged_declaration_keeps_other_example_error
+    result = check(text)
+             ^^^^^^^^^^^
+tests/test_spec_contract.py:34: in check
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+E   AssertionError: модуля ещё нет
+E   assert None is not None
+E    +  where None = <function find_spec at 0x1073bd620>('orchestrator.spec_contract')
+E    +    where <function find_spec at 0x1073bd620> = <module 'importlib.util' (frozen)>.find_spec
+E    +      where <module 'importlib.util' (frozen)> = importlib.util
+=========================== short test summary info ============================
+FAILED tests/test_spec_contract.py::test_ac4_required_fields - AssertionError...
+FAILED tests/test_spec_contract.py::test_ac4_damaged_declaration[] - Assertio...
+FAILED tests/test_spec_contract.py::test_ac4_damaged_declaration[ ->] - Asser...
+FAILED tests/test_spec_contract.py::test_ac4_damaged_declaration[ boolean] - ...
+FAILED tests/test_spec_contract.py::test_ac4_quoted_headers_do_not_rebind[```text\n## \u041f\u043e\u0441\u0442\u043e\u0440\u043e\u043d\u043d\u0435\u0435\nAC-99. \u041b\u043e\u0436\u043d\u044b\u0439\n\u041f\u043e\u0432\u0435\u0440\u0445\u043d\u043e\u0441\u0442\u044c \u0440\u0435\u0448\u0435\u043d\u0438\u044f: fake.call() -> \u0440\u0435\u0437\u0443\u043b\u044c\u0442\u0430\u0442\n```\n]
+FAILED tests/test_spec_contract.py::test_ac4_quoted_headers_do_not_rebind[~~~text\n# \u041f\u043e\u0441\u0442\u043e\u0440\u043e\u043d\u043d\u0435\u0435\nAC-99. \u041b\u043e\u0436\u043d\u044b\u0439\n\u041f\u043e\u0432\u0435\u0440\u0445\u043d\u043e\u0441\u0442\u044c \u0440\u0435\u0448\u0435\u043d\u0438\u044f: fake.call() -> \u0440\u0435\u0437\u0443\u043b\u044c\u0442\u0430\u0442\n~~~\n]
+FAILED tests/test_spec_contract.py::test_ac4_quoted_headers_do_not_rebind[> ## \u041f\u043e\u0441\u0442\u043e\u0440\u043e\u043d\u043d\u0435\u0435\n> AC-99. \u041b\u043e\u0436\u043d\u044b\u0439\n> \u041f\u043e\u0432\u0435\u0440\u0445\u043d\u043e\u0441\u0442\u044c \u0440\u0435\u0448\u0435\u043d\u0438\u044f: fake.call() -> \u0440\u0435\u0437\u0443\u043b\u044c\u0442\u0430\u0442\n]
+FAILED tests/test_spec_contract.py::test_ac4_bad_registry_format[{] - Asserti...
+FAILED tests/test_spec_contract.py::test_ac4_bad_registry_format[[]] - Assert...
+FAILED tests/test_spec_contract.py::test_ac4_bad_registry_format[null] - Asse...
+FAILED tests/test_spec_contract.py::test_ac4_bad_registry_format[{}] - Assert...
+FAILED tests/test_spec_contract.py::test_ac4_bad_registry_format[{"version":1,"version":1,"schemas":{},"contracts":[]}]
+FAILED tests/test_spec_contract.py::test_ac4_bad_registry_format[{"version":1,"schemas":{},"contracts":[]}\n```\n```json\n{}]
+FAILED tests/test_spec_contract.py::test_ac4_observe_is_not_placeholder[] - A...
+FAILED tests/test_spec_contract.py::test_ac4_observe_is_not_placeholder[   ]
+FAILED tests/test_spec_contract.py::test_ac4_observe_is_not_placeholder[TODO]
+FAILED tests/test_spec_contract.py::test_ac4_observe_is_not_placeholder[TBD]
+FAILED tests/test_spec_contract.py::test_ac4_observe_is_not_placeholder[...]
+FAILED tests/test_spec_contract.py::test_ac4_observe_is_not_placeholder[<...>]
+FAILED tests/test_spec_contract.py::test_ac5_seven_functions_thirteen_acs - A...
+FAILED tests/test_spec_contract.py::test_ac5_orphan_and_restoration - Asserti...
+FAILED tests/test_spec_contract.py::test_ac5_conflicting_bindings[duplicate]
+FAILED tests/test_spec_contract.py::test_ac5_conflicting_bindings[binding] - ...
+FAILED tests/test_spec_contract.py::test_ac5_conflicting_bindings[rename_contract]
+FAILED tests/test_spec_contract.py::test_ac5_conflicting_bindings[rename_declaration]
+FAILED tests/test_spec_contract.py::test_ac5_conflicting_bindings[signature]
+FAILED tests/test_spec_contract.py::test_ac6_every_example[input_type] - Asse...
+FAILED tests/test_spec_contract.py::test_ac6_every_example[output_missing] - ...
+FAILED tests/test_spec_contract.py::test_ac6_every_example[output_null] - Ass...
+FAILED tests/test_spec_contract.py::test_ac6_every_example[extra_arg] - Asser...
+FAILED tests/test_spec_contract.py::test_ac6_every_example[boundary_missing]
+FAILED tests/test_spec_contract.py::test_ac6_every_example[second_output_type]
+FAILED tests/test_spec_contract.py::test_ac6_every_example[normal_missing] - ...
+FAILED tests/test_spec_contract.py::test_ac6_falsey_values_and_defaults[schema0-0]
+FAILED tests/test_spec_contract.py::test_ac6_falsey_values_and_defaults[schema1-0]
+FAILED tests/test_spec_contract.py::test_ac6_falsey_values_and_defaults[schema2-1.5]
+FAILED tests/test_spec_contract.py::test_ac6_falsey_values_and_defaults[schema3-False]
+FAILED tests/test_spec_contract.py::test_ac6_falsey_values_and_defaults[schema4-None]
+FAILED tests/test_spec_contract.py::test_ac6_falsey_values_and_defaults[schema5-]
+FAILED tests/test_spec_contract.py::test_ac6_falsey_values_and_defaults[schema6-value6]
+FAILED tests/test_spec_contract.py::test_ac6_falsey_values_and_defaults[schema7-value7]
+FAILED tests/test_spec_contract.py::test_ac6_falsey_values_and_defaults[schema8-None]
+FAILED tests/test_spec_contract.py::test_ac6_falsey_values_and_defaults[schema9-0]
+FAILED tests/test_spec_contract.py::test_ac6_nested_required_null_and_no_arguments
+FAILED tests/test_spec_contract.py::test_ac6_semantics_are_not_executed - Ass...
+FAILED tests/test_spec_contract.py::test_ac7_legacy_compatibility[] - Asserti...
+FAILED tests/test_spec_contract.py::test_ac7_legacy_compatibility[# SPEC\n## \u041a\u0440\u0438\u0442\u0435\u0440\u0438\u0438 \u043f\u0440\u0438\u0451\u043c\u043a\u0438\nAC-1. \u041f\u043e\u0432\u0435\u0440\u0445\u043d\u043e\u0441\u0442\u0435\u0439 \u043d\u0435\u0442: \u0434\u043e\u043a\u0443\u043c\u0435\u043d\u0442\u043d\u0430\u044f \u0437\u0430\u0434\u0430\u0447\u0430.\n]
+FAILED tests/test_spec_contract.py::test_ac7_legacy_compatibility[---\nschema_version: 5\n---\n# \u0421\u0442\u0430\u0440\u044b\u0439 \u0434\u043e\u043a\u0443\u043c\u0435\u043d\u0442\n]
+FAILED tests/test_spec_contract.py::test_ac7_independent_errors_and_repairs
+FAILED tests/test_spec_contract.py::test_ac4_invalid_schema_shapes[schema0-schemas0]
+FAILED tests/test_spec_contract.py::test_ac4_invalid_schema_shapes[schema1-schemas1]
+FAILED tests/test_spec_contract.py::test_ac4_invalid_schema_shapes[schema2-schemas2]
+FAILED tests/test_spec_contract.py::test_ac4_invalid_schema_shapes[schema3-schemas3]
+FAILED tests/test_spec_contract.py::test_ac4_invalid_schema_shapes[schema4-schemas4]
+FAILED tests/test_spec_contract.py::test_ac4_invalid_schema_shapes[schema5-schemas5]
+FAILED tests/test_spec_contract.py::test_ac4_invalid_schema_shapes[schema6-schemas6]
+FAILED tests/test_spec_contract.py::test_ac4_invalid_schema_shapes[schema7-schemas7]
+FAILED tests/test_spec_contract.py::test_ac4_invalid_schema_shapes[schema8-schemas8]
+FAILED tests/test_spec_contract.py::test_ac6_invalid_defaults_and_required_default[schema0-True]
+FAILED tests/test_spec_contract.py::test_ac6_invalid_defaults_and_required_default[schema1-False]
+FAILED tests/test_spec_contract.py::test_ac6_invalid_defaults_and_required_default[schema2-0]
+FAILED tests/test_spec_contract.py::test_ac6_invalid_defaults_and_required_default[schema3-None]
+FAILED tests/test_spec_contract.py::test_ac6_invalid_defaults_and_required_default[schema4-bad4]
+FAILED tests/test_spec_contract.py::test_ac6_invalid_defaults_and_required_default[schema5-bad5]
+FAILED tests/test_spec_contract.py::test_ac6_shared_schema_and_keyword_call
+FAILED tests/test_spec_contract.py::test_ac7_started_registry_must_be_complete[]
+FAILED tests/test_spec_contract.py::test_ac7_started_registry_must_be_complete[```json\n{}]
+FAILED tests/test_spec_contract.py::test_ac7_started_registry_must_be_complete[```json\n[]\n```\n]
+FAILED tests/test_spec_contract.py::test_ac7_sort_deduplicate_and_keep_independent_fields
+FAILED tests/test_spec_contract.py::test_ac4_parameter_and_example_shapes[missing_argument]
+FAILED tests/test_spec_contract.py::test_ac4_parameter_and_example_shapes[unknown_input]
+FAILED tests/test_spec_contract.py::test_ac4_parameter_and_example_shapes[required_not_bool]
+FAILED tests/test_spec_contract.py::test_ac4_parameter_and_example_shapes[empty_acs]
+FAILED tests/test_spec_contract.py::test_ac4_parameter_and_example_shapes[duplicate_acs]
+FAILED tests/test_spec_contract.py::test_ac4_parameter_and_example_shapes[kind]
+FAILED tests/test_spec_contract.py::test_ac4_parameter_and_example_shapes[outcomes_not_bool]
+FAILED tests/test_spec_contract.py::test_ac4_parameter_and_example_shapes[inputs_missing_parameter]
+FAILED tests/test_spec_contract.py::test_ac7_damaged_declaration_keeps_other_example_error
+============================== 78 failed in 0.46s ==============================
