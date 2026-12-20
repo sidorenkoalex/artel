@@ -212,6 +212,8 @@ workspace, tasks, knowledge, logs). БД одна на все проекты: с
   suite-run <id> [--wait <минуты> | --failed] |
   suite-lock --reason "<основание>" [--limit <секунды>] -- <команда> [аргументы…] |
   suite-cost [--record <sha> | --record-latest] |
+  measure <файл тестов> (--declared <каталог> | --no-declared) [параметры]
+  measure --map-only [параметры]
   mutation-run <id> --ref <base|head|worktree> --tests <путь>[,<путь>…]
         [--patches <a>-<b>] [--wait <минуты>] [--wait-lock <минуты>]
         [--copy-table] [--workers <n>] |
@@ -909,7 +911,7 @@ from orchestrator import (amend, answer, artifact_branch,  # noqa: E402
                           budget, canary, catalog, ci_rerun, cleanup,
                           conventions, doctor,
                           docs_fetch, dry_run, epics, explore_metric, forge, fsm,
-                          knowledge_cards, lease, liveness, manual_check, models, mr_sync, mutation_run, notes, pause, pin, plank_run,
+                          knowledge_cards, lease, liveness, manual_check, models, mr_sync, measure, mutation_run, notes, pause, pin, plank_run,
                           pool_seal, preflight, projects, prune, pull_main,
                           release,
                           report, runner, session, snapshot, store,
@@ -2938,6 +2940,7 @@ def main() -> None:
         # команда Оператора, вне белого списка ролей (SPEC
         # 01M6Y44ZPXPQCNYDXQG6FMZPK5, требование 6).
         "suite-cost": lambda: suite_cost.cmd_suite_cost(rest),
+        "measure": lambda: measure.cmd_measure(rest),
         "mutation-run": lambda: mutation_run.cmd_mutation_run(rest),
         "preflight": lambda: preflight.cmd_preflight(rest[0]),
         "guard": lambda: _cmd_guard(rest),
