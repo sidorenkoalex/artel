@@ -48,6 +48,7 @@ import json, os, select, signal, sys
 events, control, stubborn = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3] == "yes"
 # Дескриптор жизни наследуют только роль и потомок; EOF означает их выход.
 life = int(sys.argv[4])
+safety, witness = int(sys.argv[5]), int(sys.argv[6])
 def note(kind, **data):
     os.write(events, (json.dumps(dict(event=kind, **data)) + "\n").encode())
 ready_r, ready_w = os.pipe()
@@ -61,16 +62,28 @@ if child == 0:
     signal.signal(signal.SIGTERM, term)
     os.write(ready_w, b"R")
     os.close(ready_w)
-    while True:
-        signal.pause()
+    select.select([safety], [], [], 90)
+    os._exit(0)
 os.close(ready_w)
 if not select.select([ready_r], [], [], 10)[0] or os.read(ready_r, 1) != b"R":
     raise RuntimeError("потомок не готов")
 os.close(ready_r)
 note("role_ready", pid=os.getpid(), pgid=os.getpgrp(), descendant=child)
-while True:
-    signal.pause()
+select.select([safety], [], [], 90)
+os._exit(0)
 '''
+
+
+def safety_watch(settings):
+    """Закрытие канала владельцем завершает имитатор даже до публикации PID.
+
+    Только тестовый finally закрывает канал. До него сторож не участвует
+    в проверяемой остановке. Дескриптор witness удерживается до выхода ОС.
+    """
+    def watch():
+        select.select([settings["safety_read"]], [], [], 90)
+        os._exit(97)
+    threading.Thread(target=watch, daemon=True).start()
 
 
 def controlled_driver(settings, argv):
@@ -82,13 +95,14 @@ def controlled_driver(settings, argv):
     from orchestrator import (agent_log, auto, canary_drive, catalog, checkpoint, cleanup,
                               config, models, providers, runner, store, workspace)
 
+    safety_watch(settings)
     event_fd, control_fd = settings["events"], settings["control"]
     task_id = settings["task_id"]
     actual_popen = subprocess.Popen
     groups = []
     role_command = [sys.executable, "-u", "-c", ROLE_SCRIPT,
                     str(event_fd), str(control_fd), "yes" if settings["stubborn"] else "no",
-                    str(settings["life_fd"])]
+                    str(settings["life_fd"]), str(settings["safety_read"]), str(settings["witness_write"])]
     provider = providers.get("claude")
     # Никакого настоящего провайдера, токенов или окружения пользователя.
     environment = {"PATH": os.environ.get("PATH", ""), "PYTHONUNBUFFERED": "1"}
@@ -106,8 +120,11 @@ def controlled_driver(settings, argv):
         return task_id
 
     def launch(cmd, *args, **kwargs):
+        if cmd == role_command and groups:
+            write_message(event_fd, "extra_role_attempt")
+            raise RuntimeError("повторный запуск роли в стенде")
         if cmd == role_command:
-            kwargs["pass_fds"] = (*kwargs.get("pass_fds", ()), event_fd, control_fd, settings["life_fd"])
+            kwargs["pass_fds"] = (*kwargs.get("pass_fds", ()), event_fd, control_fd, settings["life_fd"], settings["safety_read"], settings["witness_write"])
         proc = actual_popen(cmd, *args, **kwargs)
         if cmd == role_command:
             groups.append(proc)
@@ -617,6 +634,10 @@ class CanaryScenario:
 
         self.sandbox = sandbox
         self.monkeypatch = monkeypatch
+        self.safety_read, self.safety_write = os.pipe()
+        self.witness_read, self.witness_write = os.pipe()
+        self.owned_processes = []
+        self.closed = False
         self.workers = []
         self.events = []
         self.decisions = []
@@ -748,9 +769,10 @@ class CanaryScenario:
                   "origin": env["ARTEL_CANARY_ORIGIN"], "role_pid": None}
         suite_r, suite_w = os.pipe()
         suite = self.original_popen(
-            [sys.executable, "-c", "import os,signal,sys; os.write(int(sys.argv[1]),b'R'); signal.pause()", str(suite_w)],
-            pass_fds=(suite_w,), start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            [sys.executable, "-c", "import os,select,sys; os.write(int(sys.argv[1]),b'R'); select.select([int(sys.argv[2])],[],[],90)", str(suite_w), str(self.safety_read)],
+            pass_fds=(suite_w, self.safety_read, self.witness_write), start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         os.close(suite_w)
+        self.owned_processes.append(suite)
         worker["suite"] = suite
         if not select.select([suite_r], [], [], 10)[0] or os.read(suite_r, 1) != b"R":
             raise TimeoutError("suite не готова")
@@ -762,12 +784,14 @@ class CanaryScenario:
                     "task_id": "01HF7YAT000000000000000002" if self.normal else "01HF7YAT000000000000000001", "stubborn": self.stubborn,
                     "observe_source": True, "attack": "control", "neighbour": self.neighbour.pid,
                     "paths": {"ROLES": str(config.ROLES)}, "no_roles": self.normal,
-                    "safety_fd": self.external_events}
+                    "safety_fd": self.external_events, "safety_read": self.safety_read,
+                    "witness_write": self.witness_write}
         script = "import json,runpy,sys; runpy.run_path(sys.argv[1])['controlled_driver'](json.loads(sys.argv[2]),json.loads(sys.argv[3]))"
         extra_fds = () if self.external_events is None else (self.external_events,)
-        options = {**kwargs, "pass_fds": (*kwargs.get("pass_fds", ()), event_w, control_r, life_w, *extra_fds)}
+        options = {**kwargs, "pass_fds": (*kwargs.get("pass_fds", ()), event_w, control_r, life_w, self.safety_read, self.witness_write, *extra_fds)}
         proc = self.original_popen([sys.executable, "-u", "-c", script, str(Path(__file__).resolve()),
                                    json.dumps(settings), json.dumps(list(argv[3:]))], *args, **options)
+        self.owned_processes.append(proc)
         worker["proc"] = proc
         self.workers.append(worker)
         for fd in (event_w, control_r, life_w):
@@ -834,43 +858,54 @@ class CanaryScenario:
         return {"code": code, "rows": self.rows(), "neighbour_alive": neighbour_alive}
 
     def close(self):
-        for pgid in getattr(self, "parallel_groups", []):
-            with contextlib.suppress(ProcessLookupError):
-                os.killpg(pgid, signal.SIGKILL)
-        for child in getattr(self, "children", []):
-            with contextlib.suppress(ProcessLookupError):
-                os.killpg(child["proc"].pid, signal.SIGKILL)
-            child["proc"].wait(timeout=10)
-        if getattr(self, "coordinator", None) is not None:
-            self.coordinator.join(20)
-        for child in getattr(self, "children", []):
-            for fd in (child["event_r"], child["control_w"]):
-                if fd is not None:
-                    os.close(fd)
-        for worker in self.workers:
-            if worker["role_pid"] is not None:
-                with contextlib.suppress(ProcessLookupError):
-                    os.killpg(worker["role_pid"], signal.SIGKILL)
-            for proc in (worker["proc"], worker["suite"]):
-                with contextlib.suppress(ProcessLookupError):
-                    os.killpg(proc.pid, signal.SIGKILL)
+        if self.closed:
+            return
+        self.closed = True
+        # EOF не зависит от публикации PID; его видят также потомки роли.
+        os.close(self.safety_write)
+        os.close(self.witness_write)
+        try:
+            if not select.select([self.witness_read], [], [], 12)[0]:
+                raise TimeoutError("имитаторы не закрыли общий дескриптор жизни")
+            if os.read(self.witness_read, 1) != b"":
+                raise RuntimeError("в канал жизни ошибочно записаны данные")
+            for proc in self.owned_processes:
                 proc.wait(timeout=10)
-            if "thread" in worker:
-                worker["thread"].join(15)
-            for fd in (worker["event_r"], worker["control_w"], worker["life_r"]):
-                os.close(fd)
-        if self.neighbour is not None:
-            with contextlib.suppress(ProcessLookupError):
-                os.killpg(self.neighbour.pid, signal.SIGKILL)
-            self.neighbour.wait(timeout=10)
+            for child in getattr(self, "children", []):
+                if child["proc"] is not None:
+                    child["proc"].wait(timeout=10)
+            if getattr(self, "coordinator", None) is not None:
+                self.coordinator.join(22)
+            for worker in self.workers:
+                if "thread" in worker:
+                    worker["thread"].join(16)
+        finally:
+            if self.neighbour is not None and hasattr(self.neighbour, "wait"):
+                if self.neighbour.poll() is None:
+                    os.killpg(self.neighbour.pid, signal.SIGKILL)
+                self.neighbour.wait(timeout=10)
+            for child in getattr(self, "children", []):
+                for fd in (child["event_r"], child["control_w"]):
+                    if fd is not None:
+                        os.close(fd)
+            for worker in self.workers:
+                for fd in (worker["event_r"], worker["control_w"], worker["life_r"]):
+                    os.close(fd)
+            os.close(self.safety_read)
+            os.close(self.witness_read)
+
 
 
 def controlled_run_task(settings, argv):
     """Свой настоящий run-task; барьер штатной записи B и потеря писателя A."""
     from orchestrator import canary, canary_interruption, catalog, config, store
 
+    safety_watch(settings)
     scenario = object.__new__(CanaryScenario)
     scenario.workers, scenario.events, scenario.decisions = [], [], []
+    scenario.owned_processes = []
+    scenario.safety_read = settings["safety_read"]
+    scenario.witness_write = settings["witness_write"]
     scenario.removals, scenario.writes, scenario.errors = [], [], []
     scenario.outer_db = Path(settings["paths"]["DB"])
     scenario.original_popen, scenario.original_run = subprocess.Popen, subprocess.run
@@ -1033,18 +1068,21 @@ def parallel_command(scenario, mode):
             # Даже на ошибочной реализации попытка C обязана провалить
             # утверждение о составе запусков. Ненужную третью иерархию
             # процессов стенд не создаёт: она ничего не добавляет проверке.
+            child = {"name": name, "proc": None, "event_r": None, "control_w": None}
+            scenario.children.append(child)
             options = {**kwargs, "start_new_session": True}
             proc = scenario.original_popen([sys.executable, "-c", "pass"], *args, **options)
-            scenario.children.append({"name": name, "proc": proc, "event_r": None, "control_w": None})
+            child["proc"] = proc
             return proc
         event_r, event_w = os.pipe()
         control_r, control_w = os.pipe()
         settings = {"name": name, "events": event_w, "control": control_r, "mode": mode,
                     "neighbour": scenario.neighbour.pid, "temp": str(scenario.temp),
+                    "safety_read": scenario.safety_read, "witness_write": scenario.witness_write,
                     "paths": {key: str(getattr(config, key)) for key in (*ALL_CONFIG_ATTRS, "ROLES", "MODELS")}}
         script = "import json,runpy,sys; runpy.run_path(sys.argv[1])['controlled_run_task'](json.loads(sys.argv[2]),json.loads(sys.argv[3]))"
         options = {**kwargs, "start_new_session": True,
-                   "pass_fds": (*kwargs.get("pass_fds", ()), event_w, control_r)}
+                   "pass_fds": (*kwargs.get("pass_fds", ()), event_w, control_r, scenario.safety_read, scenario.witness_write)}
         proc = scenario.original_popen([sys.executable, "-u", "-c", script, str(Path(__file__).resolve()),
                                         json.dumps(settings), json.dumps(arguments)], *args, **options)
         os.close(event_w)
