@@ -1,0 +1,31 @@
+Валидация приёмочных тестов AC-1/AC-2. 20.12.2026.
+База и HEAD: 4e0f3b6c2a8e04369a7adcab640df477e942623a.
+Стадия по artel.py show: tests_writing; первое написание, лок ещё не создавался этим шагом.
+Файл: tests/test_spec_audit_gate.py; только два новых метода существующего класса.
+SHA256 файла: b03a4b978a5fd7f4fed3becf15ed50dfd4fd4c693338bc0638f96d7cc99a3aa7
+tests/test_spec_audit_gate.py::EscalationReturnEntryTest::test_ac1_spec_snapshot_identity
+SHA256 функции: 9197e33d87601a24c7441a20171886edaaea82efdb6fe751b580115bfdd31ab5
+tests/test_spec_audit_gate.py::EscalationReturnEntryTest::test_ac2_spec_bytes_survive_document_cycle
+SHA256 функции: d2e366c3d4f9008b4a1615457d5463c6025f4a8402fe8e50e3607e6308a5ed73
+
+Красная фаза:
+python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py plank-run 01MA8X880B5T19K614APKS2EEA tests/test_spec_audit_gate.py
+Итог пульта: 2 failed, 4 passed in 15.61s; код выхода pytest: 1.
+Подробный pytest: 35 failed subtests, 6 passed in 16.12s (два агрегированных метода failed).
+Все 35 отказов — AssertionError; ошибок подготовки и таймаутов нет.
+AC-1: неверный blob CRLF/CR во всех входах и источниках, в том числе при смене источника.
+AC-2: нормализованная выкладка, переписанный SPEC при правке соседа, принятие старого LF-вердикта резервным чтением, неверные baseline/приоритет копий.
+
+Зелёная валидация временным стабом:
+PYTHONPATH=/private/tmp python3 -m pytest tests/test_spec_audit_gate.py::EscalationReturnEntryTest::<метод> -q -p artel_snapshot_stub -p no:cacheprovider -p timeout -o timeout=120 --tb=short
+AC-1: 1 passed, 42 subtests passed in 48.49s; exit 0.
+AC-2: 1 passed, 17 subtests passed in 37.95s; exit 0.
+Стаб SHA256: f05450ce038cdb4cf8cb901d0b794647286d76a1f61361f9ccea7791fda30e99.
+Модель в отдельном pytest-процессе: снимок хранит raw bytes и нормализованное str-представление; SHA берётся из raw; выкладка и сравнения SPEC читают исходные байты. Другие документы используют исходный путь.
+Производственные файлы не правились; временный плагин и его pyc удалены перед окончательной красной фазой. Это валидация тестов, не свидетельство готовности реализации.
+
+Форма:
+python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py preflight 01MA8X880B5T19K614APKS2EEA — exit 0, все выполняемые предпроверкой проверки пройдены.
+git diff --check — exit 0. AST файла после исключения двух новых методов совпадает с HEAD.
+python3 scripts/codebase_map.py — exit 0. Производный diff карты восстановлен из HEAD, поскольку он вне разрешённого результата роли.
+Ограничения: pytest timeout=120 для каждого теста; дочерние процессы сценария timeout=8, отдельная группа с уборкой по таймауту. Полный набор не запускался.
