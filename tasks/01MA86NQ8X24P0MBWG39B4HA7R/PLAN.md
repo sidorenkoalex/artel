@@ -4,7 +4,7 @@ type: plan
 author_role: developer
 status: escalate
 schema_version: 5
-question: Нужна подтверждённая выписка действующего лока тестов перед десятью разрешёнными адаптациями подготовки.
+question: Закреплённый AC-1 root не меняет собственный корень связанной копии; требуется решение о подготовке теста.
 ---
 
 # PLAN: Принадлежность рабочей копии ожидаемому клону и точная ветка
@@ -15,7 +15,7 @@ question: Нужна подтверждённая выписка действу�
 
 Ручная приёмка получает два снимка, разделённых существующей подтяжкой. Чистое acceptance_copy_decision выбирает pull/suite/skip/refuse; оба разрешённых обработчика FSM используют это правило. Исторические подмены on_task_branch должны сохранять прежние исходы без независимого чтения Git в обход подмены. Прежний manual-отказ остаётся раньше первого снимка, отказ PLAN и NOT_STARTED — раньше обработки accept_red.
 
-Реализация не начата: обязательная предварительная сверка закрепления не завершена. Мандат SPEC на десять адаптаций есть, но версия и актуальность доставленных перечней лока не подтверждены. Повышение бюджета и смена merge_after не запрашиваются.
+Блокер предыдущего шага снят ANSWER-3: выписка лока подтверждена, десять адаптаций не пересекаются с закреплением. Реализация подготовлена по шагам ниже; сдачу ready блокирует установленное расхождение закреплённой подготовки AC-1 (эскалация в конце). Повышение бюджета и смена merge_after не запрашиваются.
 
 ## Шаги
 
@@ -46,49 +46,229 @@ question: Нужна подтверждённая выписка действу�
 
 Изменяемое действие Оператора — approve из acceptance: недостоверность и утрата уже подтверждённой своей копии больше не становятся пропуском набора. Правило и границы заданы SPEC, требованиями 3–5, ANSWER-1 и ANSWER-2; фактическое соответствие проверяют закреплённые AC-3–AC-10, AC-14, AC-15 и содержательное ревью AC-16. Маршрут разработчика остаётся заданным coding-standards, разделами «Дополнительная проверка: сначала состав закрепления» и «Тесты»: изменять закреплённое без решения нельзя, полный набор в этом шаге не запускается.
 
-Откат будущей реализации — отмена кодового изменения и согласованного приложения единым откатом поставки. Сейчас код, тесты, карта и защищённые файлы не изменялись. PLAN и собственная записка — единственные изменения этого шага.
+Откат будущей реализации — отмена кодового изменения и согласованного приложения единым откатом поставки. Защищённый файл меняется только приложением PLAN; изменение кода и согласованной подготовки образует одну поставку.
 
 ## Сверка версий и закрепления
 
-Команда пульта `python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py show 01MA86NQ8X24P0MBWG39B4HA7R` подтвердила состояние in_dev и назначенную ветку; REVIEW отсутствует среди доставленных документов. `git status --short` пуст.
+ANSWER-3 подтвердил действующий лок 6aaab86bc8456dee649c71f86b793941e7722d77, HEAD 9f812e499874e35502bd22732fa979218e9ae7d8, базу 890d1cae087a2910ffb4c17349dd2c9a23915ad8. Пульт show вновь подтвердил in_dev и назначенную ветку; рабочее дерево до правок чистое. Десять разрешённых адаптаций не закреплены. Целых файлов нет; long_lived_module_code.sha256.txt отсутствует, принятых строк вне функций нет. Полный перечень закреплённых функций и сумм (источник ANSWER-3, применимость подтверждена для этой головы):
 
-HEAD кода: `9f812e499874e35502bd22732fa979218e9ae7d8`.
-База из SPEC: `890d1cae087a2910ffb4c17349dd2c9a23915ad8`; `git merge-base HEAD 890d1cae087a2910ffb4c17349dd2c9a23915ad8` вернул тот же SHA.
+2e5096f47c348f97434f08d99441e1569e08d8f836492cda6cbfe141703f8a03  tests/test_fsm.py::test_ac10_other_after_pull
+53623c6e40bb8a99c8b5e183aed632994be376ff6727558bccdefab4de31deed  tests/test_fsm.py::test_ac14_copy_decision
+bfc1cf43ff9549049354e9e37587ab6b1e687cf663386da42fbb04a3a7cc2e97  tests/test_fsm.py::test_ac15_manual_refusal_precedes_untrusted_copy
+8638106d60dc7228fc7c76ae561785e045ef3302de16dee6c83a8656e301bf66  tests/test_fsm.py::test_ac3_untrusted_before_pull
+572c186633aeb14993d230b2ddfd6a3c4e8f2a330819c0cc11c6b44101738183  tests/test_fsm.py::test_ac4_untrusted_after_pull
+ea37fe6b72fff997a44101077d48da213a2b76f891dda52c644a01578d4f0d7b  tests/test_fsm.py::test_ac5_lost_own_copy
+6dc70fb9b088d41c476dbab56b82901af18a56417365f6da8b7000f2aef454c9  tests/test_fsm.py::test_ac6_lost_own_branch
+382295a41e48c0af16dd0ab5971f2f96d9bbfda50cd9f38405c2ccde92028bda  tests/test_fsm.py::test_ac7_own_after_pull
+f2c1e68c7316820e129eefa72e57b67cc8ee7d66e94326213cab5e28fccd55e0  tests/test_fsm.py::test_ac8_plan_refusal_with_accept_red
+272b10215baa6023b8700a9c0f2c2067f897ea2296388dbc491ff948bfd81dd9  tests/test_fsm.py::test_ac9_absent_after_pull
+0f24145844be62bf36bd1fd058d00df2ebf114877b38ba2095e2ec70106307b7  tests/test_workspace.py::OnTaskBranchTest::test_ac1_membership_and_exact_branch
+33bae6d51111f67d1f0697255b4e992bd6b60614d525c2f853f1111c5d7c4d8c  tests/test_workspace.py::OnTaskBranchTest::test_ac1_read_failures_and_strict_kinds
+aee102a3f32ae5beff0e5e08ba6ca663ed7af52d8c18ff06d48644957f605e78  tests/test_workspace.py::OnTaskBranchTest::test_ac1_registration_and_object_preservation
+e3a6e5dc1fbad72ee0e83e8de12895935fb4228fc69b06e2567534e536c59052  tests/test_workspace.py::OnTaskBranchTest::test_ac2_parent_alias_preserves_ownership
 
-Источник наблюдения — доставленный каталог документов задачи, acceptance_tests/long_lived.sha256.txt и acceptance_tests/long_lived_functions.sha256.txt. Первый файл пуст. Второй содержит 14 записей:
+Закреплённые tests/test_workspace.py и tests/test_fsm.py остаются без правок; новые тесты не добавляются: свойства реализации покрыты этими 14 функциями и прежними проверками. Подготовка меняется только в трёх других модулях и приложении инвариантов. Перед сдачей суммы и отсутствие пересечения будут проверены повторно.
 
-- tests/test_workspace.py::OnTaskBranchTest::test_ac1_membership_and_exact_branch
-- tests/test_workspace.py::OnTaskBranchTest::test_ac1_read_failures_and_strict_kinds
-- tests/test_workspace.py::OnTaskBranchTest::test_ac1_registration_and_object_preservation
-- tests/test_workspace.py::OnTaskBranchTest::test_ac2_parent_alias_preserves_ownership
-- tests/test_fsm.py::test_ac3_untrusted_before_pull
-- tests/test_fsm.py::test_ac4_untrusted_after_pull
-- tests/test_fsm.py::test_ac5_lost_own_copy
-- tests/test_fsm.py::test_ac6_lost_own_branch
-- tests/test_fsm.py::test_ac7_own_after_pull
-- tests/test_fsm.py::test_ac8_plan_refusal_with_accept_red
-- tests/test_fsm.py::test_ac9_absent_after_pull
-- tests/test_fsm.py::test_ac10_other_after_pull
-- tests/test_fsm.py::test_ac14_copy_decision
-- tests/test_fsm.py::test_ac15_manual_refusal_precedes_untrusted_copy
+## Сверка потребителей (AC-11/16)
 
-Это наблюдаемые локальные перечни, а не доказанная выписка действующего лока. SHA tests_locked_sha в доставленных сведениях не указан. long_lived_module_code.sha256.txt на диске не доставлен; его отсутствие в действующем локе не подтверждено. ANSWER-1 описывает опыт до закрепления, ANSWER-2 — место будущих тестов; ни один не подтверждает текущие перечни. PASSPORT сообщает переход в in_dev, но не версию лока. Самостоятельное чтение БД либо Git-ссылки лока вместо требуемого источника не выполнялось.
+Адреса сохранены по базе SPEC; код пяти неизменяемых мест не правился. Диагностика обычного контракта остаётся прежней, подробную причину нового строгого результата получает ручная приёмка.
+
+| Адрес базы | True / False / None и граница работы | Диагностика и журнал |
+|---|---|---|
+| orchestrator/runner.py:599 | True продолжает запуск; False останавливает до агента; None допускает штатный ensure в role_cwd | Печать run отклонён; журнал run отклонён: чужая ветка worktree |
+| orchestrator/fsm.py:1761 | True подтверждает own; настоящий False различается как other/untrusted одним classify_copy; None означает absent. Подставленный False сохраняет other и пропуск. Начальное untrusted отказывает до pull; после pull untrusted и утрата own отказывают, own выбирает suite_tree, прочие штатные пары дают пропуск | Обе разрешённые функции действительно вызывают acceptance_copy_decision. Причина отказа одинакова в печати и approve отклонён; прежний именованный пропуск сохранён |
+| orchestrator/fsm_autogate.py:482 | Только True допускает дерево полного набора; False и None дают отказ автогейта | Возвращает причину «автогейт: полный набор tests/ не проверен — worktree задачи не заведён»; внешний обработчик автогейта сохраняет вывод/журнал |
+| orchestrator/advance_gates/acceptance.py:895 | После ensure False отказывает до планки и дерева; True и None продолжают прежний маршрут | ACCEPTANCE_CODE_COPY_REFUSAL_ACTION в журнале; печать переход отклонён и подсказка workspace/advance |
+| orchestrator/advance_gates/tests_writing.py:434 | После успешного ensure False даёт отказ подготовки; True и None не добавляют ошибки | GateRefusal с CODE_COPY_REFUSAL_ACTION, причиной и подсказкой передаётся общему исполнителю гейтов |
+| orchestrator/advance_gates/tests_writing.py:770 | Только True разрешает сбор долгоживущих файлов; False и None добавляют ошибку, не дают собрать файлы | errors передаются _long_lived_refusal; общий исполнитель гейтов печатает и журналирует отказ |
+
+Совместимость подмен реализована acceptance_copy_snapshot: настоящий on_task_branch и строгий снимок используют один classify_copy; при замене обычного API вызывается именно замена и её готовый bool/None переводится в класс, без нового чтения Git. Это явная граница совместимости, без исследования внутренностей mock. Обработчики не повторяют ошибочное решение. Новые AC-3/4 подтвердили однократные ошибки до/после pull; AC-15 подтвердил прежний приоритет manual.
+
+## Десять адаптаций (AC-12/17)
+
+Версия до: база 890d1cae087a2910ffb4c17349dd2c9a23915ad8 и HEAD 9f812e499874e35502bd22732fa979218e9ae7d8 имеют одинаковые четыре адаптируемых модуля. Версия после: текущий незакоммиченный diff от HEAD, SHA256 04e7de36d119d2a6dec95b3ee589b15ca8313b7bd46779378797a69a3dfbd35c; дерево кода cd83e424c0dec1aa809214abeabd8ffa70299404, с приложением 6ecd95efd5217c75b90694951ad11a7f80712756. Код коммитит пульт после шага; эти SHA деревьев относятся к собственному временному репозиторию проверки, не к опубликованному коммиту задачи.
+
+Девять случаев получают локальный зарегистрированный worktree на своей orphan-ветке. Подмена только границы ввода-вывода направляет обязательные чтения принадлежности в настоящий Git стенда. Сами on_task_branch/classify_copy не подменяются. В review_package каталог возникает при первом штатном ensure. Имена, утверждения, ожидаемые литералы, прежние проверяемые вызовы и набор подслучаев сохранены. Новых тестовых функций нет. Дубликатов покрытых свойств не добавлено; защищённые четыре случая поставляются только приложением.
+
+| Случай | Подготовка и сохранённое свойство | Проверка |
+|---|---|---|
+| tests/test_auto_cycle.py::AutoStopsWhereTheOperatorIsNeededTest::test_review_iterations_are_passed_without_the_operator | Своя копия; acceptance, четыре вызова агента, review_iters=1 | pytest дерева с приложением: passed; прямой запуск: OK |
+| tests/test_invariants.py::CountersNeverResetTest::test_no_transition_of_the_full_cycle_resets_a_counter | Своя копия только полного цикла; все step и итог (1,1,4) | pytest дерева с приложением: passed; прямой запуск: OK |
+| tests/test_invariants.py::FreshVerdictGuardsAcceptanceTest::test_escalation_and_return_do_not_make_the_verdict_fresh | Своя копия; старый вердикт после эскалации не становится свежим | pytest дерева с приложением: passed; прямой запуск: OK |
+| tests/test_invariants.py::FreshVerdictGuardsAcceptanceTest::test_every_return_to_dev_requires_a_new_verdict | Своя копия; каждый возврат требует новый вердикт, прежние сообщения сохранены | pytest дерева с приложением: passed; прямой запуск: OK |
+| tests/test_invariants.py::FreshVerdictGuardsAcceptanceTest::test_stale_verdict_is_not_passed_by_any_command | Своя копия; все команды и subTest, прежнее исключение kill | pytest дерева с приложением: passed; прямой запуск: OK |
+| tests/test_review_freshness.py::ReviewFreshnessScenarioTest::test_fresh_verdict_passes_to_acceptance | Своя копия в back_to_review_after_acceptance_reject; approved №2 проводит | pytest дерева с приложением: passed; прямой запуск: OK |
+| tests/test_review_freshness.py::ReviewFreshnessScenarioTest::test_reviewer_prompt_asks_for_next_iteration | Та же подготовка; iteration: 2 в промпте роли | pytest дерева с приложением: passed; прямой запуск: OK |
+| tests/test_review_freshness.py::ReviewFreshnessScenarioTest::test_stale_approved_does_not_pass_after_acceptance_reject | Та же подготовка; review и обе строки причины | pytest дерева с приложением: passed; прямой запуск: OK |
+| tests/test_review_freshness.py::ReviewFreshnessScenarioTest::test_stale_verdict_is_journaled | Та же подготовка; ровно одна запись отказа | pytest дерева с приложением: passed; прямой запуск: OK |
+| tests/test_review_package.py::CmdRunReviewPackageTest::test_developer_step_has_no_package | Каталог отсутствует до ensure; нет review-пакета, точный список Git-вызовов и перенос PLAN сохранены | pytest дерева с приложением: passed; прямой запуск: OK |
 
 ## Проверки
 
-Код и тесты не менялись; адресные прогоны, мутации, планка и полный набор не запускались. Их результаты нельзя подменить опытами D1 или стабами test_author. Команда `python3 scripts/guard.py /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA86NQ8X24P0MBWG39B4HA7R/PLAN.md` завершилась кодом 0: `GUARD: ок (1 файлов)`. Финальный `git status --short` пуст.
+Все pytest-прогоны адресные, с -p no:cacheprovider -p timeout -o timeout=120; полный набор не запускался.
+
+1. python3 -m pytest tests/test_workspace.py tests/test_fsm.py -p no:cacheprovider -p timeout -o timeout=120 -q — 1 failed, 74 passed, 32 subtests passed, 50.22s. Единственный отказ — закреплённый AC-1 root; остальные новые случаи, включая AC-14 (16 вариантов), прошли. Это не зелёная сдача.
+2. python3 -m pytest tests/test_auto_cycle.py tests/test_review_freshness.py tests/test_review_package.py -p no:cacheprovider -p timeout -o timeout=120 -q — 221 passed, 31 subtests passed, 17.34s. После сужения границы чтения подготовки повторены все десять адаптаций на итоговом дереве с приложением — 10 passed, 35 subtests passed, 8.91s.
+3. Итоговая команда в /private/tmp/artel-4a-delivery-m8cca1ry:
+
+```sh
+python3 -m pytest tests/test_invariants.py::FreshVerdictGuardsAcceptanceTest tests/test_invariants.py::CountersNeverResetTest::test_no_transition_of_the_full_cycle_resets_a_counter tests/test_auto_cycle.py::AutoStopsWhereTheOperatorIsNeededTest::test_review_iterations_are_passed_without_the_operator tests/test_review_freshness.py::ReviewFreshnessScenarioTest::test_fresh_verdict_passes_to_acceptance tests/test_review_freshness.py::ReviewFreshnessScenarioTest::test_reviewer_prompt_asks_for_next_iteration tests/test_review_freshness.py::ReviewFreshnessScenarioTest::test_stale_approved_does_not_pass_after_acceptance_reject tests/test_review_freshness.py::ReviewFreshnessScenarioTest::test_stale_verdict_is_journaled tests/test_review_package.py::CmdRunReviewPackageTest::test_developer_step_has_no_package -p no:cacheprovider -p timeout -o timeout=120 -q
+```
+
+Прямые запуски (без pytest-подготовки) завершились кодом 0:
+
+```sh
+python3 tests/test_auto_cycle.py AutoStopsWhereTheOperatorIsNeededTest.test_review_iterations_are_passed_without_the_operator -v
+python3 tests/test_review_freshness.py ReviewFreshnessScenarioTest.test_fresh_verdict_passes_to_acceptance ReviewFreshnessScenarioTest.test_reviewer_prompt_asks_for_next_iteration ReviewFreshnessScenarioTest.test_stale_approved_does_not_pass_after_acceptance_reject ReviewFreshnessScenarioTest.test_stale_verdict_is_journaled -v
+python3 tests/test_review_package.py CmdRunReviewPackageTest.test_developer_step_has_no_package -v
+python3 tests/test_invariants.py FreshVerdictGuardsAcceptanceTest CountersNeverResetTest.test_no_transition_of_the_full_cycle_resets_a_counter -v
+```
+
+Первые три — в рабочем каталоге задачи: 1/4/1 тестов OK (1.091/2.851/0.296s); последний — во временном дереве с приложением: 4 теста OK (4.880s). В инвариантном сценарии commands штатно напечатано предупреждение нечитаемой ссылки синтетического эпика; сценарий успешен.
+
+4. Дополнительная совместимость: команда python3 -m pytest tests/test_approve_acceptance_full_suite.py tests/test_01m46c776szemypbqgpnjn1txy_appendix_gates.py tests/test_suite_lock.py tests/test_01m48wt5x7zc7332drh85vy19d_suite_reuse.py tests/test_acceptance_branch_publication.py tests/test_branch_freshness_gate.py tests/test_long_lived_transitions.py -p no:cacheprovider -p timeout -o timeout=120 -q остановлена после таймаута подготовки git add в первом тесте приложений. 12 passed и 2 subtests подтверждают выполненные проверки, включая прежние исходы approve и подставленный False. Остальные не считаются проверенными. Повтор отказавшей операции не выполнялся.
+
+5. Предварительный черновик приложения: четыре отказа отсутствующего Git в пустом клоне инвариантов устранены инициализацией именно этого временного клона; затем один отказ чтения abbrev-ref unborn-основного клона устранён сужением адаптера только до чтений классификации. Исторические сторонние чтения оставлены прежней песочнице. Итоговые результаты приведены выше; эти ошибки не замаскированы правками проверок.
+
+6. 14/14 сумм закреплённых функций повторно совпали через scripts.guard.long_lived_function_digests; git diff HEAD -- tests/test_workspace.py tests/test_fsm.py tests/test_invariants.py пуст. Карта регенерирована python3 scripts/codebase_map.py; git diff --check чист. Мутационные прогоны новых собственных тестов неприменимы: новые проверки не добавлялись, старые утверждения не менялись.
+
+7. python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py plank-run 01MA86NQ8X24P0MBWG39B4HA7R test_delivery.py — 3 failed, 0.17s. Вывод _delivery показывает прежний PLAN (вопрос о выписке лока, нет нынешних таблиц/приложения). _pult читает сохранённую ссылку документов, а текущий PLAN попадёт туда штатным чекпоинтом пульта после шага. Это не проверка текущего текста: повтор необходим после сохранения. Планка/помощник не правились, ручной выкладки или публикации документов не было.
+
+## Свидетельство приложения (AC-13)
+
+Единственное приложение ниже меняет tests/test_invariants.py. SHA256 патча cc54e85b41a6a97defc3e99968d552186d39fc2aaf98827f5b05ff5dc2b1d288; исходные байты файла на базе SPEC и HEAD совпадают, SHA256 57075fbdef11984dc5431cab21d75b24fd82cd69084ee4f7b43ba669b133afb9.
+
+Собственная копия /private/tmp/artel-4a-delivery-m8cca1ry получена через git archive HEAD и наложение текущих пяти изменённых файлов кода/подготовки и карты. Архивное дерево HEAD c3ed6ff72cd236384020dacd3211d6742a972330. Дерево текущей поставки без приложения cd83e424c0dec1aa809214abeabd8ffa70299404; после приложения 6ecd95efd5217c75b90694951ad11a7f80712756. После обратного применения — опять cd83e424c0dec1aa809214abeabd8ffa70299404, исходные байты восстановлены. Во временном репозитории создан служебный коммит для проверки чистоты: git status --porcelain пуст до применения и после обратного применения. Настоящие копии задач и пульта не менялись.
+
+Временный патч /private/tmp/artel-4a-invariants.patch содержит ровно байты приложения. Последовательность из корня собственной копии:
+
+```sh
+git apply --check /private/tmp/artel-4a-invariants.patch
+git apply /private/tmp/artel-4a-invariants.patch
+git apply --reverse --check /private/tmp/artel-4a-invariants.patch
+git apply --reverse /private/tmp/artel-4a-invariants.patch
+git status --porcelain
+```
+
+Все команды завершились кодом 0, status пуст; сумма исходного файла совпала. Патч применён повторно для адресных тестов. Локальная проверка не доказывает будущий CI: AC-18 остаётся ревьюверу/Оператору после verifying с заданием, SHA, публикацией applied, ссылкой документов и порядком дайджестов. Будущий результат не заявляется.
 
 ## Риски
 
-Продолжение без подтверждённого закрепления может затронуть защищённую подготовку или код вне функций. Доставленный исходник и пустой локальный перечень файлов не доказывают разрешения. Монолит SPEC требует поставлять классификацию и адаптации совместно; частичная реализация до ответа не сдаётся.
+Принадлежность подтверждается снимком, атомарность против конкурентной подмены вне SPEC. Дерево с защищённым приложением проверяется отдельно, фактический CI подтверждают ревьювер и Оператор после verifying (AC-18).
 
 ## Предложения системе
 
-1. Бриф developer не доставляет SHA tests_locked_sha и подтверждение полноты/актуальности трёх перечней. Добавить версионированную выписку закрепления в пакет роли, чтобы выполнить docs/operator-session.md:290–306 без отдельной эскалации при обязательной адаптации стендов.
-2. В PATH роли отсутствует стандартная утилита ls (код 127); перечень документов прочитан pathlib. Это тот же класс неполного PATH, что отмеченное в SPEC отсутствие cat; проверить формирование окружения роли.
+1. Бриф developer не доставляет SHA tests_locked_sha и подтверждение полноты трёх перечней. ANSWER-3 снял блокер; версионированная выписка в пакете роли устранила бы отдельную эскалацию.
+2. В предыдущем шаге ls отсутствовал в PATH (127); проверить формирование окружения роли.
+3. Закреплённый AC-1 root в tests/test_workspace.py:423 задаёт core.worktree общей конфигурации; Git игнорирует его для linked worktree. Реальный вход не соответствует заявленной подмене собственного корня копии; проверять различающие факты подготовки до закрепления.
+4. Дополнительный прогон совместимости остановлен после timeout=120 в AutogateAppendixTest.test_ac1_autogate_green_with_plan_appendix: ожидание subprocess на git add в подготовке (зерно 651189180), до проверяемого поведения. Итог 1 failed, 12 passed, 2 subtests, 130.64s; прерван Ctrl-C, повтор этой операции не выполнялся.
+5. plank-run читает PLAN через _pult.artifact_text из ссылки документов: в текущем шаге получен прежний PLAN с вопросом о локе, хотя новый файл уже записан в каталог документов. Все три разовых проверки отказали по старому тексту. Нужен штатный режим проверки несохранённого PLAN либо явная подсказка о проверке после чекпоинта. Для адресного дерева с приложением также использован временный репозиторий; предложить адресный режим suite-run с приложениями.
+
+## Приложение: подготовка инвариантов
+
+```diff
+diff --git a/tests/test_invariants.py b/tests/test_invariants.py
+--- a/tests/test_invariants.py
++++ b/tests/test_invariants.py
+@@ -1148,6 +1148,10 @@
+     tests/test_review_freshness.py.
+     """
+ 
++    def setUp(self):
++        super().setUp()
++        _registered_task_fixture(self)
++
+     def test_every_return_to_dev_requires_a_new_verdict(self):
+         """Требование 2.2: путь SPEC → ревью → приёмка → возврат → ревью."""
+         self.write_spec("ready")
+@@ -1689,6 +1693,8 @@
+         patcher = patch_sleep(runner, lambda _: None)
+         patcher.start()
+         self.addCleanup(patcher.stop)
++        if self._testMethodName == "test_no_transition_of_the_full_cycle_resets_a_counter":
++            _registered_task_fixture(self)
+ 
+     def counters(self) -> dict:
+         row = self.task_row()
+@@ -2723,6 +2729,38 @@
+             f"{clean_violations}")
+ 
+ 
++def _registered_task_fixture(case):
++    """Только согласованный сценарий получает настоящую копию своего клона."""
++    from orchestrator import workspace as ws
++    from tests.sandbox import stand_git
++    from subprocess import CompletedProcess
++
++    clone = ws.repo(config.DEFAULT_TARGET)
++    wt = ws.path(case.TASK, config.DEFAULT_TARGET)
++    branch = case.task_row()["branch"]
++    assert clone.parent.parent.resolve() == config.PROJECTS.resolve()
++    assert wt.parent.parent == clone.parent and not wt.exists()
++    if not (clone / ".git" / "HEAD").is_file():
++        stand_git(clone, "init", "-q", "-b", config.MAIN_BRANCH)
++    stand_git(clone, "worktree", "add", "-q", "--orphan", "-b", branch, str(wt))
++    previous = gitcmd.in_repo
++
++    def read(root, *args, **kwargs):
++        if root in (clone, wt) and args in (
++            ("worktree", "list", "--porcelain"),
++            ("symbolic-ref", "-q", "HEAD"),
++            ("rev-parse", "--path-format=absolute", "--show-toplevel"),
++            ("rev-parse", "--path-format=absolute", "--git-common-dir"),
++            ("rev-parse", "--path-format=absolute", "--absolute-git-dir"),
++        ):
++            return CompletedProcess(args, 0, stand_git(root, *args), "")
++        return previous(root, *args, **kwargs)
++
++    source = mock.patch.object(gitcmd, "in_repo", read)
++    source.start()
++    case.addCleanup(source.stop)
++
++
+ if __name__ == "__main__":
+     unittest.main()
+ 
+```
+
+## Контрпример подготовки AC-1
+
+Среда: macOS, Git 2.50.1 (Apple Git-155), Python 3.13.12. Неизменённый закреплённый тест — HEAD 9f812e499874e35502bd22732fa979218e9ae7d8, лок выше. Опыт не читает настоящие копии и не использует origin/сеть:
+
+```python
+import subprocess
+import tempfile
+from pathlib import Path
+
+with tempfile.TemporaryDirectory(prefix="artel-4a-root-", dir="/private/tmp") as name:
+    root = Path(name)
+    clone, copy, neighbor = root / "repo", root / "copy", root / "neighbor"
+    clone.mkdir()
+
+    def git(where, *args):
+        result = subprocess.run(["git", "-C", str(where), *args],
+                                capture_output=True, text=True, timeout=10)
+        print(args, result.returncode, result.stdout.strip(), result.stderr.strip())
+        return result
+
+    git(clone, "init", "-q", "-b", "main")
+    git(clone, "worktree", "add", "--orphan", "-b", "task/test", str(copy))
+    git(clone, "worktree", "add", "--orphan", "-b", "neighbor", str(neighbor))
+    git(copy, "rev-parse", "--show-toplevel")
+    git(copy, "config", "core.worktree", str(neighbor))
+    git(copy, "rev-parse", "--show-toplevel")
+    git(clone, "rev-parse", "--show-toplevel")
+    git(copy, "config", "--get", "core.worktree")
+```
+
+Все команды вернули 0. Два show-toplevel из copy дали один путь .../copy, из clone — .../neighbor; config --get подтвердил .../neighbor. Подготовка не создаёт требуемый собственный корень копии, отличный от ожидаемого. Исправлять её разработчик не уполномочен. Возможное решение должно сохранять положительный контроль настоящей копии и отрицательный контроль реально изменённого корня, а также все остальные входы закреплённой функции.
+
+## Итог проверки артефакта
+
+python3 scripts/guard.py /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA86NQ8X24P0MBWG39B4HA7R/PLAN.md — код 0, GUARD: ок (1 файлов). git diff --check — код 0. Статус escalate преднамерен: прежний вопрос о локе закрыт ANSWER-3, новый вопрос касается неподходящей закреплённой подготовки AC-1.
 
 ## Эскалация
 
-- **Вопросы** — 1. Предоставить в ANSWER подтверждённую выписку действующего tests_locked_sha для этой задачи: SHA лока, полные перечни целых файлов и отдельных функций с суммами, наличие/отсутствие long_lived_module_code.sha256.txt и при наличии его строки принятого кода вне функций с суммами базы. Подтвердить применимость выписки к HEAD `9f812e499874e35502bd22732fa979218e9ae7d8`, базе `890d1cae087a2910ffb4c17349dd2c9a23915ad8` и десяти адаптациям из SPEC. Вариант А (рекомендуемый): подтвердить доставленные перечни, дополнить недостающие сведения и отсутствие закрепления адаптируемых случаев. Вариант Б: передать актуальные отличающиеся перечни и решение о допустимом маршруте затронутых правок, при необходимости amend-tests. По умолчанию при молчании — оставаться в escalate, тесты и подготовку не менять.
-- **Контекст** — обязательный порядок docs/operator-session.md:290–306 и coding-standards прямо запрещает считать локальный перечень без подтверждения актуальности достаточным. Предварительный план и сведения о версиях сохранены выше; код не изменён. Мандат на десять адаптаций не оспаривается, запрашивается состав действующего закрепления после шага test_author.
-- **Блокирует** — предварительную сверку перед изменением подготовки существующих тестов, подготовку приложения инвариантов и сдачу согласованной монолитной реализации со статусом ready.
+- **Вопросы** — 1. Исправить подготовку закреплённого tests/test_workspace.py::OnTaskBranchTest::test_ac1_membership_and_exact_branch, подслучай root, через amend-tests так, чтобы настоящий Git сообщал другой собственный корень именно связанной копии? Вариант А (рекомендуемый): исправить подготовку, сохранив требование SPEC и утверждения False/untrusted, например отдельной конфигурацией worktree с подтверждением различающего входа. Вариант Б: уточнить SPEC отдельным требованием о корне основного клона и выдать соответствующий мандат. По умолчанию при молчании — escalate, закреплённый тест не менять, дополнительный отказ по конфигурации основного клона не вводить.
+- **Контекст** — при git config core.worktree <neighbor> из linked worktree последующий rev-parse --show-toplevel этой копии возвращает исходный путь. Такой же запрос из основного репозитория возвращает neighbor. Отдельный локальный опыт воспроизвёл различие; обычный и строгий интерфейсы правильно видят неизменный собственный корень копии. Первый адресный прогон: 1 failed, 74 passed, 32 subtests passed; единственное падение — root на tests/test_workspace.py:445 (True вместо ожидаемого False). Три модуля адаптаций: 221 passed, 31 subtests passed. Код подготовлен в разрешённых зонах, закреплённые функции не правились.
+- **Блокирует** — зелёный AC-1 и сдачу согласованной реализации ready; адаптация закреплённой подготовки требует решения Оператора. Доступные проверки приложения и совместимости зафиксированы выше. После штатного сохранения текущего PLAN нужен повтор plank-run: в шаге он читал прежний PLAN из ссылки документов.
