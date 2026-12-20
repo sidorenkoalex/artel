@@ -1420,3 +1420,101 @@ with TemporaryDirectory() as tmp,ExitStack() as st:
 SHA-256 итогового measure.py: fc86e7090aade46ce3942a8a1cc726d8969a43342ee331a25d43684fe529cff3.
 
 Итог ANSWER-18: повтор девяти прежних опытов на итоговом коде — все exit 0; итоговая штатная планка — **17 passed, 46.68 с**, код 0 (раннер 45.70 с), включая D9 и AC-7. PLAN ready, guard — ок; git diff --check чист. Слияний и публикации нет. Живой AC-8 остаётся Оператору.
+
+## Возврат ANSWER-19: план
+1. Хранить основания завершённых пакетов на время вызова; сверять их перед следующим пакетом, после ожидания каждого окна и перед публикацией. Собственные результаты текущей очереди принимать после её завершения, сохраняя проверки её среза.
+2. Выполнить целевой опыт смены/исчезновения основания и согласованный контроль, прежние десять опытов, модульные тесты и планку (D9, AC-7).
+3. Регенерировать карту, проверить неизменность исполнителя и тестов, guard; AC-8 остаётся Оператору.
+
+## Выполнение ANSWER-19
+Исходный HEAD ccd0ee74d56fb33db98846c6f4c934fbc6ffe736, база 890d1cae087a2910ffb4c17349dd2c9a23915ad8. В командном слое `_Measurement` добавлен снимок завершённых пакетов. Общий `check_out` сверяет его и основания карты; execute_batch вызывает проверку даже для пустого пакета. После завершения очереди собственные результаты добавляются в снимок до формирования records/details. Проверка после ожидания окна идёт существующим save_parameters; записи параметров, плана и паспорта также проходят check_out. Смена или исчезновение основания вызывает ValueError с ключом и причиной, cmd_measure возвращает 2. Текущая очередь сохраняет свою прежнюю сверку и принятие новых собственных результатов.
+
+С3.2: исправлено исполнение §6–7, интерфейс команды Оператора и инструкции ролей из миссии остаются согласованы: роль получает прежний отказ, публикация лишь печатает doc-commit, AC-8 исполняет Оператор. Гейты, тесты, SPEC, лимиты и узлы ТБ1а-2 не менялись. AST всех прежних функций и классов measure.py совпадает с базой. Дополнительных постоянных тестов нет; разрешённый ANSWER-19 разовый опыт сохранён ниже. Откат — revert штатного checkpoint.
+
+### Проверки ANSWER-19
+- Целевой опыт: девять вариантов (файл/прочие/контроль × без смены/смена/исчезновение). Настоящие очередь, split_job, _save/_saved; подменены окна, run_job, копии и чтение Git, настоящий Git/reset запрещён. При вмешательстве — код 2, ключ основания в stderr, устаревший повтор/зависимый пакет не исполнен, успешный паспорт не опубликован. Контроль без вмешательства — код 0; повтор без заданий и окон даёт равные TSV и результат JSON.
+- Мутационная проверка опыта: временно удалены две сверки снимков из check_out; опыт падает на смене file-1-s1-1: получен ошибочный код 0 вместо 2. Исходник восстановлен в finally; SHA-256 восстановленного measure.py: 622fd5b6d11f2eb073629f0c0b7df799e40d53d51c94a1feabfc5cb7f1654466.
+- Десять прежних Python-блоков PLAN: exit 0 каждый, python3 -c, timeout=60. Первый запуск старого ANSWER-10 без ранее объявленной адаптации записи карты отказал check_out; повтор с заменой подготовительного m._measure_write на obj.write_json прошёл. Реализация ради опыта не менялась.
+- Модульная команда четырёх файлов из прежнего раздела с timeout=120: 31 passed, 1.45 с.
+- Штатный plank-run всей планки: 17 passed, 48.35 с (раннер 47.41 с), код 0; D9 и AC-7 включены. Выкладка убрана штатно.
+- Карта регенерирована. Полный набор не запускался. Живой AC-8 на итоговой версии остаётся Оператору.
+
+### Воспроизводимый безопасный опыт ANSWER-19
+Команда: PYTHONPATH=. python3 /tmp/measure-answer19-probe.py, timeout=60. Это разовое свидетельство по ANSWER-19, не новый постоянный тест.
+```python
+from contextlib import ExitStack
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest.mock import patch
+from orchestrator import measure as m
+import dataclasses
+REV='e'*40
+IDS=tuple('tests/test_o.py::'+x for x in 'abcd')
+def forbidden(*a,**k): raise AssertionError('real Git/reset forbidden')
+class Window:
+ taken_at=0; deadline=600
+ def clock(self): return 0
+ def close(self): pass
+def windows(*a):
+ while True: yield Window()
+def rows(t,value=m.PASSED,cost=1):
+ return [dict(kind='start',id=t),dict(kind='stage',id=t,stage='call',outcome=m.FAILED if value==m.TIMEOUT else value,timeout=value==m.TIMEOUT,duration=cost),dict(kind='stage',id=t,stage='teardown',outcome=m.PASSED,duration=0)]
+def result(ids,value=m.PASSED,cost=1):
+ rs=sum((rows(t,value,cost) for t in ids),[])
+ return dict(m.job_status(ids,rs,False),records=rs,seconds=cost)
+def snap(state):return {p.name:p.read_bytes() for p in state.iterdir() if p.suffix!='tmp'}
+def obj(out):
+ x=m._Measurement(SimpleNamespace(test_file='tests/test_o.py',wait_lock=0,procs=1,seeds=['s1']),Path('/unused'),REV,['tests/test_o.py'],out,{'revision':REV},[])
+ x.mapping=dict(general_order_files=[]);return x
+
+import json, io
+from contextlib import redirect_stderr, redirect_stdout
+def forbidden_windows(*a):
+ yield forbidden()
+with TemporaryDirectory() as tmp, ExitStack() as st:
+ root=Path(tmp)
+ for target,name,value in [(m,'make_copies',lambda *a:[root/'copy']),(m,'reset_copy',forbidden),(m.suite_hold,'limit_bound',lambda:600),(m.runner,'in_role_environment',lambda:False),(m.workspace,'repo',lambda *a:root)]:st.enter_context(patch.object(target,name,value))
+ for name in ('read','read_env','in_repo','git'):st.enter_context(patch.object(m.gitcmd,name,forbidden))
+ def read(clone,*a,**k):
+  if a[0]=='ls-tree':return 'tests/test_o.py\ntests/test_other.py\n'
+  if a[0]=='show':return 'def F(n):\n    return n > 1\n'
+  return REV+'\n'
+ st.enter_context(patch.object(m,'_measure_read',read))
+ tid=IDS[0]; other='tests/test_other.py::test_b'
+ row=dict(outcome=m.PASSED,cost=1,processes=0,python_processes=0,functions=[['orchestrator/a.py','F']])
+ mapping=dict(revision=REV,seed='s1',tests={tid:row,other:row},outside_tests={},outside_files={},general_order_files=[])
+ mp=root/'map.json';mp.write_text(json.dumps(mapping))
+ for scope in ('file','others','control'):
+  for change in ('unchanged','changed','missing'):
+   out=root/(scope+'-'+change);calls=[];basis=[];injected=[]
+   target={'file':'file-1-s1-1','others':'others-1-s1-1','control':'file-'+m.CONTROL+'-s1-1'}[scope]
+   def run(copy,rev,job,window):
+    calls.append(job.group)
+    if job.group==target:basis[:]=[job]
+    failed=job.group in (target,target[:-1]+'2') and scope!='control'
+    return result(job.ids,m.FAILED if failed else m.PASSED)
+   def windows(*a):
+    while True:
+     if basis and not injected:
+      j=basis[0];injected.append(j.key)
+      if change=='changed':m._save(out/'jobs',REV,j,result(j.ids,m.PASSED if scope!='control' else m.FAILED))
+      if change=='missing':(out/'jobs'/(j.key+'.status.json')).unlink()
+     yield Window()
+   argv=['tests/test_o.py','--map',str(mp),'--rev',REV,'--no-declared','--procs','1','--out',str(out)]
+   err=io.StringIO()
+   with patch.object(m,'run_job',run),patch.object(m,'lock_windows',windows),redirect_stdout(io.StringIO()),redirect_stderr(err):code=m.cmd_measure(argv)
+   assert injected,(scope,change,calls)
+   if change!='unchanged':
+    assert code==2 and basis[0].key in err.getvalue(),(code,err.getvalue())
+    assert not (out/'passport.json').exists()
+    assert (target[:-1]+'2' not in calls) if scope!='control' else not any(c.startswith('file-1-') for c in calls)
+   else:
+    assert code==0,err.getvalue()
+    expected=(out/'outcomes.tsv').read_bytes(),json.loads((out/'passport.json').read_text())['result']
+    with patch.object(m,'run_job',forbidden),patch.object(m,'lock_windows',forbidden_windows),redirect_stdout(io.StringIO()):
+     assert m.cmd_measure(argv)==0
+    assert expected==((out/'outcomes.tsv').read_bytes(),json.loads((out/'passport.json').read_text())['result'])
+   print(scope,change,'OK')
+
+```
