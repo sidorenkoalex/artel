@@ -1,5 +1,5 @@
 ---
-built_at_sha: 9a04c902ef8c1c8f345c92ef17087656e2215eb5
+built_at_sha: 07b2f3a642ebae64d2548733d92a75bb17a16442
 ---
 
 # Codebase-map пульта
@@ -2487,6 +2487,23 @@ built_at_sha: 9a04c902ef8c1c8f345c92ef17087656e2215eb5
 **Импортирует:** `orchestrator/acceptance.py`, `orchestrator/advance_gates/acceptance.py`, `orchestrator/advance_gates/outcome_integrity.py`, `orchestrator/advance_gates/test_integrity.py`, `orchestrator/advance_gates/tests_writing.py`, `orchestrator/artifact_branch.py`, `orchestrator/artifact_source.py`, `orchestrator/brief.py`, `orchestrator/config.py`, `orchestrator/context_package.py`, `orchestrator/fsm.py`, `orchestrator/gitcmd.py`, `orchestrator/project_profile.py`, `orchestrator/repo_context.py`, `orchestrator/runner.py`, `orchestrator/store.py`, `orchestrator/workspace.py`
 
 **Импортируется:** `orchestrator/advance_gates/capacity.py`, `orchestrator/fsm.py`, `orchestrator/role_prompt.py`, `orchestrator/runner.py`, `tests/merge_outcome_sandbox.py`, `tests/test_01m3vfyp4rxby0bg8d3a0b18hd_role_missions.py`, `tests/test_01m3y753qng6ts5c7mtjs1mev6_assertion_observation.py`, `tests/test_01m443bpqea9zmj3r50thnb1mf_operator_instruction.py`, `tests/test_01m45fjd46bx45vhc36s4vs9qn_declared_change.py`, `tests/test_01m45fjvgqt1k0p8hdexzx6hs7_profile_refusals.py`, `tests/test_01m462qaceh29rprd2rzhghqfm_suite_run.py`, `tests/test_01m484rnv3qbdy3b0m16j916zp_artel_docs_ref.py`, `tests/test_01m484rnv3qbdy3b0m16j916zp_external_flow.py`, `tests/test_01m4ag3qyv3e7mn7fava10vdjg_file_time_report.py`, `tests/test_01m4nz5w9ztkgtw7dgzqgmp2gp_two_sided_observation.py`, `tests/test_01m4rzbdfshnessbqreh5mky9b_role_templates.py`, `tests/test_01m4rzbpg6exm74mtbptegw2d4_note_brief.py`, `tests/test_01m4rzbpg6exm74mtbptegw2d4_note_mission.py`, `tests/test_01m4s0k2mjrmvmqwkatame3rhr_knowledge_hint.py`, `tests/test_01m4s0k2mjrmvmqwkatame3rhr_knowledge_journal.py`, `tests/test_01m4s24ebvb72b8wyj3jy96y0e_brief_reference.py`, `tests/test_01m551w0tfct2xrq71xfxjdkb9_profile_mission.py`, `tests/test_01m56g23zqdhv2bkevwwc22r96_external_missions.py`, `tests/test_01m56g7sb1psr277bn4chjbcqc_review_conventions.py`, `tests/test_01m5aa5ts90rdj2afxb882wtpd_template_hints.py`, `tests/test_01m5edw6kd1escevrsv2wpnxap_file_level.py`, `tests/test_01m5enwb2xhzfrnq3q3pzsah2t_knowledge_brief.py`, `tests/test_01m5enwtdd8np9smpfx3jn08j9_author_mission.py`, `tests/test_01m5hdb1gsfdkfm7qb9jzmccwj_developer_suite_run.py`, `tests/test_01m5kp57jxwkkkcjky47ht21w8_reviewer_full_suite_rule.py`, `tests/test_01m5t19041xe2kb6a52f0at0nf_wrapper_flow.py`, `tests/test_01m5wdb7jy0vjghvkcaba2qc5t_rewrite_flow.py`, `tests/test_01m6kwkz8gkzzfabdg8qc9rdjf_spec_gate_note.py`, `tests/test_01m8w0w7zgmhs3bre00mxv9yxb_role_missions.py`, `tests/test_acceptance_file_time.py`, `tests/test_artifact_branch_read_node.py`, `tests/test_capacity_gate.py`, `tests/test_capacity_gate_map.py`, `tests/test_outcome_components_module.py`, `tests/test_project_profile_gates.py`, `tests/test_review_freshness.py`, `tests/test_review_long_lived_exclude.py`, `tests/test_review_package.py`, `tests/test_review_package_map.py`, `tests/test_task_component_places.py`, `tests/test_test_integrity_gate.py`
+
+## orchestrator/review_checkpoint.py
+
+**Назначение:** Правила пересмотра решения: чистые операции над подтверждёнными фактами.
+
+**Публичные функции:**
+- `attempt`
+- `authorize`
+- `decide`
+- `launch_decision`
+- `presentation`
+- `record`
+- `restore`
+
+**Импортирует:** —
+
+**Импортируется:** `tests/test_review_checkpoint.py`
 
 ## orchestrator/role_git.py
 
@@ -17697,6 +17714,30 @@ built_at_sha: 9a04c902ef8c1c8f345c92ef17087656e2215eb5
 **Публичные функции:** (нет)
 
 **Импортирует:** `orchestrator/retro_corpus.py`
+
+**Импортируется:** —
+
+## tests/test_review_checkpoint.py
+
+**Назначение:** Правила пересмотра на простых наблюдаемых фактах.
+
+**Публичные функции:**
+- `test_ac10_new_return`
+- `test_ac11_independent_limits`
+- `test_ac12_restore_gap`
+- `test_ac13_notification_identity`
+- `test_ac13_unknown_cost_differs_from_zero`
+- `test_ac1_before_threshold`
+- `test_ac2_successful_completion`
+- `test_ac3_approved_returns`
+- `test_ac4_third_nonapproved`
+- `test_ac5_return_routes`
+- `test_ac6_accepted_history`
+- `test_ac7_held_launch`
+- `test_ac8_answer_authority`
+- `test_ac9_attempt_stages`
+
+**Импортирует:** `orchestrator/review_checkpoint.py`
 
 **Импортируется:** —
 
