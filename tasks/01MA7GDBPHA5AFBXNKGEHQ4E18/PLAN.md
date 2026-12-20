@@ -1011,3 +1011,141 @@ with TemporaryDirectory() as tmp, ExitStack() as st:
 SHA-256 measure.py: `9054ff32c00a5518797a622afc9c77a39553b39278d1774e16c5c1e4d06fa919`.
 
 Итог ANSWER-15: 31 passed, 1.32 с — прежние четыре модульных файла, timeout=120. Штатный plank-run: **17 passed, 44.03 с**, код 0 (раннер 43.12 с). Все семь безопасных опытов прошли. Карта регенерирована, git diff --check чист, guard — ок. PLAN ready. Полный набор не запускался, merge/публикация не выполнялись. Живой AC-8 выполняет сессия при Операторе на итоговом SHA.
+
+## Возврат ANSWER-16: план
+1. Сверять занятые производные ключи с полной цепочкой подтверждённых статусов; при отсутствии доказуемой связи отказывать до передачи очереди и после ожидания окна. Одни records не препятствуют восстановлению.
+2. Проверить retry, rest, вложенные цепочки и подмену перед yield безопасными опытами с запрещёнными Git/reset и подменённым run_job; сохранить исходники и результаты здесь.
+3. Повторить прежние опыты, модульные проверки и штатную планку, регенерировать карту и проверить guard. Тесты и исполнитель не меняются.
+
+## Выполнение ANSWER-16
+Исходный HEAD 07d671b8b6e13dedd32115c3ec89eacc02adf502, база задачи по REVIEW 890d1cae087a2910ffb4c17349dd2c9a23915ad8. В saved_attempts добавлена сверка всех существующих производных статусов с ключами, подтверждёнными обходом. Ключи retry/rest распознаются с повторными суффиксами и вложенностью, отдельно от ключей продолжений/расширений. Если нет подтверждённой цепочки предков, отказ называет ключ и причину до передачи очереди; тот же путь вызывается после ожидания каждого окна. Одни records не вызывают отказ. При достоверной цепочке существующий результат используется прежней очередью.
+
+Отсутствие статуса предка не позволяет доказать связь даже по старым records: новый запуск может остановиться на другом id. Поэтому при занятом производном ключе такой случай отклоняется, а не восстанавливается из недостоверных записей. Это предусмотренный ANSWER-16 отказ; автоматического удаления чужих файлов нет.
+
+С3.2: изменён внутренний способ защиты состояния требования 7. CLI, отказ роли, печать doc-commit и владельцы AC-8/9 сохранены. Инструкции conventions-core/coding-standards из миссии не требуют изменения; согласованность входов подтверждают модульные проверки. Прежние правила и исполнитель до EXIT_REFUSAL побайтно равны HEAD. SPEC, закреплённые тесты, гейты и лимиты не менялись; дополнительных постоянных проверок нет. Откат — revert штатного checkpoint шага. Риск зависимости от формата производных ключей прежний; живой AC-8 выполняет сессия Оператора на итоговой версии.
+
+### Проверки ANSWER-16
+- Прежние четыре модульных файла с timeout=120: 31 passed, 1.49 с.
+- Семь прежних Python-блоков PLAN исполнены через python3 -c с timeout=60: все exit 0; адаптация ANSWER-10 прежняя, подготовительная запись через obj.write_json.
+- Новый опыт ниже — exit 0: исходный CUT на b (seconds=181), готовый retry(b), удаление только статуса родителя; подготовленный повтор со срезом на a не исполняется, байты всего jobs сохранены. Проверены rest, вложенные ключи, подмена перед yield, код 2 обработчика, восстановление только с records, готовые доверенные цепочки без работы и отсутствие промежуточного статуса настоящей вложенной цепочки. Git/reset запрещены, run_job/копии/окна подменены; очередь, деление и сохранение настоящие. Первая версия опыта содержала неточное выражение assert с условным оператором; исправлено и весь опыт повторён.
+- Карта регенерирована, git diff --check чист. Полный набор не запускался.
+
+### Воспроизводимый безопасный опыт ANSWER-16
+Команда: PYTHONPATH=. python3 /tmp/measure-answer16-probe.py. Исходник сохранён здесь по прямому мандату ANSWER-16; это разовый опыт, не изменение tests/ или планки.
+```python
+from contextlib import ExitStack
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest.mock import patch
+import dataclasses
+from orchestrator import measure as m
+IDS=tuple('tests/test_o.py::'+x for x in 'abc')
+def forbidden(*a,**k): raise AssertionError('real Git/reset forbidden')
+class Window:
+    taken_at=0; deadline=600
+    def clock(self): return 0
+    def close(self): pass
+def windows(*a):
+    while True: yield Window()
+def rows(t):
+    return [dict(kind='start',id=t),dict(kind='stage',id=t,stage='call',outcome=m.PASSED,duration=1),dict(kind='stage',id=t,stage='teardown',outcome=m.PASSED,duration=0)]
+def obj(out):
+    x=m._Measurement(SimpleNamespace(test_file='tests/test_o.py',wait_lock=0,procs=1,seeds=['s1']),Path('/unused'),'e'*40,['tests/test_o.py'],out,{'revision':'e'*40},[])
+    x.mapping=dict(general_order_files=[])
+    return x
+def execute(x): x.execute(IDS[:2],1,m.SCOPE_OTHERS,'s1',1,dict.fromkeys(IDS,1))
+def snapshot(state): return {p.name:p.read_bytes() for p in state.iterdir()}
+with TemporaryDirectory() as tmp, ExitStack() as st:
+    root=Path(tmp)
+    for target,name,value in [(m,'lock_windows',windows),(m,'make_copies',lambda *a:[root/'copy']),(m,'reset_copy',forbidden),(m.suite_hold,'limit_bound',lambda:600)]: st.enter_context(patch.object(target,name,value))
+    for name in ('read','read_env','in_repo','git'): st.enter_context(patch.object(m.gitcmd,name,forbidden))
+    for kind in ('retry','rest','nested_retry','nested_rest','records_only','missing_only','trusted'):
+        out=root/kind;calls=[];phase=[0]
+        def run(copy,rev,job,window):
+            calls.append(job)
+            if phase[0]==0 and len(calls)==1:
+                rs=rows(IDS[0])+[dict(kind='start',id=IDS[1])]
+                return dict(m.job_status(job.ids,rs,True),records=rs,seconds=181)
+            if phase[0]==1 and job.ids==IDS[:2]:
+                rs=[dict(kind='start',id=IDS[0])]
+                return dict(m.job_status(job.ids,rs,True),records=rs,seconds=181)
+            rs=sum((rows(t) for t in job.ids),[])
+            return dict(m.job_status(job.ids,rs,False),records=rs)
+        with patch.object(m,'run_job',run):
+            x=obj(out);execute(x);parent=calls[0];child=calls[1]
+            assert child.key.endswith('~retry') and child.ids==(IDS[1],)
+            if kind!='trusted': (x.state/(parent.key+'.status.json')).unlink()
+            if kind in ('rest','nested_retry','nested_rest'):
+                key=parent.key+('~rest' if kind=='rest' else '~rest~'+kind.split('_')[1])
+                m._save(x.state,x.revision,dataclasses.replace(child,key=key),dict(status=m.JOB_DONE,records=rows(IDS[1])))
+                (x.state/(child.key+'.status.json')).unlink()
+            if kind in ('records_only','missing_only'):
+                (x.state/(child.key+'.status.json')).unlink()
+            if kind=='missing_only': (x.state/(child.key+'.records.jsonl')).unlink()
+            before=snapshot(x.state);count=len(calls);phase[0]=1
+            if kind in ('records_only','missing_only','trusted'):
+                y=obj(out);execute(y)
+                assert {r['id']:r['outcome'] for r in y.records}==dict.fromkeys(IDS[:2],m.PASSED)
+                if kind=='trusted': assert len(calls)==count and snapshot(x.state)==before and y.window_count==0
+            else:
+                try: execute(obj(out))
+                except ValueError as e: assert (key if kind!='retry' else child.key) in str(e)
+                else: raise AssertionError('orphan accepted '+kind)
+                assert len(calls)==count and snapshot(x.state)==before
+            print(kind,'OK')
+    for suffix in ('~retry','~rest','~rest~retry','~rest~rest'):
+        out=root/('inject'+suffix);calls=[];injected={}
+        def run(copy,rev,job,window):
+            calls.append(job);rs=sum((rows(t) for t in job.ids),[])
+            return dict(m.job_status(job.ids,rs,False),records=rs)
+        with patch.object(m,'run_job',run):
+            x=obj(out);execute(x);parent=calls[0]
+            (x.state/(parent.key+'.status.json')).unlink()
+            target=dataclasses.replace(parent,key=parent.key+suffix,ids=(IDS[1],))
+            def inject(*a):
+                m._save(x.state,x.revision,target,dict(status=m.JOB_DONE,records=rows(IDS[1])))
+                injected.update(snapshot(x.state));yield Window()
+            with patch.object(m,'lock_windows',inject):
+                try: execute(obj(out))
+                except ValueError as e: assert target.key in str(e) and 'цепочки' in str(e)
+                else: raise AssertionError('injection accepted')
+            assert len(calls)==1 and injected==snapshot(x.state)
+            print('injection',suffix,'OK')
+    # Публичный обработчик переводит тот же отказ в 2, не трогая чужие файлы.
+    mapping=dict(revision='e'*40,seed='s1',tests={IDS[0]:dict(cost=1,functions=[],processes=0,python_processes=0,outcome=m.PASSED)},outside_tests={},outside_files={},general_order_files=[])
+    map_path=root/'map.json';m._measure_write(map_path,mapping)
+    before=snapshot(x.state)
+    with patch.object(m.runner,'in_role_environment',lambda:False),patch.object(m.workspace,'repo',lambda *a:root),patch.object(m,'_measure_read',lambda clone,*a,**k:'tests/test_o.py\n' if a[0]=='ls-tree' else 'e'*40+'\n'),patch.object(m._Measurement,'full',lambda self,plan:execute(obj(out))):
+        assert m.cmd_measure(['tests/test_o.py','--no-declared','--rev','e'*40,'--map',str(map_path),'--out',str(root/'command')])==2
+    assert snapshot(x.state)==before
+    print('command refusal 2 OK')
+# Настоящая вложенная цепочка: исчезновение промежуточного статуса.
+with TemporaryDirectory() as tmp, ExitStack() as st:
+    root=Path(tmp);calls=[]
+    for target,name,value in [(m,'lock_windows',windows),(m,'make_copies',lambda *a:[root/'copy']),(m,'reset_copy',forbidden),(m.suite_hold,'limit_bound',lambda:600)]: st.enter_context(patch.object(target,name,value))
+    for name in ('read','read_env','in_repo','git'): st.enter_context(patch.object(m.gitcmd,name,forbidden))
+    def run(copy,rev,job,window):
+        calls.append(job)
+        cut=len(job.ids)>1
+        rs=[dict(kind='start',id=job.ids[0])] if cut else rows(job.ids[0])
+        return dict(m.job_status(job.ids,rs,cut),records=rs)
+    st.enter_context(patch.object(m,'run_job',run))
+    def run_three():
+        x=obj(root/'out');x.execute(IDS,1,m.SCOPE_OTHERS,'s1',1,dict.fromkeys(IDS,1));return x
+    x=run_three();before=snapshot(x.state);count=len(calls)
+    assert any(j.key.endswith('~rest~retry') for j in calls)
+    y=run_three()
+    assert len(calls)==count and snapshot(x.state)==before and y.records==x.records
+    middle=next(j for j in calls if j.key.endswith('~rest'))
+    (x.state/(middle.key+'.status.json')).unlink();before=snapshot(x.state)
+    try:run_three()
+    except ValueError as e:assert middle.key+'~' in str(e)
+    else:raise AssertionError('missing intermediate accepted')
+    assert len(calls)==count and snapshot(x.state)==before
+    print('trusted nested chain and missing intermediate OK')
+
+```
+SHA-256 measure.py: `1c10a750b6c576fc4f2d340d1e8436e14989d061bde837cb57d0321faeacce4d`.
+
+Итог ANSWER-16: штатный plank-run — **17 passed, 48.43 с**, код 0 (сводка раннера 46.03 с), включая AC-7 и D9. PLAN ready. Полный набор tests/ не запускался; merge и публикация не выполнялись. Живой AC-8 остаётся Оператору на итоговой версии.
