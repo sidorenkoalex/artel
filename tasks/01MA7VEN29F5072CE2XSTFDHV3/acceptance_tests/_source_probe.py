@@ -26,7 +26,8 @@ def stop_group(proc):
     if proc is None:
         return
     try:
-        os.killpg(proc.pid, signal.SIGKILL)
+        if proc.poll() is None:
+            os.killpg(proc.pid, signal.SIGKILL)
     except ProcessLookupError:
         pass
     proc.wait(timeout=10)
@@ -42,6 +43,8 @@ def source_probe(sandbox, attack):
     event_r, event_w = os.pipe()
     control_r, control_w = os.pipe()
     life_r, life_w = os.pipe()
+    safety_r, safety_w = os.pipe()
+    witness_r, witness_w = os.pipe()
     neighbour = driver = None
     relay_r = relay_w = None
     relayed_message = None
@@ -75,7 +78,7 @@ def source_probe(sandbox, attack):
                     "task_id": "01HF7YAT000000000000000001", "paths": paths,
                     "stubborn": attack in ("late_generation", "control", "foreign_source", "foreign_run", "foreign_clone", "foreign_origin"),
                     "observe_source": True, "attack": attack, "no_roles": attack == "no_roles",
-                    "neighbour": neighbour.pid}
+                    "neighbour": neighbour.pid, "safety_read": safety_r, "witness_write": witness_w}
         import _source_driver as helper
         argv = ["--template", str(template), "--result", str(clone / "result.json")]
         script = ("import json,runpy,sys; "
@@ -92,7 +95,7 @@ def source_probe(sandbox, attack):
                 driver = subprocess.Popen(
                     [sys.executable, "-u", "-c", script, helper.__file__, json.dumps(settings), json.dumps(argv)],
                     env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True,
-                    pass_fds=(*options["pass_fds"], event_w, control_r, life_w))
+                    pass_fds=(*options["pass_fds"], event_w, control_r, life_w, safety_r, witness_w))
                 os.close(life_w)
                 life_w = None
                 cleanup.run["process_state"] = "started"
@@ -164,14 +167,13 @@ def source_probe(sandbox, attack):
                 "neighbour": neighbour.pid, "role": role_pid, "role_stopped": role_stopped, "relayed_message": relayed_message}
     finally:
         # Страховочная уборка после снимка результата; send_group_signal не зовётся.
-        if role_pid is not None:
-            try:
-                os.killpg(role_pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
+        os.close(safety_w)
+        os.close(witness_w)
+        if not select.select([witness_r], [], [], 12)[0] or os.read(witness_r, 1) != b"":
+            raise RuntimeError("страховочная уборка не получила EOF всей иерархии")
         stop_group(driver)
         stop_group(neighbour)
-        for fd in (event_r, event_w, control_r, control_w, life_r, life_w, relay_r, relay_w):
+        for fd in (event_r, event_w, control_r, control_w, life_r, life_w, relay_r, relay_w, safety_r, witness_r):
             if fd is not None:
                 os.close(fd)
 

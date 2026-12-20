@@ -167,9 +167,15 @@ def command(**kwargs):
         if callback: callback(stamp)
     kwargs["on_run_stamp"]=received
     STAMP["sha"]=kwargs.get("sha")
-    def timeout_signal(signum,frame): raise SystemExit(1)
+    def timeout_signal(signum,frame):
+        STAMP["timeout"] = True
+        raise canary.CanaryInterrupted(signal.SIGINT)
     previous=signal.signal(signal.SIGUSR1,timeout_signal)
-    try: return original_command(**kwargs)
+    try:
+        return original_command(**kwargs)
+    except SystemExit as exc:
+        if STAMP.get("timeout"): raise SystemExit(1)
+        raise
     finally: signal.signal(signal.SIGUSR1,previous)
 canary.cmd_canary=command
 

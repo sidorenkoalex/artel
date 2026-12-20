@@ -1,16 +1,24 @@
-"""Локальные имитаторы разовых проб; не источник ожидаемого поведения."""
-
-import contextlib
+"""Локальные имитаторы разовых проб; не источник ожиданий."""
 import copy
+import contextlib
+import importlib.util
+import itertools
 import json
 import os
 import select
 import signal
+import shutil
 import subprocess
 import sys
+import tempfile
+import threading
+import time
 import traceback
+from types import SimpleNamespace
 from pathlib import Path
 from unittest import mock
+
+
 
 def read_message(fd, timeout=15):
     """Одно ограниченное ожидание события, не опрос времени реализации."""
@@ -24,15 +32,18 @@ def read_message(fd, timeout=15):
         data.extend(byte)
     return json.loads(data)
 
+
 def write_message(fd, kind, **values):
     """Короткие события pipe; имитатор не посылает полномочий на сигнал."""
     os.write(fd, (json.dumps({"event": kind, **values}) + "\n").encode())
+
 
 ROLE_SCRIPT = r'''
 import json, os, select, signal, sys
 events, control, stubborn = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3] == "yes"
 # Дескриптор жизни наследуют только роль и потомок; EOF означает их выход.
 life = int(sys.argv[4])
+safety, witness = int(sys.argv[5]), int(sys.argv[6])
 def note(kind, **data):
     os.write(events, (json.dumps(dict(event=kind, **data)) + "\n").encode())
 ready_r, ready_w = os.pipe()
@@ -46,16 +57,29 @@ if child == 0:
     signal.signal(signal.SIGTERM, term)
     os.write(ready_w, b"R")
     os.close(ready_w)
-    while True:
-        signal.pause()
+    select.select([safety], [], [], 90)
+    os._exit(0)
 os.close(ready_w)
 if not select.select([ready_r], [], [], 10)[0] or os.read(ready_r, 1) != b"R":
     raise RuntimeError("потомок не готов")
 os.close(ready_r)
 note("role_ready", pid=os.getpid(), pgid=os.getpgrp(), descendant=child)
-while True:
-    signal.pause()
+select.select([safety], [], [], 90)
+os._exit(0)
 '''
+
+
+def safety_watch(settings):
+    """Закрытие канала владельцем завершает имитатор даже до публикации PID.
+
+    Только тестовый finally закрывает канал. До него сторож не участвует
+    в проверяемой остановке. Дескриптор witness удерживается до выхода ОС.
+    """
+    def watch():
+        select.select([settings["safety_read"]], [], [], 90)
+        os._exit(97)
+    threading.Thread(target=watch, daemon=True).start()
+
 
 def controlled_driver(settings, argv):
     """Новый ведущий и реальный runner; подменяется только платная работа.
@@ -66,13 +90,14 @@ def controlled_driver(settings, argv):
     from orchestrator import (agent_log, auto, canary_drive, catalog, checkpoint, cleanup,
                               config, models, providers, runner, store, workspace)
 
+    safety_watch(settings)
     event_fd, control_fd = settings["events"], settings["control"]
     task_id = settings["task_id"]
     actual_popen = subprocess.Popen
     groups = []
     role_command = [sys.executable, "-u", "-c", ROLE_SCRIPT,
                     str(event_fd), str(control_fd), "yes" if settings["stubborn"] else "no",
-                    str(settings["life_fd"])]
+                    str(settings["life_fd"]), str(settings["safety_read"]), str(settings["witness_write"])]
     provider = providers.get("claude")
     # Никакого настоящего провайдера, токенов или окружения пользователя.
     environment = {"PATH": os.environ.get("PATH", ""), "PYTHONUNBUFFERED": "1"}
@@ -90,12 +115,17 @@ def controlled_driver(settings, argv):
         return task_id
 
     def launch(cmd, *args, **kwargs):
+        if cmd == role_command and groups:
+            write_message(event_fd, "extra_role_attempt")
+            raise RuntimeError("повторный запуск роли в стенде")
         if cmd == role_command:
-            kwargs["pass_fds"] = (*kwargs.get("pass_fds", ()), event_fd, control_fd, settings["life_fd"])
+            kwargs["pass_fds"] = (*kwargs.get("pass_fds", ()), event_fd, control_fd, settings["life_fd"], settings["safety_read"], settings["witness_write"])
         proc = actual_popen(cmd, *args, **kwargs)
         if cmd == role_command:
             groups.append(proc)
             os.close(settings["life_fd"])
+            if settings.get("safety_fd") is not None:
+                write_message(settings["safety_fd"], "safety_group", pgid=proc.pid)
         return proc
 
     def published(conn, current_task, pgid):
@@ -207,3 +237,5 @@ def controlled_driver(settings, argv):
         # Только свидетельство: независимая страховочная уборка принадлежит
         # родителю и начинается после проверки протокола, не маскирует утечку.
         write_message(event_fd, "driver_done", roles=[{"pid": p.pid, "code": p.poll()} for p in groups])
+
+

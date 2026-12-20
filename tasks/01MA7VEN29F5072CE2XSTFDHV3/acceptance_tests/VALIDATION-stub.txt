@@ -1,0 +1,33 @@
+........................................................................ [ 96%]
+.FF                                                                      [100%]
+=================================== FAILURES ===================================
+____ test_ac6_parallel_command_and_atomic_recovery_keep_one_result[sigint] _____
+tests/test_canary_interruption.py:1216: in test_ac6_parallel_command_and_atomic_recovery_keep_one_result
+    assert not observed["errors"], observed["errors"]
+E   AssertionError: ['Traceback (most recent call last):
+E       File "/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmp5e0plv3c/orc...ine 33, in read_message
+E         raise TimeoutError("стенд не получил событие")
+E     TimeoutError: стенд не получил событие
+E     ']
+E   assert not ['Traceback (most recent call last):\n  File "/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmp5e0plv3c/orc...ine 33, in read_message\n    raise TimeoutError("стенд не получил событие")\nTimeoutError: стенд не получил событие\n']
+----------------------------- Captured stdout call -----------------------------
+[canary] прогон 20261220T011056Z: 3 задач из пула /private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmp5e0plv3c/.artel/local-home/.artel-canary в порядке прогона: alfa, bravo, charlie; целевой sha 55e494260b81023ab466c8c19b8cd5a63edd82a0 (явный --sha), набор default (analyst → claude-opus-5, test_author → claude-opus-5, developer → claude-opus-5, reviewer → claude-opus-5, spec_auditor → claude-opus-5; источник: слой пульта) параллельно: не более 2 процессов
+[canary] alfa: процесс 15067 завершён с кодом 99, журнал /private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmp5e0plv3c/.artel/logs/canary/20261220T011056Z-alfa.log
+[canary] bravo: процесс 15068 завершён с кодом 143, журнал /private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmp5e0plv3c/.artel/logs/canary/20261220T011056Z-bravo.log
+____ test_ac6_parallel_command_and_atomic_recovery_keep_one_result[timeout] ____
+tests/test_canary_interruption.py:1216: in test_ac6_parallel_command_and_atomic_recovery_keep_one_result
+    assert not observed["errors"], observed["errors"]
+E   AssertionError: ['Traceback (most recent call last):
+E       File "/Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01MA7...eoutError("нет следующего события параллельного стенда")
+E     TimeoutError: нет следующего события параллельного стенда
+E     ']
+E   assert not ['Traceback (most recent call last):\n  File "/Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01MA7...eoutError("нет следующего события параллельного стенда")\nTimeoutError: нет следующего события параллельного стенда\n']
+----------------------------- Captured stdout call -----------------------------
+[canary] прогон 20261220T011123Z: 3 задач из пула /private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmpr3t60p0a/.artel/local-home/.artel-canary в порядке прогона: alfa, bravo, charlie; целевой sha a76e15ab65d1871e8bd5f6912785bd9b0a154ded (явный --sha), набор default (analyst → claude-opus-5, test_author → claude-opus-5, developer → claude-opus-5, reviewer → claude-opus-5, spec_auditor → claude-opus-5; источник: слой пульта) параллельно: не более 2 процессов
+[canary] alfa: процесс 16010 завершён с кодом 143, журнал /private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmpr3t60p0a/.artel/logs/canary/20261220T011123Z-alfa.log
+[canary] безопасная уборка неизвестна (unconfirmed); удаление запрещено: /private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmpr3t60p0a/.artel/local-temp/artel-canary-z7rucr8s; /private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmpr3t60p0a/.artel/local-temp/artel-canary-origin-6mxtz1cy; сведения: /private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmpr3t60p0a/.artel/canary-cleanup/f82d6029c5384782bfffac3162d3988e.json
+[canary] bravo: процесс 16011 завершён с кодом 143, журнал /private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmpr3t60p0a/.artel/logs/canary/20261220T011123Z-bravo.log
+=========================== short test summary info ============================
+FAILED tests/test_canary_interruption.py::test_ac6_parallel_command_and_atomic_recovery_keep_one_result[sigint]
+FAILED tests/test_canary_interruption.py::test_ac6_parallel_command_and_atomic_recovery_keep_one_result[timeout]
+2 failed, 73 passed in 72.07s (0:01:12)
