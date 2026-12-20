@@ -1,5 +1,5 @@
 ---
-built_at_sha: a9cc17d0966815d00f1df888f697eb7a746370cc
+built_at_sha: 02f66c7a483917a3aa854fe79013d9c698a4099d
 ---
 
 # Codebase-map пульта
@@ -2271,7 +2271,7 @@ built_at_sha: a9cc17d0966815d00f1df888f697eb7a746370cc
 
 **Импортирует:** `orchestrator/config.py`
 
-**Импортируется:** `orchestrator/explore_metric.py`, `orchestrator/providers/__init__.py`, `orchestrator/providers/claude.py`, `orchestrator/providers/codex.py`, `orchestrator/report.py`, `tests/test_01m4rzb9287pxz4y7zjg7hdr6y_short_log_path.py`
+**Импортируется:** `orchestrator/explore_metric.py`, `orchestrator/providers/__init__.py`, `orchestrator/providers/claude.py`, `orchestrator/providers/codex.py`, `orchestrator/report.py`, `tests/test_01m4rzb9287pxz4y7zjg7hdr6y_short_log_path.py`, `tests/test_agent_log.py`
 
 ## orchestrator/providers/claude.py
 
@@ -13229,7 +13229,7 @@ built_at_sha: a9cc17d0966815d00f1df888f697eb7a746370cc
 - `tool_result_event`
 - `tool_use_call`
 
-**Импортирует:** `orchestrator/agent_log.py`, `orchestrator/artifact_branch.py`, `orchestrator/catalog.py`, `orchestrator/config.py`, `orchestrator/gitcmd.py`, `orchestrator/runner.py`, `orchestrator/spend.py`, `orchestrator/store.py`, `tests/sandbox.py`
+**Импортирует:** `orchestrator/agent_log.py`, `orchestrator/artifact_branch.py`, `orchestrator/catalog.py`, `orchestrator/config.py`, `orchestrator/gitcmd.py`, `orchestrator/providers/base.py`, `orchestrator/runner.py`, `orchestrator/spend.py`, `orchestrator/store.py`, `tests/sandbox.py`
 
 **Импортируется:** —
 
