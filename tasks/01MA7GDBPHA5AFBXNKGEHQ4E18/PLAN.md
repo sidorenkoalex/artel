@@ -2,9 +2,8 @@
 task: 01MA7GDBPHA5AFBXNKGEHQ4E18
 type: plan
 author_role: developer
-status: escalate
+status: ready
 schema_version: 5
-question: Продолжить устранение R14-F1 отдельным шагом разработчика в прежних границах ANSWER-21?
 ---
 
 # PLAN: Команда measure
@@ -1867,7 +1866,312 @@ with TemporaryDirectory() as tmp, ExitStack() as st:
 
 Прежние успешные прогоны в истории PLAN относятся к своим версиям; новых прогонов модульных тестов и планки в этом шаге нет. Полный набор не запускался. Карта не регенерируется, поскольку Python-файлы не менялись. Новых прав, ослабления проверок или изменения ответственного за AC-8 не предлагается.
 
-## Эскалация
+## Историческая эскалация ANSWER-21 (отвечена ANSWER-22)
 - **Вопросы** — Продолжить устранение R14-F1 отдельным шагом разработчика в прежних границах ANSWER-21? Вариант А: продолжить разработку ограничения незавершённой цепочки с доказательством сохранности истории, без изменения исполнителя и тестов. Вариант Б: оставить задачу остановленной для разбора решения Оператором. Дефолт при молчании: Б, задача не готова. Нового мандата на изменение исполнителя не запрашиваю.
 - **Контекст** — Диагностический опыт и конкретный технический блокер приведены выше; текущий код остаётся дефектным. Основание остановки — принцип целостности AGENTS.md: при отсутствии уверенности в безопасности изменения эскалировать. Это ограничение результата данного шага, не неоднозначность SPEC и не заявленная невозможность выполнить ANSWER-21.
 - **Блокирует** — Сдачу ready и закрытие R14-F1: безопасная реализация ещё отсутствует. Замечание REVIEW не размечено fixed/rejected, поскольку возврата в review этим артефактом не заявляется.
+
+## Работа по ANSWER-22
+План: разделить сохранённую цепочку CUT на подтверждённую историю и производные задания незавершённой работы; отдельный retry восстанавливать через сохранённый CUT родителя. Привязку к исходным записям хранить вместе с описью и сверять на границах окон. Проверить смену состава, повтор и возврат id, timeout и прерывание; затем модульные файлы, планку и guard. Тесты и исполнитель не меняются.
+
+### Опыт ANSWER-22: состав, повтор и возврат id
+```python
+from contextlib import ExitStack
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest.mock import patch
+from orchestrator import measure as m
+import dataclasses
+REV='e'*40
+IDS=tuple('tests/test_o.py::'+x for x in 'abcd')
+def forbidden(*a,**k): raise AssertionError('real Git/reset forbidden')
+class Window:
+ taken_at=0; deadline=600
+ def clock(self): return 0
+ def close(self): pass
+def windows(*a):
+ while True: yield Window()
+def rows(t,value=m.PASSED,cost=1):
+ return [dict(kind='start',id=t),dict(kind='stage',id=t,stage='call',outcome=m.FAILED if value==m.TIMEOUT else value,timeout=value==m.TIMEOUT,duration=cost),dict(kind='stage',id=t,stage='teardown',outcome=m.PASSED,duration=0)]
+def result(ids,value=m.PASSED,cost=1):
+ rs=sum((rows(t,value,cost) for t in ids),[])
+ return dict(m.job_status(ids,rs,False),records=rs,seconds=cost)
+def snap(state):return {p.name:p.read_bytes() for p in state.iterdir() if p.suffix!='tmp'}
+def obj(out):
+ x=m._Measurement(SimpleNamespace(test_file='tests/test_o.py',wait_lock=0,procs=1,seeds=['s1']),Path('/unused'),REV,['tests/test_o.py'],out,{'revision':REV},[])
+ x.mapping=dict(general_order_files=[]);return x
+
+
+with TemporaryDirectory() as tmp, ExitStack() as st:
+ root=Path(tmp)
+ for target,name,value in [(m,'lock_windows',windows),(m,'make_copies',lambda *a:[root/'copy']),(m,'reset_copy',forbidden),(m.suite_hold,'limit_bound',lambda:600)]:
+  st.enter_context(patch.object(target,name,value))
+ for name in ('read','read_env','in_repo','git'):st.enter_context(patch.object(m.gitcmd,name,forbidden))
+ for scope,mutation,rn in [('file',1,2),('others',1,2),('others',1,1),('others',m.CONTROL,1)]:
+  for n,(old,new,done) in enumerate([(IDS[:2],IDS[1:2],False),(IDS[:3],IDS[::2][:2],False),(IDS[:3],IDS[::2][:2],True),(IDS[:2],IDS[2:3],False),(IDS[:2],IDS[:2],False)]):
+   out=root/(scope+str(mutation)+str(rn)+str(n));calls=[]
+   def cut(copy,rev,job,window):
+    calls.append(job)
+    if len(calls)>1:raise m.Interrupted(15)
+    rs=(rows(IDS[0]) if done else [])+[dict(kind='start',id=IDS[1] if done else IDS[0])]
+    return dict(m.job_status(job.ids,rs,True),records=rs)
+   with patch.object(m,'run_job',cut):
+    try:obj(out).execute(old,mutation,scope,'s1',rn,dict.fromkeys(IDS,1))
+    except m.Interrupted:pass
+   original={p:p.read_bytes() for p in (out/'jobs').glob('*') if p.name.endswith(('.status.json','.records.jsonl'))}
+   calls.clear()
+   def run(copy,rev,job,window):
+    calls.append(job);return result(job.ids)
+   with patch.object(m,'run_job',run):
+    obj(out).execute(new,mutation,scope,'s1',rn,dict.fromkeys(IDS,1))
+   actual=[t.rsplit('::',1)[1] for j in calls for t in j.ids]
+   print(scope,mutation,rn,n+1,actual)
+   assert actual==[['b'],['a','c'],['c'],['c'],['a','b']][n]
+
+   with patch.object(m,'run_job',run):
+    calls.clear()
+    obj(out).execute(new,mutation,scope,'s1',rn,dict.fromkeys(IDS,1))
+    assert not calls
+    obj(out).execute(tuple(dict.fromkeys(old+new)),mutation,scope,'s1',rn,dict.fromkeys(IDS,1))
+    actual=[t for j in calls for t in j.ids]
+    assert actual==[t for t in old if t not in new and not (done and t==IDS[0])],actual
+    calls.clear()
+    obj(out).execute(tuple(dict.fromkeys(old+new)),mutation,scope,'s1',rn,dict.fromkeys(IDS,1))
+    assert not calls
+   assert all(p.read_bytes()==v for p,v in original.items())
+```
+
+### Опыт ANSWER-22: история timeout и отдельный retry
+```python
+from contextlib import ExitStack
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest.mock import patch
+from orchestrator import measure as m
+import dataclasses
+REV='e'*40
+IDS=tuple('tests/test_o.py::'+x for x in 'abcd')
+def forbidden(*a,**k): raise AssertionError('real Git/reset forbidden')
+class Window:
+ taken_at=0; deadline=600
+ def clock(self): return 0
+ def close(self): pass
+def windows(*a):
+ while True: yield Window()
+def rows(t,value=m.PASSED,cost=1):
+ return [dict(kind='start',id=t),dict(kind='stage',id=t,stage='call',outcome=m.FAILED if value==m.TIMEOUT else value,timeout=value==m.TIMEOUT,duration=cost),dict(kind='stage',id=t,stage='teardown',outcome=m.PASSED,duration=0)]
+def result(ids,value=m.PASSED,cost=1):
+ rs=sum((rows(t,value,cost) for t in ids),[])
+ return dict(m.job_status(ids,rs,False),records=rs,seconds=cost)
+def snap(state):return {p.name:p.read_bytes() for p in state.iterdir() if p.suffix!='tmp'}
+def obj(out):
+ x=m._Measurement(SimpleNamespace(test_file='tests/test_o.py',wait_lock=0,procs=1,seeds=['s1']),Path('/unused'),REV,['tests/test_o.py'],out,{'revision':REV},[])
+ x.mapping=dict(general_order_files=[]);return x
+
+
+
+with TemporaryDirectory() as tmp, ExitStack() as st:
+ root=Path(tmp)
+ for target,name,value in [(m,'lock_windows',windows),(m,'make_copies',lambda *a:[root/'copy']),(m,'reset_copy',forbidden),(m.suite_hold,'limit_bound',lambda:600)]:
+  st.enter_context(patch.object(target,name,value))
+ for name in ('read','read_env','in_repo','git'):st.enter_context(patch.object(m.gitcmd,name,forbidden))
+ for retry_cut in (False,True):
+  out=root/str(retry_cut);calls=[]
+  def initial(copy,rev,job,window):
+   calls.append(job)
+   if len(calls)>1:raise m.Interrupted(15)
+   rs=rows(IDS[0],m.TIMEOUT)+[dict(kind='start',id=IDS[1])]
+   return dict(m.job_status(job.ids,rs,True),records=rs)
+  with patch.object(m,'run_job',initial):
+   try:obj(out).execute(IDS,1,'file','s1',2,dict.fromkeys(IDS,1))
+   except m.Interrupted:pass
+  calls.clear()
+  def run(copy,rev,job,window):
+   calls.append(job)
+   if job.ids==(IDS[1],):
+    if retry_cut:
+     rs=[dict(kind='start',id=IDS[1])]
+     return dict(m.job_status(job.ids,rs,True),records=rs)
+    return result(job.ids,m.TIMEOUT)
+   return result(job.ids)
+  with patch.object(m,'run_job',run):
+   x=obj(out);x.execute((IDS[0],IDS[1],IDS[3]),1,'file','s1',2,dict.fromkeys(IDS,1))
+   actual=[t for j in calls for t in j.ids]
+   assert actual==([IDS[1],IDS[3]] if retry_cut else [IDS[1]]),actual
+   calls.clear();obj(out).execute((IDS[0],IDS[1],IDS[3]),1,'file','s1',2,dict.fromkeys(IDS,1))
+   assert not calls
+  print('retry CUT / completed timeout',retry_cut,'OK')
+```
+
+### Опыт ANSWER-22: прерывание, готовый потомок и эталон очереди
+```python
+from contextlib import ExitStack
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest.mock import patch
+from orchestrator import measure as m
+import dataclasses
+REV='e'*40
+IDS=tuple('tests/test_o.py::'+x for x in 'abcd')
+def forbidden(*a,**k): raise AssertionError('real Git/reset forbidden')
+class Window:
+ taken_at=0; deadline=600
+ def clock(self): return 0
+ def close(self): pass
+def windows(*a):
+ while True: yield Window()
+def rows(t,value=m.PASSED,cost=1):
+ return [dict(kind='start',id=t),dict(kind='stage',id=t,stage='call',outcome=m.FAILED if value==m.TIMEOUT else value,timeout=value==m.TIMEOUT,duration=cost),dict(kind='stage',id=t,stage='teardown',outcome=m.PASSED,duration=0)]
+def result(ids,value=m.PASSED,cost=1):
+ rs=sum((rows(t,value,cost) for t in ids),[])
+ return dict(m.job_status(ids,rs,False),records=rs,seconds=cost)
+def snap(state):return {p.name:p.read_bytes() for p in state.iterdir() if p.suffix!='tmp'}
+def obj(out):
+ x=m._Measurement(SimpleNamespace(test_file='tests/test_o.py',wait_lock=0,procs=1,seeds=['s1']),Path('/unused'),REV,['tests/test_o.py'],out,{'revision':REV},[])
+ x.mapping=dict(general_order_files=[]);return x
+
+
+
+with TemporaryDirectory() as tmp, ExitStack() as st:
+ root=Path(tmp)
+ for target,name,value in [(m,'lock_windows',windows),(m,'make_copies',lambda *a:[root/'copy']),(m,'reset_copy',forbidden),(m.suite_hold,'limit_bound',lambda:600)]:
+  st.enter_context(patch.object(target,name,value))
+ for name in ('read','read_env','in_repo','git'):st.enter_context(patch.object(m.gitcmd,name,forbidden))
+ for completed_child in (False,True):
+  out=root/str(completed_child);calls=[]
+  def initial(copy,rev,job,window):
+   calls.append(job)
+   if len(calls)==1:
+    rs=[dict(kind='start',id=IDS[0])]
+    return dict(m.job_status(job.ids,rs,True),records=rs)
+   if completed_child and len(calls)==2:return result(job.ids)
+   raise m.Interrupted(15)
+  with patch.object(m,'run_job',initial):
+   try:obj(out).execute(IDS,1,'file','s1',2,dict.fromkeys(IDS,1))
+   except m.Interrupted:pass
+  original={p:p.read_bytes() for p in (out/'jobs').glob('*') if p.name.endswith(('.status.json','.records.jsonl'))}
+  def interrupt(*a):raise m.Interrupted(15)
+  selected=(IDS[0],IDS[2])
+  with patch.object(m,'run_job',interrupt):
+   try:obj(out).execute(selected,1,'file','s1',2,dict.fromkeys(IDS,1))
+   except m.Interrupted:pass
+  calls.clear()
+  def run(copy,rev,job,window):calls.append(job);return result(job.ids)
+  with patch.object(m,'run_job',run):
+   obj(out).execute(selected,1,'file','s1',2,dict.fromkeys(IDS,1))
+   assert [t for j in calls for t in j.ids]==([IDS[2]] if completed_child else list(selected))
+   calls.clear();obj(out).execute(selected,1,'file','s1',2,dict.fromkeys(IDS,1));assert not calls
+  assert all(p.read_bytes()==v for p,v in original.items())
+ print('interruption / completed child OK')
+ # Независимый эталон — штатная очередь с тем же CUT и всеми id.
+ for retry_cut in (False,True):
+  state=root/('reference'+str(retry_cut));state.mkdir();calls=[]
+  job=m.Job(key='reference',paths=('tests/test_o.py',),ids=IDS,group='g',seed='s1',test_costs=dict.fromkeys(IDS,1))
+  rs=rows(IDS[0],m.TIMEOUT)+[dict(kind='start',id=IDS[1])]
+  m._save(state,REV,job,dict(m.job_status(IDS,rs,True),records=rs))
+  def run(copy,rev,job,window):
+   calls.append(job)
+   if job.ids==(IDS[1],):
+    if retry_cut:
+     rs=[dict(kind='start',id=IDS[1])];return dict(m.job_status(job.ids,rs,True),records=rs)
+    return result(job.ids,m.TIMEOUT)
+   return result(job.ids)
+  with patch.object(m,'run_job',run):
+   batch=m.run_queue([job],[root/'copy'],REV,state,windows())
+  assert [t for j in calls for t in j.ids]==([IDS[1],IDS[2],IDS[3]] if retry_cut else [IDS[1]])
+  assert batch['results'][job.key]['tests'][IDS[1]]==m.TIMEOUT
+ print('unchanged queue reference OK')
+```
+
+### Опыт ANSWER-22: происхождение на границах окна
+```python
+from contextlib import ExitStack
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest.mock import patch
+from orchestrator import measure as m
+import dataclasses
+REV='e'*40
+IDS=tuple('tests/test_o.py::'+x for x in 'abcd')
+def forbidden(*a,**k): raise AssertionError('real Git/reset forbidden')
+class Window:
+ taken_at=0; deadline=600
+ def clock(self): return 0
+ def close(self): pass
+def windows(*a):
+ while True: yield Window()
+def rows(t,value=m.PASSED,cost=1):
+ return [dict(kind='start',id=t),dict(kind='stage',id=t,stage='call',outcome=m.FAILED if value==m.TIMEOUT else value,timeout=value==m.TIMEOUT,duration=cost),dict(kind='stage',id=t,stage='teardown',outcome=m.PASSED,duration=0)]
+def result(ids,value=m.PASSED,cost=1):
+ rs=sum((rows(t,value,cost) for t in ids),[])
+ return dict(m.job_status(ids,rs,False),records=rs,seconds=cost)
+def snap(state):return {p.name:p.read_bytes() for p in state.iterdir() if p.suffix!='tmp'}
+def obj(out):
+ x=m._Measurement(SimpleNamespace(test_file='tests/test_o.py',wait_lock=0,procs=1,seeds=['s1']),Path('/unused'),REV,['tests/test_o.py'],out,{'revision':REV},[])
+ x.mapping=dict(general_order_files=[]);return x
+
+
+
+with TemporaryDirectory() as tmp, ExitStack() as st:
+ root=Path(tmp)
+ for target,name,value in [(m,'lock_windows',windows),(m,'make_copies',lambda *a:[root/'copy']),(m,'reset_copy',forbidden),(m.suite_hold,'limit_bound',lambda:600)]:
+  st.enter_context(patch.object(target,name,value))
+ for name in ('read','read_env','in_repo','git'):st.enter_context(patch.object(m.gitcmd,name,forbidden))
+ for boundary in ('open','close'):
+  out=root/boundary;calls=[]
+  def initial(copy,rev,job,window):
+   calls.append(job)
+   if len(calls)>1:raise m.Interrupted(15)
+   rs=[dict(kind='start',id=IDS[0])];return dict(m.job_status(job.ids,rs,True),records=rs)
+  with patch.object(m,'run_job',initial):
+   try:obj(out).execute(IDS[:2],1,'file','s1',2,dict.fromkeys(IDS,1))
+   except m.Interrupted:pass
+  original=out/'jobs'/(calls[0].key+'.records.jsonl');calls.clear()
+  def corrupt():original.write_text('{}\n')
+  class ChangedWindow(Window):
+   def close(self):
+    if boundary=='close':corrupt()
+  def changed_windows(*a):
+   while True:
+    if boundary=='open':corrupt()
+    yield ChangedWindow()
+  def run(copy,rev,job,window):calls.append(job);return result(job.ids)
+  with patch.object(m,'lock_windows',changed_windows),patch.object(m,'run_job',run):
+   try:obj(out).execute(IDS[1:2],1,'file','s1',2,dict.fromkeys(IDS,1))
+   except ValueError as e:assert 'изменён результат' in str(e),str(e)
+   else:raise AssertionError('changed source accepted')
+  assert len(calls)==(0 if boundary=='open' else 1)
+  assert original.read_text()=='{}\n'
+ print('source reconciliation at open/close OK')
+```
+
+## Результат исправления ANSWER-22
+
+R14-F1 исправлен в командном слое `_Measurement.project_history` и `execute_batch`. Исходный HEAD — 29bbdef6358020ee8e74b48644bc5e5007c2ea52, база — 890d1cae087a2910ffb4c17349dd2c9a23915ad8. Изменены только orchestrator/measure.py и генерируемая docs/codebase-map.md.
+
+Сохранённая цепочка, содержащая исключённую незавершённую работу, разделяется в порядке исходной очереди на подтверждённые завершения, отдельный retry и остаток. Retry получает отдельную оболочку CUT с настоящими записями его start; штатная очередь сама восстанавливает признак retry. Готовые дочерние результаты учитываются до выбора работы. Неактуальные незавершённые части остаются в описи для возвращения id, но не поступают на исполнение. Завершённые исходы всей группы остаются в её историческом порядке.
+
+Опись совместима со старым списком заданий при чтении. После проекции она содержит jobs, sources и seeds: определения исходных заданий с подтверждёнными результатами и начальные результаты производных заданий. Исходные status/records и отпечатки не изменяются. Синтетический успешный исход не создаётся: завершённая часть содержит реальные записи завершений, оболочка — реальную запись начала. Собственные ключи связаны с исходной цепочкой и единственным id повторной попытки. Все исходные основания и уже существующие проекции проверяются до записи пакета; затем они участвуют в проверках владения на границах окон и до выдачи результата. Начальные статусы проекций записываются до атомарного сохранения описи; прерывание до описи позволяет повторно построить те же определения, после описи — продолжить штатную очередь.
+
+### Доказательства текущей реализации
+
+Четыре самостоятельных блока ANSWER-22 выше выполнены через `python3 -c`, timeout=60, exit 0. Они используют временные каталоги, настоящий run_queue/_save/_saved; run_job подменён, Git/reset запрещены, настоящих pytest-процессов и копий нет.
+
+- 20 переходов (четыре зависимости × пять вариантов) дают ожидаемые b/ac/c/c/ab. Повтор того же набора не вызывает run_job; возвращённые id исполняются однократно, затем снова ноль вызовов. Исходные status/records побайтно прежние.
+- Повторный CUT отдельного retry даёт окончательный timeout, не увеличивающий счётчик остановки. Два завершённых timeout останавливают дальнейшую часть. Отдельный опыт неизменённой run_queue даёт те же решения; исключённый id в проекции не исполняется.
+- Прерывание после построения проекции до retry безопасно возобновляется. Уже завершённый дочерний retry не исполняется второй раз. Проверены оба варианта, исходные байты сохранены.
+- Изменение исходных записей при открытии окна вызывает отказ до run_job; при закрытии — до выдачи результата. Чужие изменённые байты не перезаписываются.
+- Все 14 прежних блоков PLAN (ANSWER-10–20) прошли. Только в первом блоке применена ранее описанная адаптация собственной записи карты через obj.write_json. Диагностический блок ANSWER-21 с утверждением дефекта не засчитывается за зелёную проверку исправления. При пакетном повторе адаптация ошибочно затронула также блок 1; исходный блок 1 отдельно повторён без адаптации, exit 0 — это ошибка команды проверки, не дефект реализации.
+- Модульные файлы: `python3 -m pytest tests/test_measure.py tests/test_measure_executor.py tests/test_measure_plug.py tests/test_01m5m0kqpv0fj9nsmdcq3xb76w_help_registry.py -p no:cacheprovider -p timeout -o timeout=120`: 31 passed, 1.45 с, exit 0 на итоговом коде.
+- AST прежних функций/классов measure.py и трёх test_measure*.py совпадает с базой. Исполнитель, гейты, лимиты, SPEC, закреплённые тесты не менялись. Новых постоянных функций тестов нет: опыты разрешены ANSWER-22; выписка лока для дополнительных правок тестов не требуется.
+- Карта регенерирована `python3 scripts/codebase_map.py`; `git diff --check` чист. Полный набор не запускался.
+
+С3.2: прежнее ошибочное действие запускало старые незавершённые id; новое ограничивает запуск актуальным запросом по §6–7 SPEC. Интерфейс команды Оператора, отказ процессу роли, публикация только печатью doc-commit и ответственность за проверки сохранены (миссия, coding-standards «Тесты», SPEC AC-8/9). Инструкции ролей менять не требуется. Живой AC-8 итогового SHA остаётся сессии Оператора. Откат кода — revert checkpoint; каталоги с новой описью проекции следует продолжать этой версией, старый код формат объекта не читает. Данные исходных заданий сохраняются.
+
+SHA-256 итогового measure.py: a473c97b43fb4eb7744a919812e4857e0ef2d5c59b3045ea51e2ddaec5f7d4fb.
+
+Итоговая штатная планка после последних правок: `python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py plank-run 01MA7GDBPHA5AFBXNKGEHQ4E18` — 17 passed, 49.99 с (раннер 48.95 с), код 0. Выкладка штатно убрана. `python3 scripts/guard.py <абсолютный PLAN.md> <абсолютный REVIEW.md>` — GUARD: ок (2 файлов). R14-F1 размечен fixed; accepted оставлен ревьюверу. PLAN ready.
