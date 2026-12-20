@@ -38,7 +38,7 @@ def test_ac11_consumer_scope():
     for path in {address.split(":")[0] for address in CONSUMERS} - {"orchestrator/fsm.py"}:
         assert path not in changed, "неизменяемый потребитель " + path
     before = ast.parse(source("orchestrator/fsm.py", DIFF_BASE))
-    after = ast.parse((CODE_ROOT / "orchestrator/fsm.py").read_text())
+    after = ast.parse((Path(CODE_ROOT) / "orchestrator/fsm.py").read_text())
     allowed = {"_approve_acceptance", "_acceptance_full_suite_ok"}
     assert [dump(n) for n in before.body if getattr(n, "name", None) not in allowed] == [
         dump(n) for n in after.body if getattr(n, "name", None) not in allowed]
@@ -58,7 +58,7 @@ def test_ac12_fixture_changes():
     old_invariants, new_invariants = overlaid(text)
     for path in sorted({ident.split("::")[0] for ident in CASES}):
         before = old_invariants if path == INVARIANTS else source(path, DIFF_BASE)
-        after = new_invariants if path == INVARIANTS else (CODE_ROOT / path).read_text()
+        after = new_invariants if path == INVARIANTS else (Path(CODE_ROOT) / path).read_text()
         assert_cases_preserved(before, after, path)
         assert before != after, "адаптации ещё нет: " + path
         assert re.search(r"(?:pytest|python3).*" + re.escape(path), text), "нет команды прямого запуска " + path
