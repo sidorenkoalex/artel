@@ -66,3 +66,4 @@
 2026-12-20 00:57:08Z  verifying  actor=fsm
 2026-12-20 01:05:06Z  review  actor=fsm
 2026-12-20 01:07:42Z  acceptance  actor=fsm
+2026-12-20 01:13:31Z  escalated  actor=fsm
