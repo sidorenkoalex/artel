@@ -4169,6 +4169,9 @@ def _cmd_canary_parallel(pool_dir: Path, templates: list, plan: CanarySetPlan,
                   f"({sha_label}), набор {plan.name}{_summary_note(plan)} "
                   f"параллельно: не более {PARALLEL_CHILD_LIMIT} процессов",
                   flush=True)
+            # Первый посев счётчиков пустой БД должен закончиться до
+            # конкурентных store.db() детей; живое соединение им не нужно.
+            store.db().close()
             passed = _run_children(templates, run_stamp, target_sha, plan)
     except CanaryInterrupted as exc:
         raise SystemExit(128 + exc.signum) from None
