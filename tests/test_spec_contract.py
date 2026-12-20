@@ -277,3 +277,99 @@ def test_ac7_independent_errors_and_repairs():
     assert check(prefix.replace("(count)\n", "(count) -> boolean\n")) == decision([
         {"function": "sample.allowed", "acs": [2], "field": "contract", "fix": "Добавьте полный контракт функции"}])
     assert check(document([contract(acs=[2])], [(2, "sample.allowed(count)")])) == decision([])
+
+
+@pytest.mark.parametrize("schema,schemas", [
+    ({"type": "array"}, {}),
+    ({"type": "object", "properties": {}, "required": ["missing"], "additional": False}, {}),
+    ({"type": "object", "properties": {}, "required": [], "additional": "false"}, {}),
+    ({"type": "object", "properties": {}, "required": []}, {}),
+    ({"type": "integer|boolean"}, {}),
+    ({"anyOf": []}, {}),
+    ({"ref": "Missing"}, {}),
+    ({"ref": "Loop"}, {"Loop": {"ref": "Loop"}}),
+    ({"ref": "A"}, {"A": {"ref": "B"}, "B": {"ref": "A"}}),
+])
+def test_ac4_invalid_schema_shapes(schema, schemas):
+    """Неполная схема и замкнутая ссылка не становятся произвольным типом.
+
+    Ловит мутацию: неразрешённый ref принимается как any, дефект output исчезает.
+    """
+    row = contract()
+    row["output"] = schema
+    result = check(document([row], schemas=schemas))
+    assert result["issues"], (schema, result)
+    assert result["refusal"], result
+
+
+@pytest.mark.parametrize("schema,bad", [
+    ({"type": "integer"}, True),
+    ({"type": "number"}, False),
+    ({"type": "boolean"}, 0),
+    ({"type": "string"}, None),
+    ({"type": "array", "items": {"type": "integer"}}, [1, "2"]),
+    ({"type": "object", "properties": {}, "required": [], "additional": False}, {"extra": 1}),
+])
+def test_ac6_invalid_defaults_and_required_default(schema, bad):
+    """Default подчиняется той же рекурсивной схеме, что конкретный аргумент.
+
+    Ловит мутацию: defaults не проверяются, boolean проходит как integer.
+    """
+    row = contract()
+    row["inputs"]["count"] = {"type": schema, "required": False, "default": bad}
+    for example in row["examples"]:
+        example["input"] = {}
+    result = check(document([row]))
+    assert any(x["field"].startswith("inputs.count") for x in result["issues"]), result
+    row = contract()
+    row["inputs"]["count"]["default"] = 3  # Тип верен; default запрещён у required.
+    assert check(document([row]))["issues"]
+
+
+def test_ac6_shared_schema_and_keyword_call():
+    """Общая схема работает в глубине массива и через именованный аргумент API.
+
+    Ловит мутацию: ref разрешается только на верхнем уровне; корректный nested пример отклонён.
+    """
+    assert importlib.util.find_spec("orchestrator.spec_contract") is not None, "модуля ещё нет"
+    module = importlib.import_module("orchestrator.spec_contract")
+    assert hasattr(module, "check"), "функции ещё нет"
+    row = contract()
+    row["output"] = {"type": "array", "items": {"ref": "Flag"}}
+    for example in row["examples"]:
+        example["output"] = [False, True]
+    text = document([row], schemas={"Flag": {"type": "boolean"}})
+    assert module.check(spec_text=text) == decision([])
+    row["examples"][1]["output"] = [False, 1]
+    assert module.check(spec_text=document([row], schemas={"Flag": {"type": "boolean"}}))["issues"]
+
+
+@pytest.mark.parametrize("body", ["", "```json\n{}", "```json\n[]\n```\n"])
+def test_ac7_started_registry_must_be_complete(body):
+    """Явно начатый реестр проверяется и без объявленных функций.
+
+    Ловит мутацию: отсутствие деклараций разрешает незакрытую ограду JSON.
+    """
+    assert check("## Контракты проверок\n" + body) == decision([
+        {"function": "", "acs": [], "field": "contracts", "fix": "Исправьте формат блока контрактов"}])
+    assert check(document([], [])) == decision([])
+
+
+def test_ac7_sort_deduplicate_and_keep_independent_fields():
+    """Обратный порядок функций и повтор объявления не меняют список дефектов.
+
+    Ловит мутацию: выдача в порядке входа либо ранняя остановка скрывают вторую функцию.
+    """
+    declarations = [(9, "z.call(count)"), (3, "a.call(count)"), (1, "z.call(count)"),
+                    (9, "z.call(count)")]
+    expected = [
+        {"function": "a.call", "acs": [3], "field": "contract", "fix": "Добавьте полный контракт функции"},
+        {"function": "z.call", "acs": [1, 9], "field": "contract", "fix": "Добавьте полный контракт функции"}]
+    assert check(document([], declarations)) == decision(expected)
+    row = contract("z.call", [1, 9])
+    row["examples"][1]["output"] = "false"
+    result = check(document([row], declarations))
+    assert result["issues"][0] == expected[0]
+    assert any(x["function"] == "z.call" and x["field"] == "examples[1].output"
+               for x in result["issues"]), result
+    assert result == decision(result["issues"])
