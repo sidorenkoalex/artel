@@ -172,6 +172,7 @@ from . import (alerts, answer, artifact_branch, artifact_source, artifacts,
               auto, budget, catalog, cleanup, config, fsm, gitcmd, liveness,
               models, roles, runner, store, workspace, yamlmini)
 from .advance_gates import spec_audit
+from . import canary_interruption
 from .pool_seal import _pool_dir
 from .providers import codex as codex_provider
 from .reference_cache import SHA_FORM
@@ -1127,6 +1128,7 @@ def cleanup_decision(run, confirmation) -> dict:
 
 _CLEANUP_RUN = ContextVar("canary_cleanup_run", default=None)
 _CLEANUP_SPAWN = ContextVar("canary_cleanup_spawn", default=None)
+_RESULT_WRITER = ContextVar("canary_result_writer", default=None)
 
 
 def _cleanup_registration_path(candidate: Path) -> Path:
@@ -1162,11 +1164,15 @@ class _CleanupRun:
     """Pipe принадлежит попытке; реестр вне клона переживает смерть владельца."""
 
     def __init__(self, clone: Path, origin: Path, outer_root: Path):
-        self.run = {"run_id": uuid4().hex, "clone": str(clone.resolve()),
+        self.run = {"run_id": os.environ.get("ARTEL_CANARY_JOB_ID") or uuid4().hex, "clone": str(clone.resolve()),
                     "origin": str(origin.resolve()), "process_state": "not_started"}
         self.record = (outer_root / ".artel" / "canary-cleanup" /
                        (self.run["run_id"] + ".json"))
         self.confirmation = None
+        self.result_saved = False
+        self.result_required = False
+        self.finalization_started = False
+        self.suites_stopped = False
         self._registrations = {}
 
     def _register(self, path: Path, encoded: str):
@@ -1258,11 +1264,14 @@ class _CleanupRun:
         if (not isinstance(message, dict)
                 or message.get("source_run_id") != self.run["run_id"]):
             return None
+        self.result_required = bool(message.get("task_started") and _RESULT_WRITER.get() is not None)
         # Источник назначает принимающий конец, декларация его не выбирает.
         return {**message, "source_run_id": self.run["run_id"]}
 
     def cleanup(self):
         decision = cleanup_decision(self.run, self.confirmation)
+        if self.result_required and not self.result_saved:
+            decision = {"remove": False, "reason": "внешний итог не записан"}
         if decision["remove"]:
             for key in ("clone", "origin"):
                 shutil.rmtree(self.run[key], ignore_errors=True)
@@ -1434,13 +1443,9 @@ def _ephemeral_clone(target_sha: str | None = None,
         try:
             # suite-run имеет отдельную сессию; её снятие не доказывает
             # остановку роли и не даёт разрешения удалить пару.
-            for run_path in (dest / ".artel" / "logs" / "suite-run").glob("*/run.json"):
-                try:
-                    pid = int(json.loads(run_path.read_text(encoding="utf-8"))["pid"])
-                except (OSError, ValueError, KeyError, TypeError):
-                    continue
-                if pid > 0:
-                    liveness.terminate_process_group(pid)
+            if not cleanup_run.suites_stopped:
+                _stop_clone_suites(dest)
+                cleanup_run.suites_stopped = True
         finally:
             config.CANARY_SKIP_FULL_SUITE = saved_skip_full_suite
             codex_provider.set_codex_home_override(saved_codex_home)
@@ -1453,6 +1458,16 @@ def _ephemeral_clone(target_sha: str | None = None,
 # Каталог клонирования внутри временного каталога канарейки: `git clone`
 # отказывает в непустой каталог, а маркер владельца в нём уже лежит.
 _CLONE_STAGE = ".artel-canary-stage"
+
+
+def _stop_clone_suites(dest):
+    for run_path in (dest / ".artel" / "logs" / "suite-run").glob("*/run.json"):
+        try:
+            pid = int(json.loads(run_path.read_text(encoding="utf-8"))["pid"])
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        if pid > 0:
+            liveness.terminate_process_group(pid)
 
 
 def _owned_temp_dir(prefix: str) -> Path:
@@ -2484,27 +2499,45 @@ def _run_task_in_ephemeral_clone(
                 "своим кодом (ADR-0021, этап 0). Вести её кодом пина "
                 "канарейка не будет: такой прогон проверял бы не этот "
                 "коммит. Учебная задача не заведена.")
-        returncode, log_text, result_path = _drive_in_clone(dest,
-                                                            template_path)
-        result, problem = _read_drive_result(result_path)
-        if returncode is None:
-            problem = (f"не завершился за {CANARY_DRIVE_TIMEOUT_SEC} с и "
-                       "снят вместе со своей группой процессов")
-        elif returncode != 0:
-            problem = f"завершился с кодом {returncode}"
+        try:
+            returncode, log_text, result_path = _drive_in_clone(dest, template_path)
+            result, problem = _read_drive_result(result_path)
+            if returncode is None:
+                problem = (f"не завершился за {CANARY_DRIVE_TIMEOUT_SEC} с и "
+                           "снят вместе со своей группой процессов")
+            elif returncode != 0:
+                problem = f"завершился с кодом {returncode}"
+            elif problem is None:
+                problem = _drive_protocol_problem(result, _CLEANUP_RUN.get())
+            _finalize_drive_report(
+                dest, run_stamp, title, target_sha, expected,
+                "таймаут ведущего" if returncode is None else problem,
+                normal_result=result if problem is None else None)
+        except CanaryInterrupted as exc:
+            _finalize_drive_report(dest, run_stamp, title, target_sha, expected,
+                                   f"оборвана сигналом {signal.Signals(exc.signum).name}")
+            run = _CLEANUP_RUN.get()
+            exc.result_handled = bool(run and run.result_saved)
+            # Не подменяем незаписанный новый итог легаси-строкой с нулём.
+            # Пара остаётся защищённой; родитель сможет принять резерв.
+            exc.result_pending = bool(run and run.result_required and not run.result_saved)
+            raise
         if problem is not None:
             task_id = result["task_id"] if result is not None else None
             diag_dir = _save_drive_failure(outer_root, run_stamp,
                                            task_id or title, log_text,
                                            problem)
-            raise CanaryDriveFailed(title, expected, problem, diag_dir, task_id,
-                                    timed_out=returncode is None)
+            failure = CanaryDriveFailed(title, expected, problem, diag_dir, task_id,
+                                        timed_out=returncode is None)
+            failure.result_handled = bool(_CLEANUP_RUN.get() and _CLEANUP_RUN.get().result_saved)
+            raise failure
 
         task_id = result["task_id"]
         steps = result["steps"]
         metrics = result["metrics"]
         metrics["code_sha"] = result["head"]
         metrics["target_sha"] = target_sha
+        metrics["result_saved"] = bool(_CLEANUP_RUN.get() and _CLEANUP_RUN.get().result_saved)
         actual = bool(result["escalated"])
         mismatch = expected is not None and expected != actual
         # «Поделена» (01M29284PTCJXGERV5262E9XMM, требование 4) — штатный
@@ -2538,12 +2571,12 @@ class _SignalDeferral:
 
     SIGNALS = (signal.SIGTERM, signal.SIGHUP, signal.SIGINT)
 
-    def __init__(self):
+    def __init__(self, signums=None):
         self.previous = {}
         self.pending = None
         if threading.current_thread() is not threading.main_thread():
             return
-        for signum in self.SIGNALS:
+        for signum in self.SIGNALS if signums is None else signums:
             handler = signal.getsignal(signum)
             if handler in (signal.SIG_IGN, None):
                 continue
@@ -2579,6 +2612,7 @@ def _wait_for_drive(proc, timeout: float):
                 return proc.wait(timeout=min(0.1, remaining))
             except subprocess.TimeoutExpired:
                 if time.monotonic() >= deadline:
+                    _stop_parallel_queue("timeout")
                     raise
         finally:
             deferral.release()
@@ -2645,18 +2679,153 @@ def _drive_in_clone(dest: Path, template_path: Path) -> tuple:
             deferral.release()
             returncode = _wait_for_drive(proc, CANARY_DRIVE_TIMEOUT_SEC)
         except subprocess.TimeoutExpired:
-            liveness.terminate_process_group(proc.pid)
-            proc.wait()
+            _stop_drive(proc, cleanup_run)
             returncode = None
         except BaseException:
             # Своя сессия не получает SIGINT терминала: прерванный пульт
             # (Ctrl-C, `SystemExit` обработчика сигнала) иначе оставил бы
             # агентов роли работать на клон, который `finally` уже удаляет.
-            liveness.terminate_process_group(proc.pid)
-            proc.wait()
+            _stop_drive(proc, cleanup_run)
             raise
     log_text = log_path.read_text(encoding="utf-8", errors="replace")
     return returncode, log_text, result_path
+
+
+def _stop_drive(proc, cleanup_run):
+    if proc.returncode is not None:
+        return
+    deferred = _SignalDeferral()
+    try:
+        _stop_parallel_queue()
+        upgraded = False
+        if cleanup_run is not None:
+            try:
+                payload = json.loads((Path(cleanup_run.run["clone"]) / ".artel" /
+                                      _DRIVE_RESULT_NAME).read_text())
+                upgraded = payload.get("protocol") == "role-owner-v1"
+            except (OSError, ValueError, AttributeError):
+                pass
+        if upgraded:
+            # Сначала запрос закрытия ролей. Это не TERM группы ведущего:
+            # её прежний трёхсекундный срок начинается только ниже. Все
+            # группы ролей делят один срок; параллельный родитель держит 60 с.
+            try:
+                os.kill(proc.pid, signal.SIGUSR1)
+            except ProcessLookupError:
+                pass
+            try:
+                proc.wait(timeout=liveness.GROUP_TERMINATE_GRACE_SEC)
+                return
+            except subprocess.TimeoutExpired:
+                pass
+        liveness.terminate_process_group(proc.pid)
+        proc.wait()
+    finally:
+        deferred.pending = None
+        deferred.release()
+
+
+def _drive_protocol_problem(result, run):
+    if result.get("protocol") != "role-owner-v1":
+        return None
+    report = result.get("interruption") or {}
+    if (run is None or cleanup_decision(run.run, run.confirmation)["reason"] != "confirmed"
+            or report.get("identity", {}).get("task_id") != result["task_id"]
+            or report.get("head") != result["head"]
+            or not report.get("started")
+            or not report.get("expense", {}).get("complete")):
+        return "окончательный протокол ведущего не подтверждён"
+    from .canary_interruption import same_job
+    if not same_job(run.run, report.get("identity")):
+        return "идентичность результата ведущего не подтверждена"
+    return None
+
+
+def _finalize_drive_report(dest, run_stamp, title, target_sha, expected, reason,
+                           *, normal_result=None):
+    # release может вернуть первый сигнал в аварийную ветвь вызывающего.
+    # Она не должна повторять suite/pipe/SQL даже после неудачного commit:
+    # первый кандидат уже передан резервному писателю своим каналом.
+    deferred = _SignalDeferral()
+    try:
+        run = _CLEANUP_RUN.get()
+        if run is None or _RESULT_WRITER.get() is None or run.finalization_started:
+            return
+        run.finalization_started = True
+        _save_drive_report(dest, run_stamp, title, target_sha, expected, reason,
+                           normal_result)
+    except sqlite3.Error as exc:
+        # Отложенный сигнал при release может заменить исключение БД.
+        print(f"[canary] внешний итог не записан: {exc}", file=sys.stderr)
+        raise
+    finally:
+        deferred.release()
+
+
+def _save_drive_report(dest, run_stamp, title, target_sha, expected, reason, normal_result):
+    from . import canary_interruption as interruption
+    run = _CLEANUP_RUN.get()
+    writer = _RESULT_WRITER.get()
+    if run is None or writer is None:
+        return
+    try:
+        payload = json.loads((dest / ".artel" / _DRIVE_RESULT_NAME).read_text())
+        report = payload["interruption"]
+    except (OSError, ValueError, KeyError, TypeError):
+        print("[canary] старый или неподтверждённый протокол: расходы и уборка неизвестны")
+        return
+    if not interruption.same_job(run.run, report.get("identity")):
+        return
+    run.result_required = bool(report["started"])
+    conn, plan = writer["conn"], writer["plan"]
+    identity = report["identity"]
+    expense = report["expense"]
+    metrics = payload.get("metrics", {})
+    steps = payload.get("steps", [])
+    actual = bool(payload.get("escalated", False))
+    mismatch = expected is not None and expected != actual
+    normal = (reason is None and normal_result is not None
+              and metrics.get("kill_note") in ("штатно", "поделена")
+              and report.get("head") == target_sha)
+    route, refusal, _reached = _acceptance_from_steps(steps)
+    outcome = reason or payload.get("outcome", "ведение прервано")
+    if target_sha and report.get("head") != target_sha:
+        # main_sha сохраняет прежний смысл исполненного кода. Цель должна
+        # пережить удаление клона и передачу того же кандидата резерву.
+        outcome += f"; целевой sha {target_sha}, код клона {report.get('head') or 'неизвестен'}"
+    row = {"run_stamp": run_stamp, "title": title, "task_id": identity.get("task_id"),
+           "steps": metrics.get("steps", 0), "cost_usd": expense["known_usd"],
+           "review_iterations": metrics.get("review_iterations", 0),
+           "escalations": len(metrics.get("escalations", [])),
+           "outcome": outcome,
+           "expected_escalation": "yes" if expected else "no" if expected is False else None,
+           "actual_escalation": actual, "marker_mismatch": mismatch,
+           "created_at": store.now(), "main_sha": report.get("head") or target_sha,
+           "verdict": ("red" if reason is not None else
+                       _run_verdict(normal, mismatch, metrics.get("ceiling_exhausted", False))),
+           "set_name": plan.name, "models_summary": plan.summary or None,
+           "acceptance_route": route, "autogate_refusal": refusal,
+           "escalation_roles": ",".join(escalation_roles(steps))}
+    candidate = {"identity": identity, "row": row,
+                 "expense": {"known_usd": expense["known_usd"],
+                             "complete": expense["complete"] and reason is None}}
+    _stop_clone_suites(dest)
+    run.suites_stopped = True
+    # Резерв получает данные своим каналом до входа в запись; разрешение
+    # использовать их возникает только после завершения штатного писателя.
+    parent_fd = os.environ.get("ARTEL_CANARY_PARENT_FD")
+    if parent_fd:
+        transfer = {"candidate": candidate, "started": report["started"],
+                    "run": run.run, "confirmation": run.confirmation}
+        data = memoryview((json.dumps(transfer) + "\n").encode())
+        try:
+            while data:
+                data = data[os.write(int(parent_fd), data):]
+        except OSError as exc:
+            print(f"[canary] резервный канал недоступен: {exc}")
+    result = store.finalize_canary_run(conn, identity, report["started"], candidate)
+    run.result_saved = result["action"] in ("insert", "keep")
+    writer["handled"] = run.result_saved
 
 
 def _read_drive_result(path: Path) -> tuple:
@@ -2770,6 +2939,8 @@ def _record_canary_run(outer_conn, run_stamp: str, title: str, task_id: str,
     # `_run_verdict` — не «не green», а свой диагноз.
     verdict = _run_verdict(normal_outcome, mismatch,
                            metrics["ceiling_exhausted"])
+    if metrics.get("result_saved"):
+        return main_sha, sha_label
     store.insert_canary_run(
         outer_conn, run_stamp, title, task_id, metrics["steps"],
         metrics["cost_usd"], metrics["review_iterations"],
@@ -2919,76 +3090,88 @@ def _run_one_task(template_path: Path, run_stamp: str, ratio: float,
     # параметрами, и шестой аргумент уронил бы её `TypeError` даже значением
     # `None`.
     phase_one_extra = {} if codex_auth is None else {"codex_auth": codex_auth}
+    writer_conn = store.db()
+    writer = {"conn": writer_conn, "plan": plan, "handled": False}
+    writer_token = _RESULT_WRITER.set(writer)
     try:
-        (task_id, title, expected, steps, metrics, actual, mismatch,
-         normal_outcome, diag_dir) = _run_task_in_ephemeral_clone(
-            template_path, run_stamp, explicit_target_sha, outer_root,
-            plan.layer_text, **phase_one_extra)
-    except CanaryDriveFailed as failure:
-        _report_drive_failure(failure, run_stamp, plan)
-        if failure.timed_out:
-            raise SystemExit(1)
-        return
+        try:
+            (task_id, title, expected, steps, metrics, actual, mismatch,
+             normal_outcome, diag_dir) = _run_task_in_ephemeral_clone(
+                template_path, run_stamp, explicit_target_sha, outer_root,
+                plan.layer_text, **phase_one_extra)
+        except CanaryDriveFailed as failure:
+            _report_drive_failure(failure, run_stamp, plan)
+            _exit_if_stopping("timeout" if failure.timed_out else "normal")
+            return
 
-    print(f"[canary] {task_id} заведена из {template_path.name}")
+        print(f"[canary] {task_id} заведена из {template_path.name}")
 
-    acceptance_route, autogate_refusal, reached_acceptance = (
-        _acceptance_from_steps(steps))
-    outer_conn = store.db()
-    target_sha, _label = _record_canary_run(
-        outer_conn, run_stamp, title, task_id, metrics, expected, actual,
-        mismatch, normal_outcome, explicit_target_sha, target_sha, sha_label,
-        plan, acceptance_route, autogate_refusal,
-        escalation_roles=escalation_roles(steps))
+        acceptance_route, autogate_refusal, reached_acceptance = (
+            _acceptance_from_steps(steps))
+        outer_conn = store.db()
+        target_sha, _label = _record_canary_run(
+            outer_conn, run_stamp, title, task_id, metrics, expected, actual,
+            mismatch, normal_outcome, explicit_target_sha, target_sha, sha_label,
+            plan, acceptance_route, autogate_refusal,
+            escalation_roles=escalation_roles(steps))
 
-    note = _baseline_deviation_note(outer_conn, task_id, title, metrics,
-                                    normal_outcome, mismatch, ratio, plan.name,
-                                    plan.summary or None)
+        note = _baseline_deviation_note(outer_conn, task_id, title, metrics,
+                                        normal_outcome, mismatch, ratio, plan.name,
+                                        plan.summary or None)
 
-    mismatch_note = ""
-    if mismatch:
-        mismatch_note = (
-            "  [РАСХОЖДЕНИЕ: маркер ожидал "
-            f"{'эскалацию' if expected else 'без эскалации'}, по факту "
-            f"{'эскалация была' if actual else 'эскалации не было'}]")
+        mismatch_note = ""
+        if mismatch:
+            mismatch_note = (
+                "  [РАСХОЖДЕНИЕ: маркер ожидал "
+                f"{'эскалацию' if expected else 'без эскалации'}, по факту "
+                f"{'эскалация была' if actual else 'эскалации не было'}]")
 
-    # Требование 5 (SPEC 01M3PKSWPETC49WFTFZ69GH3F2): задачу вёл код не того
-    # коммита, который проверялся, — причина и оба коммита в строке сводки.
-    code_sha = metrics.get("code_sha")
-    checked_sha = metrics.get("target_sha")
-    if code_sha and checked_sha and code_sha != checked_sha:
-        mismatch_note += (
-            f"  [РАСХОЖДЕНИЕ КОММИТА: задачу вёл код {code_sha}, а "
-            f"проверялся {checked_sha} — прогон не зелёный]")
+        # Требование 5 (SPEC 01M3PKSWPETC49WFTFZ69GH3F2): задачу вёл код не того
+        # коммита, который проверялся, — причина и оба коммита в строке сводки.
+        code_sha = metrics.get("code_sha")
+        checked_sha = metrics.get("target_sha")
+        if code_sha and checked_sha and code_sha != checked_sha:
+            mismatch_note += (
+                f"  [РАСХОЖДЕНИЕ КОММИТА: задачу вёл код {code_sha}, а "
+                f"проверялся {checked_sha} — прогон не зелёный]")
 
-    # Подпись кода — коммит, сообщённый процессом клона (SPEC
-    # 01M3PYMQ6N4SCAJ9WWTTKH6XNG, требование 4): задачу ведёт код клона, и
-    # «код пина» при совпадении с HEAD главной копии вводил бы в
-    # заблуждение. `sha_label` фазы 3 в сводку больше не идёт.
-    clone_code_label = f"код клона {code_sha or target_sha}"
-    outcome_note = f" ({metrics['kill_note']})" if metrics["kill_note"] else ""
-    test_author_note = "да" if metrics["test_author_visited"] else "нет"
-    acceptance_note = _acceptance_summary(
-        acceptance_route, autogate_refusal, reached_acceptance)
-    for line in _journal_excerpt_lines(steps):
-        print(f"  {line}")
-    # Требование 11 (01M3HJQV2QV9BXNXSH3F8STAYH): факт подъёма потолка — в
-    # отчёт прогона, не только в журнал задачи. Журнал остаётся в БД
-    # эфемерного клона и умирает вместе с ним; выдержка `_journal_excerpt_
-    # lines` эту запись не несёт (она не переход состояния).
-    if metrics["ceiling_raise"] is not None:
-        print(f"  {metrics['ceiling_raise']}")
-    print(f"  {task_id}: шагов={metrics['steps']}  "
-         f"${metrics['cost_usd']:.2f}  "
-         f"ревью-итераций={metrics['review_iterations']}  "
-         f"эскалаций={len(metrics['escalations'])}  "
-         f"повторов developer={metrics['dev_retries']}  "
-         f"исход={metrics['outcome']}{outcome_note}  "
-         f"sha={target_sha} ({clone_code_label})  "
-         f"набор={plan.name}{_summary_note(plan)}  "
-         f"test_author={test_author_note}{acceptance_note}{mismatch_note}{note}")
-    if diag_dir is not None:
-        print(f"  диагностика: {diag_dir}")
+        # Подпись кода — коммит, сообщённый процессом клона (SPEC
+        # 01M3PYMQ6N4SCAJ9WWTTKH6XNG, требование 4): задачу ведёт код клона, и
+        # «код пина» при совпадении с HEAD главной копии вводил бы в
+        # заблуждение. `sha_label` фазы 3 в сводку больше не идёт.
+        clone_code_label = f"код клона {code_sha or target_sha}"
+        outcome_note = f" ({metrics['kill_note']})" if metrics["kill_note"] else ""
+        test_author_note = "да" if metrics["test_author_visited"] else "нет"
+        acceptance_note = _acceptance_summary(
+            acceptance_route, autogate_refusal, reached_acceptance)
+        for line in _journal_excerpt_lines(steps):
+            print(f"  {line}")
+        # Требование 11 (01M3HJQV2QV9BXNXSH3F8STAYH): факт подъёма потолка — в
+        # отчёт прогона, не только в журнал задачи. Журнал остаётся в БД
+        # эфемерного клона и умирает вместе с ним; выдержка `_journal_excerpt_
+        # lines` эту запись не несёт (она не переход состояния).
+        if metrics["ceiling_raise"] is not None:
+            print(f"  {metrics['ceiling_raise']}")
+        print(f"  {task_id}: шагов={metrics['steps']}  "
+             f"${metrics['cost_usd']:.2f}  "
+             f"ревью-итераций={metrics['review_iterations']}  "
+             f"эскалаций={len(metrics['escalations'])}  "
+             f"повторов developer={metrics['dev_retries']}  "
+             f"исход={metrics['outcome']}{outcome_note}  "
+             f"sha={target_sha} ({clone_code_label})  "
+             f"набор={plan.name}{_summary_note(plan)}  "
+             f"test_author={test_author_note}{acceptance_note}{mismatch_note}{note}")
+        if diag_dir is not None:
+            print(f"  диагностика: {diag_dir}")
+        _exit_if_stopping("normal", normal_finished=normal_outcome)
+    except CanaryInterrupted as exc:
+        if writer["handled"]:
+            exc.result_handled = True
+        raise
+    finally:
+        _RESULT_WRITER.reset(writer_token)
+        if writer_conn is not None:
+            writer_conn.close()
 
 
 def _report_drive_failure(failure: CanaryDriveFailed, run_stamp: str,
@@ -3003,6 +3186,9 @@ def _report_drive_failure(failure: CanaryDriveFailed, run_stamp: str,
     вправе. Базовая линия не трогается. Остальные задачи прогона идут
     дальше — пульт не падает."""
     expected = failure.expected
+    if getattr(failure, "result_handled", False):
+        print(f"[canary] {failure.title}: {failure.reason}; прогон красный")
+        return
     store.insert_canary_run(
         store.db(), run_stamp, failure.title, failure.task_id, 0, 0.0, 0, 0,
         _DRIVE_FAILED_OUTCOME,
@@ -3455,16 +3641,26 @@ def _runs_header(stamp: str, rows: list) -> str:
     first = rows[0]
     sha = "—" if first["main_sha"] is None else first["main_sha"][:8]
     green = sum(1 for row in rows if row["verdict"] == "green")
-    total = sum(row["cost_usd"] or 0 for row in rows)
+    from .canary_interruption import history_view
+    view = history_view(rows)
+    total = _runs_money(view["known_usd"])
+    suffix = " (неполно)" if not view["complete"] else ""
     return (f"{stamp}  набор={_runs_value(first['set_name'])}  sha={sha}  "
-            f"задач={len(rows)}  зелёных={green}  ${total:.2f}")
+            f"задач={len(rows)}  зелёных={green}  ${total}{suffix}")
 
 
 def _runs_task_lines(stamp: str, row) -> list:
+    from .canary_interruption import history_view
+    view = history_view([row])["rows"][0]
+    row = view["row"]
+    suffix = " (неполно)" if not view["complete"] else ""
+    # Старый NULL давал нулевой вклад в заголовок, но прочерк в строке.
+    amount = (row["cost_usd"] if view["identity"] is None and view["complete"]
+              else view["known_usd"])
     line = (f"  {row['title']}  {row['task_id']}  "
             f"вердикт={_runs_value(row['verdict'])}  "
             f"исход={_runs_value(row['outcome'])}  "
-            f"${_runs_money(row['cost_usd'])}  "
+            f"${_runs_money(amount)}{suffix}  "
             f"шагов={_runs_value(row['steps'])}  "
             f"ревью-итераций={_runs_value(row['review_iterations'])}  "
             f"эскалаций={_runs_value(row['escalations'])}")
@@ -3477,7 +3673,7 @@ def _runs_task_lines(stamp: str, row) -> list:
                                   row["autogate_refusal"], False).lstrip()
     if summary:
         lines.append(f"    {summary}")
-    if _diagnostics_dir(config.ROOT, stamp, row["task_id"]).is_dir():
+    if row["task_id"] and _diagnostics_dir(config.ROOT, stamp, row["task_id"]).is_dir():
         lines.append(f"    диагностика: .artel/canary/{stamp}/{row['task_id']}")
     return lines
 
@@ -3542,6 +3738,12 @@ class CanaryInterrupted(BaseException):
         self.signum = signum
 
 
+def _exit_if_stopping(reason, first_signal=None, normal_finished=False):
+    decision = canary_interruption.exit_decision(reason, first_signal, normal_finished)
+    if decision["stop_queue"]:
+        raise SystemExit(decision["exit_code"]) from None
+
+
 @contextmanager
 def _interrupt_on_signal(signums=(signal.SIGTERM, signal.SIGHUP)):
     # `signums` — родитель параллельного прогона добавляет SIGINT: иначе
@@ -3549,9 +3751,15 @@ def _interrupt_on_signal(signums=(signal.SIGTERM, signal.SIGHUP)):
     # сигналу, и код выхода «128 + номер сигнала» был бы потерян.
     previous = {signum: signal.getsignal(signum) for signum in signums}
 
+    first_signal = None
+
     def interrupt(signum, _frame):
-        # Повторный сигнал не должен прервать finally посреди уборки.
-        signal.signal(signum, signal.SIG_IGN)
+        nonlocal first_signal
+        # Повтор любого типа, в том числе доставленный deferral.release,
+        # не прерывает остановку или запись и не меняет первый исход.
+        if first_signal is not None:
+            return
+        first_signal = signum
         raise CanaryInterrupted(signum)
 
     try:
@@ -3647,17 +3855,19 @@ def cmd_canary(*, k: int, sha: str | None = None,
                     except CanaryInterrupted as exc:
                         note = (f"оборвана сигналом "
                                 f"{signal.Signals(exc.signum).name}")
-                        store.insert_canary_run(
-                            store.db(), run_stamp, template_path.stem, None,
-                            0, 0.0, 0, 0, note, None, False, False,
-                            main_sha=target_sha, verdict="red",
-                            set_name=plan.name,
-                            models_summary=plan.summary or None)
-                        raise SystemExit(128 + exc.signum) from None
+                        if (not getattr(exc, "result_handled", False)
+                                and not getattr(exc, "result_pending", False)):
+                            store.insert_canary_run(
+                                store.db(), run_stamp, template_path.stem, None,
+                                0, 0.0, 0, 0, note, None, False, False,
+                                main_sha=target_sha, verdict="red",
+                                set_name=plan.name,
+                                models_summary=plan.summary or None)
+                        _exit_if_stopping("external_interrupt", exc.signum)
         except CanaryInterrupted as exc:
             # Сигнал вне ведения задачи (запись реестра, первая строка) —
             # тот же код выхода, строки прогона нет: ни одна задача не шла.
-            raise SystemExit(128 + exc.signum) from None
+            _exit_if_stopping("external_interrupt", exc.signum)
         print(f"[canary] прогон {run_stamp} завершён")
         return run_stamp
 
@@ -3690,6 +3900,11 @@ class _Child:
         self.proc = proc
         self.log_path = log_path
         self.killed = False
+        self.recovery_fd = None
+        self.run_id = None
+        self.recovery = None
+        self.recovery_reader = None
+        self.recovery_data = {}
 
 
 def _child_argv(run_stamp: str, template_path: Path, target_sha: str,
@@ -3740,11 +3955,15 @@ def _signal_group(child: _Child, signum: int) -> None:
         pass
 
 
-def _stop_children(children: list) -> None:
+def _stop_children(children: list, *, queue_fd=None) -> None:
     """SIGTERM группам всех сразу, общий срок `PARALLEL_STOP_GRACE_SEC`,
     SIGKILL не успевшим, ожидание всех. Зовётся под `_SignalDeferral`."""
-    for child in children:
-        _signal_group(child, signal.SIGTERM)
+    with _queue_admission(queue_fd) if queue_fd is not None else nullcontext(set()) as stopping:
+        for child in children:
+            # Инициатор уже останавливает ведущего. Второй TERM мог бы
+            # подменить его причину timeout внешним сигналом до finally.
+            if child.proc.pid not in stopping:
+                _signal_group(child, signal.SIGTERM)
     deadline = time.monotonic() + PARALLEL_STOP_GRACE_SEC
     for child in children:
         try:
@@ -3778,6 +3997,9 @@ def _finish_child(child: _Child, run_stamp: str, plan: CanarySetPlan,
     record = live_dir / f"{run_stamp}-{child.proc.pid}{_LIVE_RECORD_SUFFIX}"
     record.unlink(missing_ok=True)
     record.with_name(record.name + ".tmp").unlink(missing_ok=True)
+    child.recovery = _recover_child(child)
+    if child.recovery is not None and _finalize_recovery(child.recovery):
+        return code == 0 and reason is None and not child.killed
     if _has_run_row(run_stamp, child.title):
         return code == 0 and reason is None and not child.killed
     if child.killed:
@@ -3791,26 +4013,162 @@ def _finish_child(child: _Child, run_stamp: str, plan: CanarySetPlan,
 
 
 def _start_child(template_path: Path, run_stamp: str, target_sha: str,
-                 plan: CanarySetPlan) -> _Child:
+                 plan: CanarySetPlan, *, queue_fd=None) -> _Child:
     """Журнал открывает родитель: файл переживает прогон и читается целиком
     по завершении процесса. Своя группа — чтобы снять и ведение в клоне;
     без оболочки — дочерний сверяет метку с `os.getppid()`."""
     directory = config.LOGS / "canary"
     directory.mkdir(parents=True, exist_ok=True)
     log_path = directory / f"{run_stamp}-{template_path.stem}.log"
-    with open(log_path, "wb", buffering=0) as log:
-        proc = subprocess.Popen(
-            _child_argv(run_stamp, template_path, target_sha, plan),
-            cwd=config.ROOT, stdin=subprocess.DEVNULL, stdout=log,
-            stderr=subprocess.STDOUT, start_new_session=True)
-    return _Child(template_path, proc, log_path)
+    read_fd, write_fd = os.pipe()
+    run_id = uuid4().hex
+    env = {**os.environ, "ARTEL_CANARY_PARENT_FD": str(write_fd),
+           "ARTEL_CANARY_JOB_ID": run_id}
+    pass_fds = (write_fd,)
+    if queue_fd is not None:
+        env["ARTEL_CANARY_QUEUE_FD"] = str(queue_fd)
+        pass_fds += (queue_fd,)
+    try:
+        with open(log_path, "wb", buffering=0) as log:
+            proc = subprocess.Popen(
+                _child_argv(run_stamp, template_path, target_sha, plan),
+                cwd=config.ROOT, stdin=subprocess.DEVNULL, stdout=log,
+                stderr=subprocess.STDOUT, start_new_session=True,
+                env=env, pass_fds=pass_fds)
+    except BaseException:
+        os.close(read_fd)
+        raise
+    finally:
+        os.close(write_fd)
+    child = _Child(template_path, proc, log_path)
+    child.recovery_fd, child.run_id = read_fd, run_id
+    child.recovery_reader = threading.Thread(
+        target=_collect_recovery, args=(read_fd, child.recovery_data), daemon=True)
+    child.recovery_reader.start()
+    return child
+
+
+def _collect_recovery(fd, result):
+    # Чтение идёт одновременно с ребёнком: размер pipe не ограничивает
+    # итог, и штатный писатель не висит перед записью в ожидании родителя.
+    data = bytearray()
+    oversized = False
+    try:
+        while True:
+            chunk = os.read(fd, 8192)
+            if not chunk:
+                break
+            if len(data) + len(chunk) <= 1024 * 1024:
+                data.extend(chunk)
+            else:
+                oversized = True
+        if not oversized:
+            result["data"] = bytes(data)
+    except OSError:
+        pass
+    finally:
+        os.close(fd)
+
+
+def _recover_child(child):
+    if child.recovery_reader is None or child.proc.returncode is None:
+        return None
+    child.recovery_reader.join(timeout=1)
+    child.recovery_fd = None
+    if child.recovery_reader.is_alive():
+        return None
+    data = child.recovery_data.get("data", b"")
+    try:
+        message = json.loads(data)
+        if message["run"]["run_id"] != child.run_id:
+            return None
+        from .canary_interruption import same_job
+        if not same_job(message["run"], message["candidate"]["identity"]):
+            return None
+    except (ValueError, KeyError, TypeError):
+        return None
+    return message
+
+
+def _finalize_recovery(message):
+    candidate, run = message["candidate"], message["run"]
+    conn = store.db()
+    try:
+        from .canary_interruption import history_view, same_job
+        saved = any(same_job(candidate["identity"], view["identity"])
+                    for view in history_view(store.all_canary_runs(conn))["rows"])
+        result = ({"action": "keep"} if saved else
+                  store.finalize_canary_run(conn, candidate["identity"],
+                                            message["started"], candidate))
+    finally:
+        conn.close()
+    saved = result["action"] in ("insert", "keep")
+    cleanup = _CleanupRun(Path(run["clone"]), Path(run["origin"]), config.ROOT)
+    cleanup.run = run
+    cleanup.record = config.ROOT / ".artel" / "canary-cleanup" / (run["run_id"] + ".json")
+    cleanup.confirmation = message.get("confirmation")
+    cleanup.result_saved = saved
+    cleanup.result_required = bool(message["started"])
+    # Штатный писатель завершён; принимающий канал передал его регистрацию.
+    # Присвоить можно лишь неизменённые адресные записи именно этого запуска.
+    identity = {key: run[key] for key in ("run_id", "clone", "origin")}
+    expected = {"registered_run": identity,
+                "retained_pair": {**identity, "unconfirmed": True}}
+    for path in (cleanup.record, _cleanup_registration_path(Path(run["clone"])),
+                 _cleanup_registration_path(Path(run["origin"]))):
+        try:
+            text = path.read_text(encoding="utf-8")
+            stat = path.stat()
+            if json.loads(text) == expected:
+                cleanup._registrations[path] = (stat.st_dev, stat.st_ino, text)
+        except (OSError, ValueError):
+            pass
+    cleanup.cleanup()
+    return saved
+
+
+@contextmanager
+def _queue_admission(fd):
+    # POSIX-замок принадлежит процессу, а не общей унаследованной open file
+    # description: запрет ребёнка и допуск запуска родителем упорядочены.
+    deferred = _SignalDeferral()
+    try:
+        fcntl.lockf(fd, fcntl.LOCK_EX, 0, 0)
+        try:
+            data = os.pread(fd, os.fstat(fd).st_size, 0)
+            yield {int(pid) for pid in data.split()}
+        finally:
+            fcntl.lockf(fd, fcntl.LOCK_UN, 0, 0)
+    finally:
+        deferred.release()
+
+
+def _stop_parallel_queue(reason="external_interrupt"):
+    if not canary_interruption.exit_decision(reason, None, False)["stop_queue"]:
+        return
+    fd = os.environ.get("ARTEL_CANARY_QUEUE_FD")
+    if fd is not None:
+        with _queue_admission(int(fd)) as stopping:
+            if os.getpid() not in stopping:
+                stopping.add(os.getpid())
+                os.pwrite(int(fd), " ".join(map(str, sorted(stopping))).encode(), 0)
 
 
 def _run_children(templates: list, run_stamp: str, target_sha: str,
                   plan: CanarySetPlan) -> bool:
+    # Безымянный файл живёт только пока открыты дескрипторы этого прогона;
+    # он несёт лишь монотонный запрет старта, не итог и не право на резерв.
+    with tempfile.TemporaryFile() as control:
+        return _run_children_loop(templates, run_stamp, target_sha, plan,
+                                  control.fileno())
+
+
+def _run_children_loop(templates: list, run_stamp: str, target_sha: str,
+                       plan: CanarySetPlan, queue_fd: int) -> bool:
     """Очередь дочерних: не больше `PARALLEL_CHILD_LIMIT` живых, следующий —
-    по завершении любого; исход дочернего очередь не останавливает. `True`
-    — все задачи прошли.
+    по завершении любого; обычный красный исход очередь не останавливает,
+    но запрос прерывания запрещает новые запуски до завершения писателя.
+    `True` — все задачи прошли.
 
     Каждого дочернего ждёт свой поток через `_wait_child`, исход — в общую
     очередь; главный поток ждёт её, и сигнал (`CanaryInterrupted`) его
@@ -3836,19 +4194,25 @@ def _run_children(templates: list, run_stamp: str, target_sha: str,
 
     try:
         while pending or running:
+            with _queue_admission(queue_fd) as stopping:
+                if stopping:
+                    _exit_if_stopping("external_interrupt")
             while pending and len(running) < PARALLEL_CHILD_LIMIT:
                 template_path = pending.pop(0)
                 deferral = _SignalDeferral()
                 try:
-                    try:
-                        child = _start_child(template_path, run_stamp,
-                                             target_sha, plan)
-                    except Exception as exc:  # noqa: BLE001 — красная строка
-                        passed = False
-                        _report_child_failure(
-                            run_stamp, template_path.stem, plan,
-                            f"процесс задачи не запущен: {exc}")
-                        continue
+                    with _queue_admission(queue_fd) as stopping:
+                        if stopping:
+                            _exit_if_stopping("external_interrupt")
+                        try:
+                            child = _start_child(template_path, run_stamp,
+                                                 target_sha, plan, queue_fd=queue_fd)
+                        except Exception as exc:  # noqa: BLE001 — красная строка
+                            passed = False
+                            _report_child_failure(
+                                run_stamp, template_path.stem, plan,
+                                f"процесс задачи не запущен: {exc}")
+                            continue
                     running.append(child)
                     threading.Thread(target=wait, args=(child,),
                                      daemon=True).start()
@@ -3856,7 +4220,10 @@ def _run_children(templates: list, run_stamp: str, target_sha: str,
                     deferral.release()
             if not running:
                 continue
-            child, _code, error = outcomes.get()
+            try:
+                child, _code, error = outcomes.get(timeout=0.1)
+            except queue.Empty:
+                continue
             if error is not None and not isinstance(error, Exception):
                 raise error
             deferral = _SignalDeferral()
@@ -3864,10 +4231,13 @@ def _run_children(templates: list, run_stamp: str, target_sha: str,
                 reason = None
                 if error is not None:
                     reason = f"ожидание процесса задачи прервано: {error}"
-                    _stop_children([child])
+                    _stop_children([child], queue_fd=queue_fd)
                 running.remove(child)
                 passed = _finish_child(child, run_stamp, plan, live_dir,
                                        reason) and passed
+                if child.recovery and (not child.recovery["candidate"]["expense"]["complete"]):
+                    # Общий аварийный выход ниже остановит оставшихся детей.
+                    _exit_if_stopping("external_interrupt")
             finally:
                 deferral.release()
     except BaseException as exc:
@@ -3875,7 +4245,7 @@ def _run_children(templates: list, run_stamp: str, target_sha: str,
             raise
         deferral = _SignalDeferral()
         try:
-            _stop_children(running)
+            _stop_children(running, queue_fd=queue_fd)
             for child in running:
                 _finish_child(child, run_stamp, plan, live_dir)
         finally:
@@ -3920,9 +4290,12 @@ def _cmd_canary_parallel(pool_dir: Path, templates: list, plan: CanarySetPlan,
                   f"({sha_label}), набор {plan.name}{_summary_note(plan)} "
                   f"параллельно: не более {PARALLEL_CHILD_LIMIT} процессов",
                   flush=True)
+            # Первый посев счётчиков пустой БД должен закончиться до
+            # конкурентных store.db() детей; живое соединение им не нужно.
+            store.db().close()
             passed = _run_children(templates, run_stamp, target_sha, plan)
     except CanaryInterrupted as exc:
-        raise SystemExit(128 + exc.signum) from None
+        _exit_if_stopping("external_interrupt", exc.signum)
     print(f"[canary] прогон {run_stamp} завершён")
     if not passed:
         sys.exit(f"canary: прогон {run_stamp} красный — не все задачи "
@@ -4038,16 +4411,18 @@ def cmd_canary_run_task(*, run_stamp: str, template_path: Path,
                 except CanaryInterrupted as exc:
                     note = f"оборвана сигналом {signal.Signals(exc.signum).name}"
                     try:
-                        _insert_interrupted_row(run_stamp, title, note,
-                                                target_sha, plan)
+                        if (not getattr(exc, "result_handled", False)
+                                and not getattr(exc, "result_pending", False)):
+                            _insert_interrupted_row(run_stamp, title, note,
+                                                    target_sha, plan)
                     except Exception as write_exc:  # noqa: BLE001 — в журнал
                         sys.stderr.write(
                             f"[canary] {title}: строка прогона не записана: "
                             f"{write_exc!r}\n{traceback.format_exc()}")
                         sys.stderr.flush()
-                    raise SystemExit(128 + exc.signum) from None
+                    _exit_if_stopping("external_interrupt", exc.signum)
             finally:
                 record.unlink(missing_ok=True)
                 record.with_name(record.name + ".tmp").unlink(missing_ok=True)
     except CanaryInterrupted as exc:
-        raise SystemExit(128 + exc.signum) from None
+        _exit_if_stopping("external_interrupt", exc.signum)
