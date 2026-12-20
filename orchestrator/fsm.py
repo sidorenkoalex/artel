@@ -1452,6 +1452,25 @@ def _spec_protected_zones_refusal(conn, task_id: str, meta: dict) -> str:
     return decision["refusal"] or ""
 
 
+def _spec_source_snapshot(task_id: str, branch: str, foreign: bool):
+    """Снимок выбранного SPEC: проверка и запись входа получают одни байты."""
+    from .advance_gates.spec_audit import SpecSnapshot
+
+    try:
+        if foreign:
+            data, _ = artifact_branch.show_bytes(task_id, branch,
+                                                 f"tasks/{task_id}/SPEC.md")
+        else:
+            data = (config.TASKS / task_id / "SPEC.md").read_bytes()
+        if data is None:
+            return None
+        snapshot = SpecSnapshot(data)
+        snapshot.text  # Проверяем декодирование до допуска и любых эффектов.
+        return snapshot
+    except (OSError, UnicodeDecodeError):
+        return None
+
+
 def _spec_source_text(task_id: str, branch: str, foreign: bool,
                       name: str = "SPEC.md") -> str | None:
     """Один выбранный источник, без fallback и самостоятельного отказа."""
@@ -1997,7 +2016,8 @@ def _approve_escalated(conn, task_id: str, t, state: str, sid: str,
             return
     if t["escalated_from"] == "spec_audit":
         branch, foreign = artifact_source.resolve(conn, task_id)
-        spec_text = _spec_source_text(task_id, branch, foreign)
+        snapshot = _spec_source_snapshot(task_id, branch, foreign)
+        spec_text = snapshot.text if snapshot is not None else None
         if _spec_entry_refuses(conn, task_id, t, "audit_return",
                                spec_text, branch, foreign):
             return
@@ -2033,7 +2053,7 @@ def _approve_escalated(conn, task_id: str, t, state: str, sid: str,
         # Возврат в аудит — новый вход: SPEC мог поменяться за эскалацию, и
         # вердикт сверяется с версией, взятой на аудит сейчас.
         from .advance_gates import spec_audit
-        spec_audit.record_entry(conn, task_id, spec_text=spec_text)
+        spec_audit.record_entry(conn, task_id, snapshot=snapshot)
     print("  дальше: " + cycle_hint.launch_text(conn, task_id, "run"))
 
 
@@ -2374,7 +2394,8 @@ def _cmd_spec_audit(conn, task_id: str) -> None:
         sys.exit(f"[{task_id}] spec-audit применим только на spec_gate "
                  f"(сейчас {state})")
     branch, foreign = artifact_source.resolve(conn, task_id)
-    spec_text = _spec_source_text(task_id, branch, foreign)
+    snapshot = _spec_source_snapshot(task_id, branch, foreign)
+    spec_text = snapshot.text if snapshot is not None else None
     if _spec_entry_refuses(conn, task_id, t, "manual_audit",
                            spec_text, branch, foreign):
         return
@@ -2382,7 +2403,7 @@ def _cmd_spec_audit(conn, task_id: str) -> None:
     store.set_state(conn, task_id, spec_audit.STATE, "operator",
                     expected_state=state,
                     detail="повторный аудит SPEC командой Оператора")
-    spec_audit.record_entry(conn, task_id, spec_text=spec_text)
+    spec_audit.record_entry(conn, task_id, snapshot=snapshot)
     print("  дальше: " + cycle_hint.launch_text(
         conn, task_id, "auto", "(аудитор проверит SPEC)"))
 

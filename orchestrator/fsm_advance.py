@@ -190,8 +190,6 @@ def spec_writing(conn, task_id: str, t, tdir, target: str, state: str) -> bool:
             print(f"[{task_id}] эскалация analyst: см. ветку {branch}, "
                   f"{q_rel}")
             return False
-        spec_text = fsm._spec_source_text(task_id, branch, foreign)
-        meta = yamlmini.frontmatter(spec_text or "") or {}
     else:
         questions = tdir / "QUESTIONS.md"
         if questions.exists():
@@ -213,10 +211,14 @@ def spec_writing(conn, task_id: str, t, tdir, target: str, state: str) -> bool:
             _mark_artifact_escalation(conn, task_id, detail)
             print(f"[{task_id}] эскалация analyst: см. {questions}")
             return False
-        spec_text = fsm._spec_source_text(task_id, branch, foreign)
-        meta = yamlmini.frontmatter(spec_text or "") or {}
     from . import runner
     role = runner.step_role(t)
+    if role == "analyst":
+        snapshot = fsm._spec_source_snapshot(task_id, branch, foreign)
+        spec_text = snapshot.text if snapshot is not None else None
+    else:
+        spec_text = fsm._spec_source_text(task_id, branch, foreign)
+    meta = yamlmini.frontmatter(spec_text or "") or {}
     stage = "analyst_submit" if role == "analyst" else "operator_submit"
     if spec_text is None:
         # До первого документа advance ещё не сдаёт SPEC. Сбой чтения
@@ -254,7 +256,7 @@ def spec_writing(conn, task_id: str, t, tdir, target: str, state: str) -> bool:
                             expected_state=state,
                             detail="SPEC готов — независимый аудит до гейта"
                                    + suffix)
-            spec_audit_gate.record_entry(conn, task_id, spec_text=spec_text)
+            spec_audit_gate.record_entry(conn, task_id, snapshot=snapshot)
         else:
             store.set_state(conn, task_id, "spec_gate", "fsm",
                             expected_state=state,
