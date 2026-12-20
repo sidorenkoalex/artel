@@ -2008,6 +2008,8 @@ class _Measurement:
             finally:
                 self.lock_seconds += window.clock() - began
                 window.close()
+            self.reconcile_attempts(observed, [])
+        self.reconcile_attempts(observed, [])
         return results
 
     def execute(self, ids, mutation, scope, seed, run, costs, overlay=None, record_map=False):
@@ -2060,22 +2062,64 @@ class _Measurement:
                         history.append(continuation)
                         values.update(mutation_outcomes(remaining, saved, paths))
                         attempt += 1
-            covered = {t for part in history for t in part.ids}
+            # Готовые части сохраняют историю группы. Неисполненные части
+            # старого отбора не должны запускать уже исключённые тесты.
+            selected = [part for part in history if checked_saved(part) is not None]
+            covered = {t for part in selected for t in part.ids}
+            occupied = {t for part in selected
+                        for t in mutation_outcomes(part.ids, checked_saved(part), paths)}
+            wanted = set(ids)
+            for part in history:
+                if part in selected:
+                    continue
+                if set(part.ids) <= wanted and not occupied.intersection(part.ids):
+                    selected.append(part)
+                    covered.update(part.ids)
+                    occupied.update(part.ids)
             added = tuple(t for t in ids if t not in covered)
             if added:
                 extra = dataclasses.replace(job, key=f"{safe_key}~extend-{len(history)}", ids=added)
-                history.extend(split_job(extra, suite_hold.limit_bound()))
+                parts = split_job(extra, suite_hold.limit_bound())
+                history.extend(parts)
+                selected.extend(parts)
             eligible[index] = {t for part in history
                                if checked_saved(part) is not None
                                for t in part.ids}
             histories[index] = (manifest, history)
-            for part in history:
+            selected.sort(key=history.index)
+            for part in selected:
                 jobs.append(part)
                 owners[part.key] = index
         if not jobs:
             return rows
         prepared_attempts = self.saved_attempts(jobs)
         attempts = list(prepared_attempts)
+
+        measurement = self
+        boundary_attempts = list(prepared_attempts)
+
+        class CheckedWindow:
+            def __init__(self, window):
+                object.__setattr__(self, "window", window)
+
+            def __setattr__(self, name, value):
+                setattr(self.window, name, value)
+
+            def __getattr__(self, name):
+                return getattr(self.window, name)
+
+            def close(self):
+                if sys.exc_info()[0] is not None:
+                    self.window.close()
+                    return
+                # Снимок берётся ещё под замком, когда очередь уже сохранила
+                # собственные результаты. close обязателен и при ошибке чтения.
+                try:
+                    current = measurement.saved_attempts(jobs)
+                finally:
+                    self.window.close()
+                measurement.reconcile_attempts(current, [])
+                boundary_attempts[:] = current
 
         def windows():
             before_wait = prepared_attempts
@@ -2091,10 +2135,8 @@ class _Measurement:
                 except BaseException:
                     window.close()
                     raise
-                yield window
-                # Очередь закончила своё окно: её новые результаты входят
-                # в следующий снимок до ожидания, а не считаются подменой.
-                before_wait = self.saved_attempts(jobs)
+                yield CheckedWindow(window)
+                before_wait = list(boundary_attempts)
         measurement = self
 
         class Copies:
@@ -2132,6 +2174,7 @@ class _Measurement:
         attempts = self.saved_attempts(jobs)
         batch = self.restore_finished(run_queue(
             jobs, Copies(), self.revision, self.state, active_windows), attempts)
+        self.reconcile_attempts(boundary_attempts, [])
         self.window_count += batch["windows"]
         self.lock_seconds += batch["lock_seconds"]
         additions = []
@@ -2140,6 +2183,8 @@ class _Measurement:
             values = {}
             stopped = False
             for part in history:
+                if part.key not in batch["results"]:
+                    continue
                 result = batch["results"][part.key]
                 values.update(mutation_outcomes(part.ids, result, {_test_path(t) for t in ids}))
                 stopped |= result["status"] == JOB_STOPPED
@@ -2163,6 +2208,7 @@ class _Measurement:
             prepared_attempts = attempts
             batch = self.restore_finished(run_queue(
                 jobs, Copies(), self.revision, self.state, windows()), attempts)
+            self.reconcile_attempts(boundary_attempts, [])
             self.window_count += batch["windows"]
             self.lock_seconds += batch["lock_seconds"]
         # Эти результаты обосновывают следующие пакеты (контроль, отбор
