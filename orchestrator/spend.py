@@ -621,12 +621,14 @@ def recorded_tariff_cost(action: str, detail: str) -> Decimal | None:
     """
     if recorded_cost_source(detail) != SOURCE_TARIFF:
         return None
-    body = re.sub(r"^попытка [0-9]+/[0-9]+(?:, [^:\n]*)?: ", "", detail)
+    # Разделитель писателя — «: »; двоеточия внутри ID (например ARN)
+    # принадлежат модели. Снимаем префикс только до первого разделителя.
+    body = re.sub(r"^попытка [0-9]+/[0-9]+(?:, [^\n]*?)?: ", "", detail)
     if action == KNOWN_COST_JOURNAL_ACTION:
         prefix = r"стоимость "
     elif action == "agent cost PARTIAL":
         prefix = (r"(?:[^,\n]+, )?финальное событие потока отсутствует — "
-                  r"частичная стоимость по тарифу модели [^:\n]+: ")
+                  r"частичная стоимость по тарифу модели [^\s,]+: ")
     else:
         return None
     # Только основное поле цены: поиск следующего $ после повреждённого
