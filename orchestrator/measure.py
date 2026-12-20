@@ -2012,6 +2012,77 @@ class _Measurement:
         self.reconcile_attempts(observed, [])
         return results
 
+    @staticmethod
+    def history_entry(job):
+        entry = dataclasses.asdict(job)
+        entry["overlay"] = {p: v.hex() if v is not None else None
+                            for p, v in job.overlay.items()}
+        return entry
+
+    @staticmethod
+    def history_job(entry):
+        entry = dict(entry)
+        entry["overlay"] = {p: bytes.fromhex(v) if v is not None else None
+                            for p, v in entry["overlay"].items()}
+        for field in ("paths", "ids", "select_paths"):
+            if entry[field] is not None:
+                entry[field] = tuple(entry[field])
+        return Job(**entry)
+
+    def project_history(self, history, wanted, sources, seeds):
+        """Разделить CUT на историю и независимые продолжения.
+
+        Retry остаётся потомком настоящего start через сохранённый CUT;
+        очередь по-прежнему сама назначает ему entry.retry.
+        """
+        projected = []
+        for root in history:
+            attempts = self.saved_attempts([root])
+            terminal = {tid for job, _, retry, saved in attempts if saved
+                        for tid, value in saved["tests"].items()
+                        if value != NOT_RUN and
+                        not (saved["status"] == JOB_CUT and not retry)}
+            saved = attempts[0][3]
+            # Одноэлементная оболочка retry уже безопасно отделена от rest.
+            if (not saved or saved["status"] != JOB_CUT or len(root.ids) == 1
+                    or not (set(root.ids) - terminal - wanted)):
+                projected.append(root)
+                continue
+            sources.extend((job, origin, retry, value)
+                           for job, origin, retry, value in attempts if value is not None)
+            parents = {}
+            for job, origin, retry, value in attempts:
+                if retry:
+                    parent, parent_value = parents[job.key]
+                    wrapper = dataclasses.replace(job, key=job.key + "~selection",
+                                                  limit=parent.limit)
+                    records = [r for r in parent_value["records"]
+                               if r.get("id") in job.ids]
+                    seeds.append((wrapper, dict(status=JOB_CUT, records=records)))
+                    if value is not None:
+                        child = dataclasses.replace(job, key=wrapper.key + "~retry")
+                        seeds.append((child, value))
+                    projected.append(wrapper)
+                elif value is not None and value["status"] == JOB_CUT:
+                    cut = job_status(job.ids, value["records"], True)
+                    finished = tuple(t for t in job.ids
+                                     if value["tests"].get(t, NOT_RUN) != NOT_RUN)
+                    if finished:
+                        complete = dataclasses.replace(job, key=job.key + "~finished",
+                                                       ids=finished)
+                        records = [r for r in value["records"]
+                                   if r.get("id") in finished or r.get("kind") == "collect-error"]
+                        seeds.append((complete, dict(status=JOB_DONE, records=records)))
+                        projected.append(complete)
+                    if cut["running"] is not None:
+                        parents[job.key + "~retry"] = (job, value)
+                    if not cut["running"] and not any(
+                            r.get("kind") == "start" for r in value["records"]):
+                        projected.append(job)
+                else:
+                    projected.append(job)
+        return projected
+
     def execute(self, ids, mutation, scope, seed, run, costs, overlay=None, record_map=False):
         return self.execute_batch([(ids, mutation, scope, seed, run, costs,
                                     overlay, record_map)])[0]
@@ -2022,6 +2093,7 @@ class _Measurement:
 
         jobs, owners, histories, templates = [], {}, {}, {}
         eligible = {}
+        provenance, bootstrap = {}, {}
         rows = [{} for _ in requests]
         for index, (ids, mutation, scope, seed, run, costs, overlay, record_map) in enumerate(requests):
             if not ids:
@@ -2036,15 +2108,23 @@ class _Measurement:
             templates[index] = job
             manifest = self.state / (safe_key + ".jobs.json")
             history = []
+            sources, seeds = [], []
             if manifest.exists():
-                for entry in _measure_json(manifest):
-                    entry = dict(entry)
-                    entry["overlay"] = {p: bytes.fromhex(v) if v is not None else None
-                                        for p, v in entry["overlay"].items()}
-                    for field in ("paths", "ids", "select_paths"):
-                        if entry[field] is not None:
-                            entry[field] = tuple(entry[field])
-                    history.append(Job(**entry))
+                document = _measure_json(manifest)
+                entries = document if isinstance(document, list) else document["jobs"]
+                history = [self.history_job(entry) for entry in entries]
+                if isinstance(document, dict):
+                    sources = [(self.history_job(entry["job"]), "", False, entry["result"])
+                               for entry in document["sources"]]
+                    seeds = [(self.history_job(entry["job"]), entry["result"])
+                             for entry in document["seeds"]]
+                    self.reconcile_attempts(sources, [])
+                    for part, value in seeds:
+                        expected = dict(status=value["status"], records=value["records"],
+                            tests=job_status(part.ids, value["records"],
+                                             value["status"] == JOB_CUT)["tests"])
+                        if self.checked_saved(part) != expected:
+                            raise ValueError("изменена проекция задания: " + part.key)
             else:
                 history = split_job(job, suite_hold.limit_bound())
                 # Совместимость с прежними каталогами: не перезаписывать
@@ -2062,15 +2142,38 @@ class _Measurement:
                         history.append(continuation)
                         values.update(mutation_outcomes(remaining, saved, paths))
                         attempt += 1
+            history = self.project_history(history, set(ids), sources, seeds)
+            provenance[index], bootstrap[index] = sources, seeds
+            self.completed_attempts.extend(sources)
+            seeded = {part.key: value for part, value in seeds}
+
+            def prepared(part):
+                return checked_saved(part) or seeded.get(part.key)
+
+            def relevant(part):
+                value = prepared(part)
+                if value is None:
+                    return False
+                finished = job_status(part.ids, value["records"], True)["tests"]
+                if (value["status"] != JOB_CUT or set(part.ids) & set(ids)
+                        or any(v != NOT_RUN for v in finished.values())):
+                    return True
+                # Исключённый незавершённый retry не исполняем. Завершённый
+                # потомок остаётся в истории остановки группы.
+                child = dataclasses.replace(part, key=part.key + "~retry",
+                    limit=min(stack.PER_TEST_TIMEOUT_SEC + JOB_LIMIT_PAD_SEC,
+                              max_job_limit(suite_hold.limit_bound())))
+                return prepared(child) is not None
+
             # Готовые части сохраняют историю группы. Неисполненные части
             # старого отбора не должны запускать уже исключённые тесты.
-            selected = [part for part in history if checked_saved(part) is not None]
+            selected = [part for part in history if relevant(part)]
             covered = {t for part in selected for t in part.ids}
             occupied = {t for part in selected
-                        for t in mutation_outcomes(part.ids, checked_saved(part), paths)}
+                        for t in mutation_outcomes(part.ids, prepared(part), paths)}
             wanted = set(ids)
             for part in history:
-                if part in selected:
+                if part in selected or prepared(part) is not None:
                     continue
                 if set(part.ids) <= wanted and not occupied.intersection(part.ids):
                     selected.append(part)
@@ -2092,6 +2195,22 @@ class _Measurement:
                 owners[part.key] = index
         if not jobs:
             return rows
+        # Проверяем весь пакет и происхождение до первой записи проекции.
+        for sources in provenance.values():
+            self.reconcile_attempts(sources, [])
+        for seeds in bootstrap.values():
+            for part, value in seeds:
+                saved = checked_saved(part)
+                if saved is not None:
+                    expected = dict(status=value["status"], records=value["records"],
+                        tests=job_status(part.ids, value["records"],
+                                         value["status"] == JOB_CUT)["tests"])
+                    if saved != expected:
+                        raise ValueError("изменена проекция задания: " + part.key)
+        for seeds in bootstrap.values():
+            for part, value in seeds:
+                if checked_saved(part) is None:
+                    _save(self.state, self.revision, part, value)
         prepared_attempts = self.saved_attempts(jobs)
         attempts = list(prepared_attempts)
 
@@ -2161,13 +2280,14 @@ class _Measurement:
             # Проверяем весь пакет до первой записи: чужой статус нельзя
             # принять за отсутствие результата и затереть новой описью.
             self.saved_attempts(jobs)
-            for manifest, history in histories.values():
-                entries = []
-                for part in history:
-                    entry = dataclasses.asdict(part)
-                    entry["overlay"] = {p: v.hex() if v is not None else None
-                                        for p, v in part.overlay.items()}
-                    entries.append(entry)
+            for index, (manifest, history) in histories.items():
+                entries = [self.history_entry(part) for part in history]
+                if provenance[index]:
+                    entries = dict(jobs=entries,
+                        sources=[dict(job=self.history_entry(part), result=value)
+                                 for part, _, _, value in provenance[index]],
+                        seeds=[dict(job=self.history_entry(part), result=value)
+                               for part, value in bootstrap[index]])
                 self.write_json(manifest, entries)
 
         save_histories()
