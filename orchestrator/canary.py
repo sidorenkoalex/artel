@@ -2602,6 +2602,7 @@ def _wait_for_drive(proc, timeout: float):
                 return proc.wait(timeout=min(0.1, remaining))
             except subprocess.TimeoutExpired:
                 if time.monotonic() >= deadline:
+                    _stop_parallel_queue()
                     raise
         finally:
             deferral.release()
@@ -2685,6 +2686,7 @@ def _stop_drive(proc, cleanup_run):
         return
     deferred = _SignalDeferral()
     try:
+        _stop_parallel_queue()
         upgraded = False
         if cleanup_run is not None:
             try:
@@ -3884,11 +3886,15 @@ def _signal_group(child: _Child, signum: int) -> None:
         pass
 
 
-def _stop_children(children: list) -> None:
+def _stop_children(children: list, *, queue_fd=None) -> None:
     """SIGTERM группам всех сразу, общий срок `PARALLEL_STOP_GRACE_SEC`,
     SIGKILL не успевшим, ожидание всех. Зовётся под `_SignalDeferral`."""
-    for child in children:
-        _signal_group(child, signal.SIGTERM)
+    with _queue_admission(queue_fd) if queue_fd is not None else nullcontext(set()) as stopping:
+        for child in children:
+            # Инициатор уже останавливает ведущего. Второй TERM мог бы
+            # подменить его причину timeout внешним сигналом до finally.
+            if child.proc.pid not in stopping:
+                _signal_group(child, signal.SIGTERM)
     deadline = time.monotonic() + PARALLEL_STOP_GRACE_SEC
     for child in children:
         try:
@@ -3939,7 +3945,7 @@ def _finish_child(child: _Child, run_stamp: str, plan: CanarySetPlan,
 
 
 def _start_child(template_path: Path, run_stamp: str, target_sha: str,
-                 plan: CanarySetPlan) -> _Child:
+                 plan: CanarySetPlan, *, queue_fd=None) -> _Child:
     """Журнал открывает родитель: файл переживает прогон и читается целиком
     по завершении процесса. Своя группа — чтобы снять и ведение в клоне;
     без оболочки — дочерний сверяет метку с `os.getppid()`."""
@@ -3948,14 +3954,19 @@ def _start_child(template_path: Path, run_stamp: str, target_sha: str,
     log_path = directory / f"{run_stamp}-{template_path.stem}.log"
     read_fd, write_fd = os.pipe()
     run_id = uuid4().hex
+    env = {**os.environ, "ARTEL_CANARY_PARENT_FD": str(write_fd),
+           "ARTEL_CANARY_JOB_ID": run_id}
+    pass_fds = (write_fd,)
+    if queue_fd is not None:
+        env["ARTEL_CANARY_QUEUE_FD"] = str(queue_fd)
+        pass_fds += (queue_fd,)
     try:
         with open(log_path, "wb", buffering=0) as log:
             proc = subprocess.Popen(
                 _child_argv(run_stamp, template_path, target_sha, plan),
                 cwd=config.ROOT, stdin=subprocess.DEVNULL, stdout=log,
                 stderr=subprocess.STDOUT, start_new_session=True,
-                env={**os.environ, "ARTEL_CANARY_PARENT_FD": str(write_fd),
-                     "ARTEL_CANARY_JOB_ID": run_id}, pass_fds=(write_fd,))
+                env=env, pass_fds=pass_fds)
     except BaseException:
         os.close(read_fd)
         raise
@@ -4047,11 +4058,46 @@ def _finalize_recovery(message):
     cleanup.cleanup()
 
 
+@contextmanager
+def _queue_admission(fd):
+    # POSIX-замок принадлежит процессу, а не общей унаследованной open file
+    # description: запрет ребёнка и допуск запуска родителем упорядочены.
+    deferred = _SignalDeferral()
+    try:
+        fcntl.lockf(fd, fcntl.LOCK_EX, 0, 0)
+        try:
+            data = os.pread(fd, os.fstat(fd).st_size, 0)
+            yield {int(pid) for pid in data.split()}
+        finally:
+            fcntl.lockf(fd, fcntl.LOCK_UN, 0, 0)
+    finally:
+        deferred.release()
+
+
+def _stop_parallel_queue():
+    fd = os.environ.get("ARTEL_CANARY_QUEUE_FD")
+    if fd is not None:
+        with _queue_admission(int(fd)) as stopping:
+            if os.getpid() not in stopping:
+                stopping.add(os.getpid())
+                os.pwrite(int(fd), " ".join(map(str, sorted(stopping))).encode(), 0)
+
+
 def _run_children(templates: list, run_stamp: str, target_sha: str,
                   plan: CanarySetPlan) -> bool:
+    # Безымянный файл живёт только пока открыты дескрипторы этого прогона;
+    # он несёт лишь монотонный запрет старта, не итог и не право на резерв.
+    with tempfile.TemporaryFile() as control:
+        return _run_children_loop(templates, run_stamp, target_sha, plan,
+                                  control.fileno())
+
+
+def _run_children_loop(templates: list, run_stamp: str, target_sha: str,
+                       plan: CanarySetPlan, queue_fd: int) -> bool:
     """Очередь дочерних: не больше `PARALLEL_CHILD_LIMIT` живых, следующий —
-    по завершении любого; исход дочернего очередь не останавливает. `True`
-    — все задачи прошли.
+    по завершении любого; обычный красный исход очередь не останавливает,
+    но запрос прерывания запрещает новые запуски до завершения писателя.
+    `True` — все задачи прошли.
 
     Каждого дочернего ждёт свой поток через `_wait_child`, исход — в общую
     очередь; главный поток ждёт её, и сигнал (`CanaryInterrupted`) его
@@ -4077,19 +4123,25 @@ def _run_children(templates: list, run_stamp: str, target_sha: str,
 
     try:
         while pending or running:
+            with _queue_admission(queue_fd) as stopping:
+                if stopping:
+                    raise SystemExit(1)
             while pending and len(running) < PARALLEL_CHILD_LIMIT:
                 template_path = pending.pop(0)
                 deferral = _SignalDeferral()
                 try:
-                    try:
-                        child = _start_child(template_path, run_stamp,
-                                             target_sha, plan)
-                    except Exception as exc:  # noqa: BLE001 — красная строка
-                        passed = False
-                        _report_child_failure(
-                            run_stamp, template_path.stem, plan,
-                            f"процесс задачи не запущен: {exc}")
-                        continue
+                    with _queue_admission(queue_fd) as stopping:
+                        if stopping:
+                            raise SystemExit(1)
+                        try:
+                            child = _start_child(template_path, run_stamp,
+                                                 target_sha, plan, queue_fd=queue_fd)
+                        except Exception as exc:  # noqa: BLE001 — красная строка
+                            passed = False
+                            _report_child_failure(
+                                run_stamp, template_path.stem, plan,
+                                f"процесс задачи не запущен: {exc}")
+                            continue
                     running.append(child)
                     threading.Thread(target=wait, args=(child,),
                                      daemon=True).start()
@@ -4097,7 +4149,10 @@ def _run_children(templates: list, run_stamp: str, target_sha: str,
                     deferral.release()
             if not running:
                 continue
-            child, _code, error = outcomes.get()
+            try:
+                child, _code, error = outcomes.get(timeout=0.1)
+            except queue.Empty:
+                continue
             if error is not None and not isinstance(error, Exception):
                 raise error
             deferral = _SignalDeferral()
@@ -4105,14 +4160,14 @@ def _run_children(templates: list, run_stamp: str, target_sha: str,
                 reason = None
                 if error is not None:
                     reason = f"ожидание процесса задачи прервано: {error}"
-                    _stop_children([child])
+                    _stop_children([child], queue_fd=queue_fd)
                 running.remove(child)
                 passed = _finish_child(child, run_stamp, plan, live_dir,
                                        reason) and passed
                 if child.recovery and (not child.recovery["candidate"]["expense"]["complete"]):
                     pending.clear()
                     if running:
-                        _stop_children(running)
+                        _stop_children(running, queue_fd=queue_fd)
                         for other in running:
                             _finish_child(other, run_stamp, plan, live_dir)
                         running.clear()
@@ -4124,7 +4179,7 @@ def _run_children(templates: list, run_stamp: str, target_sha: str,
             raise
         deferral = _SignalDeferral()
         try:
-            _stop_children(running)
+            _stop_children(running, queue_fd=queue_fd)
             for child in running:
                 _finish_child(child, run_stamp, plan, live_dir)
         finally:

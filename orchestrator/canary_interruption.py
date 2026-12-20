@@ -184,8 +184,11 @@ def observe_group(group_id, handle):
     observed = {"group_id": group_id, "generation": None,
                 "group_state": "unknown", "is_pult_group": group_id == os.getpgrp()}
     try:
+        # TERM группы ведущего не должен обрывать свежую сверку перед
+        # KILL роли. run по-прежнему ограничивает и собирает наблюдателя.
         listing = subprocess.run(["/bin/ps", "-axo", "pid=,ppid=,pgid=,stat="],
-                                 capture_output=True, text=True, timeout=1, check=True)
+                                 capture_output=True, text=True, timeout=1, check=True,
+                                 start_new_session=True)
         members = [line.split() for line in listing.stdout.splitlines()]
         members = [parts for parts in members if len(parts) == 4 and int(parts[2]) == group_id]
         observed["group_state"] = "live" if any(not p[3].startswith("Z") for p in members) else "empty"
