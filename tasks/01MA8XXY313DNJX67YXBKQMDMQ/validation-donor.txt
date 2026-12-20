@@ -1,0 +1,333 @@
+[01MA8XXY313DNJX67YXBKQMDMQ] plank-run: черновик /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests, cwd /Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01MA8XXY313DNJX67YXBKQMDMQ
+============================= test session starts ==============================
+platform darwin -- Python 3.13.12, pytest-9.1.1, pluggy-1.6.0
+rootdir: /Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01MA8XXY313DNJX67YXBKQMDMQ
+configfile: pyproject.toml
+plugins: xdist-3.8.0, timeout-2.4.0
+timeout: 120.0s
+timeout method: signal
+timeout func_only: False
+collected 17 items
+
+tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py F [  5%]
+FFFFFFFFFFFFFFFF                                                         [100%]
+
+=================================== FAILURES ===================================
+____________________________ test_ac5_real_measure _____________________________
+
+    def test_ac5_real_measure():
+        """Три функции и заявленный патч проходят полный путь с настоящим исполнителем.
+    
+        Ловит мутацию: включённый test_child, потерянный declared или ошибочный
+        контроль прочих меняют перечни плана и паспорта; забытая уборка видна в снимке.
+        """
+>       assert hasattr(measure, "cmd_measure"), "команды ещё нет"
+E       AssertionError: команды ещё нет
+E       assert False
+E        +  where False = hasattr(measure, 'cmd_measure')
+
+tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py:156: AssertionError
+_____________________ test_ac6_real_map_and_read_refusals ______________________
+
+tmp_path = PosixPath('/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/pytest-of-al.sidorenko/pytest-12072/test_ac6_real_map_and_read_ref0')
+
+    def test_ac6_real_map_and_read_refusals(tmp_path):
+        """Сбор кольца повторяется общим порядком; плохой вход не берёт замок.
+    
+        Ловит мутацию: потеря общего сбора убирает test_ring; ранние отказы,
+        перенесённые после acquire, оставляют обращение к замку либо каталог.
+        """
+>       assert hasattr(measure, "cmd_measure"), "команды ещё нет"
+E       AssertionError: команды ещё нет
+E       assert False
+E        +  where False = hasattr(measure, 'cmd_measure')
+
+tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py:254: AssertionError
+__________________________ test_ac7_resume_three_jobs __________________________
+
+tmp_path = PosixPath('/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/pytest-of-al.sidorenko/pytest-12072/test_ac7_resume_three_jobs0')
+
+    def test_ac7_resume_three_jobs(tmp_path):
+        """Удаление трёх статусов восстанавливает только три задания и тот же паспорт.
+    
+        Ловит мутацию: игнорирование сохранённых результатов повторяет лишние
+        задания, пересчёт плана меняет его байты, сверка только параметров
+        принимает испорченный план или карту.
+        """
+>       assert hasattr(measure, "cmd_measure"), "команды ещё нет"
+E       AssertionError: команды ещё нет
+E       assert False
+E        +  where False = hasattr(measure, 'cmd_measure')
+
+tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py:304: AssertionError
+________________ test_ac5_control_union_median_process_maximum _________________
+
+tmp_path = PosixPath('/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/pytest-of-al.sidorenko/pytest-12072/test_ac5_control_union_median_0')
+
+    def test_ac5_control_union_median_process_maximum(tmp_path):
+        """Промежуточный контроль добавляет G, исходная карта сохраняет F.
+    
+        Ловит мутацию: замена объединения последним контролем теряет F/G,
+        среднее вместо медианы даёт 8, максимум только контролей теряет 9.
+        """
+>       assert hasattr(measure, "cmd_measure"), "команды ещё нет"
+E       AssertionError: команды ещё нет
+E       assert False
+E        +  where False = hasattr(measure, 'cmd_measure')
+
+tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py:433: AssertionError
+_______________ test_ac5_sample_selection_and_missing_functions ________________
+
+tmp_path = PosixPath('/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/pytest-of-al.sidorenko/pytest-12072/test_ac5_sample_selection_and_0')
+
+    def test_ac5_sample_selection_and_missing_functions(tmp_path):
+        """Выборка H различает зерно и ключ, E и Z остаются пропусками с причинами.
+    
+        Ловит мутацию: все места вместо четырёх, потерянное зерно/ключ либо
+        фиктивная мутация для pass расходятся с выборкой и перечнем пропусков.
+        """
+>       assert hasattr(measure, "cmd_measure"), "команды ещё нет"
+E       AssertionError: команды ещё нет
+E       assert False
+E        +  where False = hasattr(measure, 'cmd_measure')
+
+tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py:468: AssertionError
+__________________ test_ac5_split_jobs_and_collect_all_parts ___________________
+
+tmp_path = PosixPath('/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/pytest-of-al.sidorenko/pytest-12072/test_ac5_split_jobs_and_collec0')
+
+    def test_ac5_split_jobs_and_collect_all_parts(tmp_path):
+        """Порог 560 секунд разделяет только два дорогих входа и сохраняет оба исхода.
+    
+        Ловит мутацию: урезание limit вместо деления оставляет два id в одной
+        части; сбор одного результата теряет passed второго теста в TSV/паспорте.
+        """
+>       assert hasattr(measure, "cmd_measure"), "команды ещё нет"
+E       AssertionError: команды ещё нет
+E       assert False
+E        +  where False = hasattr(measure, 'cmd_measure')
+
+tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py:496: AssertionError
+______________ test_ac6_general_order_controls_without_mutations _______________
+
+tmp_path = PosixPath('/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/pytest-of-al.sidorenko/pytest-12072/test_ac6_general_order_control0')
+
+    def test_ac6_general_order_controls_without_mutations(tmp_path):
+        """Сохранённая карта кольца запускает шесть контролей общим порядком.
+    
+        Ловит мутацию: отдельный сбор кольца снова красен, новый сбор карты
+        либо мутационный этап добавляют исполнения сверх шести контролей.
+        """
+>       assert hasattr(measure, "cmd_measure"), "команды ещё нет"
+E       AssertionError: команды ещё нет
+E       assert False
+E        +  where False = hasattr(measure, 'cmd_measure')
+
+tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py:535: AssertionError
+___________ test_ac7_parameter_changes_and_allowed_execution_options ___________
+
+tmp_path = PosixPath('/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/pytest-of-al.sidorenko/pytest-12072/test_ac7_parameter_changes_and0')
+
+    def test_ac7_parameter_changes_and_allowed_execution_options(tmp_path):
+        """Копии завершённого замера различают параметры данных и параметры исполнения.
+    
+        Ловит мутацию: сравнение только per-function пропускает зёрна/патчи;
+        сравнение всей CLI отклоняет допустимые procs и wait-lock.
+        """
+>       assert hasattr(measure, "cmd_measure"), "команды ещё нет"
+E       AssertionError: команды ещё нет
+E       assert False
+E        +  where False = hasattr(measure, 'cmd_measure')
+
+tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py:570: AssertionError
+______________________ test_ac7_busy_lock_is_not_released ______________________
+
+tmp_path = PosixPath('/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/pytest-of-al.sidorenko/pytest-12072/test_ac7_busy_lock_is_not_rele0')
+
+    def test_ac7_busy_lock_is_not_released(tmp_path):
+        """Чужой для команды замок остаётся на месте после отказа без ожидания.
+    
+        Ловит мутацию: безусловная уборка снимает замок, которого команда не брала;
+        после освобождения тестом отказ не должен мешать продолжению.
+        """
+>       assert hasattr(measure, "cmd_measure"), "команды ещё нет"
+E       AssertionError: команды ещё нет
+E       assert False
+E        +  where False = hasattr(measure, 'cmd_measure')
+
+tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py:665: AssertionError
+______________ test_ac5_declared_multiple_files_and_module_level _______________
+
+tmp_path = PosixPath('/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/pytest-of-al.sidorenko/pytest-12072/test_ac5_declared_multiple_fil0')
+
+    def test_ac5_declared_multiple_files_and_module_level(tmp_path):
+        """Два патча связываются со всеми затронутыми функциями и пригодными тестами.
+    
+        Ловит мутацию: чтение лишь первого файла теряет T2, игнорирование
+        уровня модуля теряет T3, отсутствие фильтра контроля добавляет T4.
+        Обратный порядок создания файлов различает нумерацию по именам.
+        """
+>       assert hasattr(measure, "cmd_measure"), "команды ещё нет"
+E       AssertionError: команды ещё нет
+E       assert False
+E        +  where False = hasattr(measure, 'cmd_measure')
+
+tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py:690: AssertionError
+________________ test_ac6_incomplete_map_and_interrupted_resume ________________
+
+tmp_path = PosixPath('/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/pytest-of-al.sidorenko/pytest-12072/test_ac6_incomplete_map_and_in0')
+
+    def test_ac6_incomplete_map_and_interrupted_resume(tmp_path):
+        """Сохранённое A переживает прерывание, причины B/C/D не смешиваются.
+    
+        Ловит мутацию: повторное исполнение A видно в журнале продолжения;
+        повтор только B вместо общего порядка меняет paths, потеря причин
+        или выдача частичной карты за полную меняет карту и код завершения.
+        """
+>       assert hasattr(measure, "cmd_measure"), "команды ещё нет"
+E       AssertionError: команды ещё нет
+E       assert False
+E        +  where False = hasattr(measure, 'cmd_measure')
+
+tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py:741: AssertionError
+_____________ test_ac7_no_declared_to_declared_refuses_before_lock _____________
+
+tmp_path = PosixPath('/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/pytest-of-al.sidorenko/pytest-12072/test_ac7_no_declared_to_declar0')
+
+    def test_ac7_no_declared_to_declared_refuses_before_lock(tmp_path):
+        """Завершённый замер кольца без патчей не принимает появившийся declared.
+    
+        Ловит мутацию: односторонняя сверка признака no_declared разрешает
+        новые патчи и меняет сохранённое состояние вместо отказа до замка.
+        """
+>       assert hasattr(measure, "cmd_measure"), "команды ещё нет"
+E       AssertionError: команды ещё нет
+E       assert False
+E        +  where False = hasattr(measure, 'cmd_measure')
+
+tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py:829: AssertionError
+_________ test_ac7_executor_errors_preserve_status_and_clean_resources _________
+
+tmp_path = PosixPath('/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/pytest-of-al.sidorenko/pytest-12072/test_ac7_executor_errors_prese0')
+
+    def test_ac7_executor_errors_preserve_status_and_clean_resources(tmp_path):
+        """После сохранённого контроля ошибка следующего задания проходит настоящую уборку.
+    
+        Ловит мутацию: необработанная ошибка теряет код 2; удалённый статус
+        повторяет завершённый контроль; пропущенная уборка оставляет копию или замок.
+        До ошибки наблюдаются настоящий процесс pytest, копии и взятый замок.
+        """
+>       assert hasattr(measure, "cmd_measure"), "команды ещё нет"
+E       AssertionError: команды ещё нет
+E       assert False
+E        +  where False = hasattr(measure, 'cmd_measure')
+
+tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py:855: AssertionError
+_____________ test_ac5_seeds_failed_only_repeats_and_other_control _____________
+
+tmp_path = PosixPath('/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/pytest-of-al.sidorenko/pytest-12072/test_ac5_seeds_failed_only_rep0')
+
+    def test_ac5_seeds_failed_only_repeats_and_other_control(tmp_path):
+        """Разные красные тесты на a/b не расширяют повторы и контроль прочих.
+    
+        Ловит мутацию: повтор passed добавляет T2 на a/T1 на b; пропуск
+        контроля прочих запускает O3, выбор всех прочих добавляет O4.
+        """
+>       assert hasattr(measure, "cmd_measure"), "команды ещё нет"
+E       AssertionError: команды ещё нет
+E       assert False
+E        +  where False = hasattr(measure, 'cmd_measure')
+
+tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py:907: AssertionError
+_________________ test_ac6_known_tests_outside_map_reach_plan __________________
+
+tmp_path = PosixPath('/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/pytest-of-al.sidorenko/pytest-12072/test_ac6_known_tests_outside_m0')
+
+    def test_ac6_known_tests_outside_map_reach_plan(tmp_path):
+        """Исполненный тест допускает замер, соседний известный id сохраняет причину.
+    
+        Ловит мутацию: перенос только исполненных записей теряет unmapped,
+        подмена причины делает ошибку сбора неотличимой от предела времени.
+        """
+>       assert hasattr(measure, "cmd_measure"), "команды ещё нет"
+E       AssertionError: команды ещё нет
+E       assert False
+E        +  where False = hasattr(measure, 'cmd_measure')
+
+tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py:964: AssertionError
+____________________ test_ac5_incomplete_results_and_report ____________________
+
+tmp_path = PosixPath('/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/pytest-of-al.sidorenko/pytest-12072/test_ac5_incomplete_results_an0')
+
+    def test_ac5_incomplete_results_and_report(tmp_path):
+        """Четыре разные судьбы мутаций доходят до паспорта и его пояснений.
+    
+        Ловит мутацию: потеря результата остановленной группы убирает timeout;
+        незавершённая проверка прочих, признанная завершённой, теряет строку N=1
+        и ошибочно попадает в непойманные никем. При N=0 предупреждения нет.
+        """
+>       assert hasattr(measure, "cmd_measure"), "команды ещё нет"
+E       AssertionError: команды ещё нет
+E       assert False
+E        +  where False = hasattr(measure, 'cmd_measure')
+
+tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py:982: AssertionError
+_______________ test_ac5_header_parameters_and_queue_accounting ________________
+
+tmp_path = PosixPath('/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/pytest-of-al.sidorenko/pytest-12072/test_ac5_header_parameters_and0')
+
+    def test_ac5_header_parameters_and_queue_accounting(tmp_path):
+        """Нетривиальные числа шапки относятся к своему полю и сумме двух окон.
+    
+        Ловит мутацию: последнее окно вместо суммы даёт 1/3 вместо 2/5;
+        включение паузы даёт 12 секунд, потеря поля или неверный агрегат
+        нарушают шапку и параметры JSON. Управляемые итоги очередей задают
+        интервалы 2 и 3 секунды; прочие очереди используют сохранённые итоги.
+        """
+>       assert hasattr(measure, "cmd_measure"), "команды ещё нет"
+E       AssertionError: команды ещё нет
+E       assert False
+E        +  where False = hasattr(measure, 'cmd_measure')
+
+tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py:1047: AssertionError
+- generated xml file: /var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-report-30c9s_wg/report.xml -
+=========================== short test summary info ============================
+FAILED tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py::test_ac5_real_measure
+FAILED tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py::test_ac6_real_map_and_read_refusals
+FAILED tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py::test_ac7_resume_three_jobs
+FAILED tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py::test_ac5_control_union_median_process_maximum
+FAILED tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py::test_ac5_sample_selection_and_missing_functions
+FAILED tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py::test_ac5_split_jobs_and_collect_all_parts
+FAILED tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py::test_ac6_general_order_controls_without_mutations
+FAILED tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py::test_ac7_parameter_changes_and_allowed_execution_options
+FAILED tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py::test_ac7_busy_lock_is_not_released
+FAILED tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py::test_ac5_declared_multiple_files_and_module_level
+FAILED tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py::test_ac6_incomplete_map_and_interrupted_resume
+FAILED tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py::test_ac7_no_declared_to_declared_refuses_before_lock
+FAILED tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py::test_ac7_executor_errors_preserve_status_and_clean_resources
+FAILED tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py::test_ac5_seeds_failed_only_repeats_and_other_control
+FAILED tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py::test_ac6_known_tests_outside_map_reach_plan
+FAILED tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py::test_ac5_incomplete_results_and_report
+FAILED tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py::test_ac5_header_parameters_and_queue_accounting
+============================== 17 failed in 0.69s ==============================
+==================== short test summary info ====================
+FAILED default:tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py::test_ac5_real_measure - AssertionError: команды ещё нет
+FAILED default:tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py::test_ac6_real_map_and_read_refusals - AssertionError: команды ещё нет
+FAILED default:tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py::test_ac7_resume_three_jobs - AssertionError: команды ещё нет
+FAILED default:tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py::test_ac5_control_union_median_process_maximum - AssertionError: команды ещё нет
+FAILED default:tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py::test_ac5_sample_selection_and_missing_functions - AssertionError: команды ещё нет
+FAILED default:tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py::test_ac5_split_jobs_and_collect_all_parts - AssertionError: команды ещё нет
+FAILED default:tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py::test_ac6_general_order_controls_without_mutations - AssertionError: команды ещё нет
+FAILED default:tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py::test_ac7_parameter_changes_and_allowed_execution_options - AssertionError: команды ещё нет
+FAILED default:tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py::test_ac7_busy_lock_is_not_released - AssertionError: команды ещё нет
+FAILED default:tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py::test_ac5_declared_multiple_files_and_module_level - AssertionError: команды ещё нет
+FAILED default:tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py::test_ac6_incomplete_map_and_interrupted_resume - AssertionError: команды ещё нет
+FAILED default:tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py::test_ac7_no_declared_to_declared_refuses_before_lock - AssertionError: команды ещё нет
+FAILED default:tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py::test_ac7_executor_errors_preserve_status_and_clean_resources - AssertionError: команды ещё нет
+FAILED default:tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py::test_ac5_seeds_failed_only_repeats_and_other_control - AssertionError: команды ещё нет
+FAILED default:tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py::test_ac6_known_tests_outside_map_reach_plan - AssertionError: команды ещё нет
+FAILED default:tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py::test_ac5_incomplete_results_and_report - AssertionError: команды ещё нет
+FAILED default:tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py::test_ac5_header_parameters_and_queue_accounting - AssertionError: команды ещё нет
+==================== 17 failed in 0.02s ====================
+
+[01MA8XXY313DNJX67YXBKQMDMQ] plank-run: итог pytest: 17 failed in 0.02s; код выхода pytest: 1
