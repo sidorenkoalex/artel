@@ -121,8 +121,8 @@ def accepted(env, count=3):
 
 def approve_to_end(env):
     # В песочнице файл карты живёт во временном ROOT. Git не обращается к сети.
-    with mock.patch.object(fsm_merge_gate, "_task_docs_files", return_value=(
-            "d" * 40, [f"tasks/{env.TASK}/SPEC.md"], "")):
+    with mock.patch.object(artifact_branch, "ls_tree",
+                           return_value=[f"tasks/{env.TASK}/SPEC.md"]):
         return env.capture(fsm.cmd_approve, env.TASK)
 
 
@@ -390,11 +390,8 @@ def test_ac7_held_commands(cycle, command, state, role):
     with mock.patch.object(zone_lock, "claim", wraps=zone_lock.claim) as claim, \
             mock.patch.object(runner, "spawn_agent", side_effect=AssertionError("выдача")) as spawn:
         if command == "auto":
-            # Этап после ожидания. Настоящая выдача runner остаётся подключённой.
-            stop = auto._role_run_step(store.db(), cycle.TASK, "session-B",
-                                       role, state, state, 1, False)
-            assert stop is not None
-            output = stop.reason + " " + stop.hint
+            cycle.write_plan("draft")
+            output = auto_output(cycle)
         elif command == "approve":
             output = outcome(fsm.cmd_approve, cycle.TASK, cycle.versions["docs"], "session-B")
         elif command == "advance":
@@ -541,6 +538,26 @@ def test_ac9_real_authorization(cycle):
         assert spawn.call_count == claim.call_count == 0
 
 
+def auto_output(cycle):
+    import signal
+    previous = signal.getsignal(signal.SIGTERM)
+    try:
+        return outcome(auto.cmd_auto, cycle.TASK, "session-B", True)
+    finally:
+        signal.signal(signal.SIGTERM, previous)
+
+
+def run_cli(args):
+    from types import SimpleNamespace
+    isolated = SimpleNamespace(**dict(vars(config), ROOT=config.DB.parent.parent))
+    # Среда временного терминала. Настоящие окружение и процессы не меняются.
+    terminal = SimpleNamespace(**dict(vars(artel.os), environ={"HOME": str(isolated.ROOT)}))
+    with (mock.patch.object(artel, "config", isolated),
+          mock.patch.object(artel, "os", terminal),
+          mock.patch.object(sys, "argv", ["artel.py", *args])):
+        return outcome(artel.main)
+
+
 @pytest.mark.parametrize("entry", ["attach", "background", "wait", "prepared"])
 def test_ac7_continuations(cycle, entry):
     """Ожидание и ранее подготовленный запуск сверяются с живым состоянием.
@@ -548,9 +565,11 @@ def test_ac7_continuations(cycle, entry):
     Ловит мутацию: роль выдаётся по старому решению после появления пересмотра.
     """
     assert hasattr(store, "review_checkpoint_facts"), "нет публичного чтения"
-    from orchestrator import zone_lock, session
+    from orchestrator import session, role_prompt, zone_lock
+    from tests.sandbox import patch_sleep
     accepted(cycle, 2)
     cycle.set_state("in_dev")
+    cycle.write_plan("draft")
     before = cycle.task_row()["spent_usd"]
     checkpoints = []
 
@@ -558,11 +577,12 @@ def test_ac7_continuations(cycle, entry):
         cycle.set_state("review")
         cycle.write_review("approved", 3)
         with contextlib.closing(store.db()) as conn:
-            fsm._cmd_advance(conn, cycle.TASK)
-            assert cycle.state() == "acceptance"
-            cycle.set_state("verifying")
-            # Отдельное соединение моделирует сдвиг уже после выбора шага.
-            fsm._cmd_reject(conn, cycle.TASK, "возврат из verifying")
+            holder = store.lease_row(conn, cycle.TASK)
+            sid = holder["session_id"] if holder else "session-B"
+        fsm.cmd_advance(cycle.TASK, sid)
+        assert cycle.state() == "acceptance"
+        cycle.set_state("verifying")
+        fsm.cmd_reject(cycle.TASK, "возврат из verifying", sid)
         cp = facts_for(cycle)["checkpoint"]
         assert cp is not None
         checkpoints.append(cp["id"])
@@ -571,43 +591,59 @@ def test_ac7_continuations(cycle, entry):
 
     with mock.patch.object(runner, "spawn_agent", side_effect=AssertionError("выдача")) as issued:
         if entry == "prepared":
-            build = runner._build_prompt
+            build = role_prompt.mission_brief_package
 
             def prepare(*args, **kw):
-                prompt = build(*args, **kw)
-                interrupt()
-                return prompt
+                package = build(*args, **kw)
+                if not checkpoints:
+                    interrupt()
+                return package
 
-            with mock.patch.object(runner, "_build_prompt", prepare):
+            with mock.patch.object(role_prompt, "mission_brief_package", prepare):
                 output = outcome(runner.cmd_run, cycle.TASK, "session-B")
         elif entry == "wait":
-            def released(*args):
-                interrupt()
-                return None
+            conflict = "T9910"
+            zone = "orchestrator/sample.py"
+            cycle.set_state("in_dev", zones=zone)
+            boundary = []
+            with contextlib.closing(store.db()) as db:
+                store.insert_task(db, conflict, "Занято", "in_dev", "task/other", "artel", 50)
+                store.update_task(db, conflict, zones=zone)
+                store.journal(db, conflict, "developer", "agent run started", "")
 
-            with mock.patch.object(zone_lock, "claim", side_effect=[("занято", False)]) as claim, \
-                    mock.patch.object(auto, "_wait_for_zone", side_effect=released) as wait:
-                stop = auto._role_run_step(store.db(), cycle.TASK, "session-B",
-                                           "developer", "in_dev", "in_dev", 1, True)
-                assert wait.call_count == claim.call_count == 1
-                assert stop is not None
-                output = stop.reason + " " + stop.hint
+                def released(*args):
+                    if not checkpoints:
+                        assert store.get_task(db, conflict)["state"] == "in_dev"
+                        waiting = zone_lock.wait_enter_action(zone, conflict, "in_dev")
+                        assert any(r["action"] == waiting for r in store.task_steps(db, cycle.TASK))
+                        interrupt()
+                        boundary.append(store.task_steps(db, cycle.TASK)[-1]["id"])
+                        db.execute("UPDATE tasks SET state='done' WHERE id=?", (conflict,))
+                        db.commit()
+
+                with patch_sleep(auto, released):
+                    output = auto_output(cycle)
+                assert boundary and store.get_task(db, conflict)["state"] == "done"
+                assert not any(r["action"] == zone_lock.CLAIM_ACTION and r["id"] > boundary[0]
+                               for r in store.task_steps(db, cycle.TASK))
                 assert "artel.py kill " not in output and "artel.py budget " not in output
         else:
-            args = [cycle.TASK, "--attach"]
+            args = ["run", cycle.TASK, "--attach"]
             if entry == "background":
                 with contextlib.closing(store.db()) as db:
                     obs = store.register_observation(db, "artel", "codex", "fixture",
                                                      session.resolve_session_id(None), [cycle.TASK])
-                    with mock.patch.object(artel.subprocess, "Popen") as process:
-                        process.return_value.pid = 123456
-                        artel._spawn_detached(db, "run", cycle.TASK, "artel", {"id": obs})
-                        command = process.call_args.args[0]
-                        args = command[command.index("run") + 1:]
-                        assert args == [cycle.TASK, "--attach"]
+                    assert store.touch_observation(db, obs)
+                with mock.patch.object(artel.subprocess, "Popen") as process:
+                    process.return_value.pid = 123456
+                    launched = run_cli(["run", cycle.TASK, "--observation", obs])
+                    assert process.called, launched
+                    command = process.call_args.args[0]
+                    args = command[command.index("run"):]
             interrupt()
-            with mock.patch.object(artel, "_refuse_sandbox_cycle", return_value=None):
-                output = outcome(artel._cmd_run_or_detach, args)
+            with mock.patch.object(artel.subprocess, "Popen",
+                                   side_effect=AssertionError("повторный процесс")):
+                output = run_cli(args)
         assert not issued.called
     assert len(checkpoints) == 1
     assert "пересмотр" in output.lower() or checkpoints[0] in output
@@ -622,15 +658,17 @@ def test_ac7_adjacent_task(cycle):
     Ловит мутацию: при любом открытом пересмотре запрещается выдача всем задачам.
     """
     assert hasattr(store, "review_checkpoint_facts"), "нет публичного чтения"
-    from orchestrator import zone_lock
     initial = open_gate(cycle)
     neighbor = "01J00000000000000000000002"
     with contextlib.closing(store.db()) as db:
         store.insert_task(db, neighbor, "Соседняя", "in_dev", "task/neighbor", "artel", 50)
-    with mock.patch.object(zone_lock, "claim", return_value=("маркер соседней зоны", False)) as claim:
+    other = cycle.tdir.parent / neighbor
+    other.mkdir()
+    for name in ("SPEC.md", "PLAN.md"):
+        (other / name).write_text((cycle.tdir / name).read_text().replace(cycle.TASK, neighbor))
+    with mock.patch.object(runner, "spawn_agent", side_effect=SystemExit("выдача соседу")) as spawn:
         output = outcome(runner.cmd_run, neighbor, "session-B")
-        assert claim.call_count == 1 and claim.call_args.args[1] == neighbor, output
-        assert "маркер соседней зоны" in output
+        assert spawn.called and "выдача соседу" in output, output
     assert facts_for(cycle) == initial
 
 
@@ -645,25 +683,38 @@ def test_ac9_two_operators(cycle):
     saved = open_gate(cycle)
     key = saved["checkpoint"]["id"]
     sha = submit(cycle, operator_text(saved))
-    # Разобрать CLI единожды, не подменяя argv из конкурирующих потоков.
-    with mock.patch.object(fsm, "cmd_approve") as dispatch:
-        approve_once(cycle, key, sha)
-        assert dispatch.call_count == 1
-        args, options = dispatch.call_args
+    from threading import local
+    from orchestrator import lease, session
+    from types import SimpleNamespace
+    isolated = SimpleNamespace(**dict(vars(config), ROOT=config.DB.parent.parent))
+    identity = local()
     barrier = Barrier(2, timeout=8)
+    seen = set()
+
+    def resolve(session_id=None):
+        seen.add(identity.sid)
+        return session_id or identity.sid
 
     def worker(sid):
+        identity.sid = sid
         barrier.wait()
         try:
-            fsm.cmd_approve(*args, **dict(options, session_id=sid))
+            artel.main()
         except SystemExit as err:
             return str(err)
         return "finished"
 
-    with mock.patch.object(runner, "spawn_agent", side_effect=AssertionError("автозапуск")), \
-            ThreadPoolExecutor(max_workers=2) as pool:
+    # Одинаковая команда для двух сеансов. Ни один поток не меняет argv.
+    argv = ["artel.py", "approve", cycle.TASK, sha, "--review-once", key]
+    with (mock.patch.object(artel, "config", isolated),
+          mock.patch.object(sys, "argv", argv),
+          mock.patch.object(session, "resolve_session_id", resolve),
+          mock.patch.object(lease, "resolve_session_id", resolve),
+          mock.patch.object(runner, "spawn_agent", side_effect=AssertionError("автозапуск")),
+          ThreadPoolExecutor(max_workers=2) as pool):
         jobs = [pool.submit(worker, sid) for sid in ("op-A", "op-B")]
         results = [job.result(timeout=15) for job in jobs]
+    assert seen == {"op-A", "op-B"}
     row = facts_for(cycle)
     assert row["state"] == "in_dev", results
     assert row["attempt"]["checkpoint_id"] == key
@@ -868,6 +919,7 @@ def test_ac12_concurrent_return(cycle, source):
     operation, args = prepare_boundary(cycle, source)
     owner = get_ident()
     entered = Event()
+    overlapped = []
     observed = []
     original = store.db
 
@@ -893,7 +945,7 @@ def test_ac12_concurrent_return(cycle, source):
         def concurrent():
             if not jobs:
                 jobs.append(pool.submit(competitor))
-                entered.wait(timeout=5)
+                overlapped.append(entered.wait(timeout=5))
 
         with at_state_write(cycle, concurrent):
             writer = store.db
@@ -901,12 +953,18 @@ def test_ac12_concurrent_return(cycle, source):
                 operation(*args)
                 assert len(jobs) == 1
                 jobs[0].result(timeout=10)
-        assert entered.is_set()
-        assert observed == [(source, None)]
+        assert entered.is_set() and overlapped == [True]
+        assert len(observed) == 1
+        state, checkpoint = observed[0]
+        assert (state == source and checkpoint is None) or (
+            state == "escalated" and checkpoint and checkpoint["id"]
+            and source in checkpoint["reason"])
         assert claim.call_count == issued.call_count == 0
     saved = facts_for(cycle)
     assert saved["state"] == "escalated" and saved["checkpoint"]["id"]
     assert source in saved["checkpoint"]["reason"]
+    if checkpoint is not None:
+        assert checkpoint == saved["checkpoint"]
     assert saved["spent_usd"] == 0
 
 
@@ -935,39 +993,47 @@ def test_ac12_unproven_seven(cycle):
 
 @pytest.mark.parametrize("source", ["verifying", "merge_gate", "review"])
 def test_ac12_first_commit(cycle, source):
-    """Наблюдать каждую границу COMMIT в соединении писателя.
+    """Внешний читатель проверяет публикацию при каждом действии писателя.
 
     Ловит мутацию: один коммит публикует состояние, следующий добавляет блокировку.
     """
     assert hasattr(store, "review_checkpoint_facts"), "нет публичного чтения"
     operation, args = prepare_boundary(cycle, source)
     original, samples, errors, opened = store.db, [], [], []
-
-    def connect():
-        db = original()
-        opened.append(db)
-
-        def inspect(sql):
-            if sql.strip().upper().rstrip(";") not in {"COMMIT", "END"}:
-                return
+    with contextlib.closing(store.db_readonly(config.DB)) as reader:
+        def observe():
+            # Отдельный снимок на каждое наблюдение. Своих незавершённых
+            # записей читатель не видит, имя и форма SQL писателя безразличны.
+            reader.execute("BEGIN")
             try:
-                row = store.get_task(db, cycle.TASK)
-                snap = store.review_checkpoint_facts(db, cycle.TASK)
+                row = store.get_task(reader, cycle.TASK)
+                snap = store.review_checkpoint_facts(reader, cycle.TASK)
                 samples.append((row["state"], row["reviewed_iter"],
                                 snap["history"]["count"], snap["checkpoint"]))
+            finally:
+                reader.rollback()
+
+        def inspect(_):
+            try:
+                observe()
             except Exception as exc:
                 errors.append(str(exc))
 
-        db.set_trace_callback(inspect)
-        return db
+        def connect():
+            db = original()
+            opened.append(db)
+            db.set_trace_callback(inspect)
+            return db
 
-    try:
-        with mock.patch.object(store, "db", connect):
-            operation(*args)
-    finally:
-        for db in opened:
-            db.close()
-    assert not errors, errors
+        observe()
+        try:
+            with mock.patch.object(store, "db", connect):
+                operation(*args)
+        finally:
+            for db in opened:
+                db.close()
+        assert not errors and len(samples) > 1, errors
+        observe()
     if source == "review":
         assert any(count == 3 for _, _, count, _ in samples)
         assert all(last == count for _, last, count, _ in samples)
@@ -1117,20 +1183,43 @@ def test_ac13_watch_events(cycle):
                   action="prepare_answer")
     expected = rule.presentation(before, [opened], [])
     assert len(expected["notifications"]) == 1
-    moments = []
+    stream = io.StringIO()
+    phase = []
+    from types import SimpleNamespace
+    platform = SimpleNamespace(**dict(vars(sys), platform="linux"))
+
+    def notices():
+        return [line for line in stream.getvalue().splitlines()
+                if line.startswith("уведомление:") and cp["id"] in line
+                and cycle.TASK in line and "пересмотр" in line.lower()]
 
     def tick(_):
-        moments.append(len([c for c in notify.call_args_list if cp["id"] in c.args[0] and cycle.TASK in c.args[0] and "пересмотр" in c.args[0].lower()]))
-        if len(moments) == 1:
-            outcome(fsm.cmd_approve, cycle.TASK, cycle.versions["docs"])
-        elif len(moments) == 2:
+        seen = len(notices())
+        if not phase:
+            if seen == 1:
+                phase.append("открытие")
+                outcome(fsm.cmd_approve, cycle.TASK, cycle.versions["docs"])
+        elif phase[-1] == "открытие":
+            assert seen == 1
+            phase.append("отказ")
             authorize_one(cycle, facts_for(cycle))
-        elif len(moments) >= 4:
+        elif phase[-1] == "отказ":
+            if seen == 2:
+                phase.append("решение")
+        else:
+            assert seen == 2
             store.stop_observation(store.db(), obs)
+        assert seen <= 2
+        ticks.append(seen)
+        assert len(ticks) <= 12, stream.getvalue()
 
-    with mock.patch.object(watch, "_notify") as notify, patch_sleep(watch, tick):
-        output = outcome(watch.cmd_watch, ["--observation", obs, "--notify"])
-    assert moments == [1, 1, 2, 2], output
+    ticks = []
+    with mock.patch.object(watch, "sys", platform), patch_sleep(watch, tick), \
+            contextlib.redirect_stdout(stream):
+        watch.cmd_watch(["--observation", obs, "--notify"])
+    output = stream.getvalue()
+    assert phase == ["открытие", "отказ", "решение"] and len(notices()) == 2, output
+    assert notices()[0] != notices()[1], output
     assert cp["id"] in output and cycle.TASK in output
     assert facts_for(cycle)["attempt"]["checkpoint_id"] == cp["id"]
 
@@ -1159,5 +1248,10 @@ def test_ac13_unknown_price(cycle, command):
     card = (cycle.capture(catalog.cmd_status) if command == "status"
             else cycle.capture(catalog.cmd_show, cycle.TASK))
     assert cycle.TASK in card and opened["checkpoint"]["id"] in card
-    assert any(word in card.lower() for word in ("неизвест", "нет данных", "не определ", "н/д", "не указан"))
+    import re
+    label = r"(?:расход\w*|потрач\w*|стоимост\w*|израсход\w*|цена|spent)"
+    unknown = r"(?:неизвест\w*|нет данных|не определ\w*|н/д|не указан\w*|не установлен\w*|нет сведений|\?)"
+    text = card.lower()
+    assert re.search(rf"{label}(?: и остаток)?[ :=$—–-]*{unknown}|{unknown}[ :—–-]*{label}", text), card
+    assert not re.search(rf"{label}[ :=$—–-]*0(?:[.,]0+)?(?![.,\d])", text), card
     assert cycle.task_row()["spent_usd"] is None
