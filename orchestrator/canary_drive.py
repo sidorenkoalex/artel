@@ -29,6 +29,7 @@
 import argparse
 import json
 import os
+import signal
 import sys
 from pathlib import Path
 
@@ -51,8 +52,16 @@ def drive(template_path: Path) -> dict:
     """
     head = gitcmd.head_sha()
     conn = store.db()
-    task_id = catalog.cmd_new(template_path.stem, tz_path=str(template_path),
-                              canary=True)
+    from .canary_interruption import ACTIVE
+    owner = ACTIVE.get()
+    deferred = canary._SignalDeferral() if owner is not None else None
+    try:
+        task_id = catalog.cmd_new(template_path.stem, tz_path=str(template_path), canary=True)
+        if owner is not None:
+            owner.bind(conn, task_id, head)
+    finally:
+        if deferred is not None:
+            deferred.release()
     # `cmd_new` (A7) не заводит worktree/кодовую ветку задачи — это делает
     # `runner.role_cwd` на первом РЕАЛЬНОМ шаге агента. Заводим заранее и
     # идемпотентно тем же вызовом, как и до переноса ведения в клон.
@@ -112,8 +121,50 @@ def main(argv: list | None = None) -> int:
         codex_provider.set_codex_home_override(Path(args.codex_home))
     # Вывод ведения (`store.set_state`, `cleanup.cmd_kill`, …) — в поток
     # диагностики; пульт сохраняет его в каталог диагностики прогона.
-    result = drive(Path(args.template))
-    write_result(Path(args.result), result)
+    from .canary_interruption import ACTIVE, RoleOwner
+    fields = {key: os.environ.get("ARTEL_CANARY_" + key.upper())
+              for key in ("run_id", "clone", "origin")}
+    fd = os.environ.get("ARTEL_CANARY_CLEANUP_FD")
+    if not fd or not all(fields.values()):
+        result = drive(Path(args.template))
+        write_result(Path(args.result), result)
+    else:
+        owner = RoleOwner(fields, int(fd), Path(args.result))
+        token = ACTIVE.set(owner)
+        previous_request = signal.getsignal(signal.SIGUSR1)
+        def request_stop(signum, frame):
+            owner.requested = True
+            if not owner.creating:
+                raise canary.CanaryInterrupted(signal.SIGTERM)
+        signal.signal(signal.SIGUSR1, request_stop)
+        result, failure = None, None
+        try:
+            with canary._interrupt_on_signal(canary._PARALLEL_SIGNALS):
+                try:
+                    result = drive(Path(args.template))
+                except BaseException as exc:
+                    failure = exc
+                finally:
+                    signal.signal(signal.SIGUSR1, lambda *_: None)
+                    deferred = canary._SignalDeferral()
+                    try:
+                        report = owner.finish(failure is not None)
+                        payload = dict(result or {})
+                        payload["interruption"] = report
+                        payload["protocol"] = "role-owner-v1"
+                        write_result(Path(args.result), payload)
+                        os.write(owner.fd, (json.dumps(report["confirmation"]) + "\n").encode())
+                    finally:
+                        deferred.pending = None
+                        deferred.release()
+        finally:
+            signal.signal(signal.SIGUSR1, previous_request)
+            ACTIVE.reset(token)
+        if failure is not None:
+            if isinstance(failure, canary.CanaryInterrupted):
+                return 128 + failure.signum
+            raise failure
+
     print(f"[canary-drive] {result['task_id']}: исход={result['outcome']}, "
           f"код {result['head']}", flush=True)
     return 0
