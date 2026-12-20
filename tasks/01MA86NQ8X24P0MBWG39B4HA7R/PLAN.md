@@ -14,7 +14,7 @@ schema_version: 5
 
 Ручная приёмка получает два снимка, разделённых существующей подтяжкой. Чистое acceptance_copy_decision выбирает pull/suite/skip/refuse; оба разрешённых обработчика FSM используют это правило. Исторические подмены on_task_branch должны сохранять прежние исходы без независимого чтения Git в обход подмены. Прежний manual-отказ остаётся раньше первого снимка, отказ PLAN и NOT_STARTED — раньше обработки accept_red.
 
-ANSWER-4 закрыл вопрос о корне: требуется подтверждать собственные корни обеих сторон, включая ожидаемый клон. Добавляется чтение --show-toplevel клона со сравнением разрешённых путей, без проверки буквального значения настройки Git. Закреплённые тесты неизменны. ANSWER-5 закрыл оставшийся блокер: Оператор выполнил amend-tests двух операций с CODE_ROOT и подтвердил успешную планку на текущем HEAD. В этом возврате меняются только PLAN и записка разработчика. Повышение бюджета и смена merge_after не запрашиваются.
+ANSWER-4 закрыл вопрос о корне: требуется подтверждать собственные корни обеих сторон, включая ожидаемый клон. Добавляется чтение --show-toplevel клона со сравнением разрешённых путей, без проверки буквального значения настройки Git. Закреплённые тесты неизменны. ANSWER-5 закрыл оставшийся блокер: Оператор выполнил amend-tests двух операций с CODE_ROOT и подтвердил успешную планку на текущем HEAD. Это описание завершения по ANSWER-5; текущий возврат по ANSWER-6 исправляет R1-F1 в workspace.py. Повышение бюджета и смена merge_after не запрашиваются.
 
 ## Шаги
 
@@ -310,3 +310,189 @@ SHA256 `orchestrator/workspace.py` повторно совпал с провер
 Все шаги разработки завершены, PLAN переведён в `ready`. Полный набор и мерж в этом шаге не выполнялись. Содержательное ревью AC-16/17 и подтверждение фактически исполненного дерева CI AC-18 остаются последующим этапам; их успех не заявляется.
 
 Проверка артефакта этого возврата: `python3 scripts/guard.py /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA86NQ8X24P0MBWG39B4HA7R/PLAN.md` — код 0, `GUARD: ок (1 файлов)`. `git diff --check` — код 0.
+
+
+## Продолжение по ANSWER-6: R1-F1
+
+Пульт show подтвердил in_dev и назначенную ветку перед записью артефактов.
+Текущий HEAD 550346adbbd305228b3932d687005fc57a52a384; рабочее дерево
+исходно чистое. Относительно проверенного b30acd8c157665a23e0e393e1540f8f6e95b0825
+в реализации и пяти затронутых тестовых модулях, включая инварианты, различий нет.
+База SPEC — 890d1cae087a2910ffb4c17349dd2c9a23915ad8.
+
+План возврата: разрешать относительный backlink от admin, сохраняя абсолютный
+адрес и строгое сравнение назначения. Выполнить разрешённый ANSWER-6 разовый
+опыт до/после на собственном локальном Git: абсолютные/относительные связи,
+чужое назначение, оба корня и родительский псевдоним. Затем адресные проверки
+workspace/FSM и штатная планка, регенерация карты и guard. Постоянные тесты
+и приложение не меняются; дополнительных проверок в tests/ нет.
+
+Изменение восстанавливает прежний контракт действительной своей копии для
+штатных относительных связей Git. Граница отказа по конечному назначению,
+проверки двух корней, команды и маршрут роли из coding-standards сохраняются.
+Откат этой правки — восстановление строки разрешения backlink; остальные
+части поставки не затрагиваются. Свидетельство CI из ANSWER-6 относится только
+к старому дереву: новое CI и AC-18 проверит сессия Оператора после публикации.
+
+
+### Исправление и опыт R1-F1
+
+В workspace.py:565 основание разрешения заменено на `(admin / backlink)`.
+Path сохраняет абсолютный правый операнд без изменения; относительный
+разрешается от admin. Проверки пустоты, strict=True и точного конечного
+назначения сохранены. Аналогичных независимых разборов backlink в diff нет.
+
+Разовый опыт ANSWER-6: `python3 /private/tmp/artel-4a-r1f1-check.py before`
+и та же команда с `after`, обе rc=0. Скрипт запускается из рабочего каталога,
+импортирует его workspace, использует TemporaryDirectory под /private/tmp,
+настоящие Git и классификатор; подменены только repo/path на свой стенд.
+Подготовка: init -b main, пустой локальный commit, две worktree add, без origin
+и сети; hooks отключены, системный/глобальный Git config выключены, каждый
+процесс Git ограничен 10 секундами.
+
+До правки: абсолютная связь own/True → repair --relative-paths даёт
+untrusted/False → repair --no-relative-paths восстанавливает own/True.
+После правки: абсолютная, относительная и относительная через псевдоним
+родителя дают own/True. Относительное и абсолютное чужие назначения дают
+untrusted/False (Git уже не подтверждает регистрацию); подмена корня клона
+и корня копии дают untrusted/False с соответствующими причинами.
+Восстановление назначения, обоих корней и абсолютного формата даёт own/True.
+Перед/после каждой пары чтений сверены SHA256 всех файлов стенда: совпадают.
+Временные репозитории убраны контекстом TemporaryDirectory. Это разовый
+опыт, не новая постоянная проверка и не дополнительный сценарий tests/.
+Карта регенерирована `python3 scripts/codebase_map.py`, rc=0.
+
+
+### Результат возврата по ANSWER-6
+
+R1-F1 исправлен; в реестре REVIEW разработчиком поставлен fixed,
+не accepted. Статус/вердикт ревьювера не изменены.
+
+Проверяемая версия: HEAD 550346adbbd305228b3932d687005fc57a52a384 +
+незакоммиченный diff SHA256
+7878f24cd1656e7ebbd012682a638c872e5c8a6235ed696f5fe7e2e62b2379db.
+SHA256 workspace.py:
+61290b948660be80df055a2b01a0e9276e3bbb99ec07a43a4f15eaaaf4475a11.
+Изменены только workspace.py и автогенерируемая карта (её built_at_sha).
+
+`python3 -m pytest tests/test_workspace.py tests/test_fsm.py
+tests/test_approve_acceptance_full_suite.py -p no:cacheprovider -p timeout
+-o timeout=120 -q` — rc=0, **86 passed, 35 subtests passed in 53.38s**.
+Команда выполнена в переднем плане через subprocess.run с общим timeout=300.
+
+`python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py plank-run
+01MA86NQ8X24P0MBWG39B4HA7R` — rc=0, **3 passed in 0.71s** по итогу Пульта
+(сессионная строка pytest: 0.82s). Это штатная планка сохранённого комплекта
+документов; текущие дополнения PLAN попадут в ссылку после чекпоинта.
+Приложение побайтно прежнее, его SHA256
+cc54e85b41a6a97defc3e99968d552186d39fc2aaf98827f5b05ff5dc2b1d288;
+применимость и обратимость подтверждены планкой.
+
+14/14 сумм функций совпали с доставленным
+acceptance_tests/long_lived_functions.sha256.txt (SHA256
+b5f1d97c73f9ba8cb95ffc9aad72313a0bb3bc9822634cfb9cc6e40e8b95e366);
+long_lived.sha256.txt и long_lived_module_code.sha256.txt в том же каталоге
+пустые. Источник подтверждённого лока — ANSWER-5/REVIEW:
+1787cd00d135974428594896d1fc493a6263a240. Новый состав или новые права из
+этой сверки не выводятся: постоянные тесты не редактировались.
+Первое служебное чтение перечня по адресу корня документов дало
+FileNotFoundError; затем использован фактический адрес acceptance_tests/.
+
+Полный набор не запускался. Старое свидетельство AC-18 из ANSWER-6
+не доказывает эту исправленную версию; новое свидетельство после публикации
+получает сессия Оператора. Мерж не выполнялся.
+
+### Воспроизводимость разового опыта
+
+Ниже сохранён полный текст временного сценария, чтобы проверка до/после
+не зависела от сохранности /private/tmp. Это опыт по разрешению ANSWER-6,
+не приложение к коду и не изменение tests/. Аргумент before применяется
+к исходному HEAD, after — к исправленному рабочему дереву.
+
+```python
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path.cwd()))
+from orchestrator import workspace
+
+mode = sys.argv[1]
+env = dict(os.environ, GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL='/dev/null')
+results = []
+with tempfile.TemporaryDirectory(prefix='artel-4a-r1f1-', dir='/private/tmp') as name:
+    root = Path(name)
+    layout = root / 'layout'
+    layout.mkdir()
+    clone, copy, neighbor = (layout / part for part in ('repo', 'copy', 'neighbor'))
+    clone.mkdir()
+
+    def git(where, *args):
+        result = subprocess.run(
+            ['git', '-c', 'core.hooksPath=/dev/null', '-C', str(where), *args],
+            capture_output=True, text=True, timeout=10, env=env, check=True)
+        return result.stdout.strip()
+
+    def contents():
+        return {str(p.relative_to(layout)): hashlib.sha256(p.read_bytes()).hexdigest()
+                for p in layout.rglob('*') if p.is_file()}
+
+    def observe(label, kind, expected, repo_path=clone, copy_path=copy):
+        before = contents()
+        with patch.object(workspace, 'repo', return_value=repo_path), patch.object(
+                workspace, 'path', return_value=copy_path):
+            strict = workspace.classify_copy('local-check', 'task/check', 'artel')
+            ordinary = workspace.on_task_branch('local-check', 'task/check', 'artel')
+        assert strict['kind'] == kind, (label, strict)
+        assert ordinary is expected, (label, ordinary)
+        assert bool(strict['reason']) == (kind == 'untrusted'), (label, strict)
+        assert contents() == before, label
+        results.append({'case': label, **strict, 'ordinary': ordinary, 'preserved': True})
+
+    git(clone, 'init', '-q', '-b', 'main')
+    git(clone, '-c', 'user.name=Local Check', '-c', 'user.email=check@example.invalid',
+        'commit', '-q', '--allow-empty', '-m', 'local fixture')
+    git(clone, 'worktree', 'add', '-q', '-b', 'task/check', str(copy))
+    git(clone, 'worktree', 'add', '-q', '-b', 'neighbor', str(neighbor))
+    admin = Path(git(copy, 'rev-parse', '--absolute-git-dir'))
+    backlink = admin / 'gitdir'
+    observe('absolute', 'own', True)
+    git(clone, 'worktree', 'repair', '--relative-paths', str(copy))
+    value = backlink.read_text().strip()
+    assert not Path(value).is_absolute()
+    assert (admin / value).resolve() == (copy / '.git').resolve()
+    observe('relative', 'untrusted' if mode == 'before' else 'own', mode != 'before')
+    if mode == 'after':
+        alias = root / 'alias'
+        alias.symlink_to(layout, target_is_directory=True)
+        observe('relative-parent-alias', 'own', True, alias / 'repo', alias / 'copy')
+        saved = backlink.read_bytes()
+        for relative in (True, False):
+            address = os.path.relpath(neighbor / '.git', admin) if relative else str(neighbor / '.git')
+            backlink.write_text(address + '\n')
+            observe('foreign-relative' if relative else 'foreign-absolute', 'untrusted', False)
+            backlink.write_bytes(saved)
+        observe('restored-backlink', 'own', True)
+        git(clone, 'config', 'core.worktree', str(neighbor))
+        observe('wrong-clone-root', 'untrusted', False)
+        git(clone, 'config', '--unset', 'core.worktree')
+        git(clone, 'config', 'extensions.worktreeConfig', 'true')
+        git(copy, 'config', '--worktree', 'core.worktree', str(neighbor))
+        observe('wrong-copy-root', 'untrusted', False)
+        git(copy, 'config', '--worktree', '--unset', 'core.worktree')
+        observe('restored-roots', 'own', True)
+    git(clone, 'worktree', 'repair', '--no-relative-paths', str(copy))
+    observe('restored-absolute', 'own', True)
+print(json.dumps({'mode': mode, 'results': results}, ensure_ascii=False, indent=2))
+```
+
+
+Итоговая проверка артефактов: `python3 scripts/guard.py
+/Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA86NQ8X24P0MBWG39B4HA7R/PLAN.md
+/Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA86NQ8X24P0MBWG39B4HA7R/REVIEW.md`
+— rc=0, `GUARD: ок (2 файлов)`. `git diff --check` — rc=0.
