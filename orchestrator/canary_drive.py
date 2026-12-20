@@ -121,7 +121,7 @@ def main(argv: list | None = None) -> int:
         codex_provider.set_codex_home_override(Path(args.codex_home))
     # Вывод ведения (`store.set_state`, `cleanup.cmd_kill`, …) — в поток
     # диагностики; пульт сохраняет его в каталог диагностики прогона.
-    from .canary_interruption import ACTIVE, RoleOwner
+    from .canary_interruption import ACTIVE, RoleOwner, exit_decision
     fields = {key: os.environ.get("ARTEL_CANARY_" + key.upper())
               for key in ("run_id", "clone", "origin")}
     fd = os.environ.get("ARTEL_CANARY_CLEANUP_FD")
@@ -162,12 +162,12 @@ def main(argv: list | None = None) -> int:
             ACTIVE.reset(token)
         if failure is not None:
             if isinstance(failure, canary.CanaryInterrupted):
-                return 128 + failure.signum
+                return exit_decision("external_interrupt", failure.signum, False)["exit_code"]
             raise failure
 
     print(f"[canary-drive] {result['task_id']}: исход={result['outcome']}, "
           f"код {result['head']}", flush=True)
-    return 0
+    return exit_decision("normal", None, True)["exit_code"]
 
 
 if __name__ == "__main__":

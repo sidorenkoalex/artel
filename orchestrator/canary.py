@@ -172,6 +172,7 @@ from . import (alerts, answer, artifact_branch, artifact_source, artifacts,
               auto, budget, catalog, cleanup, config, fsm, gitcmd, liveness,
               models, roles, runner, store, workspace, yamlmini)
 from .advance_gates import spec_audit
+from . import canary_interruption
 from .pool_seal import _pool_dir
 from .providers import codex as codex_provider
 from .reference_cache import SHA_FORM
@@ -2611,7 +2612,7 @@ def _wait_for_drive(proc, timeout: float):
                 return proc.wait(timeout=min(0.1, remaining))
             except subprocess.TimeoutExpired:
                 if time.monotonic() >= deadline:
-                    _stop_parallel_queue()
+                    _stop_parallel_queue("timeout")
                     raise
         finally:
             deferral.release()
@@ -2787,11 +2788,16 @@ def _save_drive_report(dest, run_stamp, title, target_sha, expected, reason, nor
               and metrics.get("kill_note") in ("штатно", "поделена")
               and report.get("head") == target_sha)
     route, refusal, _reached = _acceptance_from_steps(steps)
+    outcome = reason or payload.get("outcome", "ведение прервано")
+    if target_sha and report.get("head") != target_sha:
+        # main_sha сохраняет прежний смысл исполненного кода. Цель должна
+        # пережить удаление клона и передачу того же кандидата резерву.
+        outcome += f"; целевой sha {target_sha}, код клона {report.get('head') or 'неизвестен'}"
     row = {"run_stamp": run_stamp, "title": title, "task_id": identity.get("task_id"),
            "steps": metrics.get("steps", 0), "cost_usd": expense["known_usd"],
            "review_iterations": metrics.get("review_iterations", 0),
            "escalations": len(metrics.get("escalations", [])),
-           "outcome": reason or payload.get("outcome", "ведение прервано"),
+           "outcome": outcome,
            "expected_escalation": "yes" if expected else "no" if expected is False else None,
            "actual_escalation": actual, "marker_mismatch": mismatch,
            "created_at": store.now(), "main_sha": report.get("head") or target_sha,
@@ -3095,8 +3101,7 @@ def _run_one_task(template_path: Path, run_stamp: str, ratio: float,
                 plan.layer_text, **phase_one_extra)
         except CanaryDriveFailed as failure:
             _report_drive_failure(failure, run_stamp, plan)
-            if failure.timed_out:
-                raise SystemExit(1)
+            _exit_if_stopping("timeout" if failure.timed_out else "normal")
             return
 
         print(f"[canary] {task_id} заведена из {template_path.name}")
@@ -3158,6 +3163,7 @@ def _run_one_task(template_path: Path, run_stamp: str, ratio: float,
              f"test_author={test_author_note}{acceptance_note}{mismatch_note}{note}")
         if diag_dir is not None:
             print(f"  диагностика: {diag_dir}")
+        _exit_if_stopping("normal", normal_finished=normal_outcome)
     except CanaryInterrupted as exc:
         if writer["handled"]:
             exc.result_handled = True
@@ -3732,6 +3738,12 @@ class CanaryInterrupted(BaseException):
         self.signum = signum
 
 
+def _exit_if_stopping(reason, first_signal=None, normal_finished=False):
+    decision = canary_interruption.exit_decision(reason, first_signal, normal_finished)
+    if decision["stop_queue"]:
+        raise SystemExit(decision["exit_code"]) from None
+
+
 @contextmanager
 def _interrupt_on_signal(signums=(signal.SIGTERM, signal.SIGHUP)):
     # `signums` — родитель параллельного прогона добавляет SIGINT: иначе
@@ -3851,11 +3863,11 @@ def cmd_canary(*, k: int, sha: str | None = None,
                                 main_sha=target_sha, verdict="red",
                                 set_name=plan.name,
                                 models_summary=plan.summary or None)
-                        raise SystemExit(128 + exc.signum) from None
+                        _exit_if_stopping("external_interrupt", exc.signum)
         except CanaryInterrupted as exc:
             # Сигнал вне ведения задачи (запись реестра, первая строка) —
             # тот же код выхода, строки прогона нет: ни одна задача не шла.
-            raise SystemExit(128 + exc.signum) from None
+            _exit_if_stopping("external_interrupt", exc.signum)
         print(f"[canary] прогон {run_stamp} завершён")
         return run_stamp
 
@@ -4131,7 +4143,9 @@ def _queue_admission(fd):
         deferred.release()
 
 
-def _stop_parallel_queue():
+def _stop_parallel_queue(reason="external_interrupt"):
+    if not canary_interruption.exit_decision(reason, None, False)["stop_queue"]:
+        return
     fd = os.environ.get("ARTEL_CANARY_QUEUE_FD")
     if fd is not None:
         with _queue_admission(int(fd)) as stopping:
@@ -4182,14 +4196,14 @@ def _run_children_loop(templates: list, run_stamp: str, target_sha: str,
         while pending or running:
             with _queue_admission(queue_fd) as stopping:
                 if stopping:
-                    raise SystemExit(1)
+                    _exit_if_stopping("external_interrupt")
             while pending and len(running) < PARALLEL_CHILD_LIMIT:
                 template_path = pending.pop(0)
                 deferral = _SignalDeferral()
                 try:
                     with _queue_admission(queue_fd) as stopping:
                         if stopping:
-                            raise SystemExit(1)
+                            _exit_if_stopping("external_interrupt")
                         try:
                             child = _start_child(template_path, run_stamp,
                                                  target_sha, plan, queue_fd=queue_fd)
@@ -4222,13 +4236,8 @@ def _run_children_loop(templates: list, run_stamp: str, target_sha: str,
                 passed = _finish_child(child, run_stamp, plan, live_dir,
                                        reason) and passed
                 if child.recovery and (not child.recovery["candidate"]["expense"]["complete"]):
-                    pending.clear()
-                    if running:
-                        _stop_children(running, queue_fd=queue_fd)
-                        for other in running:
-                            _finish_child(other, run_stamp, plan, live_dir)
-                        running.clear()
-                    raise SystemExit(1)
+                    # Общий аварийный выход ниже остановит оставшихся детей.
+                    _exit_if_stopping("external_interrupt")
             finally:
                 deferral.release()
     except BaseException as exc:
@@ -4286,7 +4295,7 @@ def _cmd_canary_parallel(pool_dir: Path, templates: list, plan: CanarySetPlan,
             store.db().close()
             passed = _run_children(templates, run_stamp, target_sha, plan)
     except CanaryInterrupted as exc:
-        raise SystemExit(128 + exc.signum) from None
+        _exit_if_stopping("external_interrupt", exc.signum)
     print(f"[canary] прогон {run_stamp} завершён")
     if not passed:
         sys.exit(f"canary: прогон {run_stamp} красный — не все задачи "
@@ -4411,9 +4420,9 @@ def cmd_canary_run_task(*, run_stamp: str, template_path: Path,
                             f"[canary] {title}: строка прогона не записана: "
                             f"{write_exc!r}\n{traceback.format_exc()}")
                         sys.stderr.flush()
-                    raise SystemExit(128 + exc.signum) from None
+                    _exit_if_stopping("external_interrupt", exc.signum)
             finally:
                 record.unlink(missing_ok=True)
                 record.with_name(record.name + ".tmp").unlink(missing_ok=True)
     except CanaryInterrupted as exc:
-        raise SystemExit(128 + exc.signum) from None
+        _exit_if_stopping("external_interrupt", exc.signum)
