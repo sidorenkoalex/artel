@@ -10,15 +10,17 @@ schema_version: 5
 
 ## Подход
 
-Выбранный SPEC читается один раз исходными байтами. Неизменяемый SpecSnapshot передаётся через проверку входа до записи журнала; нормализованный текст для прежних правил и Git blob SHA получаются из этого снимка. Выкладка и сравнения SPEC с головой и baseline используют исходные байты. Политика остальных документов, конфликтов, допуска и свежести сохранена.
+Выбранный SPEC читается один раз. Неизменяемый SpecSnapshot доставляет исходные байты через проверку входа до журнала; нормализованный текст правил и Git blob SHA получаются из этого снимка. Выкладка и сравнения SPEC с головой и baseline используют исходные байты. Политика остальных документов, конфликтов, допуска и свежести сохранена.
 
-Реализация: orchestrator/gitcmd.py:2095 и orchestrator/artifact_branch.py:228 — байтовое чтение выбранного Git blob; orchestrator/advance_gates/spec_audit.py:73 — снимок, :158 — запись входа; orchestrator/fsm.py:1455 и orchestrator/fsm_advance.py:217 — доставка проверенного снимка. orchestrator/artifact_branch.py:1124 сохраняет SPEC в основной и резервной выкладке; orchestrator/checkpoint.py:1408 объединяет байтовое сравнение SPEC с baseline и головой. Сдача SPEC Оператора вне аудита сохраняет прежнее чтение.
+После возврата из verifying устранён обход интерфейса `gitcmd.show`: `orchestrator/gitcmd.py:2099` вызывает его из `show_bytes` с прежней сигнатурой. ContextVar задаёт режим сохранения переводов строк только на время этого вызова и сбрасывается в finally, включая отказ. Реальный `show` в этом режиме выполняет одно байтовое чтение, декодирует UTF-8 без нормализации; обратное кодирование сохраняет исходные байты. Нет повторного чтения головы, восстановления переводов строк или ветвлений по тестовой среде, подменам и именам тестов. Отказ `show` передаётся вызывающему, поэтому невозможность чтения снова блокирует выкладку и вход в аудит.
+
+Совокупная реализация задачи затрагивает `orchestrator/advance_gates/spec_audit.py` (снимок и запись входа), `orchestrator/fsm.py` и `orchestrator/fsm_advance.py` (три входа), `orchestrator/artifact_branch.py` (выкладка), `orchestrator/checkpoint.py` (сравнения и выбор копии), `orchestrator/gitcmd.py` (чтение). В этом повторном шаге исправлен только gitcmd.py и регенерирована карта.
 
 ## Шаги
 
-1. Добавить байтовое чтение Git и снимок SPEC; передать его через три входа аудита и исправить резервное определение blob SHA.
-2. Сохранить байты SPEC при основной/резервной выкладке и сравнениях автокоммита, защиты новой головы и выбора двух копий.
-3. Выполнить закреплённые AC-1/AC-2 штатным plank-run и тесты затронутых модулей; обновить карту, проверить артефакт guard и сдать ready.
+1. Доставить один снимок SPEC до записи аудита во всех трёх входах, использовать точные байты при резервной привязке вердикта.
+2. Сохранить байты SPEC в основной и резервной выкладке, сравнениях с baseline/головой и выборе двух копий.
+3. Восстановить контракт чтения через gitcmd.show, проверить четыре случая возврата и всё связанное покрытие; выполнить закреплённую планку, обновить карту и проверить PLAN.
 
 ## Покрытие требований
 
@@ -33,25 +35,29 @@ schema_version: 5
 
 ## Влияние на систему
 
-Прежнее правило: проверка и журнал используют текст, а исходные переводы строк теряются. Новое: тот же текст правил выводится из исходных байтов, которые определяют идентификатор. Для analyst и spec_auditor маршрут сдачи и проверки документов не меняется; instructions conventions-core «Артефакты» и coding-standards «Тесты» из брифа согласуются с сохранением исходных документов и использованием закреплённой планки. Тексты отказов, SHA-256 ранней диагностики, сигналы, глубина, свежесть и приоритет двух реальных правок остаются прежними. Сверка — исторические тесты аудита и раннего отказа, тесты каталога документов, AC-1/AC-2.
+Прежний текстовый путь нормализовал переводы строк до вычисления идентификатора. Теперь правила аудита получают прежнее нормализованное представление, а идентификатор — исходные байты того же чтения. Исправление возврата сохраняет контракт `gitcmd.show(branch, rel, repo=...)`, результат `(текст, причина)` и его отказ; обычный текстовый вызов вне `show_bytes` остаётся прежним. Режим чтения не распространяется на последующие вызовы и другие потоки.
 
-Новые постоянные тесты не добавляются: все заказанные байтовые свойства уже закреплены двумя методами test_author в tests/test_spec_audit_gate.py::EscalationReturnEntryTest. Дополнительных правок тестов и их помощников нет. Откат — отмена производственного diff и регенерация карты. Защищённые пути, общие правила гейтов и лимиты не меняются.
+Для analyst и spec_auditor маршрут сдачи и проверки документов сохранён. Согласованность с разделом «Артефакты» conventions-core и разделом «Тесты» coding-standards из брифа проверяют существующие тесты аналитика, каталога документов, ошибок чтения и аудита. Сдача SPEC Оператора вне аудита использует прежнее чтение. Тексты отказов, SHA-256 ранней диагностики, сигналы, глубина, свежесть и приоритет двух реальных правок сохраняются; их проверяет связанное историческое покрытие.
+
+Новые постоянные тесты не добавлены: байтовые свойства уже закреплены двумя методами test_author в `tests/test_spec_audit_gate.py::EscalationReturnEntryTest`, а четыре случая возврата удерживаются существующими тестами. Тесты, песочница, перечни закрепления, защищённые пути, политика гейтов и лимиты не менялись. Дополнительных правок проверок нет, отдельная выписка лока для них не требуется. Откат коррекции — отмена diff gitcmd.py и регенерация карты; откат всей задачи — отмена производственного diff шести модулей.
 
 ## Риски
 
-Байтовый путь должен охватить резервное чтение и оба сравнения baseline/головы; частичная коррекция теряет новую версию SPEC или создаёт ложный конфликт. Соседние документы сохраняют прежнюю обработку.
+Байтовый путь должен охватывать резервное чтение и оба сравнения baseline/головы; частичная коррекция теряет новую версию SPEC или создаёт ложный конфликт. Совместимость источника чтения проверяется четырьмя случаями возврата; точность реального Git — закреплёнными AC-1/AC-2. UTF-8 декодируется строго: нечитаемый SPEC не получает подтверждения версии.
 
 ## Предложения системе
 
-- `plank-run 01MA8X880B5T19K614APKS2EEA` отказал до pytest: в закреплённой ссылке нет `acceptance_tests/test_*.py`, хотя заказанные AC находятся в долгоживущем модуле tests/test_spec_audit_gate.py. В orchestrator/plank_run.py подтверждён штатный маршрут с явным аргументом tests/test_spec_audit_gate.py; нужен этот пример в тексте отказа, чтобы не воспринимать отсутствие разовых файлов как отсутствие планки.
+- Наблюдение предыдущего шага: `plank-run <id>` отказал до pytest из-за отсутствия разовых `acceptance_tests/test_*.py`, хотя AC закреплены в долгоживущем модуле. `orchestrator/plank_run.py` поддерживает явный аргумент `tests/test_spec_audit_gate.py`; полезно назвать этот маршрут в тексте отказа.
 
 ## Проверки
 
-Исходный HEAD шага: `779dc7fea33c81ce76ddee8d593924fd341b89f1`; база из SPEC: `4e0f3b6c2a8e04369a7adcab640df477e942623a`. Изменения оставлены незакоммиченными для штатного автокоммита. SHA-256 окончательного `git diff --binary -- orchestrator docs/codebase-map.md`: `7c1bac614d662a25306e175ac73172a9185c02bba07ee0b7e5ed3566a216c921`.
+Исходный HEAD повторного шага: `e1dee1b644afcfbd999f031c2e181a6479395674`; база SPEC: `4e0f3b6c2a8e04369a7adcab640df477e942623a`. REVIEW отсутствует, БД show подтвердила `in_dev` перед записью артефактов. Изменения оставляются незакоммиченными для штатного автокоммита пульта.
 
-- `python3 -m pytest tests/test_spec_audit_gate.py tests/test_spec_zone_decision.py tests/test_docs_dir_layout.py -p no:cacheprovider -p timeout -o timeout=120` — 169 passed, 116.78 с. AC-1/AC-2 используют настоящие изолированные Git-объекты, ошибки чтения и управляемую гонку. Соседние документы, конфликты и SHA-256 ранней диагностики проверены существующим покрытием.
-- `python3 -m pytest tests/test_01m4mqagrwmwr0gfdm9086p3td_spec_audit_flow.py::ShaBindingTest tests/test_01m4mqagrwmwr0gfdm9086p3td_spec_audit_flow.py::SignalDepthTest tests/test_01m4x4wfb01a18x6srs0jf3g2y_audit_freshness.py -p no:cacheprovider -p timeout -o timeout=120` — 17 passed, 164.00 с.
-- После уточнения границы чтения SPEC Оператора: `python3 -m pytest tests/test_spec_budget.py -p no:cacheprovider -p timeout -o timeout=120` — 46 passed, 6.12 с.
-- Итоговый штатный прогон: `python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py plank-run 01MA8X880B5T19K614APKS2EEA tests/test_spec_audit_gate.py` — 6 passed, итог пульта 16.44 с, код выхода pytest 0. Повтор подтвердил AC-1/AC-2 на окончательном дереве после уточнения operator_submit.
-- `python3 scripts/codebase_map.py` выполнен; тесты, их помощники, перечни закрепления и защищённые файлы не изменены. Полный набор не запускался: он остаётся CI и гейту приёмки.
-- `python3 scripts/guard.py /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA8X880B5T19K614APKS2EEA/PLAN.md` и `git diff --check` — успешно.
+- Четыре случая возврата: `MaterializeTaskDirTest::test_checker_refuses_unreadable_source_file`, `AutoAnalystTest::test_auto_runs_analyst_and_stops_at_spec_gate`, `test_ac5_answered_batch_with_analyst_step_is_skipped`, `test_ac7_skip_journals_phrase_and_transition_detail` — 4 passed, 13 deselected, 1.96 с; явный timeout 120 с.
+- `python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py plank-run 01MA8X880B5T19K614APKS2EEA tests/test_spec_audit_gate.py` — 6 passed, 15.80 с, код выхода pytest 0 на окончательном дереве после сохранения прежнего текста ошибки Git. Проверены настоящие изолированные Git-объекты, LF/CRLF/CR, отсутствие конечного LF, гонка и ошибки чтения.
+- `python3 -m pytest tests/test_gitcmd_branch_reads.py tests/test_gitcmd_reads.py tests/test_artifact_materialization.py tests/test_analyst_role.py tests/test_01m4r4jkc28j80z82tza62rf2j_answered_batch.py tests/test_spec_zone_decision.py tests/test_docs_dir_layout.py tests/test_spec_budget.py tests/test_01m4mqagrwmwr0gfdm9086p3td_spec_audit_flow.py::ShaBindingTest tests/test_01m4mqagrwmwr0gfdm9086p3td_spec_audit_flow.py::SignalDepthTest tests/test_01m4x4wfb01a18x6srs0jf3g2y_audit_freshness.py -p no:cacheprovider -p timeout -o timeout=120` — 313 passed, 204.45 с. Этот прогон включает все четыре случая возврата и связанное историческое покрытие.
+- `python3 scripts/codebase_map.py` выполнен. Полный набор не запускался: его выполняют CI и гейт приёмки.
+
+SHA-256 diff повторного шага (`git diff --binary -- orchestrator/gitcmd.py docs/codebase-map.md`): `9bbeed9e064b56f5f4f07ef66aaeaa44cf07ea15c044beb647aa055f68da6c1c`.
+
+`python3 scripts/guard.py /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA8X880B5T19K614APKS2EEA/PLAN.md` и `git diff --check` — успешно.
