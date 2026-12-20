@@ -760,3 +760,178 @@ def test_ac6_doctor_no_warning_after_restart(doctor_memory):
     assert before == after
     assert env.writes == []
     assert env.effects == []
+
+
+@pytest.mark.parametrize("task_rows", [
+    [],
+    [("finished", "artel", "done", 0),
+     ("foreign", "external", "in_dev", 0),
+     ("paused", "artel", "in_dev", 1)],
+])
+def test_ac1_no_candidates_do_not_read_history_or_leases(task_rows):
+    """Пустой список и три независимых исключения не требуют истории.
+
+    Группа: долгоживущий
+    Ловит мутацию: чтение steps или проверка аренды до отбора оставляет
+    обращение в описи даже при правильном пустом результате.
+    SQLite хранит событие каждого исключённого соседа; наблюдаются публичные
+    чтения и обращения к steps через authorizer, без сравнения текста SQL.
+    """
+    from orchestrator.doctor import idle_after_zone
+
+    conn = sqlite3.connect(":memory:", cached_statements=0)
+    conn.row_factory = sqlite3.Row
+    try:
+        store.create_schema(conn)
+        conn.executemany("INSERT INTO tasks(id, target, state, paused) VALUES (?, ?, ?, ?)", task_rows)
+        conn.executemany(
+            "INSERT INTO steps(task_id, actor, action, detail, ts) VALUES (?, ?, ?, ?, ?)",
+            [(row[0], "auto", "auto остановлен", STOP, STAMP) for row in task_rows],
+        )
+        conn.commit()
+        step_reads = []
+
+        def observe_read(operation, table, column, database, source):
+            if operation == sqlite3.SQLITE_READ and table == "steps":
+                step_reads.append((table, column))
+            return sqlite3.SQLITE_OK
+
+        conn.set_authorizer(observe_read)
+        with (mock.patch.object(store, "all_steps", wraps=store.all_steps) as all_history,
+              mock.patch.object(store, "task_steps", wraps=store.task_steps) as task_history,
+              mock.patch.object(lease, "is_live", return_value=False) as live):
+            result = idle_after_zone.check_idle_after_zone(conn)
+        assert result == []
+        assert all_history.call_args_list == [], "запрошен общий журнал"
+        assert task_history.call_args_list == [], "запрошена история без кандидатов"
+        assert step_reads == [], "steps читалась в обход наблюдаемых интерфейсов"
+        assert live.call_args_list == [], "аренда проверена без кандидатов"
+    finally:
+        conn.close()
+
+
+@pytest.mark.parametrize("everyone_live, noise_count", [
+    (False, 0), (False, 7), (True, 0), (True, 7),
+])
+def test_ac2_history_requests_and_events_are_limited_to_idle_candidates(everyone_live, noise_count):
+    """Смешанная история сохраняется целиком только у неживых кандидатов.
+
+    Группа: долгоживущий
+    Ловит мутацию: общий журнал или чтение до аренды добавляет чужие запросы
+    и события; фильтр target либо усечение теряет события и меняет Check;
+    пропуск отрицательного кандидата виден в описи даже без изменения WARN.
+    Два предупреждения сравниваются с warnings целиком и в порядке выдачи.
+    Граница хранилища исполняет настоящие запросы SQLite через store;
+    варианты добавляют семь посторонних событий и делают все аренды живыми.
+    """
+    from orchestrator.doctor import idle_after_zone
+
+    task_rows = [
+        ("a-null", None, "in_dev", 0),
+        ("b-artel", "artel", "in_dev", 0),
+        ("c-cancelled", "artel", "in_dev", 0),
+        ("d-pending", "artel", "in_dev", 0),
+        ("e-live", "artel", "in_dev", 0),
+        ("f-foreign", "external", "in_dev", 0),
+        ("g-finished", "artel", "done", 0),
+        ("h-paused", "artel", "in_dev", 1),
+    ]
+    tasks = [dict(zip(("id", "target", "state", "paused"), row)) for row in task_rows]
+    # 2, 10, 11 пересекают десятичную границу: строковый порядок теряет WARN.
+    event_rows = [
+        (2, "b-artel", "external", "developer", "agent run started", ""),
+        (10, "b-artel", None, "developer", "agent run finished", ""),
+        (11, "b-artel", "artel", "auto", "auto остановлен", STOP),
+        (20, "a-null", None, "auto", "auto остановлен", STOP),
+        (21, "a-null", "external", "operator", "заметка", "без смены состояния"),
+        (30, "c-cancelled", None, "auto", "auto остановлен", STOP),
+        (31, "c-cancelled", "external", "auto", "auto старт", ""),
+        (40, "d-pending", None, "developer", "agent run started", ""),
+        (41, "d-pending", "artel", "auto", "auto остановлен", STOP),
+        (50, "e-live", "artel", "auto", "auto остановлен", STOP),
+        (60, "f-foreign", "external", "auto", "auto остановлен", STOP),
+        (70, "g-finished", "artel", "auto", "auto остановлен", STOP),
+        (80, "h-paused", "artel", "auto", "auto остановлен", STOP),
+    ]
+    event_rows += [(100 + i, "f-foreign", None, "operator", "заметка", "шум")
+                   for i in range(noise_count)]
+    steps = [dict(zip(("id", "task_id", "target", "actor", "action", "detail"), row),
+                  ts=STAMP, session_id=None) for row in event_rows]
+    candidates = {"a-null", "b-artel", "c-cancelled", "d-pending", "e-live"}
+    live_ids = candidates if everyone_live else {"e-live"}
+    selected = candidates - live_ids
+    expected_items = idle_after_zone.warnings(tasks, steps, list(live_ids))
+    assert [item["task_id"] for item in expected_items] == ([] if everyone_live else ["a-null", "b-artel"])
+    expected = [doctor.Check("idle-after-zone", item["status"], item["detail"])
+                for item in expected_items]
+    received = []
+    requests = []
+    reads = []
+    real_task_steps = store.task_steps
+    real_all_steps = store.all_steps
+
+    def read_task(conn, task_id):
+        requests.append(task_id)
+        rows = real_task_steps(conn, task_id)
+        received.extend(dict(row) for row in rows)
+        return rows
+
+    def read_all(conn):
+        requests.append("<весь журнал>")
+        rows = real_all_steps(conn)
+        received.extend(dict(row) for row in rows)
+        return rows
+
+    def observe_read(operation, table, column, database, source):
+        if operation == sqlite3.SQLITE_READ and table == "steps":
+            reads.append((table, column))
+        return sqlite3.SQLITE_OK
+
+    conn = sqlite3.connect(":memory:", cached_statements=0)
+    conn.row_factory = sqlite3.Row
+    try:
+        store.create_schema(conn)
+        conn.executemany("INSERT INTO tasks(id, target, state, paused) VALUES (?, ?, ?, ?)", task_rows)
+        conn.executemany(
+            "INSERT INTO steps(id, task_id, target, actor, action, detail, ts, session_id) "
+            "VALUES (:id, :task_id, :target, :actor, :action, :detail, :ts, :session_id)", steps,
+        )
+        conn.commit()
+        conn.set_authorizer(observe_read)
+        with (mock.patch.object(store, "task_steps", side_effect=read_task),
+              mock.patch.object(store, "all_steps", side_effect=read_all),
+              mock.patch.object(lease, "is_live", side_effect=lambda conn, task_id: task_id in live_ids) as live):
+            result = idle_after_zone.check_idle_after_zone(conn)
+        assert {call.kwargs["task_id"] if "task_id" in call.kwargs else call.args[1]
+                for call in live.call_args_list} == candidates
+        assert set(requests) == selected, requests
+        event_fields = ("id", "task_id", "target", "actor", "action", "detail", "ts")
+        assert sorted(tuple(row[field] for field in event_fields) for row in received) == sorted(
+            tuple(step[field] for field in event_fields)
+            for step in steps if step["task_id"] in selected)
+        if everyone_live:
+            assert reads == [], "при всех живых арендах steps не запрашивается"
+        assert result == expected
+    finally:
+        conn.close()
+
+
+def test_ac3_none_connection_does_not_access_storage_or_leases():
+    """Отсутствующее соединение возвращает пустую диагностику до чтений.
+
+    Группа: долгоживущий
+    Ловит мутацию: удаление раннего выхода для None вызывает чтение store
+    или проверку lease вместо пустого результата без обращений.
+    Единственный вход этой ветки — None; прежнюю матрицу правило не дублирует.
+    """
+    from orchestrator.doctor import idle_after_zone
+
+    with (mock.patch.object(store, "all_tasks") as tasks,
+          mock.patch.object(store, "all_steps") as all_history,
+          mock.patch.object(store, "task_steps") as task_history,
+          mock.patch.object(lease, "is_live") as live):
+        assert idle_after_zone.check_idle_after_zone(None) == []
+    assert tasks.call_args_list == []
+    assert all_history.call_args_list == []
+    assert task_history.call_args_list == []
+    assert live.call_args_list == []
