@@ -2,8 +2,9 @@
 task: 01MA7GDBPHA5AFBXNKGEHQ4E18
 type: plan
 author_role: developer
-status: ready
+status: escalate
 schema_version: 5
+question: Продолжить устранение R14-F1 отдельным шагом разработчика в прежних границах ANSWER-21?
 ---
 
 # PLAN: Команда measure
@@ -1796,3 +1797,77 @@ with TemporaryDirectory() as tmp,ExitStack() as st:
 С3.2: интерфейс и маршрут команды Оператора, отказ роли и печать doc-commit сохранены. Инструкции ролей из миссии согласованы с реализацией; владельцы проверок не меняются. Гейты, SPEC, тесты, лимиты и тела узлов ТБ1а-2 не изменены. Откат — revert штатного checkpoint. Живой AC-8 итоговой версии остаётся Оператору; результаты старой версии ему не приписываются.
 
 SHA-256 measure.py: 6a1060360c42c008fc663b54c10002b2d5c0794396b895580e12fccdf0d1d4f6.
+
+## Возврат ANSWER-21: план проверки R14-F1
+1. Воспроизвести матрицу четырёх зависимостей × пяти состояний с настоящими execute/run_queue/_save и подменой run_job до Git/reset.
+2. Проверить возможность ограничения retry/rest без потери завершённых результатов, семантики отдельного retry и истории остановки группы. Исполнитель и тесты не менять.
+3. При доказанной безопасности исправления выполнить прежние опыты, модульные проверки, планку и guard; иначе передать конкретный блокер через эскалацию по принципу целостности.
+
+### Диагностический опыт ANSWER-21 (до исправления)
+```python
+from contextlib import ExitStack
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest.mock import patch
+from orchestrator import measure as m
+import dataclasses
+REV='e'*40
+IDS=tuple('tests/test_o.py::'+x for x in 'abcd')
+def forbidden(*a,**k): raise AssertionError('real Git/reset forbidden')
+class Window:
+ taken_at=0; deadline=600
+ def clock(self): return 0
+ def close(self): pass
+def windows(*a):
+ while True: yield Window()
+def rows(t,value=m.PASSED,cost=1):
+ return [dict(kind='start',id=t),dict(kind='stage',id=t,stage='call',outcome=m.FAILED if value==m.TIMEOUT else value,timeout=value==m.TIMEOUT,duration=cost),dict(kind='stage',id=t,stage='teardown',outcome=m.PASSED,duration=0)]
+def result(ids,value=m.PASSED,cost=1):
+ rs=sum((rows(t,value,cost) for t in ids),[])
+ return dict(m.job_status(ids,rs,False),records=rs,seconds=cost)
+def snap(state):return {p.name:p.read_bytes() for p in state.iterdir() if p.suffix!='tmp'}
+def obj(out):
+ x=m._Measurement(SimpleNamespace(test_file='tests/test_o.py',wait_lock=0,procs=1,seeds=['s1']),Path('/unused'),REV,['tests/test_o.py'],out,{'revision':REV},[])
+ x.mapping=dict(general_order_files=[]);return x
+
+
+with TemporaryDirectory() as tmp, ExitStack() as st:
+ root=Path(tmp)
+ for target,name,value in [(m,'lock_windows',windows),(m,'make_copies',lambda *a:[root/'copy']),(m,'reset_copy',forbidden),(m.suite_hold,'limit_bound',lambda:600)]:
+  st.enter_context(patch.object(target,name,value))
+ for name in ('read','read_env','in_repo','git'):st.enter_context(patch.object(m.gitcmd,name,forbidden))
+ for scope,mutation,rn in [('file',1,2),('others',1,2),('others',1,1),('others',m.CONTROL,1)]:
+  for n,(old,new,done) in enumerate([(IDS[:2],IDS[1:2],False),(IDS[:3],IDS[::2][:2],False),(IDS[:3],IDS[::2][:2],True),(IDS[:2],IDS[2:3],False),(IDS[:2],IDS[:2],False)]):
+   out=root/(scope+str(mutation)+str(rn)+str(n));calls=[]
+   def cut(copy,rev,job,window):
+    calls.append(job)
+    if len(calls)>1:raise m.Interrupted(15)
+    rs=(rows(IDS[0]) if done else [])+[dict(kind='start',id=IDS[1] if done else IDS[0])]
+    return dict(m.job_status(job.ids,rs,True),records=rs)
+   with patch.object(m,'run_job',cut):
+    try:obj(out).execute(old,mutation,scope,'s1',rn,dict.fromkeys(IDS,1))
+    except m.Interrupted:pass
+   calls.clear()
+   def run(copy,rev,job,window):
+    calls.append(job);return result(job.ids)
+   with patch.object(m,'run_job',run):
+    obj(out).execute(new,mutation,scope,'s1',rn,dict.fromkeys(IDS,1))
+   actual=[t.rsplit('::',1)[1] for j in calls for t in j.ids]
+   print(scope,mutation,rn,n+1,actual)
+   assert actual==[['a','b'],['a','b','c'],['b','c'],['a','b','c'],['a','b']][n]
+```
+
+## Результат шага ANSWER-21
+Код HEAD 29bbdef6358020ee8e74b48644bc5e5007c2ea52; measure.py SHA-256 6a1060360c42c008fc663b54c10002b2d5c0794396b895580e12fccdf0d1d4f6. Перед записью документов штатный status подтвердил in_dev. Код, тесты и закрепление не менялись. Дополнительные тестовые функции не создавались; диагностический опыт выше разрешён ANSWER-21.
+
+Опыт выполнен через python3 -c с timeout=60, exit 0. Утверждения в нём намеренно подтверждают наличие дефекта, а не успешную реализацию. На каждой из четырёх зависимостей фактические наборы: ab, abc, bc, abc, ab. Ожидаемые по ANSWER-21: b, ac, c, c, ab. Таким образом 16 случаев нарушают требование, четыре случая неизменного состава проходят. Исправление не выполнено; R14-F1 остаётся open. Это диагностический шаг, не закрытие причины возврата.
+
+Технический блокер: selected в execute_batch:2067 допускает сохранённый CUT целиком; run_queue.apply:1308–1326 восстанавливает потомков по исходным id. Исключение родителя не является достаточной правкой: из входа очереди исчезнут подтверждённые исходы и последовательность группы. Передача потомков как самостоятельных обычных Job также не эквивалентна: run_queue.apply различает entry.retry; CUT отдельного retry окончателен и не входит в счётчик остановки группы. В интерфейсе Job этот признак не задаётся. Это не доказательство невозможности решения в командном слое, а конкретная причина, почему простая фильтрация небезопасна. Проекция сохранённой цепочки требует отдельно доказать происхождение результатов, сохранность отпечатков, прерывание и повторную смену состава. Такая реализация и доказательство в этом шаге не подготовлены.
+
+Прежние успешные прогоны в истории PLAN относятся к своим версиям; новых прогонов модульных тестов и планки в этом шаге нет. Полный набор не запускался. Карта не регенерируется, поскольку Python-файлы не менялись. Новых прав, ослабления проверок или изменения ответственного за AC-8 не предлагается.
+
+## Эскалация
+- **Вопросы** — Продолжить устранение R14-F1 отдельным шагом разработчика в прежних границах ANSWER-21? Вариант А: продолжить разработку ограничения незавершённой цепочки с доказательством сохранности истории, без изменения исполнителя и тестов. Вариант Б: оставить задачу остановленной для разбора решения Оператором. Дефолт при молчании: Б, задача не готова. Нового мандата на изменение исполнителя не запрашиваю.
+- **Контекст** — Диагностический опыт и конкретный технический блокер приведены выше; текущий код остаётся дефектным. Основание остановки — принцип целостности AGENTS.md: при отсутствии уверенности в безопасности изменения эскалировать. Это ограничение результата данного шага, не неоднозначность SPEC и не заявленная невозможность выполнить ANSWER-21.
+- **Блокирует** — Сдачу ready и закрытие R14-F1: безопасная реализация ещё отсутствует. Замечание REVIEW не размечено fixed/rejected, поскольку возврата в review этим артефактом не заявляется.
