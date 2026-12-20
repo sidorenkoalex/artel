@@ -2044,15 +2044,32 @@ class _Measurement:
                 owners[part.key] = index
         if not jobs:
             return rows
+        prepared_attempts = self.saved_attempts(jobs)
+
         def windows():
-            for window in self.windows:
+            before_wait = prepared_attempts
+            while True:
+                window = next(self.windows)
                 try:
                     self.saved_attempts(jobs)
+                    # settle уже построил retry/rest и судьбы по этим
+                    # результатам. Новая достоверная цепочка не делает
+                    # ранее подготовленную очередь совместимой с ней.
+                    for job, _, _, saved in before_wait:
+                        current = self.checked_saved(job)
+                        if saved is not None and current != saved:
+                            raise ValueError(
+                                "изменён результат подготовленного задания: "
+                                + job.key + " — цепочка после ожидания окна "
+                                "не совпадает со срезом очереди")
                     self.save_parameters()
                 except BaseException:
                     window.close()
                     raise
                 yield window
+                # Очередь закончила своё окно: её новые результаты входят
+                # в следующий снимок до ожидания, а не считаются подменой.
+                before_wait = self.saved_attempts(jobs)
         measurement = self
 
         class Copies:
@@ -2118,6 +2135,7 @@ class _Measurement:
             # Вся история поступает в единственную очередь: она сама
             # восстанавливает завершённость, сброс счётчика и остановку.
             attempts = self.saved_attempts(jobs)
+            prepared_attempts = attempts
             batch = self.restore_finished(run_queue(
                 jobs, Copies(), self.revision, self.state, windows()), attempts)
             self.window_count += batch["windows"]
