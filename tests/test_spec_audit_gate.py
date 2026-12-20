@@ -231,7 +231,7 @@ class EscalationReturnEntryTest(_AuditJournalTest):
                         sb.git("update-index", "--add", "--cacheinfo",
                                f"100644,{sha},{rel}")
                         sb.git("update-index", "--add", "--cacheinfo",
-                               f"100644,{blob(b'TZ fixture\n')},{tz_rel}")
+                               "100644,{},{}".format(blob(b"TZ fixture\n"), tz_rel))
                         tree = sb.git("write-tree").strip()
                     revision = sb.git("commit-tree", tree, "-m", "Снимок фикстуры").strip()
                     sb.git("update-ref", ref, revision)
