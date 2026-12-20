@@ -103,3 +103,4 @@
 2026-12-20 04:16:05Z  review  actor=fsm
 2026-12-20 04:19:55Z  escalated  actor=fsm
 2026-12-20 04:23:07Z  in_dev  actor=operator
+2026-12-20 14:46:29Z  killed  actor=operator
