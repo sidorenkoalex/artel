@@ -1908,7 +1908,8 @@ class _Measurement:
                                     overlay, record_map)])[0]
 
     def execute_batch(self, requests):
-        jobs, owners = [], {}
+        jobs, owners, histories, templates = [], {}, {}, {}
+        eligible = {}
         rows = [{} for _ in requests]
         for index, (ids, mutation, scope, seed, run, costs, overlay, record_map) in enumerate(requests):
             if not ids:
@@ -1920,7 +1921,47 @@ class _Measurement:
             safe_key = key.replace("/", "_") + "-" + hashlib.sha256(key.encode()).hexdigest()[:12]
             job = Job(key=safe_key, paths=tuple(paths), ids=tuple(ids), group=key,
                       seed=seed, test_costs=costs, overlay=overlay or {}, record_map=record_map)
-            for part in split_job(job, suite_hold.limit_bound()):
+            templates[index] = job
+            manifest = self.state / (safe_key + ".jobs.json")
+            history = []
+            if manifest.exists():
+                for entry in _measure_json(manifest):
+                    entry = dict(entry)
+                    entry["overlay"] = {p: bytes.fromhex(v) if v is not None else None
+                                        for p, v in entry["overlay"].items()}
+                    for field in ("paths", "ids", "select_paths"):
+                        if entry[field] is not None:
+                            entry[field] = tuple(entry[field])
+                    history.append(Job(**entry))
+            else:
+                history = split_job(job, suite_hold.limit_bound())
+                # Совместимость с прежними каталогами: не перезаписывать
+                # несовпавший отпечаток и подхватить сохранённые продолжения.
+                for part in list(history):
+                    saved = _saved(self.state, self.revision, part)
+                    if saved is None and (self.state / (part.key + ".status.json")).exists():
+                        raise ValueError("несовпавшее сохранённое задание: " + part.key)
+                    values = mutation_outcomes(part.ids, saved, paths) if saved else {}
+                    attempt = 1
+                    while saved is not None:
+                        remaining = tuple(t for t in part.ids if t not in values)
+                        continuation = dataclasses.replace(part, key=f"{part.key}~continue-{attempt}", ids=remaining)
+                        saved = _saved(self.state, self.revision, continuation) if remaining else None
+                        if saved is None:
+                            break
+                        history.append(continuation)
+                        values.update(mutation_outcomes(remaining, saved, paths))
+                        attempt += 1
+            covered = {t for part in history for t in part.ids}
+            added = tuple(t for t in ids if t not in covered)
+            if added:
+                extra = dataclasses.replace(job, key=f"{safe_key}~extend-{len(history)}", ids=added)
+                history.extend(split_job(extra, suite_hold.limit_bound()))
+            eligible[index] = {t for part in history
+                               if _saved(self.state, self.revision, part) is not None
+                               for t in part.ids}
+            histories[index] = (manifest, history)
+            for part in history:
                 jobs.append(part)
                 owners[part.key] = index
         if not jobs:
@@ -1947,17 +1988,55 @@ class _Measurement:
                 return measurement.copies.index(copy)
 
         self.check_out()
-        saved_before = {j.key for j in jobs if _saved(self.state, self.revision, j) is not None}
         active_windows = windows()
         if not self.state.exists():
             # Очередь создаёт state_dir до запроса окна; первый каталог
             # замера должен появиться только после успешного взятия замка.
             first = next(active_windows)
             active_windows = itertools.chain([first], active_windows)
-        self.resumed_jobs.update(j.key for j in jobs if j.key not in saved_before)
+        def save_histories():
+            for manifest, history in histories.values():
+                entries = []
+                for part in history:
+                    entry = dataclasses.asdict(part)
+                    entry["overlay"] = {p: v.hex() if v is not None else None
+                                        for p, v in part.overlay.items()}
+                    entries.append(entry)
+                self.write_json(manifest, entries)
+
+        save_histories()
         batch = run_queue(jobs, Copies(), self.revision, self.state, active_windows)
         self.window_count += batch["windows"]
         self.lock_seconds += batch["lock_seconds"]
+        additions = []
+        for index, (manifest, history) in histories.items():
+            ids, mutation, scope, seed, run, *_ = requests[index]
+            values = {}
+            stopped = False
+            for part in history:
+                result = batch["results"][part.key]
+                values.update(mutation_outcomes(part.ids, result, {_test_path(t) for t in ids}))
+                stopped |= result["status"] == JOB_STOPPED
+            remaining = tuple(t for t in ids if t not in values and t in eligible[index]
+                              and (templates[index].group, t) not in self.resumed_jobs)
+            if scope != SCOPE_OTHERS or stopped or not remaining:
+                continue
+            self.resumed_jobs.update((templates[index].group, t) for t in remaining)
+            continuation = dataclasses.replace(
+                templates[index], key=f"{templates[index].key}~continue-{len(history)}", ids=remaining)
+            parts = split_job(continuation, suite_hold.limit_bound())
+            history.extend(parts)
+            additions.extend(parts)
+            owners.update((part.key, index) for part in parts)
+        if additions:
+            jobs.extend(additions)
+            save_histories()
+            # Вся история поступает в единственную очередь: она сама
+            # восстанавливает завершённость, сброс счётчика и остановку.
+            batch = run_queue(jobs, Copies(), self.revision, self.state, windows())
+            self.window_count += batch["windows"]
+            self.lock_seconds += batch["lock_seconds"]
+        outcomes = [{} for _ in requests]
         for part in jobs:
             index = owners[part.key]
             ids, mutation, scope, seed, run, *_ = requests[index]
@@ -1965,40 +2044,14 @@ class _Measurement:
             self.details.append(dict(mutation=mutation, scope=scope, seed=seed,
                                      run=run, group=part.group, key=part.key,
                                      status=result["status"], tests=result.get("tests", {})))
-            collected = {_test_path(t) for t in ids}
-            values = mutation_outcomes(part.ids, result, collected)
-            if scope == SCOPE_OTHERS and part.key in saved_before:
-                attempt = 0
-                remaining = [t for t in part.ids if t not in values]
-                while remaining and result["status"] != JOB_STOPPED:
-                    attempt += 1
-                    continuation = dataclasses.replace(
-                        part, key=f"{part.key}~continue-{attempt}", ids=tuple(remaining))
-                    saved = _saved(self.state, self.revision, continuation)
-                    if saved is None and part.key in self.resumed_jobs:
-                        break
-                    if saved is None:
-                        if (self.state / f"{continuation.key}.status.json").exists():
-                            raise ValueError("чужой статус продолжения: " + continuation.key)
-                        self.resumed_jobs.add(part.key)
-                    self.check_out()
-                    resumed = run_queue([continuation], Copies(), self.revision,
-                                        self.state, windows())
-                    self.window_count += resumed["windows"]
-                    self.lock_seconds += resumed["lock_seconds"]
-                    result = resumed["results"][continuation.key]
-                    self.details.append(dict(mutation=mutation, scope=scope, seed=seed,
-                                             run=run, group=continuation.group,
-                                             key=continuation.key, status=result["status"],
-                                             tests=result.get("tests", {})))
-                    values.update(mutation_outcomes(remaining, result, collected))
-                    remaining = [t for t in remaining if t not in values]
-                    if saved is None:
-                        break
+            values = mutation_outcomes(part.ids, result, {_test_path(t) for t in ids})
+            outcomes[index].update(values)
             rows[index].update(_measure_map_rows(result["records"]))
+        for index, values in enumerate(outcomes):
+            ids, mutation, scope, seed, run, *_ = requests[index]
             self.records.extend(dict(mutation=mutation, scope=scope, seed=seed,
                                      run=run, id=tid, outcome=value)
-                                for tid, value in values.items())
+                                for tid, value in values.items() if tid in ids)
         print(f"сделано {len(jobs)}, осталось 0, окно {self.window_count}")
         return rows
 
