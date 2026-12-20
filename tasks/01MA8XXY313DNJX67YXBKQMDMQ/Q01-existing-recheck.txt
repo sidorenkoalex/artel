@@ -1,0 +1,4 @@
+Код a6bc82516b37cfdf86cf07161f88748790e306ca.
+python3 -m pytest tests/test_measure.py -k "executor_run_queue or executor_job_cost_limit_and_split_job or executor_job_status_from_plugin_records" -p no:cacheprovider -p timeout -o timeout=120
+4 passed, 19 deselected in 0.13s; код 0.
+Сохранены старые контракты Job/split_job, статусов, отказов очереди, продолжений и остановки группы.

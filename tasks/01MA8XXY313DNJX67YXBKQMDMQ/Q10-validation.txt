@@ -1,0 +1,22 @@
+Код базы a6bc82516b37cfdf86cf07161f88748790e306ca.
+Команда: artel.py plank-run 01MA8XXY313DNJX67YXBKQMDMQ test_validation_q10.py
+Две функции-варианта скопированы без изменения из test_measure_resume.py (order a,b и b,a).
+Результат: 2 passed in 0.01s; код 0.
+Это валидация только Q10 на временном адаптере сохранения третьего готового результата, не всего resume.
+SHA256 файла опыта: 058f4e73501b9289115131a1de7ad06b3dcb738d59c441aa9d8805b436111891
+SHA256 стаба: 7836edb75c546653a36778fc720a9176086a4490d6daaf05a67792df62e8f587
+Стаб:
+from orchestrator import measure
+original = measure.run_queue
+
+def queue(jobs, copies, revision, state_dir, windows, *, resume=None):
+    result = original(jobs, copies, revision, state_dir, windows)
+    if resume is not None:
+        for job in jobs:
+            saved = measure._saved(state_dir, revision, job)
+            if saved is not None and saved["status"] == measure.JOB_DONE:
+                result["results"][job.key] = saved
+        result["basis"] = {}
+    return result
+
+measure.run_queue = queue

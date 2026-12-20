@@ -1,0 +1,169 @@
+[01MA8XXY313DNJX67YXBKQMDMQ] plank-run: черновик /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests, cwd /Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01MA8XXY313DNJX67YXBKQMDMQ
+============================= test session starts ==============================
+platform darwin -- Python 3.13.12, pytest-9.1.1, pluggy-1.6.0
+rootdir: /Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01MA8XXY313DNJX67YXBKQMDMQ
+configfile: pyproject.toml
+plugins: xdist-3.8.0, timeout-2.4.0
+timeout: 120.0s
+timeout method: signal
+timeout func_only: False
+collected 17 items
+
+tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py F [  5%]
+FF....F.........                                                         [100%]
+
+=================================== FAILURES ===================================
+____________________________ test_ac5_real_measure _____________________________
+
+    def test_ac5_real_measure():
+        """Три функции и заявленный патч проходят полный путь с настоящим исполнителем.
+    
+        Ловит мутацию: включённый test_child, потерянный declared или ошибочный
+        контроль прочих меняют перечни плана и паспорта; забытая уборка видна в снимке.
+        """
+        assert hasattr(measure, "cmd_measure"), "команды ещё нет"
+        data = shared()
+>       assert data["measured"][0] == 0, data["measured"]
+E       AssertionError: (2, 'measure: процесс 66867
+E         ', 'ни одного исполненного теста замеряемого файла
+E         ')
+E       assert 2 == 0
+
+tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py:158: AssertionError
+_____________________ test_ac6_real_map_and_read_refusals ______________________
+
+tmp_path = PosixPath('/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/pytest-of-al.sidorenko/pytest-12088/test_ac6_real_map_and_read_ref0')
+
+    def test_ac6_real_map_and_read_refusals(tmp_path):
+        """Сбор кольца повторяется общим порядком; плохой вход не берёт замок.
+    
+        Ловит мутацию: потеря общего сбора убирает test_ring; ранние отказы,
+        перенесённые после acquire, оставляют обращение к замку либо каталог.
+        """
+        assert hasattr(measure, "cmd_measure"), "команды ещё нет"
+        data = shared()
+        assert data["mapped"][0] == 0, data["mapped"]
+        mapping = decoded(data["map_files"], "map.json")
+        expected = set(IDS) | {"tests/test_other.py::test_note_logged", "tests/test_red.py::test_always_red", "tests/test_ring.py::test_ring"}
+>       assert expected <= set(mapping["tests"])
+E       AssertionError: assert {'tests/test_..._logged', ...} <= {'tests/test_...y::test_ring'}
+E         
+E         Extra items in the left set:
+E         'tests/test_calc.py::test_note[a b]'
+E         'tests/test_calc.py::test_price_slow'
+E         'tests/test_calc.py::test_child'
+E         'tests/test_calc.py::test_label'
+E         'tests/test_calc.py::test_price_fast'
+
+tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py:259: AssertionError
+__________________________ test_ac7_resume_three_jobs __________________________
+
+tmp_path = PosixPath('/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/pytest-of-al.sidorenko/pytest-12088/test_ac7_resume_three_jobs0')
+
+    def test_ac7_resume_three_jobs(tmp_path):
+        """Удаление трёх статусов восстанавливает только три задания и тот же паспорт.
+    
+        Ловит мутацию: игнорирование сохранённых результатов повторяет лишние
+        задания, пересчёт плана меняет его байты, сверка только параметров
+        принимает испорченный план или карту.
+        """
+        assert hasattr(measure, "cmd_measure"), "команды ещё нет"
+        data = shared()
+        full = data["full"]
+        # Формат статуса — существующий исполнитель ТБ1а-2, не устройство cmd_measure.
+        statuses = sorted((full / "jobs").glob("*.status.json"))
+>       assert len(statuses) >= 3
+E       assert 0 >= 3
+E        +  where 0 = len([])
+
+tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py:309: AssertionError
+___________ test_ac7_parameter_changes_and_allowed_execution_options ___________
+
+tmp_path = PosixPath('/private/var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/pytest-of-al.sidorenko/pytest-12088/test_ac7_parameter_changes_and0')
+
+    def test_ac7_parameter_changes_and_allowed_execution_options(tmp_path):
+        """Копии завершённого замера различают параметры данных и параметры исполнения.
+    
+        Ловит мутацию: сравнение только per-function пропускает зёрна/патчи;
+        сравнение всей CLI отклоняет допустимые procs и wait-lock.
+        """
+        assert hasattr(measure, "cmd_measure"), "команды ещё нет"
+        data = shared()
+        cases = [
+            ("--seeds", "a,b,c", ("seeds", "зёр", "зер")),
+            ("--sample-seed", "20261205", ("sample", "выборк")),
+            ("--per-function", "9", ("per-function", "на функцию")),
+            ("file", "tests/test_other.py", ("test_file", "файл")),
+            ("--rev", data["second"], ("revision", "--rev", "ревиз")),
+            ("declared-add", "", ("declared", "заявлен")),
+            ("declared-remove", "", ("declared", "заявлен")),
+            ("declared-bytes", "", ("declared", "заявлен")),
+            ("no-declared", "", ("declared", "заявлен")),
+        ]
+        with environment(data["root"], data["repo"]):
+            for index, (key, value, diagnostic) in enumerate(cases):
+                root = tmp_path / str(index)
+                root.mkdir()
+                out = root / "out"
+                out.mkdir()
+                for name, content in data["files"].items():
+                    target = out / name
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(content)
+                map_file = root / "map.json"
+                map_file.write_bytes(data["map_files"]["map.json"])
+                declared = root / "declared"
+                shutil.copytree(data["declared"], declared)
+                args = list(data["args"])
+                args[args.index("--out") + 1] = str(out)
+                args[args.index("--map") + 1] = str(map_file)
+                args[args.index("--declared") + 1] = str(declared)
+                if key == "file":
+                    args[0] = value
+                elif key.startswith("declared-"):
+                    original = declared / "mutation-001.diff"
+                    if key == "declared-add":
+                        (declared / "mutation-002.diff").write_bytes(original.read_bytes())
+                    elif key == "declared-remove":
+                        original.unlink()
+                    else:
+                        original.write_text(original.read_text().replace("n * 8", "n * 7"))
+                elif key == "no-declared":
+                    offset = args.index("--declared")
+                    args[offset:offset+2] = ["--no-declared"]
+                else:
+                    if key in args:
+                        args[args.index(key) + 1] = value
+                    else:
+                        args.extend([key, value])
+                    if key == "--rev":
+                        mapping = json.loads(map_file.read_bytes())
+                        mapping["revision"] = value
+                        map_file.write_text(json.dumps(mapping))
+                before = snapshot(out)
+                with patch.object(suite_lock, "acquire", wraps=suite_lock.acquire) as acquire:
+                    result = invoke(args)
+                assert result[0] == measure.EXIT_REFUSAL, result
+>               assert any(word in result[2] for word in diagnostic), result
+E               AssertionError: (2, 'measure: процесс 66867
+E                 ', 'ни одного исполненного теста замеряемого файла
+E                 ')
+E               assert False
+E                +  where False = any(<generator object test_ac7_parameter_changes_and_allowed_execution_options.<locals>.<genexpr> at 0x10b733920>)
+
+tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py:627: AssertionError
+- generated xml file: /var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-report-yexg6oy2/report.xml -
+=========================== short test summary info ============================
+FAILED tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py::test_ac5_real_measure
+FAILED tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py::test_ac6_real_map_and_read_refusals
+FAILED tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py::test_ac7_resume_three_jobs
+FAILED tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py::test_ac7_parameter_changes_and_allowed_execution_options
+======================== 4 failed, 13 passed in 20.52s =========================
+==================== short test summary info ====================
+FAILED default:tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py::test_ac5_real_measure - AssertionError: (2, 'measure: процесс 66867
+FAILED default:tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py::test_ac6_real_map_and_read_refusals - AssertionError: assert {'tests/test_..._logged', ...} <= {'tests/test_...y::test_ring'}
+FAILED default:tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py::test_ac7_resume_three_jobs - assert 0 >= 3
+FAILED default:tasks/01MA8XXY313DNJX67YXBKQMDMQ/acceptance_tests/test_measure_command.py::test_ac7_parameter_changes_and_allowed_execution_options - AssertionError: (2, 'measure: процесс 66867
+==================== 4 failed, 13 passed in 19.92s ====================
+
+[01MA8XXY313DNJX67YXBKQMDMQ] plank-run: итог pytest: 4 failed, 13 passed in 19.92s; код выхода pytest: 1

@@ -217,7 +217,7 @@ def test_ac10_command_selection_matrix(monkeypatch, tmp_path, selected, wanted):
     assert (stand.out / "outcomes.tsv").read_bytes() == before
 
 
-@pytest.mark.parametrize("route", ["M02", "M03", "M04"])
+@pytest.mark.parametrize("route", ["M01", "M02", "M03", "M04"])
 def test_ac10_other_command_selection(monkeypatch, tmp_path, route):
     """Прочие проходят abc → bc → a через команду, затем пустой отбор и возврат.
 
@@ -225,8 +225,8 @@ def test_ac10_other_command_selection(monkeypatch, tmp_path, route):
     повторяет готовые id или публикует исходы исключённого отбора.
     """
     assert hasattr(measure, "cmd_measure"), "нет команды measure"
-    from _resume_command import OtherCommandStand
-    stand = OtherCommandStand(tmp_path, monkeypatch, route)
+    from _resume_command import CommandStand, OtherCommandStand
+    stand = CommandStand(tmp_path, monkeypatch) if route == "M01" else OtherCommandStand(tmp_path, monkeypatch, route)
     first = stand.invoke()
     assert first["code"] == 143, first
     assert stand.target_group is not None
@@ -243,7 +243,8 @@ def test_ac10_other_command_selection(monkeypatch, tmp_path, route):
                   for tid in call["ids"]]
         assert actual == [stand.ids["abc".index(x)] for x in expected], result
         names, rows = {}, []
-        prefix = {"M02": ["1", "others", "s1", "2"],
+        prefix = {"M01": ["1", "file", "s1", "2"],
+                  "M02": ["1", "others", "s1", "2"],
                   "M03": ["1", "others", "s1", "1"],
                   "M04": ["control", "others", "s1", "1"]}[route]
         for line in (stand.out / "outcomes.tsv").read_text().splitlines():
@@ -513,23 +514,38 @@ def test_ac10_ordered_timeout_stop(monkeypatch, tmp_path, sequence, executed):
     """
     assert "resume" in inspect.signature(measure.run_queue).parameters, "нет договора resume"
     stand = QueueStand(tmp_path, monkeypatch, "group")
+    from orchestrator import config
+    monkeypatch.setattr(config, "FULL_SUITE_TIMEOUT_SEC", 600)
+    monkeypatch.setattr(config, "FULL_SUITE_LOCK_WAIT_SEC", 1200)
+    tick = [0]
+    class ClockWindow(Window):
+        def __init__(self):
+            self.deadline = tick[0] + 600
+        def clock(self):
+            return tick[0]
+    def timed_windows():
+        while True:
+            yield ClockWindow()
     jobs = [measure.Job(key=tid, paths=("tests/test_sample.py",), ids=(tid,), group="group", seed="s1", limit=300)
             for tid in "abcd"]
     resume = dict(groups={"group": dict(ids=list("abcd"), continue_incomplete=True)},
                   basis=[], continued=set(), check_inputs=lambda: None)
     stand.reply = lambda job: ([], False)
-    measure.run_queue(jobs, [tmp_path / "copy"], "revision", tmp_path / "state", windows(), resume=resume)
+    measure.run_queue(jobs, [tmp_path / "copy"], "revision", tmp_path / "state", timed_windows(), resume=resume)
     stand.calls.clear()
-    stand.reply = lambda job: (completed(job.ids, sequence["abcd".index(job.ids[0])]), False)
+    def timed_reply(job):
+        tick[0] += 300
+        return completed(job.ids, sequence["abcd".index(job.ids[0])]), False
+    stand.reply = timed_reply
     resume["continued"] = set()
-    result = measure.run_queue(jobs, [tmp_path / "copy"], "revision", tmp_path / "state", windows(), resume=resume)
+    result = measure.run_queue(jobs, [tmp_path / "copy"], "revision", tmp_path / "state", timed_windows(), resume=resume)
     assert [tid for key, group, ids in stand.calls for tid in ids] == executed
     if len(executed) == 2:
         assert result["results"]["c"]["status"] == measure.JOB_STOPPED
         assert result["results"]["d"]["status"] == measure.JOB_STOPPED
     stand.calls.clear()
     resume["continued"] = set()
-    again = measure.run_queue(jobs, [tmp_path / "copy"], "revision", tmp_path / "state", windows(), resume=resume)
+    again = measure.run_queue(jobs, [tmp_path / "copy"], "revision", tmp_path / "state", timed_windows(), resume=resume)
     assert stand.calls == []
     assert again["results"] == result["results"]
 
@@ -633,3 +649,370 @@ def test_ac10_interrupted_chain_recovers_confirmed_work(monkeypatch, tmp_path, b
     stand.calls.clear()
     stand.request("abc")
     assert stand.calls == []
+
+
+@pytest.mark.parametrize("order", [("a", "b"), ("b", "a")])
+def test_ac10_parallel_completed_failure_survives_stop(monkeypatch, tmp_path, order):
+    """Q10: три старта, два принятых timeout, затем failed третьего задания.
+
+    Ловит мутацию: остановка группы затирает уже начатый c либо при
+    повторном чтении превращает его failed в STOPPED и теряет второй прогон.
+    Barrier удерживает все три старта; события выдаются при чтении
+    возвращённого результата очередью. Паузы и часы не упорядочивают опыт.
+    """
+    assert "resume" in inspect.signature(measure.run_queue).parameters, "нет договора resume"
+    import threading
+    stand = QueueStand(tmp_path, monkeypatch, "others:1:s1:1")
+    barrier = threading.Barrier(3, timeout=5)
+    accepted = {tid: threading.Event() for tid in "ab"}
+    journal = []
+
+    class Result(dict):
+        def __getitem__(self, key):
+            value = super().__getitem__(key)
+            if key == "status" and self.tid in accepted:
+                accepted[self.tid].set()
+            return value
+
+    def run(copy, revision, job, window):
+        tid = job.ids[0]
+        journal.append(("start", tid))
+        barrier.wait()
+        predecessor = order[0] if tid == order[1] else order[1] if tid == "c" else None
+        if predecessor is not None:
+            assert accepted[predecessor].wait(5), "очередь не приняла предшествующий итог"
+        records = completed(job.ids, "failed" if tid == "c" else "timeout")
+        status = measure.job_status(job.ids, records, False)
+        result = Result(status=status["status"], tests=status["tests"], records=records, seconds=0)
+        result.tid = tid
+        journal.append(("finish", tid))
+        return result
+
+    monkeypatch.setattr(measure, "run_job", run)
+    jobs = [measure.Job(key=tid, paths=("tests/test_sample.py",), ids=(tid,),
+                        group=stand.group, seed="s1") for tid in "abc"]
+    resume = dict(groups={stand.group: dict(ids=list("abc"), continue_incomplete=True)},
+                  basis=[], continued=set(), check_inputs=lambda: None)
+    first = measure.run_queue(jobs, [tmp_path / tid for tid in "abc"], "revision",
+                              tmp_path / "state", windows(), resume=resume)
+    assert {tid for event, tid in journal[:3] if event == "start"} == set("abc")
+    assert [tid for event, tid in journal if event == "finish"] == [*order, "c"]
+    assert first["results"]["c"]["tests"] == {"c": measure.FAILED}
+    assert first["results"]["c"]["status"] != measure.JOB_STOPPED
+    before = snapshot(tmp_path / "state")
+    monkeypatch.setattr(measure, "run_job", stand.run)
+    again = measure.run_queue(jobs, [tmp_path / "copy"], "revision",
+                              tmp_path / "state", (), resume=resume)
+    assert stand.calls == []
+    assert again["results"] == first["results"]
+    assert snapshot(tmp_path / "state") == before
+    # Второй прогон выбирается по публичному результату первого.
+    failed = [tid for job in jobs for tid, value in again["results"][job.key]["tests"].items()
+              if value == measure.FAILED]
+    assert failed == ["c"]
+    second = measure.Job(key="second", paths=("tests/test_sample.py",), ids=tuple(failed),
+                         group="others:1:s1:2", seed="s1")
+    measure.run_queue([second], [tmp_path / "copy"], "revision", tmp_path / "state", windows(),
+        resume=dict(groups={second.group: dict(ids=failed, continue_incomplete=True)},
+                    basis=[again["basis"]], continued=set(), check_inputs=lambda: None))
+    assert [ids for key, group, ids in stand.calls] == [("c",)]
+
+
+@pytest.mark.parametrize("change", ["child_fingerprint", "missing_parent", "parent_cut"])
+def test_ac10_legacy_descendant_conflicts(monkeypatch, tmp_path, change):
+    """C02/C03: сохранённый retry нельзя использовать без достоверного CUT-родителя.
+
+    Ловит мутацию: испорченный потомок считается отсутствующим и
+    перезаписывается либо удалённый/подменённый предок допускает чужой retry.
+    Историю создаёт прежний публичный вызов без resume.
+    """
+    assert "resume" in inspect.signature(measure.run_queue).parameters, "нет договора resume"
+    import json
+    stand = QueueStand(tmp_path, monkeypatch, "group")
+    job = measure.Job(key="part", paths=("tests/test_sample.py",), ids=("a", "b"), group="group", seed="s1")
+    stand.reply = lambda job: (([{"kind": "start", "id": "a"}], True)
+                               if job.key == "part" else (completed(job.ids), False))
+    measure.run_queue([job], [tmp_path / "copy"], "revision", tmp_path / "state", windows())
+    child = next(key for key, group, ids in stand.calls if key != "part" and ids == ("a",))
+    state = tmp_path / "state"
+    if change == "missing_parent":
+        (state / "part.status.json").unlink()
+    elif change == "parent_cut":
+        # Статус всё ещё CUT, но его running теперь b; прежний retry(a) чужой.
+        (state / "part.records.jsonl").write_text(json.dumps(dict(kind="start", id="b")) + "\n")
+    else:
+        path = state / (child + ".status.json")
+        status = json.loads(path.read_text())
+        status["fingerprint"] = "foreign"
+        path.write_text(json.dumps(status))
+    before = snapshot(state)
+    stand.calls.clear()
+    with pytest.raises(ValueError) as caught:
+        stand.request("ab")
+    assert child in str(caught.value) or "part" in str(caught.value)
+    assert stand.calls == []
+    assert snapshot(state) == before
+
+
+@pytest.mark.parametrize("form", ["absent", "list", "sources"])
+def test_ac10_legacy_inventory_shapes(monkeypatch, tmp_path, form):
+    """C05: старый CUT с завершёнными retry/rest читается без повторной работы.
+
+    Ловит мутацию: обязательная новая опись отвергает старый каталог либо
+    несовместимый разбор списка/jobs повторяет уже подтверждённые a,b.
+    Формы history_entry и jobs/sources/seeds фиксируют формат старого клиента.
+    """
+    assert "resume" in inspect.signature(measure.run_queue).parameters, "нет договора resume"
+    import dataclasses
+    import hashlib
+    import json
+    group = "file-1-s1-2"
+    key = group + "-" + hashlib.sha256(group.encode()).hexdigest()[:12]
+    stand = QueueStand(tmp_path, monkeypatch, group)
+    job = measure.Job(key=key, paths=("tests/test_sample.py",), ids=("a", "b"), group=group, seed="s1")
+    stand.reply = lambda item: (([{"kind": "start", "id": "a"}], True)
+                                if item.key == key else (completed(item.ids), False))
+    state = tmp_path / "state"
+    old = measure.run_queue([job], [tmp_path / "copy"], "revision", state, windows())
+    assert old["results"][key]["tests"] == dict.fromkeys("ab", measure.PASSED)
+    if form != "absent":
+        entry = dataclasses.asdict(job)
+        entry["overlay"] = {}
+        document = [entry] if form == "list" else dict(jobs=[entry], sources=[], seeds=[])
+        (state / (key + ".jobs.json")).write_text(json.dumps(document))
+    before = snapshot(state)
+    stand.calls.clear()
+    result = measure.run_queue([job], [tmp_path / "copy"], "revision", state, (),
+        resume=dict(groups={group: dict(ids=list("ab"), continue_incomplete=False)},
+                    basis=[], continued=set(), check_inputs=lambda: None))
+    assert result["results"][key]["tests"] == dict.fromkeys("ab", measure.PASSED)
+    assert stand.calls == []
+    assert result["windows"] == 0
+    assert snapshot(state) == before
+
+
+@pytest.mark.parametrize("last", ["failed", "skipped"])
+def test_ac10_command_incomplete_second_run_selection(monkeypatch, tmp_path, last):
+    """Q08/Q13: у прочих a завершён failed, b без записей, c прошёл.
+
+    Ловит мутацию: после доведения b второй прогон повторяет готового a
+    либо запускает skipped(b) как failed; повтор команды снова назначает работу.
+    """
+    assert hasattr(measure, "cmd_measure"), "нет команды measure"
+    from _resume_command import OtherCommandStand
+    stand = OtherCommandStand(tmp_path, monkeypatch, "M03")
+    stand.phase = "done"
+    original = stand.run
+    finish = False
+    def run(copy, revision, job, window):
+        result = original(copy, revision, job, window)
+        if job.group == stand.target_group:
+            records = []
+            for tid in job.ids:
+                letter = tid[-1]
+                if letter == "b" and not finish:
+                    continue
+                records.extend(completed([tid], "failed" if letter == "a" else last if letter == "b" else "passed"))
+            state = measure.job_status(job.ids, records, False)
+            return dict(status=state["status"], tests=state["tests"], records=records, seconds=0)
+        return result
+    monkeypatch.setattr(measure, "run_job", run)
+    first = stand.invoke()
+    assert first["code"] == 0, first
+    target = stand.target_group
+    assert target is not None
+    finish = True
+    second = stand.invoke()
+    assert second["code"] == 0, second
+    assert [tid for call in second["calls"] if call["group"] == target for tid in call["ids"]] == [stand.ids[1]]
+    # Группу второго прогона находим по реальному первому запуску a.
+    repeats = {call["group"] for call in first["calls"]
+               if call["ids"] == [stand.ids[0]] and call["group"] != target}
+    assert len(repeats) == 1, first
+    assert [tid for call in second["calls"] if call["group"] in repeats for tid in call["ids"]] == ([stand.ids[1]] if last == "failed" else [])
+    repeat = stand.invoke()
+    assert repeat["code"] == 0, repeat
+    assert repeat["calls"] == [], repeat
+
+
+@pytest.mark.parametrize("change", ["delete", "passed"])
+def test_ac10_command_rechecks_before_passport(monkeypatch, tmp_path, change):
+    """C04: перед проверочным вызовом публикации меняется использованный failed.
+
+    Ловит мутацию: команда не передаёт basis перед публикацией либо
+    игнорирует отказ очереди и выпускает паспорт по устаревшему failed.
+    """
+    assert hasattr(measure, "cmd_measure"), "нет команды measure"
+    assert "resume" in inspect.signature(measure.run_queue).parameters, "нет договора resume"
+    from _resume_command import CommandStand
+    stand = CommandStand(tmp_path, monkeypatch)
+    stand.phase = "done"
+    original = measure.run_queue
+    altered = []
+    def queue(jobs, copies, revision, state_dir, windows, *, resume=None):
+        if not jobs and resume and resume["basis"] and not altered:
+            path = Path(state_dir) / (stand.defining + ".records.jsonl")
+            assert path.exists()
+            assert '"failed"' in path.read_text()
+            if change == "delete":
+                path.unlink()
+            else:
+                path.write_text(path.read_text().replace('"failed"', '"passed"'))
+            altered.append(snapshot(stand.out))
+        return original(jobs, copies, revision, state_dir, windows, resume=resume)
+    monkeypatch.setattr(measure, "run_queue", queue)
+    result = stand.invoke()
+    assert altered, "нет проверочного вызова перед публикацией"
+    assert result["code"] == 2, result
+    assert result["stderr"], result
+    assert not (stand.out / "passport.json").exists()
+    assert not (stand.out / "passport.md").exists()
+    assert snapshot(stand.out) == altered[0]
+
+
+@pytest.mark.parametrize("change", ["map", "plan", "parameters"])
+def test_ac10_command_rechecks_inputs_after_wait(monkeypatch, tmp_path, change):
+    """C07: совместимый каталог меняется во время ожидания следующего окна.
+
+    Ловит мутацию: однократная проверка до замка допускает чужие входы,
+    запускает задания и перезаписывает результаты по прежнему плану.
+    """
+    assert hasattr(measure, "cmd_measure"), "нет команды measure"
+    from _resume_command import CommandStand
+    stand = CommandStand(tmp_path, monkeypatch)
+    first = stand.invoke()
+    assert first["code"] == 143, first
+    paths = {"map": stand.map_path, "plan": stand.out / "plan.json",
+             "parameters": stand.out / "parameters.json"}
+    # Имя файла параметров берётся из прежнего договора команды.
+    path = paths[change]
+    assert path.exists(), path
+    observed = []
+    original = stand.windows
+    def windows_after_change(*args, **kwargs):
+        import json
+        if change == "parameters":
+            value = json.loads(path.read_text())
+            value["per_function"] += 1
+            path.write_text(json.dumps(value))
+        else:
+            path.write_text(path.read_text() + " ")
+        observed.append((snapshot(stand.out), path.read_bytes()))
+        yield from original(*args, **kwargs)
+    monkeypatch.setattr(measure, "lock_windows", windows_after_change)
+    stand.phase = "done"
+    result = stand.invoke()
+    assert observed
+    assert result["code"] == 2, result
+    assert result["calls"] == [], result
+    assert snapshot(stand.out) == observed[0][0]
+    assert path.read_bytes() == observed[0][1]
+
+
+@pytest.mark.parametrize("variant", ["projection", "overlap", "conflict", "source", "collision"])
+def test_ac10_projection_provenance_and_key_collisions(monkeypatch, tmp_path, variant):
+    """Q12/C05: прежние проекции проверяются по реальным источникам без двойного зачёта.
+
+    Ловит мутацию: один источник засчитан дважды, несовместимые итоги
+    молча объединены либо текущий ключ затирает ранее сохранённый retry.
+    """
+    assert "resume" in inspect.signature(measure.run_queue).parameters, "нет договора resume"
+    import dataclasses
+    from _legacy_history import projection
+    state = tmp_path / "state"
+    root, retry = projection(state, completed, overlap=variant in ("overlap", "conflict"),
+                             conflict=variant == "conflict")
+    stand = QueueStand(tmp_path, monkeypatch, root.group)
+    if variant == "source":
+        (state / (root.key + ".records.jsonl")).unlink()
+    current = dataclasses.replace(root, key=retry.key) if variant == "collision" else root
+    before = snapshot(state)
+    resume = dict(groups={root.group: dict(ids=list("ab"), continue_incomplete=False)},
+                  basis=[], continued=set(), check_inputs=lambda: None)
+    if variant in ("source", "conflict"):
+        with pytest.raises(ValueError) as caught:
+            measure.run_queue([current], [tmp_path / "copy"], "revision", state, (), resume=resume)
+        assert root.key in str(caught.value)
+    else:
+        result = measure.run_queue([current], [tmp_path / "copy"], "revision", state, (), resume=resume)
+        assert result["results"][current.key]["tests"] == dict.fromkeys("ab", measure.PASSED)
+        assert result["windows"] == 0
+    assert stand.calls == []
+    assert snapshot(state) == before
+
+
+
+def test_ac10_stopped_history_blocks_returned_unstarted(monkeypatch, tmp_path):
+    """Q09: после двух завершённых timeout(b,c) возвращённый a не запускается.
+
+    Ловит мутацию: новый отбор abc перенумеровывает историю и запускает
+    a прежде ранее зарегистрированных b,c, хотя группа уже остановлена.
+    """
+    assert "resume" in inspect.signature(measure.run_queue).parameters, "нет договора resume"
+    stand = QueueStand(tmp_path, monkeypatch, "group")
+    stand.reply = lambda job: (completed(job.ids, "timeout"), False)
+    stand.request("bc")
+    stand.calls.clear()
+    result = stand.request("abc")
+    assert stand.calls == []
+    assert result["results"]["part"]["tests"] == dict(a=measure.NOT_RUN, b=measure.TIMEOUT, c=measure.TIMEOUT)
+    assert result["results"]["part"]["status"] == measure.JOB_STOPPED
+
+
+def test_ac10_excluded_running_survives_neighbor_retry(monkeypatch, tmp_path):
+    """Q07: running(a) исключён, b проходит свой CUT/retry, затем возвращается a.
+
+    Ловит мутацию: повтор b присваивает право на retry исключённого a;
+    при возврате a пропускается или запускается готовый b.
+    """
+    assert "resume" in inspect.signature(measure.run_queue).parameters, "нет договора resume"
+    stand = QueueStand(tmp_path, monkeypatch, "group")
+    def interrupted(job):
+        if len(stand.calls) == 1:
+            return [dict(kind="start", id="a")], True
+        raise measure.Interrupted(15)
+    stand.reply = interrupted
+    with pytest.raises(measure.Interrupted):
+        stand.request("abc")
+    stand.calls.clear()
+    def neighbor(job):
+        if len(stand.calls) == 1:
+            return [dict(kind="start", id="b")], True
+        return completed(job.ids), False
+    stand.reply = neighbor
+    result = stand.request("b")
+    assert [ids for key, group, ids in stand.calls] == [("b",), ("b",)]
+    assert result["results"]["part"]["tests"] == {"b": measure.PASSED}
+    stand.calls.clear()
+    stand.reply = lambda job: (completed(job.ids), False)
+    result = stand.request("abc")
+    assert [tid for key, group, ids in stand.calls for tid in ids] == ["a", "c"]
+    assert result["results"]["part"]["tests"] == dict.fromkeys("abc", measure.PASSED)
+
+
+
+def test_ac10_command_signal_before_first_window(monkeypatch, tmp_path):
+    """C06: SIGTERM перед первым окном не публикует параметры и не теряет возможность повтора.
+
+    Ловит мутацию: Interrupted превращается в обычный отказ 2 либо
+    неполный каталог после сигнала мешает следующему вызову той же команды.
+    """
+    assert hasattr(measure, "cmd_measure"), "нет команды measure"
+    from _resume_command import CommandStand
+    stand = CommandStand(tmp_path, monkeypatch)
+    stand.phase = "done"
+    def interrupted_windows(*args, **kwargs):
+        raise measure.Interrupted(15)
+        yield
+    monkeypatch.setattr(measure, "lock_windows", interrupted_windows)
+    first = stand.invoke()
+    assert first["code"] == 143, first
+    assert first["calls"] == []
+    assert not (stand.out / "parameters.json").exists()
+    monkeypatch.setattr(measure, "lock_windows", stand.windows)
+    second = stand.invoke()
+    assert second["code"] == 0, second
+    assert (stand.out / "passport.json").exists()
+    third = stand.invoke()
+    assert third["code"] == 0, third
+    assert third["calls"] == []

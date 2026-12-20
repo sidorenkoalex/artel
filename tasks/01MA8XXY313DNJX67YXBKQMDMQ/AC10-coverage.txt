@@ -33,3 +33,36 @@ C08: прежние busy_lock/executor_errors сохранены; конфлик
 G01: четыре хеша и файл из 17 функций повторно сверены, G01-recheck.txt.
 G02: сохранён прежний test_ac5_split_jobs_and_collect_all_parts; повторного исполнения здесь нет.
 G03/G04/G05: следующие роли/Оператор по SPEC, готовность не заявлена.
+
+
+Срез ANSWER-3 (НЕ готов к фиксации).
+Код a6bc82516; итоговый test_measure_resume.py: 305 вариантов.
+База: resume-answer3-base-run.txt — 305 failed утверждениями об отсутствии интерфейса.
+Q10: test_ac10_parallel_completed_failure_survives_stop, два причинных порядка;
+дословная копия функции на временном адаптере — 2 passed (Q10-validation.txt).
+Это ещё не сквозной Q10 через cmd_measure.
+M01: добавлен route=M01 в test_ac10_other_command_selection, включая пусто/abc.
+Q01: четыре прежние проверки прошли, Q01-existing-recheck.txt.
+Q07: добавлен test_ac10_excluded_running_survives_neighbor_retry.
+Q08/Q13: test_ac10_command_incomplete_second_run_selection (failed/skipped),
+оба прошли на доноре в опыте 296 вариантов; весь актуальный файл на стабe не проверен.
+Q09: в ordered_timeout_stop добавлены часы по 300 и окна 600;
+добавлен stopped_history_blocks_returned_unstarted.
+C02: legacy_descendant_conflicts — чужой потомок, пропавший предок, смена running.
+C04: command_rechecks_before_passport — удаление/смена used failed перед проверкой.
+C05: legacy_inventory_shapes — без описи/список/jobs-sources-seeds;
+projection_provenance_and_key_collisions и _legacy_history.py — проекция,
+общий источник, несовместимые исходы, потеря источника, коллизия retry.
+Оба блока пока без зелёной валидации. Вложенный rest/rest-retry остаётся.
+C06: command_signal_before_first_window — код 143, отсутствие параметров, повтор.
+C07: command_rechecks_inputs_after_wait — map/plan/parameters. На доноре
+plan/parameters прошли, map не замечен (код 0). Готовая карта под замком остаётся.
+C01/C08/G02: прежние 17 тестов прошли на доноре — command-donor-corrected-run.txt,
+17 passed in 48.06s. Первые два опыта были испорчены временным загрузчиком;
+их 4/13 не свидетельствуют о дефекте донора или исходной планки.
+G01: G01-recheck.txt — четыре функции, 17 тестов и _measure_stand дословно сохранены.
+Preflight: все проверяемые пункты пройдены. Временные подмены удалены task-rm.
+Остаются: единая зелёная валидация актуального среза; Q10 командой;
+Q12 уровни rest/rest-retry; C03 чужой retry/смена CUT именно за время ожидания;
+C07 появление готовой карты; полная сверка покрытия по SPEC после этих дополнений.
+Это оставшаяся работа, не новая неоднозначность SPEC и не запрос нового разрешения.
