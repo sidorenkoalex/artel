@@ -1097,6 +1097,8 @@ def update_task(conn: sqlite3.Connection, task_id: str, **fields) -> None:
     conn.execute(f"UPDATE tasks SET {assignments} WHERE id=?",
                  (*fields.values(), task_id))
     conn.commit()
+    if "spent_usd" in fields:
+        _canary_charge_snapshot(conn, task_id)
 
 
 def set_mr_link(conn: sqlite3.Connection, task_id: str, iid: int | None,
@@ -1129,6 +1131,14 @@ def charge(conn: sqlite3.Connection, task_id: str, usd: float) -> None:
     conn.execute("UPDATE tasks SET spent_usd=spent_usd+?, updated_at=? "
                  "WHERE id=?", (usd, now(), task_id))
     conn.commit()
+    _canary_charge_snapshot(conn, task_id)
+
+
+def _canary_charge_snapshot(conn, task_id):
+    from .canary_interruption import ACTIVE
+    owner = ACTIVE.get()
+    if owner is not None and owner.identity["task_id"] == task_id:
+        owner.snapshot()
 
 
 def charge_estimate(conn: sqlite3.Connection, task_id: str, usd: float) -> None:
@@ -2256,6 +2266,53 @@ def insert_canary_run(conn, run_stamp: str, title: str, task_id: str,
          int(marker_mismatch), main_sha, verdict, set_name, models_summary,
          acceptance_route, autogate_refusal, roles_text, now()))
     conn.commit()
+
+
+def finalize_canary_run(conn, identity, started, candidate):
+    """Однократная запись задания под одним блокированием SQLite."""
+    from . import canary_interruption as interruption
+
+    if conn.in_transaction:
+        raise ValueError("finalize_canary_run требует соединения без транзакции")
+    _ensure_canary_tables(conn)
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        existing, row_id = None, None
+        for raw in conn.execute("SELECT * FROM canary_runs ORDER BY id"):
+            view = interruption.history_view([raw])["rows"][0]
+            if interruption.same_job(identity, view["identity"]):
+                existing = {"identity": view["identity"], "row": view["row"],
+                            "expense": {"known_usd": view["known_usd"],
+                                        "complete": view["complete"]}}
+                row_id = raw["id"]
+                break
+        decision = interruption.result_decision(identity, started, existing, candidate)
+        if decision["action"] == "insert":
+            row = interruption.history_row(decision["result"])
+            # Колонки приходят из публичного договора, SQL-имена не из сообщения.
+            columns = ("run_stamp", "title", "task_id", "steps", "cost_usd",
+                       "review_iterations", "escalations", "outcome", "expected_escalation",
+                       "actual_escalation", "marker_mismatch", "created_at", "main_sha",
+                       "verdict", "set_name", "models_summary", "acceptance_route",
+                       "autogate_refusal", "escalation_roles")
+            cursor = conn.execute("INSERT INTO canary_runs (" + ",".join(columns)
+                                  + ") VALUES (" + ",".join("?" for _ in columns) + ")",
+                                  [row.get(key) for key in columns])
+            row_id = cursor.lastrowid
+        conn.commit()
+    except BaseException:
+        conn.rollback()
+        raise
+    return {**decision, "row_id": row_id}
+
+
+def canary_expense_snapshot(conn, identity):
+    """Снимок именно tasks.spent_usd, включая начисление незавершённого шага."""
+    try:
+        task = get_task(conn, identity["task_id"])
+        return {"identity": dict(identity), "spent_usd": task["spent_usd"], "read_ok": True}
+    except (sqlite3.Error, KeyError, TypeError, SystemExit):
+        return {"identity": dict(identity), "spent_usd": None, "read_ok": False}
 
 
 def green_canary_runs(conn, set_name: str = config.CANARY_DEFAULT_SET) -> list:
