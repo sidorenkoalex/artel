@@ -2117,7 +2117,7 @@ class _Measurement:
     def write_json(self, path, value):
         self.check_out()
         _measure_write(path, value)
-        self.written(path)
+        self.written(path, path.with_name(path.name + ".tmp"))
 
     def write_text(self, path, value):
         self.check_out()
@@ -2147,7 +2147,7 @@ class _Measurement:
             if initial and not path.exists():
                 path.with_name(path.name + ".tmp").unlink(missing_ok=True)
             raise
-        self.written(path)
+        self.written(path, path.with_name(path.name + ".tmp"))
         self.state.mkdir(exist_ok=True)
 
     def accept_arrived_map(self):
