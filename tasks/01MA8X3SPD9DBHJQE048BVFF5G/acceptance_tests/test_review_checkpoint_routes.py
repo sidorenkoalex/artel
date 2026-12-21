@@ -137,20 +137,63 @@ def fake_sources(env, stack):
             return []
         return ls_files(rev, rel, **kw)
 
-    def commit(task, files, message, *args, **kwargs):
-        for key, text in files.items():
-            path = env.tdir / Path(key).name
-            path.write_text(text, encoding="utf-8")
-        versions["docs"] = f"{int(versions['docs'], 16) + 1:040x}"
-        return versions["docs"]
+    # Моделируем только слой Git. Настоящие commit_files, подготовка,
+    # проверка родителя, публикация и запись результата в БД выполняются.
+    import subprocess
+    original_repo = gitcmd.in_repo
+    original_show = gitcmd.show
+    passport = artifact_branch.PASSPORT_REL_TMPL.format(task_id=env.TASK)
+    initial = versions["docs"]
+    objects = {initial: (None, {passport: "# PASSPORT\n"})}
 
+    def write(repo, files, message, *args, parent=None, **kwargs):
+        if parent not in objects:
+            raise AssertionError("неизвестный родитель")
+        sha = f"{int(initial, 16) + len(objects):040x}"
+        objects[sha] = (parent, dict(files))
+        return sha
+
+    def show(rev, rel, **kw):
+        if rel == passport and rev in objects:
+            while rev is not None:
+                parent, files = objects[rev]
+                if rel in files:
+                    return files[rel], None
+                rev = parent
+            return None, "нет паспорта"
+        return original_show(rev, rel, **kw)
+
+    def git(repo, *args, **kw):
+        def response(text="", rc=0):
+            return subprocess.CompletedProcess(args, rc, text, "")
+
+        if args[:4] == ("rev-list", "--parents", "-n", "1") and args[4] in objects:
+            return response(args[4] + " " + objects[args[4]][0])
+        if args[:2] == ("rev-parse", "--verify") and args[2].endswith("^"):
+            child = args[2][:-1]
+            if child in objects:
+                return response(objects[child][0])
+        if args[:2] == ("update-ref", artifact_branch.branch_name(env.TASK)):
+            child, parent = args[2:]
+            if parent != versions["docs"] or child not in objects or objects[child][0] != parent:
+                return response(rc=1)
+            for key, text in objects[child][1].items():
+                (env.tdir / Path(key).name).write_text(text, encoding="utf-8")
+            versions["docs"] = child
+            return response()
+        return original_repo(repo, *args, **kw)
+
+    stack.enter_context(mock.patch.object(gitcmd, "in_repo", git))
+    stack.enter_context(mock.patch.object(gitcmd, "show", show))
+    stack.enter_context(mock.patch.object(artifact_branch, "task_repo", return_value=config.ROOT))
+    stack.enter_context(mock.patch.object(artifact_branch, "write_commit", write))
+    stack.enter_context(mock.patch.object(artifact_branch, "_send", return_value=None))
     stack.enter_context(mock.patch.object(gitcmd, "ls_tree_files", ls))
     stack.enter_context(mock.patch.object(gitcmd, "branch_head_sha",
                                           side_effect=lambda branch, **k: versions[
                                               "docs" if branch.startswith("refs/artifacts/") else "code"]))
     stack.enter_context(mock.patch.object(artifact_branch, "ref_head",
                                           side_effect=lambda *a: versions["docs"]))
-    stack.enter_context(mock.patch.object(artifact_branch, "commit_files", commit))
     stack.enter_context(mock.patch.object(workspace, "on_task_branch", return_value=None))
     from orchestrator.advance_gates.tests_writing import SPEC_GATE_PASSED_DETAIL
     with contextlib.closing(store.db()) as conn:
@@ -159,6 +202,15 @@ def fake_sources(env, stack):
         versions["spec"] = versions["docs"]
         assert "артефакты=" + versions["spec"] in store.task_steps(conn, env.TASK)[-1]["detail"]
     return versions
+
+
+@pytest.fixture(name="light_transition")
+def local_versions(light_transition):
+    """Те же входы Git для обоих возвратов AC-5."""
+    with contextlib.ExitStack() as stack:
+        light_transition.tdir.mkdir(parents=True, exist_ok=True)
+        light_transition.versions = fake_sources(light_transition, stack)
+        yield light_transition
 
 
 def facts_for(env):
