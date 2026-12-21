@@ -167,6 +167,23 @@ def fake_sources(env, stack):
         def response(text="", rc=0):
             return subprocess.CompletedProcess(args, rc, text, "")
 
+        if args[:5] == ("diff-tree", "--no-commit-id", "--name-status", "-r", "--no-renames"):
+            def tree(sha):
+                changes = []
+                while sha is not None:
+                    sha, files = objects[sha]
+                    changes.append(files)
+                return {k: v for files in reversed(changes) for k, v in files.items()}
+
+            if len(args) != 7 or any(sha not in objects for sha in args[5:]):
+                return response(rc=1)
+            old, new = map(tree, args[5:])
+            lines = []
+            for key in sorted(old.keys() | new.keys()):
+                if key not in old or key not in new or old[key] != new[key]:
+                    status = "A" if key not in old else "D" if key not in new else "M"
+                    lines.append(f"{status}\t{key}\n")
+            return response("".join(lines))
         if args[:4] == ("rev-list", "--parents", "-n", "1") and args[4] in objects:
             return response(args[4] + " " + objects[args[4]][0])
         if args[:2] == ("rev-parse", "--verify") and args[2].endswith("^"):
