@@ -2307,7 +2307,7 @@ def _finish_ok(conn, task_id: str, role: str, pump, rc: int,
     if journal_fields is None:
         journal_fields = f"окружение: {agent_log.environment_fingerprint()}"
     store.review_attempt_stage(
-        conn, task_id, role, complete=pump.error is None,
+        conn, task_id, role, complete=pump.error is None and _review_attempt_result_ready(conn, task_id, role),
         finished_detail=f"rc={rc}, {numbered}{spent}, {journal_fields}")
     print(f"[{task_id}] {role} завершил (rc={rc}{spent}); "
           f"дальше: artel.py advance {task_id}")
@@ -2642,3 +2642,31 @@ class RoleRequestExecutor:
         finally:
             if own:
                 conn.close()
+
+
+def _review_attempt_result_ready(conn, task_id, role):
+    """Процесс завершился; право следующей стадии требует результата роли."""
+    from . import artifacts, yamlmini, artifact_source, artifact_branch
+    if store.review_checkpoint_facts(conn, task_id)["attempt"] is None:
+        return False
+    if role not in {"developer", "reviewer"}:
+        return False
+    name = "PLAN.md" if role == "developer" else "REVIEW.md"
+    branch, foreign = artifact_source.resolve(conn, task_id)
+    if foreign:
+        text, error = artifact_branch.show(task_id, branch, f"tasks/{task_id}/{name}")
+        if error or text is None:
+            return False
+    else:
+        try:
+            text = (config.TASKS / task_id / name).read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            return False
+    meta = yamlmini.frontmatter(text) or {}
+    if guard.check_content(f"tasks/{task_id}/{name}", text):
+        return False
+    if role == "developer":
+        return meta.get("status") in {"ready", "approved"}
+    return (meta.get("status") in {"approved", "changes_requested"}
+            and artifacts.fresh_verdict_iteration(
+                meta, store.get_task(conn, task_id)["reviewed_iter"]) is not None)

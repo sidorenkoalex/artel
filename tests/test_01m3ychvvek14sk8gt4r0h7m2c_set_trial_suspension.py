@@ -890,27 +890,86 @@ class SuspendedPairCommandsTest(SetSandbox):
 
         Сценарий: пара developer → `M` приостановлена двумя возвратами в
         задаче A; `pair-resume`; затем один новый возврат ревью на паре —
-        случайно в той же задаче A (шаг снова на `M`) либо в новой задаче
+        в обеих независимых ветвях: той же задаче A (шаг снова на `M`) и новой задаче
         B набора. Пара не приостановлена (`new --set` принят), алерта о
         паре после снятия нет.
 
         Ловит мутацию: «подряд» считает возвраты до снятия приостановки —
-        возврат после снятия сразу снова приостанавливает пару."""
-        model = self.rnd.choice(SET_MODELS)
-        name, task_a = self.suspend_by_returns(model)
-        ok, output = self.pair_resume("developer", model, "разобрано")
-        self.assertTrue(ok, self.note(f"pair-resume отказал:\n{output}"))
-        base = self.alert_base()
-        variant = self.rnd.choice(["same", "next"])
-        task = task_a if variant == "same" else self.new_set_task(name)
+        возврат после снятия сразу снова приостанавливает пару; потеря нового
+        вердикта при пересмотре нарушает точный состав записей после метки."""
+        from tests.sandbox import stand_git, network_guarded_real_run
+        from orchestrator import artifact_branch, gitcmd
 
-        self.dev_cycle(task, model)
+        for variant in ("same", "next"):
+            with self.subTest(variant=variant):
+                env = type(self)()
+                env.setUp()
+                try:
+                    model = env.rnd.choice(SET_MODELS)
+                    name, task_a = env.suspend_by_returns(model)
+                    env.assert_pair_suspended("developer", model, "два возврата")
+                    ok, output = env.pair_resume("developer", model, "разобрано")
+                    self.assertTrue(ok, env.note(f"pair-resume отказал:\n{output}"))
+                    base = env.alert_base()
+                    task = task_a if variant == "same" else env.new_set_task(name)
+                    conn = store.db()
+                    mark = store.max_pair_verdict_id(conn)
+                    env.assert_step_model(env.run_step(task), model, variant)
+                    repo = env.root / "passport-repo"
+                    repo.mkdir()
+                    stand_git(repo, "init", "-q")
+                    stand_git(repo, "config", "user.name", "Stand")
+                    stand_git(repo, "config", "user.email", "stand@example.invalid")
+                    passport = artifact_branch.PASSPORT_REL_TMPL.format(task_id=task)
+                    path = repo / passport
+                    path.parent.mkdir(parents=True)
+                    path.write_text("# PASSPORT\n", encoding="utf-8")
+                    stand_git(repo, "add", ".")
+                    stand_git(repo, "commit", "-qm", "паспорт стенда")
+                    stand_git(repo, "update-ref", artifact_branch.branch_name(task), "HEAD")
+                    original_run = gitcmd.subprocess.run
+                    original_show = gitcmd.show
+                    original_in_repo = gitcmd.in_repo
 
-        self.assertFalse(self.alerts_naming(base, "developer", model), self.note(
-            f"{variant}: возврат после снятия поднял алерт:\n"
-            + "\n".join(self.alerts_after(base))))
-        self.assert_pair_free("developer", model, f"{variant}: возврат после "
-                              "pair-resume")
+                    def local_git(directory, *args, **kwargs):
+                        if directory == repo:
+                            return network_guarded_real_run(
+                                ["git", "-C", str(repo), *args], capture_output=True, text=True)
+                        return original_in_repo(directory, *args, **kwargs)
+
+                    def local_run(cmd, *args, **kwargs):
+                        if str(repo) in [str(x) for x in cmd] or kwargs.get("cwd") == repo:
+                            return network_guarded_real_run(cmd, *args, **kwargs)
+                        return original_run(cmd, *args, **kwargs)
+
+                    def local_show(rev, rel, **kwargs):
+                        if rel == passport:
+                            return stand_git(repo, "show", f"{rev}:{rel}"), ""
+                        return original_show(rev, rel, **kwargs)
+
+                    with mock.patch.object(artifact_branch, "task_repo", return_value=repo), \
+                            mock.patch.object(gitcmd.subprocess, "run", local_run), \
+                            mock.patch.object(gitcmd, "show", local_show), \
+                            mock.patch.object(gitcmd, "in_repo", local_git):
+                        store.record_fixation(conn, task)
+                        state, output = env.advance_review(task, "changes_requested")
+                    self.assertEqual(state, "escalated" if variant == "same" else "in_dev", output)
+                    facts = store.review_checkpoint_facts(conn, task)
+                    if variant == "same":
+                        self.assertIsNotNone(facts["checkpoint"])
+                        self.assertEqual(store.get_task(conn, task)["reviewed_iter"], 3)
+                    else:
+                        self.assertIsNone(facts["checkpoint"])
+                    rows = store.pair_verdicts_after(conn, "developer", model, mark)
+                    self.assertEqual([(r["task_id"], r["role"], r["model"], r["verdict"])
+                                      for r in rows], [(task, "developer", model, "return")])
+                    self.assertFalse(env.alerts_naming(base, "developer", model), env.note(
+                        f"{variant}: возврат после снятия поднял алерт:\n"
+                        + "\n".join(env.alerts_after(base))))
+                    env.assert_pair_free("developer", model, f"{variant}: возврат после pair-resume")
+                finally:
+                    env.doCleanups()
+
 
 
 # =============================================== чистота прогона канарейки

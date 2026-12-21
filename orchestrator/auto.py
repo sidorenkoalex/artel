@@ -1145,7 +1145,7 @@ def _auto_cycle(conn, task_id: str, session_id: str, wait_zone: bool = False) ->
     # входом в `verifying` (диагностировано ANSWER-2/ANSWER-3, инцидент
     # 04-05.09 — часовые «зависания» шагов developer этой же задачи).
     while role is not None or (state == "verifying" and not t["is_canary"]):
-        checkpoint_refusal = store.review_checkpoint_refusal(conn, task_id, role)
+        checkpoint_refusal = store.review_checkpoint_refusal(conn, task_id)
         if checkpoint_refusal:
             auto_stop(conn, task_id, store.get_task(conn, task_id)["state"],
                       checkpoint_refusal, f"artel.py show {task_id}", alert=False)

@@ -1151,7 +1151,7 @@ def charge_estimate(conn: sqlite3.Connection, task_id: str, usd: float) -> None:
     точную сумму, а называет то, что тариф модели посчитать не смог."""
     conn.execute("UPDATE tasks SET spent_estimate_usd=spent_estimate_usd+?, "
                  "updated_at=? WHERE id=?", (usd, now(), task_id))
-    _charge_review_attempt(conn, task_id, None)
+    _charge_review_attempt(conn, task_id, usd)
     conn.commit()
 
 
@@ -1212,11 +1212,17 @@ def record_model_tariff(conn: sqlite3.Connection, model_id: str,
 
 def insert_pair_verdict(conn: sqlite3.Connection, role: str, model: str,
                         task_id: str, verdict: str) -> int:
+    result = _insert_pair_verdict(conn, role, model, task_id, verdict)
+    conn.commit()
+    return result
+
+
+def _insert_pair_verdict(conn: sqlite3.Connection, role: str, model: str,
+                        task_id: str, verdict: str) -> int:
     """Вердикт ревью задачи на паре «роль → модель»; возвращает `id`."""
     cur = conn.execute(
         "INSERT INTO pair_verdicts (role, model, task_id, verdict, ts) "
         "VALUES (?,?,?,?,?)", (role, model, task_id, verdict, now()))
-    conn.commit()
     return cur.lastrowid
 
 
@@ -1254,11 +1260,17 @@ def last_pair_resume_mark(conn: sqlite3.Connection, role: str,
 
 def insert_pair_suspension(conn: sqlite3.Connection, role: str, model: str,
                            set_name: str, task_id: str, reason: str) -> int:
+    result = _insert_pair_suspension(conn, role, model, set_name, task_id, reason)
+    conn.commit()
+    return result
+
+
+def _insert_pair_suspension(conn: sqlite3.Connection, role: str, model: str,
+                           set_name: str, task_id: str, reason: str) -> int:
     cur = conn.execute(
         "INSERT INTO pair_suspensions (role, model, set_name, task_id, "
         "reason, ts) VALUES (?,?,?,?,?,?)",
         (role, model, set_name, task_id, reason, now()))
-    conn.commit()
     return cur.lastrowid
 
 
@@ -1464,7 +1476,8 @@ def set_state(conn, task_id: str, state: str, actor: str, *,
         fixation.journal_drift(conn, task_id, drift, actor,
                                f"переход в {state} без паспорта и фиксации")
     _close_attention_alert(conn, task_id)
-    _record_review_verdict(conn, task_id, expected_state, state)
+    if review_event is None:
+        _record_review_verdict(conn, task_id, expected_state, state)
 
 
 class DocsRefIncident(SystemExit):
@@ -1807,6 +1820,8 @@ def journal(conn, task_id: str, actor: str, action: str, detail: str = "",
     `target` — проект задачи, если место вызова его уже прочитало; `None`
     — читается здесь из строки задачи.
     """
+    if action in {"agent cost UNKNOWN", "agent cost UNCHARGED", "agent cost LOST"}:
+        _charge_review_attempt(conn, task_id, None)
     _journal_insert(conn, task_id, actor, action, detail,
                     session_id=session_id, target=target)
     conn.commit()
@@ -2597,6 +2612,7 @@ def _checkpoint_return(conn, task_id, state, actor, expected_state, detail,
             spec_entry = False
     conn.execute("BEGIN IMMEDIATE")
     opened = False
+    pair_notice = None
     try:
         facts = review_checkpoint_facts(conn, task_id)
         if facts["state"] != expected_state:
@@ -2623,6 +2639,13 @@ def _checkpoint_return(conn, task_id, state, actor, expected_state, detail,
                 (task_id, json.dumps(history, ensure_ascii=False)))
             conn.execute("UPDATE tasks SET reviewed_iter=? WHERE id=?",
                          (history["last_iteration"], task_id))
+            if history["count"] > facts["history"]["count"]:
+                from . import models
+                verdict = {"changes_requested": models.VERDICT_RETURN,
+                           "approved": "approved"}.get(event.get("status"))
+                if verdict is not None:
+                    pair_notice = models.record_review_verdict(
+                        conn, task_id, verdict, transactional=True)
             facts["history"] = history
         for field, value in (fields or {}).items():
             if field not in {"review_iters", "answer_baseline", "accept_rejects"}:
@@ -2659,6 +2682,8 @@ def _checkpoint_return(conn, task_id, state, actor, expected_state, detail,
     except BaseException:
         conn.rollback()
         raise
+    if pair_notice:
+        print(pair_notice)
     print(f"[{task_id}] -> {state}  ({detail})")
     return state
 
@@ -3058,3 +3083,15 @@ def review_attempt_basis_current(conn, task_id, facts):
     original, error = gitcmd.show(permit["basis"]["spec_sha"], spec_path, repo=repo)
     current, current_error = gitcmd.show(artifact_branch.ref_head(task_id), spec_path, repo=repo)
     return not error and not current_error and original is not None and original == current
+
+
+def _pair_suspension_notice(conn, task_id, action, source, detail):
+    """Журнал и дедуп алерта в транзакции принятого вердикта."""
+    from . import alerts
+    kind = "incident"
+    if kind not in alerts.KINDS:
+        raise ValueError(f"alerts: kind '{kind}' — не {alerts.KINDS}")
+    _journal_insert(conn, task_id, "fsm", action, detail)
+    if not open_alert_exists(conn, task_id, kind, source, detail):
+        conn.execute("INSERT INTO alerts (target, kind, source, message, ts) "
+                     "VALUES (?,?,?,?,?)", (task_id, kind, source, detail, now()))

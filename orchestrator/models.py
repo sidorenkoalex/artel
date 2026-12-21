@@ -1708,7 +1708,8 @@ def _set_pair(task, role: str) -> str | None:
     return model
 
 
-def _suspend_pair(conn, task, role: str, model: str, reason: str) -> None:
+def _suspend_pair(conn, task, role: str, model: str, reason: str, *,
+                  transactional: bool = False) -> str | None:
     """Приостановка пары пультом (требование 5): строка БД, запись журнала
     задачи-причины и алерт Оператору. Уже приостановленная пара второй
     строки не получает."""
@@ -1716,11 +1717,16 @@ def _suspend_pair(conn, task, role: str, model: str, reason: str) -> None:
     if store.active_pair_suspension(conn, role, model) is not None:
         return
     task_id, name = task["id"], task_set_name(task)
-    store.insert_pair_suspension(conn, role, model, name, task_id, reason)
+    insert = store._insert_pair_suspension if transactional else store.insert_pair_suspension
+    insert(conn, role, model, name, task_id, reason)
     detail = (f"пара {role} → {model} набора {name} приостановлена пультом "
               f"по задаче {task_id}: {reason}; до снятия шаги роли {role} "
               f"идут на боевой модели, new --set с этой парой отказывает; "
               f"снятие — artel.py pair-resume {role} {model} \"<решение>\"")
+    if transactional:
+        store._pair_suspension_notice(conn, task_id, PAIR_SUSPENDED_ACTION,
+                                      PAIR_SUSPENSION_ALERT_SOURCE, detail)
+        return f"[{task_id}] ВНИМАНИЕ: {detail}"
     store.journal(conn, task_id, "fsm", PAIR_SUSPENDED_ACTION, detail)
     alerts.raise_alert(conn, task_id, "incident",
                        PAIR_SUSPENSION_ALERT_SOURCE, detail)
@@ -1748,7 +1754,8 @@ def _consecutive_returns(conn, role: str, model: str, task_id: str,
             f"предыдущей задачи пары {previous}")
 
 
-def record_review_verdict(conn, task_id: str, verdict: str) -> None:
+def record_review_verdict(conn, task_id: str, verdict: str, *,
+                          transactional: bool = False) -> str | None:
     """Вердикт ревью настоящей задачи — паре набора по роли developer, если
     последний шаг developer задачи шёл на этой паре; возврат ревью подряд
     приостанавливает пару (требование 3). Зовётся из `store.set_state` на
@@ -1759,12 +1766,14 @@ def record_review_verdict(conn, task_id: str, verdict: str) -> None:
     model = _set_pair(task, role)
     if model is None or _last_step_model(conn, task_id, role) != model:
         return
-    verdict_id = store.insert_pair_verdict(conn, role, model, task_id, verdict)
+    insert = store._insert_pair_verdict if transactional else store.insert_pair_verdict
+    verdict_id = insert(conn, role, model, task_id, verdict)
     if verdict != VERDICT_RETURN:
         return
     reason = _consecutive_returns(conn, role, model, task_id, verdict_id)
     if reason is not None:
-        _suspend_pair(conn, task, role, model, reason)
+        return _suspend_pair(conn, task, role, model, reason,
+                             transactional=transactional)
 
 
 def _refusal_role(reason: str) -> str | None:
