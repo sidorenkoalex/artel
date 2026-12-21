@@ -2310,7 +2310,7 @@ def _cmd_reject(conn, task_id: str, reason: str, *,
         # итераций других циклов возвратом из merge_gate не трогаются).
         store.set_state(conn, task_id, "in_dev", "operator",
                         expected_state=state,
-                        detail=f"возврат из merge_gate: {reason}")
+                        detail=f"возврат из merge_gate: {reason}", review_return=True)
         _maybe_ensure_draft_mr(conn, task_id)
         return
     if state == "verifying":
@@ -2323,7 +2323,7 @@ def _cmd_reject(conn, task_id: str, reason: str, *,
         # ожидания (AC-9).
         store.set_state(conn, task_id, "in_dev", "operator",
                         expected_state=state,
-                        detail=f"возврат из verifying: {reason}")
+                        detail=f"возврат из verifying: {reason}", review_return=True)
         _maybe_ensure_draft_mr(conn, task_id)
         return
     if state == "spec_gate":
@@ -2367,12 +2367,12 @@ def _cmd_reject(conn, task_id: str, reason: str, *,
     if rejects > config.LIMIT_ACCEPT_REJECTS:
         store.set_state(conn, task_id, "escalated", "fsm",
                         expected_state=state,
-                        detail=f"лимит отказов приёмки исчерпан: {reason}")
+                        detail=f"лимит отказов приёмки исчерпан: {reason}", review_return=True)
     else:
         store.update_task(conn, task_id, accept_rejects=rejects)
         store.set_state(conn, task_id, "in_dev", "operator",
                         expected_state=state,
-                        detail=f"приёмка отклонена: {reason}")
+                        detail=f"приёмка отклонена: {reason}", review_return=True)
         _maybe_ensure_draft_mr(conn, task_id)
 
 

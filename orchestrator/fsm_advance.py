@@ -372,12 +372,12 @@ def _review_changes_requested(conn, task_id: str, t, state: str) -> bool:
         store.set_state(conn, task_id, "escalated", "fsm",
                         expected_state=state,
                         detail=f"лимит ревью "
-                        f"{config.LIMIT_REVIEW_ITERS} исчерпан")
+                        f"{config.LIMIT_REVIEW_ITERS} исчерпан", review_return=True)
     else:
         store.update_task(conn, task_id, review_iters=iters)
         store.set_state(conn, task_id, "in_dev", "fsm",
                         expected_state=state,
-                        detail=f"замечания ревью, итерация {iters}")
+                        detail=f"замечания ревью, итерация {iters}", review_return=True)
         fsm._maybe_ensure_draft_mr(conn, task_id)
     return False
 
@@ -400,7 +400,7 @@ def _review_escalate(conn, task_id: str, t, tdir, state: str, answer_baseline) -
     store.update_task(conn, task_id, answer_baseline=answer_baseline)
     detail = "эскалация от ревьювера"
     store.set_state(conn, task_id, "escalated", "fsm",
-                    expected_state=state, detail=detail)
+                    expected_state=state, detail=detail, review_return=True)
     _mark_artifact_escalation(conn, task_id, detail)
     return False
 

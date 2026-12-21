@@ -1378,7 +1378,7 @@ def unsynced_kill_refusal(state: str, docs_unsynced: bool) -> str | None:
 
 def set_state(conn, task_id: str, state: str, actor: str, *,
               expected_state: str, detail: str = "",
-              docs_unsynced: bool = False) -> None:
+              docs_unsynced: bool = False, review_return: bool = False) -> None:
     """Атомарный переход `tasks.state` — единственная точка его мутации.
 
     CAS (SPEC T050, требования 1-4): `expected_state` обязателен и
@@ -1432,7 +1432,10 @@ def set_state(conn, task_id: str, state: str, actor: str, *,
     if drift is not None and drift.moved and state not in ("escalated", "killed"):
         _escalate_on_moved_ref(conn, task_id, state, actor, expected_state,
                                drift)
-    _cas_state(conn, task_id, state, actor, expected_state, detail)
+    if review_return:
+        state = _checkpoint_return(conn, task_id, state, actor, expected_state, detail)
+    else:
+        _cas_state(conn, task_id, state, actor, expected_state, detail)
     if drift is None:
         if not docs_unsynced:
             # Паспорт — ДО фиксации: его коммит сдвигает голову ссылки
@@ -2469,3 +2472,61 @@ def record_review_checkpoint_verdict(conn, task_id: str, event: dict) -> None:
     except BaseException:
         conn.rollback()
         raise
+
+
+def _checkpoint_return(conn, task_id, state, actor, expected_state, detail):
+    """Публиковать содержательный возврат и его блокировку совместно."""
+    from . import review_checkpoint, fixation, artifact_branch
+    from uuid import uuid4
+
+    if conn.in_transaction:
+        raise RuntimeError("возврат требует собственной транзакции")
+    code_sha = fixation.default_code_sha(conn, task_id)
+    docs_sha = artifact_branch.ref_head(task_id)
+    spec_sha = None
+    spec_entry = False
+    for step in task_steps(conn, task_id):
+        if step["action"] == "state -> tests_writing":
+            spec_entry = True
+        elif spec_entry and step["action"] == "sha зафиксирован":
+            import re
+            match = re.search(r"артефакты=([0-9a-f]{40})", step["detail"] or "")
+            if match:
+                spec_sha = match.group(1)
+            spec_entry = False
+    conn.execute("BEGIN IMMEDIATE")
+    opened = False
+    try:
+        facts = review_checkpoint_facts(conn, task_id)
+        if facts["state"] != expected_state:
+            raise CasConflict(task_id, expected_state, facts["state"])
+        decision = review_checkpoint.decide(facts, dict(kind="return", reason=detail))
+        if decision["review_required"]:
+            state = "escalated"
+            checkpoint = facts["checkpoint"]
+            if checkpoint is None:
+                checkpoint = dict(id=uuid4().hex, reason=detail, code_sha=code_sha,
+                                  docs_sha=docs_sha, spec_sha=spec_sha)
+                opened = True
+            conn.execute(
+                "INSERT INTO review_checkpoint_state(task_id, history, checkpoint) "
+                "VALUES (?, ?, ?) ON CONFLICT(task_id) DO UPDATE SET "
+                "checkpoint=excluded.checkpoint, attempt=NULL",
+                (task_id, json.dumps(facts["history"], ensure_ascii=False),
+                 json.dumps(checkpoint, ensure_ascii=False)))
+        stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S.%fZ")
+        cur = conn.execute(
+            "UPDATE tasks SET state=?, updated_at=? WHERE id=? AND state=?",
+            (state, stamp, task_id, expected_state))
+        if cur.rowcount != 1:
+            raise CasConflict(task_id, expected_state, get_task(conn, task_id)["state"])
+        conn.commit()
+    except BaseException:
+        conn.rollback()
+        raise
+    journal(conn, task_id, actor, f"state -> {state}", detail)
+    if opened:
+        journal(conn, task_id, actor, "пересмотр открыт",
+                json.dumps(checkpoint, ensure_ascii=False))
+    print(f"[{task_id}] -> {state}  ({detail})")
+    return state
