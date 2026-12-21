@@ -564,3 +564,83 @@ def test_ac4_independent_effects_share_a_carrier(source_context, defect, expecte
         assert all(i["reason"].strip() and i["action"].strip() for i in verdict["issues"])
         if scenario is not None:
             assert any(i["ac"] == 1 and i["scenario"] == scenario for i in verdict["issues"])
+
+
+@pytest.mark.parametrize("defect", ["none", "document", "deadline", "owner", "approval", "marker", "number"])
+def test_ac4_deferred_document_has_a_real_address(source_context, defect):
+    """Ручной факт AC-2 допускается по исходной пометке, без исполнения.
+
+    Группа: долгоживущий
+    Ловит мутацию: deferred_document принимается по одному имени вида,
+    несмотря на потерю адреса, срока, владельца или исходной пометки.
+    """
+    assert importlib.util.find_spec("orchestrator.test_submission") is not None, "модуля ещё нет"
+    from orchestrator import test_submission
+
+    assert hasattr(test_submission, "evaluate"), "функции ещё нет"
+    context = copy.deepcopy(source_context)
+    path = "docs/acceptance_tests/test_ac.py"
+    document = path + "#AC-2"
+    # Исходный носитель ANSWER-4, включая единственную ручную пометку.
+    source = ''''"""Красен до реализации: фикстура покрывает оба критерия SPEC_V2
+песочницы — тест и manual-пометка, до появления реализации кода задачи.
+Группа: разовый"""
+import unittest
+
+
+class AcceptanceTest(unittest.TestCase):
+    def test_ac1_first_criterion(self):
+        self.assertTrue(True)
+
+
+# AC-2: manual — Оператор проверяет глазами на приёмке
+'''
+    if defect == "marker":
+        source = source.replace("# AC-2: manual — Оператор проверяет глазами на приёмке", "")
+    elif defect == "number":
+        source = source.replace("# AC-2:", "# AC-12:")
+    fields = {"document": document, "deadline": "acceptance", "owner": "Оператор"}
+    obligation = {
+        "id": "document-two", "ac": 2, "kind": "document",
+        "effect": {"adapter": "deferred-location", "input": dict(fields),
+                   "expected": dict(fields)},
+        "allowed_evidence": [] if defect == "approval" else ["deferred_document"],
+    }
+    spec = ("## Критерии приёмки\nAC-2. Документный факт на приёмке.\n"
+            "## Обязательства проверок\n```json\n"
+            + json.dumps({"version": 1, "items": [obligation]}, ensure_ascii=False)
+            + "\n```\n").encode()
+    files = {path: list(source.encode())}
+    hashes = {path: hashlib.sha256(source.encode()).hexdigest()}
+    evidence = {"obligation": "document-two", "kind": "document", "type": "deferred_document",
+                "path": path, **fields}
+    if defect in fields:
+        del evidence[defect]
+    delivery = {"task": context["task"], "protocol": 1, "status": "ready",
+                "spec_sha256": hashlib.sha256(spec).hexdigest(), "files": hashes,
+                "evidence": [evidence]}
+    raw = json.dumps(delivery, ensure_ascii=False)
+    fact = {
+        "task": context["task"], "generation": context["generation"],
+        "basis_sha256": hashlib.sha256(spec).hexdigest(),
+        "spec_sha256": hashlib.sha256(spec).hexdigest(),
+        "submission_sha256": hashlib.sha256(raw.encode()).hexdigest(),
+        "files": hashes, "profile": context["profile"],
+        "verifier_version": context["verifier_version"],
+        "obligation": "document-two", "kind": "document", "type": "deferred_document",
+        "path": path, **fields, "effect": obligation["effect"], "confirmed": True,
+        "observations": {"present": defect != "marker", "ac": 12 if defect == "number" else 2,
+                         **fields, "approved": defect != "approval"},
+    }
+    context.update({"ac": [2], "approved_spec": list(spec), "current_spec": list(spec),
+                    "obligations": [obligation], "files": files, "submission": raw,
+                    "collected": [], "verified_evidence": [fact]})
+    before = copy.deepcopy(context)
+    verdict = test_submission.evaluate(context)
+    assert context == before
+    if defect == "none":
+        assert verdict == {"outcome": "ready", "issues": []}
+    else:
+        assert verdict["outcome"] == "refuse"
+        assert any(i["ac"] == 2 and i["scenario"] == "document-two" for i in verdict["issues"])
+        assert all(i["reason"].strip() and i["action"].strip() for i in verdict["issues"])
