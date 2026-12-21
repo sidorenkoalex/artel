@@ -566,7 +566,12 @@ def test_ac4_independent_effects_share_a_carrier(source_context, defect, expecte
             assert any(i["ac"] == 1 and i["scenario"] == scenario for i in verdict["issues"])
 
 
-@pytest.mark.parametrize("defect", ["none", "document", "deadline", "owner", "approval", "marker", "number"])
+@pytest.mark.parametrize("defect", [
+    "none", "document", "deadline", "owner", "approval", "marker", "number",
+    "no-approved", "false-approved", "no-permission",
+    "missing-document", "wrong-document", "missing-deadline", "wrong-deadline",
+    "missing-owner", "wrong-owner",
+])
 def test_ac4_deferred_document_has_a_real_address(source_context, defect):
     """Ручной факт AC-2 допускается по исходной пометке, без исполнения.
 
@@ -582,7 +587,7 @@ def test_ac4_deferred_document_has_a_real_address(source_context, defect):
     path = "docs/acceptance_tests/test_ac.py"
     document = path + "#AC-2"
     # Исходный носитель ANSWER-4, включая единственную ручную пометку.
-    source = ''''"""Красен до реализации: фикстура покрывает оба критерия SPEC_V2
+    source = '''"""Красен до реализации: фикстура покрывает оба критерия SPEC_V2
 песочницы — тест и manual-пометка, до появления реализации кода задачи.
 Группа: разовый"""
 import unittest
@@ -604,7 +609,7 @@ class AcceptanceTest(unittest.TestCase):
         "id": "document-two", "ac": 2, "kind": "document",
         "effect": {"adapter": "deferred-location", "input": dict(fields),
                    "expected": dict(fields)},
-        "allowed_evidence": [] if defect == "approval" else ["deferred_document"],
+        "allowed_evidence": [] if defect in ("approval", "no-permission") else ["deferred_document"],
     }
     spec = ("## Критерии приёмки\nAC-2. Документный факт на приёмке.\n"
             "## Обязательства проверок\n```json\n"
@@ -632,6 +637,17 @@ class AcceptanceTest(unittest.TestCase):
         "observations": {"present": defect != "marker", "ac": 12 if defect == "number" else 2,
                          **fields, "approved": defect != "approval"},
     }
+    if defect == "no-approved":
+        del fact["observations"]["approved"]
+    elif defect == "false-approved":
+        fact["observations"]["approved"] = False
+    elif defect.startswith("missing-"):
+        del fact["observations"][defect.removeprefix("missing-")]
+    elif defect.startswith("wrong-"):
+        field = defect.removeprefix("wrong-")
+        fact["observations"][field] = {
+            "document": path + "#AC-12", "deadline": "review", "owner": "Автор",
+        }[field]
     context.update({"ac": [2], "approved_spec": list(spec), "current_spec": list(spec),
                     "obligations": [obligation], "files": files, "submission": raw,
                     "collected": [], "verified_evidence": [fact]})
