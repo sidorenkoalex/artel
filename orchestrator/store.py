@@ -2454,15 +2454,16 @@ def restore_review_checkpoint_history(conn) -> None:
     сохраняется один раз; отсутствие доказательства оставляет верхнюю
     границу, которую следующий вердикт не сможет стереть.
     """
-    from . import artifact_branch, gitcmd, review_checkpoint, yamlmini
+    from . import artifact_branch, fsm, gitcmd, review_checkpoint, yamlmini
     import re
 
     if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tasks'").fetchone():
         return
+    terminal_slots = ", ".join("?" for _ in fsm.TERMINAL_STATES)
     rows = conn.execute(
         "SELECT t.* FROM tasks t LEFT JOIN review_checkpoint_state r ON r.task_id=t.id "
         "WHERE r.task_id IS NULL AND t.reviewed_iter>0 "
-        "AND t.state NOT IN ('done', 'killed')").fetchall()
+        f"AND t.state NOT IN ({terminal_slots})", fsm.TERMINAL_STATES).fetchall()
     for row in rows:
         task_id = row["id"]
         events = []
@@ -2518,8 +2519,9 @@ def restore_review_checkpoint_history(conn) -> None:
             conn.execute(
                 "INSERT OR IGNORE INTO review_checkpoint_state(task_id, history) "
                 "SELECT id, ? FROM tasks WHERE id=? AND reviewed_iter=? "
-                "AND state NOT IN ('done', 'killed')",
-                (json.dumps(history, ensure_ascii=False), task_id, row["reviewed_iter"]))
+                f"AND state NOT IN ({terminal_slots})",
+                (json.dumps(history, ensure_ascii=False), task_id, row["reviewed_iter"],
+                 *fsm.TERMINAL_STATES))
 
 
 def review_checkpoint_facts(conn, task_id: str) -> dict:
@@ -2855,7 +2857,9 @@ def recover_review_passport(conn, task_id):
     """
     from . import artifact_branch
     facts = review_checkpoint_facts(conn, task_id)
-    if facts["state"] in {"done", "killed"}:
+    from . import fsm
+
+    if facts["state"] in fsm.TERMINAL_STATES:
         return
     checkpoint = facts["checkpoint"]
     pending = checkpoint.get("passport_pending") if checkpoint else None
@@ -2921,7 +2925,9 @@ def review_checkpoint_refusal(conn, task_id: str, role: str | None = None) -> st
     """Актуальная причина удержания; чтение не снимает ни одного запрета."""
     from . import review_checkpoint, artifact_branch, budget
     facts = review_checkpoint_facts(conn, task_id)
-    if facts["state"] in {"done", "killed"}:
+    from . import fsm
+
+    if facts["state"] in fsm.TERMINAL_STATES:
         return None
     checkpoint = facts["checkpoint"]
     if checkpoint is None and role not in {"developer", "reviewer"}:

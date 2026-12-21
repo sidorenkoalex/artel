@@ -68,7 +68,9 @@ def _return(event):
 
 def decide(facts, event):
     """Порог удерживает новый цикл, сохраняя положительное завершение."""
-    if facts["state"] in {"done", "killed"}:
+    from . import fsm
+
+    if facts["state"] in fsm.TERMINAL_STATES:
         return _decision()
     if event["kind"] == "run":
         return launch_decision(facts, event["role"])
