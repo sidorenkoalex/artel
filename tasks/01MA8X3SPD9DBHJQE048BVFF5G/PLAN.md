@@ -2,8 +2,7 @@
 task: 01MA8X3SPD9DBHJQE048BVFF5G
 type: plan
 author_role: developer
-status: escalate
-question: Разрешить ли продолжение приложения отдельным подходом после трёх неудачных прогонов согласования?
+status: ready
 schema_version: 5
 ---
 
@@ -581,13 +580,13 @@ show подтвердил in_dev; HEAD b29501a9220ba14a244e4d629fcaeb542bd6eb0b 
 
 ## Приложение: защищённый сценарий ANSWER-2
 
-Черновик для проверки совмещённого дерева; прямой правки защищённого файла нет.
+Итоговое приложение по ANSWER-22; прямой правки защищённого файла нет.
 
 ```diff
 diff --git a/tests/test_invariants.py b/tests/test_invariants.py
 --- a/tests/test_invariants.py
 +++ b/tests/test_invariants.py
-@@ -1715,7 +1715,166 @@
+@@ -1715,7 +1715,186 @@
          self.step(f"вердикт {status} #{iteration}", fsm.cmd_advance, self.TASK)
  
      def test_no_transition_of_the_full_cycle_resets_a_counter(self):
@@ -670,7 +669,7 @@ diff --git a/tests/test_invariants.py b/tests/test_invariants.py
 +                    if parent != versions["docs"] or child not in objects or objects[child][0] != parent:
 +                        return response(rc=1)
 +                    for key, text in objects[child][1].items():
-+                        (env.tdir / Path(key).name).write_text(text, encoding="utf-8")
++                        (env.tdir / Path(key).name).write_bytes(text if isinstance(text, bytes) else text.encode("utf-8"))
 +                    versions["docs"] = child
 +                    return response()
 +                return original_repo(repo, *args, **kw)
@@ -686,7 +685,6 @@ diff --git a/tests/test_invariants.py b/tests/test_invariants.py
 +                                                      "docs" if branch.startswith("refs/artifacts/") else "code"]))
 +            stack.enter_context(mock.patch.object(artifact_branch, "ref_head",
 +                                                  side_effect=lambda *a: versions["docs"]))
-+            stack.enter_context(mock.patch.object(workspace, "on_task_branch", return_value=None))
 +            from orchestrator.advance_gates.tests_writing import SPEC_GATE_PASSED_DETAIL
 +            with contextlib.closing(store.db()) as conn:
 +                store.journal(conn, env.TASK, "fsm", "state -> tests_writing", SPEC_GATE_PASSED_DETAIL)
@@ -704,41 +702,62 @@ diff --git a/tests/test_invariants.py b/tests/test_invariants.py
 +            self.assertIsNotNone(cp)
 +            self.assertNotIn(cp["id"], ids)
 +            ids.append(cp["id"])
++            self.assertEqual(saved["history"]["count"], 2 + len(ids))
++            self.assertEqual(saved["history"]["last_iteration"], 2 + len(ids))
++            self.assertEqual(cp["code_sha"], versions["code"])
++            self.assertEqual(cp["spec_sha"], versions["spec"])
++            self.assertEqual(cp["docs_sha"], versions["docs"])
++            self.assertIn("снова не то" if len(ids) == 2 else "не то", cp["reason"])
++            self.assertEqual(self.task_row()["accept_rejects"], config.LIMIT_ACCEPT_REJECTS)
 +            before = self.task_row()["spent_usd"]
-+            self.step("обычный approve удержан", fsm.cmd_approve, self.TASK)
-+            self.step("advance удержан", fsm.cmd_advance, self.TASK)
-+            self.assertEqual(self.state(), "escalated")
-+            self.assertEqual(self.task_row()["spent_usd"], before)
-+            text = f"""### Основание
-+        task_id={self.TASK} checkpoint_id={cp['id']} count={saved['history']['count']} last_iteration={saved['history']['last_iteration']} incomplete=false
-+        code_sha={cp['code_sha']} spec_sha={cp['spec_sha']} docs_sha={cp['docs_sha']}
-+        Причина: {cp['reason']}.
-+        ### Динамика
-+        Ревью: замечания №1, вопрос №2, одобрение №3; при втором возврате также одобрение №4.
-+        Расход {before}; шаги стенда бесплатны; остаток бюджета {self.task_row()['budget_usd'] - before}.
-+        ### Диагноз
-+        Проверяется сохранение счётчиков при возврате; новых пожеланий и инфраструктурного сбоя нет.
-+        ### Варианты
-+        Точечная правка: $5, риск нового возврата, Оператор; результат — прежние счётчики.
-+        Пересмотр: $5, риск задержки, Оператор; результат — новое решение.
-+        Разделение неприменимо: один цикл счётчиков. Пауза: $0, Оператор, отсутствие запусков.
-+        ### Матрица неослабления
-+        | Что меняется | Прежнее свойство | Сохранение | Проверка | Решение |
-+        |---|---|---|---|---|
-+        | Маршрут | Монотонность | Да | Четыре сравнения после каждого шага | Сохранить |
-+        ### Рекомендация
-+        Одна попытка до $5; остановка при новом возврате.
-+        ### Решение Оператора
-+        action=review_once limit_usd=5 checkpoint_id={cp['id']}
-+        Разрешаю одну попытку с сохранением всех лимитов.
-+        """
++            for command in (fsm.cmd_approve, fsm.cmd_advance):
++                with mock.patch.object(runner, "spawn_agent") as blocked:
++                    self.step("обычная команда удержана", command, self.TASK)
++                self.assertEqual(blocked.call_count, 0)
++                self.assertEqual(self.state(), "escalated")
++                self.assertEqual(self.task_row()["spent_usd"], before)
++                held = store.review_checkpoint_facts(store.db(), self.TASK)
++                self.assertEqual(held["checkpoint"], cp)
++                self.assertEqual(held["attempt"], saved["attempt"])
++            text = "\n".join((
++                f'### Основание',
++                f"task_id={self.TASK} checkpoint_id={cp['id']} count={saved['history']['count']} last_iteration={saved['history']['last_iteration']} incomplete=false",
++                f"code_sha={cp['code_sha']} spec_sha={cp['spec_sha']} docs_sha={cp['docs_sha']}",
++                f"Причина: {cp['reason']}.",
++                f'### Динамика',
++                f'Ревью: замечания №1, вопрос №2, одобрение №3; при втором возврате также одобрение №4.',
++                f"Расход {before}; шаги стенда бесплатны; остаток бюджета {self.task_row()['budget_usd'] - before}.",
++                f'### Диагноз',
++                f'Проверяется сохранение счётчиков при возврате; новых пожеланий и инфраструктурного сбоя нет.',
++                f'### Варианты',
++                f'Точечная правка: $5, риск нового возврата, Оператор; результат — прежние счётчики.',
++                f'Пересмотр: $5, риск задержки, Оператор; результат — новое решение.',
++                f'Разделение неприменимо: один цикл счётчиков. Пауза: $0, Оператор, отсутствие запусков.',
++                f'### Матрица неослабления',
++                f'| Что меняется | Прежнее свойство | Сохранение | Проверка | Решение |',
++                f'|---|---|---|---|---|',
++                f'| Маршрут | Монотонность | Да | Четыре сравнения после каждого шага | Сохранить |',
++                f'### Рекомендация',
++                f'Одна попытка до $5; остановка при новом возврате.',
++                f'### Решение Оператора',
++                f"action=review_once limit_usd=5 checkpoint_id={cp['id']}",
++                f'Разрешаю одну попытку с сохранением всех лимитов.',
++            ))
 +            path = self.tdir.parent / "decision.txt"
 +            path.write_text(text, encoding="utf-8")
 +            self.step("ответ пересмотра", answer.cmd_answer, self.TASK, str(path))
++            answer_sha = versions["docs"]
 +            self.step("явное решение", lambda: fsm.cmd_approve(
 +                self.TASK, versions["docs"], review_once=cp["id"]))
 +            self.assertEqual(self.state(), "in_dev")
 +            self.assertEqual(self.task_row()["spent_usd"], before)
++            granted = store.review_checkpoint_facts(store.db(), self.TASK)
++            self.assertIsNone(granted["checkpoint"])
++            self.assertEqual(granted["attempt"]["basis"], cp)
++            self.assertEqual(granted["attempt"]["checkpoint_id"], cp["id"])
++            self.assertEqual(granted["attempt"]["answer_sha"], answer_sha)
++            self.assertNotEqual(versions["docs"], cp["docs_sha"])
++            self.assertEqual(self.task_row()["accept_rejects"], config.LIMIT_ACCEPT_REJECTS)
 +
 +        def successful_role(role):
 +            documents = artifact_branch.docs_dir(self.TASK, config.DEFAULT_TARGET)
@@ -755,7 +774,7 @@ diff --git a/tests/test_invariants.py b/tests/test_invariants.py
          # ADR-0015: маршрут теперь in_dev -> verifying -> review ->
          # acceptance — каждый возврат в in_dev перед новым вердиктом
          # снова проходит через verifying, зелёный CI мокается один раз
-@@ -1742,18 +1901,27 @@
+@@ -1742,20 +1921,45 @@
          # прямиком в `acceptance`.
          self.assertEqual(self.state(), "acceptance")
          self.step("отказ приёмки", fsm.cmd_reject, self.TASK, "не то")
@@ -764,6 +783,7 @@ diff --git a/tests/test_invariants.py b/tests/test_invariants.py
          self.step("in_dev -> verifying", fsm.cmd_advance, self.TASK)
          self.step("verifying -> review", fsm.cmd_advance, self.TASK)
  
++        self.write_review("approved", 4)
 +        successful_role("reviewer")
          self.verdict("approved", 4)
          self.assertEqual(self.state(), "acceptance")
@@ -776,14 +796,31 @@ diff --git a/tests/test_invariants.py b/tests/test_invariants.py
          self.step("поднятие бюджета", budget.cmd_budget, self.TASK, "42")
 -        self.step("провал агента", self.failing_run)
 +        self.assertEqual(self.state(), "in_dev")
-+        with mock.patch.object(runner, "spawn_agent", wraps=runner.spawn_agent) as outer:
-+            # failing_run сохраняет свою подмену; наблюдаем фактические процессы через wait.
-+            with mock.patch.object(FakeProc, "wait", autospec=True, return_value=1) as waited:
-+                self.step("провал агента", self.failing_run)
-+        self.assertEqual(waited.call_count, config.AGENT_ATTEMPTS)
++        self.assertEqual(self.task_row()["budget_usd"], 42)
++        call_run = runner.cmd_run
++        seen = []
++
++        def observe(*args, **kwargs):
++            executor = runner.spawn_agent
++            self.assertIsInstance(executor, mock.Mock)
++            try:
++                return call_run(*args, **kwargs)
++            finally:
++                seen.append(executor.call_count)
++
++        with mock.patch.object(runner, "cmd_run", side_effect=observe):
++            self.step("провал агента", self.failing_run)
++        self.assertEqual(seen, [config.AGENT_ATTEMPTS])
          self.assertEqual(self.state(), "escalated")
++        self.assertEqual(self.task_row()["escalated_from"], "in_dev")
++        events = store.task_steps(store.db(), self.TASK)
++        self.assertTrue(any(e["action"] == "state -> escalated"
++                            and "агент не отработал" in e["detail"] for e in events))
          self.step("возврат из эскалации", fsm.cmd_approve, self.TASK)
++        self.assertEqual(self.state(), "in_dev")
  
+         row = self.task_row()
+         self.assertEqual(
 ```
 
 ## Проверка приложения
@@ -819,7 +856,7 @@ review_attempt_stage: запись «agent run finished» и передача с
 - Закреплённые тесты и защищённый файл в рабочем дереве не менялись.
   Полный набор не запускался.
 
-## Эскалация
+## Закрытая эскалация (ANSWER-22)
 
 - **Вопросы** — Разрешить ли продолжение приложения новым подходом после
   трёх неудачных прогонов? Вариант А (рекомендуемый): отдельный шаг разработки
@@ -853,3 +890,92 @@ SHA-256 итогового продуктового diff: 63e422bb74b49ab8ecea2f
 Свидетельство /tmp/artel-review-checkpoint-check/tests/test_invariants.py: SHA-256 593bd593d40ad13511fd9b2b97cb67c092cff100faaacab1efdeba27163e4b68.
 
 Итоговый штатный plank-run test_review_checkpoint_routes.py после повторной проверки источника: 78 passed, 11.62 s, exit 0. Guard PLAN/NOTE: GUARD: ок (2 файлов). Эти результаты не закрывают красное приложение и независимые аварийные опыты.
+
+
+## Итог продолжения по ANSWER-22
+
+Этот раздел заменяет прежние промежуточные оценки готовности выше. Причина
+возврата закрыта исправлением приложения: все семь заголовков заключения
+формируются отдельными строками через join. Удалена подмена on_task_branch;
+сохранена регистрация setUp. Перед завершением reviewer записан approved №4,
+прежний verdict и оба verifying сохранены. Байтовые документы записываются
+без ошибочного преобразования. Число технических процессов измеряется у
+внутреннего mock исполнителя через observe с finally, без подмены wait.
+
+HEAD кода 86ebdedbc2e0fc91711ddbbebb7d91b3f607d836 совпадает с ANSWER-22;
+база 61107b3e6ceb3229a5c8dcb53cd3efa0bdf497bf, main
+89adfdbecdccf74f720674857c9c6c6289b8474d. Применима выписка ANSWER-22:
+лок f39dd45c665a10613d7dfdeee2d74b5cb0423962; целых файлов нет; перечень
+14 функций tests/test_review_checkpoint.py перечислен в разделе сверки выше,
+полные суммы — ANSWER-22. Принятая строка кода вне функций
+`eb4289b4e5494f6882ff335092b76ed307148909a8973e94c4242ef367395f6d -  tests/test_review_checkpoint.py`.
+Защищённый сценарий отсутствует в обоих перечнях. Его diff с базой пуст.
+Новых функций tests/ и изменений закреплённых проверок нет.
+
+Итоговое приложение SHA-256
+695f56268f532d433a4f3835da88b20b70a33b2582816de92dd75b3497229033
+сохранено в единственном diff-блоке PLAN. `git apply --check
+/tmp/review-answer22.patch` прошёл на чистом worktree. Совмещённое дерево
+/tmp/artel-review-answer22 получено из git archive HEAD; единственное отличие
+исходников — это приложение. AST всего файла вне адаптированного метода
+совпадает, все прежние assert метода сохранены, общий step с четырьмя
+сравнениями не меняется. Дополнительные проверки требуют разных ID, точных
+версий, сохранения basis и answer_sha, причин обоих возвратов, лимита приёмки,
+удержания и нулевой оплаты после каждой обычной команды; также бюджета 42,
+всех AGENT_ATTEMPTS, технической причины, escalated_from и возврата in_dev.
+
+Проверки:
+- Точный совмещённый сценарий: `python3 -m pytest tests/test_invariants.py::CountersNeverResetTest::test_no_transition_of_the_full_cycle_resets_a_counter -q -p no:cacheprovider -p timeout -o timeout=120`: итог 1 passed, 2.95 s после возврата мутаций.
+- Сброс review_iters=0 в транзакции выдачи: 1 failed, 1.27 s; прежний step
+  обнаружил «явное решение» сбросил review_iters (0 < 1).
+- Пропуск цикла исполнителя только при стендовом budget=42: 1 failed,
+  2.71 s, seen=[0] вместо [3]. Общий пропуск также обнаружен раньше при
+  успешной developer (0 вместо 1). Обе мутации удалены из временной копии.
+- Малые правила: tests/test_review_checkpoint.py, те же флаги: 62 passed, 0.07 s.
+- Штатный plank-run test_review_checkpoint_routes.py: 78 passed, pytest exit 0,
+  11.15 s (сводка раннера 10.33 s). Полный набор не запускался.
+
+При расширении проверок первый прогон обнаружил ошибку самого нового
+наблюдения answer_sha: после approve паспорт двигает docs ещё раз. Исправлено
+сохранением фактической версии после answer перед approve; следующий прогон
+прошёл. Продуктовые правила не менялись, утверждения прежнего сценария не
+ослаблялись. Регистрация и общий стенд сохранены.
+
+### Ручной маршрут ANSWER-11
+
+На том же коде отдельно исполнен временный диагностический вариант сценария
+с дополнительными настоящими answer: сначала неполный ответ, затем полное
+заключение. После каждого выполнен обычный approve без SHA; после полного —
+явный approve с полным SHA и текущим ID. В обоих пересмотрах обычная команда
+сохраняет escalated, расход 0, причину и ID. В тексте SystemExit и записи
+«approve отклонён: пересмотр» совпадают основание, счёт 3/4 и актуальная
+версия документов. После неполного ответа команда выдачи не предлагается;
+после полного показана точная команда с --review-once, только после явного
+выбора Оператора. answer сохраняет общую подсказку и событие ожидания.
+Явные решения переводят in_dev с сохранёнными версиями и без автостарта.
+Обычная эскалация после REVIEW №2 и техническая эскалация в конце штатно
+возвращаются в in_dev обычным approve. Диагностический прогон завершился
+MANUAL PASSED; данные /tmp/artel-review-answer22/manual.log, временная функция
+manual-function.txt. Диагностические дополнения в приложение не включены.
+
+Для воспроизведения диагностики: к функции итогового приложения перед
+записью полного decision.txt добавить answer с текстом «Ответ на вопрос роли
+без заключения» и обычный approve; после полного answer также обычный approve.
+Вывод, SystemExit и последние четыре записи журнала каждого answer/approve
+наблюдались обёрткой без замены их результата; прежние проверки сценария
+выполнялись. Такой адресный диагностический маршрут отсутствует в командах
+пульта; предложение добавить его уже записано в разделе проверки приложения.
+
+### Передача на ревью и приёмку
+
+PLAN ready означает завершение доступной работы разработчика, не приёмку.
+По ANSWER-17/18/21/22 сессия Оператора остаётся владельцем независимых опытов
+на итоговом коде до приёмки: восстановление паспорта и ранний answer, цепочки
+ответов и чужой X, восемь прерываний до/после фиксации с watch, расходами,
+техническими повторами и следующей ролью. Их дубли не создавались; повтор и
+штатную публикацию ветки перед переходом обеспечивает пульт/Оператор.
+Код в этом шаге не менялся; изменено только приложение и результаты в PLAN.
+Мержа, публикации и прямой правки защищённого файла нет.
+
+Итоговый guard PLAN/NOTE: GUARD: ок (2 файлов). git status --short пуст;
+артефакты находятся в каталоге документов задачи, не в кодовой ветке.
