@@ -410,6 +410,7 @@ def db() -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     enable_wal(conn)
     migrate(conn)
+    restore_review_checkpoint_history(conn)
     with _TRACKED_LOCK:
         _TRACKED[id(conn)] = conn
         # Эталон — замер, а не число: внутренних ссылок цикла у соединения
@@ -2434,6 +2435,81 @@ def set_canary_baseline(conn, title: str, steps: int, cost_usd: float,
 # универсальными функциями группы «Задачи и переходы» (`get_task`/
 # `all_tasks`/`update_task`), собственных SQL-запросов область не несёт;
 # логика зонного гейта и очереди — `orchestrator/zone_lock.py`.
+
+
+def restore_review_checkpoint_history(conn) -> None:
+    """Восстановить старые принятые переходы по зафиксированным REVIEW.
+
+    Выполняется при открытии БД, а не в проекции читателя. Снимок
+    сохраняется один раз; отсутствие доказательства оставляет верхнюю
+    границу, которую следующий вердикт не сможет стереть.
+    """
+    from . import artifact_branch, gitcmd, review_checkpoint, yamlmini
+    import re
+
+    if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tasks'").fetchone():
+        return
+    rows = conn.execute(
+        "SELECT t.* FROM tasks t LEFT JOIN review_checkpoint_state r ON r.task_id=t.id "
+        "WHERE r.task_id IS NULL AND t.reviewed_iter>0 "
+        "AND t.state NOT IN ('done', 'killed')").fetchall()
+    for row in rows:
+        task_id = row["id"]
+        events = []
+        pending = None
+        previous_state = None
+        uncertain = False
+        repo = artifact_branch.repo_for_target(row["target"])
+        for step in task_steps(conn, task_id):
+            action, detail = step["action"], step["detail"] or ""
+            if action.startswith("state -> "):
+                if pending:
+                    uncertain = True
+                state = action.removeprefix("state -> ")
+                pending = None
+                if previous_state == "review" and step["actor"] == "fsm":
+                    if state == "acceptance" and detail == "ревью пройдено — вход в приёмку":
+                        pending = "approved"
+                    elif state == "in_dev" and detail.startswith("замечания ревью, итерация "):
+                        pending = "changes_requested"
+                    elif state == "escalated" and detail.startswith("лимит ревью "):
+                        pending = "changes_requested"
+                    elif state == "escalated" and detail == "эскалация от ревьювера":
+                        pending = "escalate"
+                previous_state = state
+            elif action == "sha зафиксирован" and pending:
+                version = re.search(r"артефакты=([0-9a-f]{40})(?:,|\s|$)", detail)
+                code = re.search(r"код=([0-9a-f]{40})(?:,|\s|$)", detail)
+                text = None
+                if version and code:
+                    text, _ = gitcmd.show(version[1], f"tasks/{task_id}/REVIEW.md", repo=repo)
+                meta = yamlmini.frontmatter(text) if text else {}
+                meta = meta or {}
+                iteration = meta.get("iteration")
+                if (meta.get("task") == task_id and meta.get("status") == pending
+                        and isinstance(iteration, int) and not isinstance(iteration, bool)
+                        and 0 < iteration <= row["reviewed_iter"]
+                        and iteration > max((e["iteration"] for e in events), default=0)):
+                    events.append(dict(kind="review", task_id=task_id,
+                                       iteration=iteration, status=pending,
+                                       code_sha=code[1], docs_sha=version[1],
+                                       fresh=True, prechecked=True))
+                else:
+                    uncertain = True
+                pending = None
+        history = review_checkpoint.restore(events, events, dict(
+            task_id=task_id, reviewed_iter=row["reviewed_iter"]))
+        if uncertain or pending:
+            history.update(incomplete=True, possible_count=max(
+                row["reviewed_iter"], history["count"]))
+        # Не затирать историю, которую другой процесс успел записать
+        # во время чтения Git; обновление номера также делает снимок старым.
+        with conn:
+            conn.execute(
+                "INSERT OR IGNORE INTO review_checkpoint_state(task_id, history) "
+                "SELECT id, ? FROM tasks WHERE id=? AND reviewed_iter=? "
+                "AND state NOT IN ('done', 'killed')",
+                (json.dumps(history, ensure_ascii=False), task_id, row["reviewed_iter"]))
 
 
 def review_checkpoint_facts(conn, task_id: str) -> dict:
