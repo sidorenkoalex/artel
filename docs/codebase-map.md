@@ -1,5 +1,5 @@
 ---
-built_at_sha: 4af7bf842b84b3cb84d7c3a58db944efeb623639
+built_at_sha: 645097fe20259abafc95d6ba52324530278b290d
 ---
 
 # Codebase-map пульта
@@ -472,6 +472,7 @@ built_at_sha: 4af7bf842b84b3cb84d7c3a58db944efeb623639
 - `materialize_task_dir`
 - `on_foreign_rev`
 - `origin_sync_refusal`
+- `publish_prepared`
 - `push`
 - `read_files`
 - `read_tree`
@@ -2834,6 +2835,7 @@ built_at_sha: 4af7bf842b84b3cb84d7c3a58db944efeb623639
 - `record_observed_run`
 - `record_review_checkpoint_verdict`
 - `record_rounds_alert`
+- `recover_review_passport`
 - `refusal_history`
 - `refuse_review_checkpoint`
 - `register_observation`

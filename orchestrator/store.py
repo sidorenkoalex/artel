@@ -1449,7 +1449,8 @@ def set_state(conn, task_id: str, state: str, actor: str, *,
             before_passport = artifact_branch.ref_head(task_id)
             checkpoint = review_checkpoint_facts(conn, task_id)["checkpoint"]
             if checkpoint:
-                passport_sha = _review_passport_commit(task_id, state, actor,
+                before_passport = checkpoint["docs_sha"]
+                passport_sha = _review_passport_commit(conn, task_id, state, actor,
                                                        before_passport)
                 _checkpoint_passport(conn, task_id, before_passport, passport_sha)
             else:
@@ -2557,7 +2558,7 @@ def _checkpoint_return(conn, task_id, state, actor, expected_state, detail,
     return state
 
 
-def _review_passport_commit(task_id, state, actor, before):
+def _review_passport_commit(conn, task_id, state, actor, before):
     """Получить SHA собственного коммита из пишущего API, не из головы."""
     from . import artifact_branch, gitcmd
     if not before:
@@ -2570,15 +2571,56 @@ def _review_passport_commit(task_id, state, actor, before):
         return ""
     return artifact_branch.commit_files(
         task_id, {rel: prior + f"{now()}  {state}  actor={actor}\n"},
-        f"{task_id}: паспорт — {state}")
+        f"{task_id}: паспорт — {state}", expected_parent=before,
+        prepared=lambda parent, sha: _prepare_checkpoint_passport(
+            conn, task_id, parent, sha))
+
+
+def _prepare_checkpoint_passport(conn, task_id, before, after):
+    """Устойчивое намерение записывается до публикации Git."""
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        checkpoint = review_checkpoint_facts(conn, task_id)["checkpoint"]
+        if (not checkpoint or checkpoint["docs_sha"] != before
+                or get_task(conn, task_id)["fixed_sha"] != before
+                or checkpoint.get("passport_pending")):
+            raise DocsRefIncident(f"[{task_id}] основание подготовки паспорта изменилось")
+        checkpoint["passport_pending"] = dict(parent=before, commit=after)
+        conn.execute("UPDATE review_checkpoint_state SET checkpoint=? WHERE task_id=?",
+                     (json.dumps(checkpoint, ensure_ascii=False), task_id))
+        conn.commit()
+    except BaseException:
+        conn.rollback()
+        raise
+
+
+def recover_review_passport(conn, task_id):
+    """Под lease завершить только собственное сохранённое намерение.
+
+    Ни состояние пересмотра, ни разрешение запуска восстановление не снимает.
+    При неизвестной голове намерение сохраняется для диагностики.
+    """
+    from . import artifact_branch
+    facts = review_checkpoint_facts(conn, task_id)
+    if facts["state"] in {"done", "killed"}:
+        return
+    checkpoint = facts["checkpoint"]
+    pending = checkpoint.get("passport_pending") if checkpoint else None
+    if not pending:
+        return
+    before, after = pending["parent"], pending["commit"]
+    if (checkpoint["docs_sha"] != before
+            or get_task(conn, task_id)["fixed_sha"] != before):
+        raise DocsRefIncident(f"[{task_id}] основание восстановления паспорта изменилось")
+    published = artifact_branch.publish_prepared(task_id, before, after)
+    _checkpoint_passport(conn, task_id, before, published)
 
 
 def _checkpoint_passport(conn, task_id, before, after):
     """Фиксировать точный собственный коммит, сохраняя внешний сдвиг отказом.
 
     Привязка checkpoint и общая фиксация публикуются одной транзакцией.
-    Обрыв до неё остаётся fail-closed: происхождение коммита пока нельзя
-    восстановить из устойчивого намерения публикации.
+    Обрыв до неё восстанавливается только по сохранённому намерению.
     """
     from . import artifact_branch, fixation, gitcmd
     repo = artifact_branch.task_repo(task_id)
@@ -2595,23 +2637,31 @@ def _checkpoint_passport(conn, task_id, before, after):
                 f"основание={before}, собственный коммит={after}, голова={current}")
         raise DocsRefIncident(f"[{task_id}] происхождение паспорта не подтверждено; "
                               "фиксация сохранена, требуется диагностика Оператора")
+    code_sha = fixation.default_code_sha(conn, task_id)
+    target = task_target(conn, task_id)
     conn.execute("BEGIN IMMEDIATE")
     try:
         checkpoint = review_checkpoint_facts(conn, task_id)["checkpoint"]
         fixed = get_task(conn, task_id)["fixed_sha"]
-        if not checkpoint or checkpoint["docs_sha"] != before or fixed != before:
+        if (not checkpoint or checkpoint["docs_sha"] != before or fixed != before
+                or checkpoint.get("passport_pending") != dict(parent=before, commit=after)):
             raise DocsRefIncident(f"[{task_id}] основание паспорта изменилось")
+        del checkpoint["passport_pending"]
         checkpoint["docs_sha"] = after
         conn.execute("UPDATE review_checkpoint_state SET checkpoint=? WHERE task_id=?",
                      (json.dumps(checkpoint, ensure_ascii=False), task_id))
         conn.execute("UPDATE tasks SET fixed_sha=? WHERE id=?", (after, task_id))
+        conn.execute(
+            "INSERT INTO steps (task_id, target, ts, actor, action, detail, session_id) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (task_id, target, now(), "fsm", "sha зафиксирован",
+             f"target={target}, sha={after}, чисто=True, "
+             f"код={code_sha or '—'}, артефакты={after}",
+             session.resolve_session_id(None)))
         conn.commit()
     except BaseException:
         conn.rollback()
         raise
-    code_sha = fixation.default_code_sha(conn, task_id)
-    journal(conn, task_id, "fsm", "sha зафиксирован",
-            f"код={code_sha or '—'}, артефакты={after}, паспорт пересмотра")
 
 
 def review_checkpoint_refusal(conn, task_id: str, role: str | None = None) -> str | None:
@@ -2651,6 +2701,7 @@ def review_checkpoint_refusal(conn, task_id: str, role: str | None = None) -> st
 def refuse_review_checkpoint(conn, task_id: str, command: str,
                              role: str | None = None) -> None:
     """Именованный отказ без изменения основания и без выдачи шага."""
+    recover_review_passport(conn, task_id)
     detail = review_checkpoint_refusal(conn, task_id, role)
     if detail:
         journal(conn, task_id, "fsm", f"{command} отклонён: пересмотр", detail)
