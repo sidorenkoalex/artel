@@ -1447,10 +1447,14 @@ def set_state(conn, task_id: str, state: str, actor: str, *,
             # расхождением.
             from . import artifact_branch
             before_passport = artifact_branch.ref_head(task_id)
-            _append_passport_line(conn, task_id, state, actor)
-            _checkpoint_passport(conn, task_id, before_passport,
-                                 artifact_branch.ref_head(task_id))
-            record_fixation(conn, task_id)
+            checkpoint = review_checkpoint_facts(conn, task_id)["checkpoint"]
+            if checkpoint:
+                passport_sha = _review_passport_commit(task_id, state, actor,
+                                                       before_passport)
+                _checkpoint_passport(conn, task_id, before_passport, passport_sha)
+            else:
+                _append_passport_line(conn, task_id, state, actor)
+                record_fixation(conn, task_id)
     else:
         fixation.journal_drift(conn, task_id, drift, actor,
                                f"переход в {state} без паспорта и фиксации")
@@ -2553,25 +2557,61 @@ def _checkpoint_return(conn, task_id, state, actor, expected_state, detail,
     return state
 
 
-def _checkpoint_passport(conn, task_id, before, after):
-    """Продвинуть основание только через собственный коммит паспорта.
+def _review_passport_commit(task_id, state, actor, before):
+    """Получить SHA собственного коммита из пишущего API, не из головы."""
+    from . import artifact_branch, gitcmd
+    if not before:
+        return ""
+    repo = artifact_branch.task_repo(task_id)
+    rel = artifact_branch.PASSPORT_REL_TMPL.format(task_id=task_id)
+    prior, error = gitcmd.show(before, rel, repo=repo)
+    if prior is None:
+        # Не путать ошибку чтения существующего основания с пустым паспортом.
+        return ""
+    return artifact_branch.commit_files(
+        task_id, {rel: prior + f"{now()}  {state}  actor={actor}\n"},
+        f"{task_id}: паспорт — {state}")
 
-    Если переход оборвался до этой записи, старое основание остаётся
-    закрытым для согласования; произвольную новую голову не принимаем.
+
+def _checkpoint_passport(conn, task_id, before, after):
+    """Фиксировать точный собственный коммит, сохраняя внешний сдвиг отказом.
+
+    Привязка checkpoint и общая фиксация публикуются одной транзакцией.
+    Обрыв до неё остаётся fail-closed: происхождение коммита пока нельзя
+    восстановить из устойчивого намерения публикации.
     """
-    if not before or not after or before == after:
-        return
+    from . import artifact_branch, fixation, gitcmd
+    repo = artifact_branch.task_repo(task_id)
+    parent = (gitcmd.in_repo(repo, "rev-parse", "--verify", f"{after}^")
+              if after else None)
+    current = artifact_branch.ref_head(task_id)
+    if (not before or not after or parent is None or parent.returncode != 0
+            or parent.stdout.strip() != before or current != after):
+        drift = fixation.ref_drift(conn, task_id)
+        if drift is not None:
+            fixation.journal_drift(conn, task_id, drift, "fsm",
+                                   "паспорт пересмотра не зафиксирован")
+        journal(conn, task_id, "fsm", "паспорт пересмотра отклонён",
+                f"основание={before}, собственный коммит={after}, голова={current}")
+        raise DocsRefIncident(f"[{task_id}] происхождение паспорта не подтверждено; "
+                              "фиксация сохранена, требуется диагностика Оператора")
     conn.execute("BEGIN IMMEDIATE")
     try:
         checkpoint = review_checkpoint_facts(conn, task_id)["checkpoint"]
-        if checkpoint and checkpoint["docs_sha"] == before:
-            checkpoint["docs_sha"] = after
-            conn.execute("UPDATE review_checkpoint_state SET checkpoint=? WHERE task_id=?",
-                         (json.dumps(checkpoint, ensure_ascii=False), task_id))
+        fixed = get_task(conn, task_id)["fixed_sha"]
+        if not checkpoint or checkpoint["docs_sha"] != before or fixed != before:
+            raise DocsRefIncident(f"[{task_id}] основание паспорта изменилось")
+        checkpoint["docs_sha"] = after
+        conn.execute("UPDATE review_checkpoint_state SET checkpoint=? WHERE task_id=?",
+                     (json.dumps(checkpoint, ensure_ascii=False), task_id))
+        conn.execute("UPDATE tasks SET fixed_sha=? WHERE id=?", (after, task_id))
         conn.commit()
     except BaseException:
         conn.rollback()
         raise
+    code_sha = fixation.default_code_sha(conn, task_id)
+    journal(conn, task_id, "fsm", "sha зафиксирован",
+            f"код={code_sha or '—'}, артефакты={after}, паспорт пересмотра")
 
 
 def review_checkpoint_refusal(conn, task_id: str, role: str | None = None) -> str | None:
