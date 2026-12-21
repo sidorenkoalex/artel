@@ -1,1 +1,1 @@
-# AC-1: escalate — Какой исход evaluate требуется для protocol=0 при generation="new-1"? Случай protocol-rule/protocol-0 вместе с правилом SPEC:353 сохраняет новое поколение и ожидает legacy; SPEC:169–171 меняет оба поля, а :487,493 допускают только достоверный legacy. Уточнить связь полей и согласованный вход; варианты и точные ссылки в NOTE-test_author.md.
+# Вопрос о protocol=0 и generation снят ANSWER-7. Планка в работе.
