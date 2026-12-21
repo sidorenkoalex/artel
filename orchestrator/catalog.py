@@ -1534,10 +1534,10 @@ def _status_line(conn, rows, r, wave_breaker_open: bool) -> str:
     return (
         f"{r['id']}{label}  {r['state']:<13} "
         f"ревью {r['review_iters']}/{config.LIMIT_REVIEW_ITERS}"
-        f"  ${r['spent_usd']:.2f}/{r['budget_usd']:.2f}{set_field}"
+        f"  ${_checkpoint_money(r['spent_usd'])}/{r['budget_usd']:.2f}{set_field}"
         f"  токенов {tokens}  {r['title']}{mr}"
         f"{flag}{audit}{mark}{holder}{zone}{wave_breaker}{division}"
-        f"{merge_wait}{deps_wait}{delivery}"
+        f"{merge_wait}{deps_wait}{delivery}{_checkpoint_summary(conn, r['id'])}"
     )
 
 
@@ -1595,6 +1595,18 @@ def _print_status_blocks(conn, rows, line) -> None:
                 print(line(r))
 
 
+def _checkpoint_money(value):
+    return "неизвестно" if value is None else f"{value:.2f}"
+
+
+def _checkpoint_summary(conn, task_id):
+    from . import review_checkpoint
+    facts = store.review_checkpoint_facts(conn, task_id)
+    if not facts["history"]["count"] and not facts["history"]["incomplete"] and not facts["checkpoint"]:
+        return ""
+    return "\n  " + "\n  ".join(review_checkpoint.presentation(facts, [], [])["messages"])
+
+
 def cmd_status() -> None:
     conn = store.db()
     rows = store.all_tasks(conn)
@@ -1639,7 +1651,10 @@ def cmd_show(task_id: str) -> None:
     print(f"  ревью-итераций: {t['review_iters']}/{config.LIMIT_REVIEW_ITERS}"
           f"  отказов приёмки: {t['accept_rejects']}"
           f"/{config.LIMIT_ACCEPT_REJECTS}"
-          f"  бюджет: ${t['spent_usd']:.2f}/{t['budget_usd']:.2f}")
+          f"  бюджет: ${_checkpoint_money(t['spent_usd'])}/{t['budget_usd']:.2f}")
+    checkpoint_text = _checkpoint_summary(conn, task_id)
+    if checkpoint_text:
+        print(checkpoint_text.strip())
     model_set = models.task_set_name(t)
     if model_set:
         print(f"  набор задачи: {model_set} "

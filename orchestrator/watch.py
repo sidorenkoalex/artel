@@ -234,7 +234,8 @@ def _matches_class(action: str, detail: str, events: set) -> bool:
     # требование 2) — тоже ожидание Оператора: одна запись на визит и голову.
     if "gates" in events and (action in _GATE_ACTIONS
                               or action == mr_sync.OUTCOME_CHANGED_ACTION
-                              or action == verify.WAIT_ACTION):
+                              or action == verify.WAIT_ACTION
+                              or action in {"пересмотр открыт", "пересмотр решён"}):
         return True
     if ("refusals" in events and action.startswith(store.REFUSAL_ACTION_PREFIX)
             and action not in _PRE_ADVANCE_REFUSAL_ACTIONS):

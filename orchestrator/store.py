@@ -1378,7 +1378,8 @@ def unsynced_kill_refusal(state: str, docs_unsynced: bool) -> str | None:
 
 def set_state(conn, task_id: str, state: str, actor: str, *,
               expected_state: str, detail: str = "",
-              docs_unsynced: bool = False, review_return: bool = False) -> None:
+              docs_unsynced: bool = False, review_return: bool = False,
+              review_event: dict | None = None, review_fields: dict | None = None) -> None:
     """Атомарный переход `tasks.state` — единственная точка его мутации.
 
     CAS (SPEC T050, требования 1-4): `expected_state` обязателен и
@@ -1432,8 +1433,9 @@ def set_state(conn, task_id: str, state: str, actor: str, *,
     if drift is not None and drift.moved and state not in ("escalated", "killed"):
         _escalate_on_moved_ref(conn, task_id, state, actor, expected_state,
                                drift)
-    if review_return:
-        state = _checkpoint_return(conn, task_id, state, actor, expected_state, detail)
+    if review_return or review_event is not None:
+        state = _checkpoint_return(conn, task_id, state, actor, expected_state, detail,
+                                   review_return, review_event, review_fields)
     else:
         _cas_state(conn, task_id, state, actor, expected_state, detail)
     if drift is None:
@@ -2475,7 +2477,8 @@ def record_review_checkpoint_verdict(conn, task_id: str, event: dict) -> None:
         raise
 
 
-def _checkpoint_return(conn, task_id, state, actor, expected_state, detail):
+def _checkpoint_return(conn, task_id, state, actor, expected_state, detail,
+                       review_return=True, event=None, fields=None):
     """Публиковать содержательный возврат и его блокировку совместно."""
     from . import review_checkpoint, fixation, artifact_branch
     from uuid import uuid4
@@ -2501,8 +2504,21 @@ def _checkpoint_return(conn, task_id, state, actor, expected_state, detail):
         facts = review_checkpoint_facts(conn, task_id)
         if facts["state"] != expected_state:
             raise CasConflict(task_id, expected_state, facts["state"])
+        if event is not None:
+            history = review_checkpoint.record(facts["history"], event)
+            conn.execute(
+                "INSERT INTO review_checkpoint_state(task_id, history) VALUES (?, ?) "
+                "ON CONFLICT(task_id) DO UPDATE SET history=excluded.history",
+                (task_id, json.dumps(history, ensure_ascii=False)))
+            conn.execute("UPDATE tasks SET reviewed_iter=? WHERE id=?",
+                         (history["last_iteration"], task_id))
+            facts["history"] = history
+        for field, value in (fields or {}).items():
+            if field not in {"review_iters", "answer_baseline", "accept_rejects"}:
+                raise ValueError(f"поле возврата не разрешено: {field}")
+            conn.execute(f"UPDATE tasks SET {field}=? WHERE id=?", (value, task_id))
         decision = review_checkpoint.decide(facts, dict(kind="return", reason=detail))
-        if decision["review_required"]:
+        if review_return and decision["review_required"]:
             state = "escalated"
             checkpoint = facts["checkpoint"]
             if checkpoint is None:

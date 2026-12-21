@@ -2371,10 +2371,10 @@ def _cmd_reject(conn, task_id: str, reason: str, *,
                         expected_state=state,
                         detail=f"лимит отказов приёмки исчерпан: {reason}", review_return=True)
     else:
-        store.update_task(conn, task_id, accept_rejects=rejects)
         store.set_state(conn, task_id, "in_dev", "operator",
                         expected_state=state,
-                        detail=f"приёмка отклонена: {reason}", review_return=True)
+                        detail=f"приёмка отклонена: {reason}", review_return=True,
+                        review_fields={"accept_rejects": rejects})
         _maybe_ensure_draft_mr(conn, task_id)
 
 

@@ -1061,6 +1061,11 @@ def _role_run_step(conn, task_id: str, session_id: str, role: str,
             if first_step is not None:
                 reason, hint = first_step
                 return Stop(state, reason, hint, False)
+            checkpoint_refusal = store.review_checkpoint_refusal(
+                conn, task_id, config.STATE_ROLE.get(state))
+            if checkpoint_refusal:
+                return Stop(store.get_task(conn, task_id)["state"],
+                            "нужен пересмотр решения", checkpoint_refusal, False)
             return Stop(state, "run отказался стартовать",
                         f"artel.py budget {task_id} <usd> или artel.py kill {task_id}",
                         True)
