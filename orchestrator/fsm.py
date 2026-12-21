@@ -817,6 +817,7 @@ def _advance_with_refixation(conn, task_id: str) -> bool:
 
 
 def _cmd_advance(conn, task_id: str) -> bool:
+    store.refuse_review_checkpoint(conn, task_id, "advance")
     t = store.get_task(conn, task_id)
     state = t["state"]
     tdir = config.TASKS / task_id
@@ -2072,6 +2073,7 @@ def _cmd_approve(conn, task_id: str, sha: str | None, sid: str,
     # людей проекта сам.
     from . import runner
     runner.refuse_unsupported_project(conn, task_id, "approve")
+    store.refuse_review_checkpoint(conn, task_id, "approve")
     t = store.get_task(conn, task_id)
     state = t["state"]
     if state == AWAITING_HUMAN:

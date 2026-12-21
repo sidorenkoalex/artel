@@ -585,6 +585,9 @@ def auto_stop_advice(conn, task_id: str, state: str) -> tuple[str, str]:
     `AUTO_STOP_BUDGET` (без `{sha}`, следующая команда — `budget`, не
     `approve`) — sha в этом случае не ищется.
     """
+    checkpoint_refusal = store.review_checkpoint_refusal(conn, task_id)
+    if checkpoint_refusal:
+        return checkpoint_refusal, f"artel.py show {task_id}"
     reason, hint = config.AUTO_STOP.get(
         state, (f"состояние {state} циклом не обслуживается", "artel.py show {id}"))
     needs_sha = state in fsm.APPROVE_NEEDS_SHA
@@ -1137,6 +1140,11 @@ def _auto_cycle(conn, task_id: str, session_id: str, wait_zone: bool = False) ->
     # входом в `verifying` (диагностировано ANSWER-2/ANSWER-3, инцидент
     # 04-05.09 — часовые «зависания» шагов developer этой же задачи).
     while role is not None or (state == "verifying" and not t["is_canary"]):
+        checkpoint_refusal = store.review_checkpoint_refusal(conn, task_id, role)
+        if checkpoint_refusal:
+            auto_stop(conn, task_id, store.get_task(conn, task_id)["state"],
+                      checkpoint_refusal, f"artel.py show {task_id}", alert=False)
+            return
         # Цвет CI main после слияний доводится между шагами любой задачи
         # (SPEC 01M91HJWSKEQRK9F21A8Q7N3ZY, требование 9): частоту держит
         # таблица `merge_ci_watch`, исход пишется в журнал задачи слияния.

@@ -2443,6 +2443,7 @@ def review_checkpoint_facts(conn, task_id: str) -> dict:
         history = json.loads(history)
     return dict(task_id=task_id, state=row["state"], history=history,
                 review_iters=row["review_iters"], accept_rejects=row["accept_rejects"],
+                spent_usd=row["spent_usd"], budget_usd=row["budget_usd"],
                 checkpoint=json.loads(row["checkpoint"]) if row["checkpoint"] else None,
                 attempt=json.loads(row["attempt"]) if row["attempt"] else None)
 
@@ -2530,3 +2531,46 @@ def _checkpoint_return(conn, task_id, state, actor, expected_state, detail):
                 json.dumps(checkpoint, ensure_ascii=False))
     print(f"[{task_id}] -> {state}  ({detail})")
     return state
+
+
+def review_checkpoint_refusal(conn, task_id: str, role: str | None = None) -> str | None:
+    """Актуальная причина удержания; чтение не снимает ни одного запрета."""
+    from . import review_checkpoint, artifact_branch, budget
+    facts = review_checkpoint_facts(conn, task_id)
+    if facts["state"] in {"done", "killed"}:
+        return None
+    checkpoint = facts["checkpoint"]
+    if checkpoint is None and role not in {"developer", "reviewer"}:
+        return None
+    if checkpoint is None and not facts["attempt"] and not review_checkpoint._threshold(facts["history"]):
+        return None
+    decision = review_checkpoint.launch_decision(facts, role)
+    if decision["allow"]:
+        return None
+    history = facts["history"]
+    detail = (f"[{task_id}] {decision['reason']}. Учтено {history['count']} ревью; "
+              f"последняя iteration {history['last_iteration']}.")
+    if history["incomplete"]:
+        detail += " История неполна."
+    independent = budget.budget_block(get_task(conn, task_id))
+    if independent:
+        detail += " " + independent
+    if checkpoint:
+        docs_sha = artifact_branch.ref_head(task_id)
+        detail += (f" Пересмотр {checkpoint['id']}. "
+                   f"Актуальная версия документов: {docs_sha}. "
+                   "Подготовьте заключение и получите явный выбор Оператора. "
+                   "ANSWER и обычный approve не разрешают попытку. "
+                   "Пауза, разделение и пересмотр решения не дают права запуска.")
+    else:
+        detail += " Нужен пересмотр перед новым платным шагом."
+    return detail
+
+
+def refuse_review_checkpoint(conn, task_id: str, command: str,
+                             role: str | None = None) -> None:
+    """Именованный отказ без изменения основания и без выдачи шага."""
+    detail = review_checkpoint_refusal(conn, task_id, role)
+    if detail:
+        journal(conn, task_id, "fsm", f"{command} отклонён: пересмотр", detail)
+        raise SystemExit(detail)

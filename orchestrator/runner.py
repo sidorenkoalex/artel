@@ -355,6 +355,8 @@ def _cmd_run(conn, task_id: str) -> bool | None:
     # Неподдержанный проект (SPEC 01M5W27CY7K7NR9347NKD8F0NX, требование
     # 4) — первым действием под обвязкой: до подтяжки, агента и git.
     refuse_unsupported_project(conn, task_id, "run")
+    store.refuse_review_checkpoint(
+        conn, task_id, "run", step_role(store.get_task(conn, task_id)))
     t = store.get_task(conn, task_id)
     # Бюджет проверяем до всего остального: потраченные деньги не зависят от
     # состояния задачи, а из escalated Оператор её вернуть уже мог.
@@ -2025,6 +2027,7 @@ def _spawn_and_wait(conn, task_id: str, role: str, log_path: Path,
         # вызов попытки без него запускает агента как прежде.
         limit_kwargs = ({"nproc_limit": nproc_limit}
                         if nproc_limit is not None else {})
+        store.refuse_review_checkpoint(conn, task_id, "run", role)
         try:
             proc = spawn_agent(
                 # Промпт — файлом на стандартном входе, им и отдаётся
