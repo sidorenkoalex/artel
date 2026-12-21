@@ -95,6 +95,15 @@ def command_sandbox(delivery="channel-complete", basis="mixed"):
             spec = (prefix + "```json\n" + json.dumps(model) + "\n```\n").encode()
             submission["spec_sha256"] = hashlib.sha256(spec).hexdigest()
             submission["evidence"] = submission["evidence"][1:]
+        if basis in ("empty", "unclear"):
+            prefix, encoded = spec.decode().split("```json\n")
+            model = json.loads(encoded.split("\n```", 1)[0])
+            if basis == "empty":
+                model["items"] = []
+            else:
+                model["items"][0]["allowed_evidence"] = ["promise"]
+            spec = (prefix + "```json\n" + json.dumps(model) + "\n```\n").encode()
+            submission["spec_sha256"] = hashlib.sha256(spec).hexdigest()
         case.on_artifact_branch()
         (case.tdir / "SPEC.md").write_bytes(spec)
         case.commit_task_dir("исходный согласуемый SPEC")
