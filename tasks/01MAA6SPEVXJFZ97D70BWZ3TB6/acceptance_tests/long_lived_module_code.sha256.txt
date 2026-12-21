@@ -1,0 +1,1 @@
+1cbbdcf1e3cc262827cb81b1e7b7c61aa8d5053d61a20591b0098373fe370020 -  tests/test_spec_contract.py
