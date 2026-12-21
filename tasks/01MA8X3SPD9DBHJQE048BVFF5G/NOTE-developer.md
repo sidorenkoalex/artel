@@ -1,11 +1,13 @@
 ## Выяснено
-ANSWER-10 закрыл AC-6. HEAD 979dd59e0e3737439ca46bd932b582b8ccd9cfcf и main 89adfdbecdccf74f720674857c9c6c6289b8474d совпали с выпиской. show: in_dev. Лок 1c972a8bf7cfe5acf93d82cf9b663acc5e287e1f, тесты неизменны.
+ANSWER-11: вариант Б, answer.py только чтение. HEAD 3aee5e10d458afbd0214bdb052bb09248968172d и main 89adfdbecdccf74f720674857c9c6c6289b8474d совпали с выпиской; show in_dev. Лок 1c972a8bf7cfe5acf93d82cf9b663acc5e287e1f неизменён.
 
 ## Не сработало
-Планка: 29 passed, 37 failed (10.83 s). Не закончены разрешение, выдача, миграция, видимость. AC-9 падает уже на чистом authorize: нужна согласованность версии checkpoint с собственным сдвигом документов при переходе. Отдельные записи прежних счётчиков ещё не атомарны с событием/возвратом.
+Обнаружен незакрытый атомарный стык: fsm_advance.review подтверждает history/reviewed_iter до review_iters либо answer_baseline. Авария между ними оставляет частичное событие; повтор уже не свежий. Закреплённый AC-12 моделирует только approved и не наблюдает эти два поля. Статическое доказательство и запрос дополнения через amend-tests — в PLAN, status escalate.
 
 ## Где остановился
-Добавлен store._checkpoint_return: BEGIN IMMEDIATE, CAS, совместные checkpoint/state, rollback. Подключены reject verifying/merge_gate/acceptance и отрицательные REVIEW. AC-12 для возвратов, сбоев и конкуренции проходит. 85 passed: review_checkpoint, cas_set_state, review_freshness, answer_gate. PLAN escalate: answer.py:558 советует обычный approve, хотя новый протокол обязан отказать; SPEC прямо оставляет answer.py только для чтения. Запрошена условная правка подсказки либо явное подтверждение промежуточного диагностического маршрута. Приложение ANSWER-2 отсутствует. Реализация не готова.
+Добавлен общий отказ store.review_checkpoint_refusal/refuse_review_checkpoint, подключения approve до SHA, advance, run до зоны и перед spawn_agent, auto. 78 проверок правил/свежести/ответа и 111 проверок auto/агентских сбоев/answer/CAS прошли (31 subtest). Первая планка 50 passed / 16 failed; исправлен пропущенный alert=False у auto_stop, повтор: 51 passed / 15 failed (пульт 9.46 s). auto после ожидания ещё советует budget/kill. Не закончены разрешение, стадии, миграция, наблюдаемость, docs и приложение. Самопроверка полного/неполного ответа по ANSWER-11 ещё не выполнена. Тесты не менялись.
 
 ## Чего не хватило
-Согласованной границы интерфейса answer: новая команда разрешена, а подсказка после ответа находится в явно исключённом файле.
+Закреплённого аварийного примера совместности history/reviewed_iter с review_iters и answer_baseline для отрицательных вердиктов; имеющиеся AC-12 покрывают approved и возвраты verifying/merge_gate.
+
+Карта обновлена, git diff --check и guard PLAN/NOTE прошли.
