@@ -1858,8 +1858,10 @@ def run_agent_once(conn, task_id: str, role: str, prompt: str,
                                         missing_artifact, cwd, numbered,
                                         spent, watch)
 
-    return _finish_ok(conn, task_id, role, pump, rc, numbered, spent, watch,
-                      journal_fields=journal_fields)
+    result = _finish_ok(conn, task_id, role, pump, rc, numbered, spent, watch,
+                        journal_fields=journal_fields)
+    store.review_attempt_stage(conn, task_id, role, complete=True)
+    return result
 
 
 def _prepare_step(conn, task_id: str, role: str, prompt: str, attempt: int,
@@ -2028,6 +2030,7 @@ def _spawn_and_wait(conn, task_id: str, role: str, log_path: Path,
         limit_kwargs = ({"nproc_limit": nproc_limit}
                         if nproc_limit is not None else {})
         store.refuse_review_checkpoint(conn, task_id, "run", role)
+        previous_attempt = store.review_attempt_stage(conn, task_id, role)
         try:
             proc = spawn_agent(
                 # Промпт — файлом на стандартном входе, им и отдаётся
@@ -2038,6 +2041,8 @@ def _spawn_and_wait(conn, task_id: str, role: str, log_path: Path,
                 stderr=subprocess.STDOUT, **limit_kwargs,
             )
         except FileNotFoundError:
+            if previous_attempt is not None:
+                store.review_attempt_stage(conn, task_id, role, restore=previous_attempt)
             # Промпт уже на диске, и это весь смысл ветки: ручной прогон роли
             # делается тем же текстом, из скроллбэка его было бы не скопировать.
             store.journal(conn, task_id, role, "agent run SKIPPED",

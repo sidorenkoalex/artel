@@ -1,5 +1,5 @@
 ---
-built_at_sha: 4f4ba08a66a6e8cad17c19cf627d261e181d3e48
+built_at_sha: 6ab931684de978571106238d5a41dcf888eee3f5
 ---
 
 # Codebase-map пульта
@@ -2849,6 +2849,9 @@ built_at_sha: 4f4ba08a66a6e8cad17c19cf627d261e181d3e48
 - `resume_pair_suspension`
 - `review_answer_source`
 - `review_answer_write_refusal`
+- `review_attempt_basis_current`
+- `review_attempt_stage`
+- `review_checkpoint_authorization`
 - `review_checkpoint_facts`
 - `review_checkpoint_refusal`
 - `seed_task_counters`

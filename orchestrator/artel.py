@@ -187,6 +187,7 @@ workspace, tasks, knowledge, logs). БД одна на все проекты: с
   hook-migrate inspect|apply|restore --client codex|claude --config <path>
                [--backup <path>] [--verified] [--json] |
   approve <id> [sha] [--accept-red "<основание>"] [--fixes-main "<основание>"]
+           [--review-once <идентификатор-пересмотра>]
            [--fresh-suite] [--no-answer "<основание>"]
            [--accept-audit-fail "<основание>"]
            [--during-canary "<основание>"] [--as-epic] [--note <файл>] |
@@ -574,6 +575,11 @@ escalate` из `tests_writing`, вердикт REVIEW.md `status: escalate` из
 аргументы — отказ с названным аргументом и синтаксисом `artel.py answer
 <id> <файл-с-ответом>`; ANSWER не создаётся, lease не берётся, журнал
 не пишется — в любом состоянии задачи.
+
+`approve <id> <полный-SHA-документов> --review-once <идентификатор-пересмотра>`
+разрешает одну доработку и одно ревью после полного актуального ANSWER.
+ANSWER и обычный approve сами разрешения не дают. Требуется явный выбор
+Оператора; бюджет и независимые запреты сохраняются. Автостарта нет.
 
 `approve <id> [sha] --no-answer "<основание>"` (SPEC
 01M44ENW1B73Z80PR73HP1C9CG) — эскалация с меткой «нужен шаг роли»
@@ -2318,7 +2324,7 @@ def _approve_value_flag_indices(rest: list) -> set[int]:
     01M92NG6FTM7C8RTYMY12TZZMH."""
     skipped: set[int] = set()
     for flag in (ACCEPT_RED_FLAG, FIXES_MAIN_FLAG, DURING_CANARY_FLAG,
-                 NOTE_FLAG):
+                 NOTE_FLAG, "--review-once"):
         if flag in rest:
             flag_idx = rest.index(flag)
             skipped.update((flag_idx, flag_idx + 1))
@@ -2396,6 +2402,16 @@ def _approve_sha_arg(rest: list) -> str | None:
 
 
 AS_EPIC_FLAG = fsm.AS_EPIC_FLAG
+
+
+def _approve_review_once_kwargs(rest: list) -> dict:
+    flag = "--review-once"
+    if flag not in rest:
+        return {}
+    index = rest.index(flag)
+    if rest.count(flag) != 1 or index + 1 >= len(rest) or rest[index + 1].startswith("--"):
+        sys.exit("approve: --review-once требует идентификатор пересмотра")
+    return {"review_once": rest[index + 1]}
 
 
 def _approve_as_epic_kwargs(rest: list) -> dict:
@@ -2871,7 +2887,8 @@ def main() -> None:
             accept_audit_fail=_approve_accept_audit_fail_arg(rest),
             **_approve_during_canary_kwargs(rest),
             **_approve_as_epic_kwargs(rest),
-            **_approve_note_kwargs(rest)),
+            **_approve_note_kwargs(rest),
+            **_approve_review_once_kwargs(rest)),
         "reject": lambda: _cmd_reject(rest),
         "spec-audit": lambda: fsm.cmd_spec_audit(rest[0]),
         # Решения Оператора по ручной проверке `verify` — вне белого списка
