@@ -563,6 +563,9 @@ def _write(task_id: str, files: dict, message: str, author_name: str,
                 return "", TREE_UNKNOWN
             if same:
                 return "", UNCHANGED
+        answer_paths = [path for path in files if answer_path.fullmatch(str(path))]
+        if answer_paths:
+            store.prepare_review_answer(task_id, parent, commit_sha, answer_paths)
         if expected_parent is not None:
             prepared(parent, commit_sha)
             return publish_prepared(task_id, parent, commit_sha, target=target), ""

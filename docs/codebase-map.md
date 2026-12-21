@@ -1,5 +1,5 @@
 ---
-built_at_sha: 021a6eb29e73d934ecb75dcf6fd300eae41fc87a
+built_at_sha: 4f4ba08a66a6e8cad17c19cf627d261e181d3e48
 ---
 
 # Codebase-map пульта
@@ -2824,6 +2824,7 @@ built_at_sha: 021a6eb29e73d934ecb75dcf6fd300eae41fc87a
 - `open_alerts`
 - `pair_verdicts_after`
 - `peek_task_number`
+- `prepare_review_answer`
 - `project_branch_tasks`
 - `project_epics`
 - `project_external_refs`
@@ -2846,6 +2847,7 @@ built_at_sha: 021a6eb29e73d934ecb75dcf6fd300eae41fc87a
 - `resolve_task_id`
 - `restore_review_checkpoint_history`
 - `resume_pair_suspension`
+- `review_answer_source`
 - `review_answer_write_refusal`
 - `review_checkpoint_facts`
 - `review_checkpoint_refusal`

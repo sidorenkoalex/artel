@@ -2713,6 +2713,113 @@ def review_answer_write_refusal(task_id: str) -> str | None:
     return detail
 
 
+def prepare_review_answer(task_id, before, after, paths):
+    """Сохранить точные SHA пишущего узла; это ещё не решение Оператора."""
+    conn = db()
+    try:
+        if not task_exists(conn, task_id):
+            return
+        cp = review_checkpoint_facts(conn, task_id)["checkpoint"]
+        if not cp:
+            return
+        if cp.get("passport_pending"):
+            raise RuntimeError("паспорт пересмотра не завершён")
+        journal(conn, task_id, "orchestrator", "ANSWER пересмотра подготовлен",
+                json.dumps(dict(task_id=task_id, checkpoint_id=cp["id"],
+                                before_sha=before, after_sha=after, paths=paths),
+                           ensure_ascii=False))
+    finally:
+        conn.close()
+
+
+def review_answer_source(conn, task_id):
+    """Прочитать последний ответ только по непрерывной удостоверенной цепочке.
+
+    Подготовленный Git-объект не даёт полномочий: после него должна быть
+    завершена штатная команда answer той же сессии. zones-extend такого
+    события ожидания approve не пишет. Тексты и авторы коммитов не служат
+    доказательством происхождения.
+    """
+    from . import artifact_branch, gitcmd, fixation
+    facts = review_checkpoint_facts(conn, task_id)
+    cp = facts["checkpoint"]
+    if not cp or cp.get("passport_pending") or facts["state"] != "escalated":
+        return None
+    head = artifact_branch.ref_head(task_id)
+    if not head or get_task(conn, task_id)["fixed_sha"] != head:
+        return None
+    if fixation.default_code_sha(conn, task_id) != cp["code_sha"]:
+        return None
+    steps = task_steps(conn, task_id)
+    repo = artifact_branch.task_repo(task_id)
+    spec_path = f"tasks/{task_id}/SPEC.md"
+    original_spec, original_error = gitcmd.show(cp["spec_sha"], spec_path, repo=repo)
+    current_spec, current_error = gitcmd.show(head, spec_path, repo=repo)
+    if (original_error or current_error or original_spec is None
+            or current_spec != original_spec):
+        return None
+    cursor = cp["docs_sha"]
+    chain = []
+    last_command = -1
+    seen = {cursor}
+    while cursor != head:
+        candidates = []
+        for index, step in enumerate(steps):
+            if (index <= last_command or step["actor"] != "orchestrator"
+                    or step["action"] != "ANSWER пересмотра подготовлен"):
+                continue
+            try:
+                item = json.loads(step["detail"])
+            except (ValueError, TypeError):
+                return None
+            if not isinstance(item, dict):
+                return None
+            if (item.get("task_id") != task_id
+                    or item.get("checkpoint_id") != cp["id"]
+                    or item.get("before_sha") != cursor):
+                continue
+            paths = item.get("paths")
+            after = item.get("after_sha")
+            if (not isinstance(paths, list) or len(paths) != 1
+                    or not isinstance(paths[0], str)
+                    or not re.fullmatch(rf"tasks/{re.escape(task_id)}/ANSWER-[1-9][0-9]*\.md", paths[0])
+                    or not isinstance(after, str)
+                    or not re.fullmatch(r"[0-9a-f]{40}", after)):
+                return None
+            commands = [(i, entry) for i, entry in enumerate(steps[index + 1:], index + 1)
+                        if entry["actor"] == "operator"
+                        and entry["action"].startswith("ANSWER создан")
+                        and entry["action"].endswith(", ждёт approve")
+                        and entry["detail"] == paths[0]
+                        and entry["session_id"] == step["session_id"]]
+            if len(commands) != 1:
+                continue
+            parents = gitcmd.in_repo(repo, "rev-list", "--parents", "-n", "1", after)
+            changed = gitcmd.in_repo(repo, "diff-tree", "--no-commit-id", "--name-status",
+                                     "-r", "--no-renames", cursor, after)
+            if (parents.returncode or parents.stdout.split() != [after, cursor]
+                    or changed.returncode or changed.stdout.strip() != "A\t" + paths[0]):
+                continue
+            candidates.append((commands[0][0], dict(
+                task_id=task_id, checkpoint_id=cp["id"], actor="operator",
+                before_sha=cursor, after_sha=after, path=paths[0])))
+        if len(candidates) != 1:
+            return None
+        last_command, entry = candidates[0]
+        cursor = entry["after_sha"]
+        if cursor in seen:
+            return None
+        seen.add(cursor)
+        chain.append(entry)
+    if not chain:
+        return None
+    source = dict(chain[-1], history=chain[:-1])
+    text, error = gitcmd.show(head, source["path"], repo=repo)
+    if error or text is None or artifact_branch.ref_head(task_id) != head:
+        return None
+    return source, text
+
+
 def recover_review_passport(conn, task_id):
     """Под lease завершить только собственное сохранённое намерение.
 
@@ -2812,6 +2919,18 @@ def review_checkpoint_refusal(conn, task_id: str, role: str | None = None) -> st
                    "Подготовьте заключение и получите явный выбор Оператора. "
                    "ANSWER и обычный approve не разрешают попытку. "
                    "Пауза, разделение и пересмотр решения не дают права запуска.")
+        source = review_answer_source(conn, task_id)
+        if source is not None:
+            answer, answer_text = source
+            authorized_facts = dict(facts, answer=answer, basis_current=True,
+                                    docs_sha=docs_sha, code_sha=checkpoint["code_sha"],
+                                    spec_sha=checkpoint["spec_sha"])
+            request = dict(actor="operator", task_id=task_id,
+                           docs_sha=docs_sha, review_once=checkpoint["id"])
+            if review_checkpoint.authorize(authorized_facts, answer_text, request)["allow"]:
+                detail += (f" Полное актуальное заключение: после явного выбора Оператора "
+                           f"artel.py approve {task_id} {docs_sha} "
+                           f"--review-once {checkpoint['id']}.")
     else:
         detail += " Нужен пересмотр перед новым платным шагом."
     return detail
