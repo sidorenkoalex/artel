@@ -660,3 +660,223 @@ class AcceptanceTest(unittest.TestCase):
         assert verdict["outcome"] == "refuse"
         assert any(i["ac"] == 2 and i["scenario"] == "document-two" for i in verdict["issues"])
         assert all(i["reason"].strip() and i["action"].strip() for i in verdict["issues"])
+
+
+@pytest.mark.parametrize("defect", [
+    "none", "wrong-first", "wrong-second", "missing-first", "missing-second",
+])
+def test_ac4_two_command_results_need_independent_controls(source_context, defect):
+    """Два результата одного узла требуют отдельных чувствительных сравнений.
+
+    Группа: долгоживущий
+    Ловит мутацию: успешное первое сравнение засчитывается за оба эффекта;
+    пропускающий wrong второй контроль ошибочно допускает ready.
+    Модель фактов не заменяет действительный опыт двух вызовов AC-4.
+    """
+    assert importlib.util.find_spec("orchestrator.test_submission") is not None, "модуля ещё нет"
+    from orchestrator import test_submission
+
+    assert hasattr(test_submission, "evaluate"), "функции ещё нет"
+    context = copy.deepcopy(source_context)
+    path = "docs/acceptance_tests/test_channel.py"
+    node = "test_channel.py::test_ac1_two_results"
+    source = ('"""Группа: разовый\n'
+              'Зелёный с рождения: учебные команды читают временные файлы.\n"""\n'
+              'from _channel import read_state\n'
+              'def test_ac1_two_results():\n'
+              "    first = read_state('sample')\n"
+              "    assert first == {'rc': 0, 'value': 'ready'}\n"
+              "    second = read_state('sample_second')\n"
+              "    assert second == {'rc': 0, 'value': 'ready_second'}\n").encode()
+    adapter = b"import os, signal, subprocess, sys\nfrom pathlib import Path\ndef read_state(task):\n    script = Path(__file__).with_name('_read_state.py')\n    proc = subprocess.Popen([sys.executable, str(script), task],\n                            stdout=subprocess.PIPE, stderr=subprocess.PIPE,\n                            text=True, start_new_session=True)\n    try:\n        out, _ = proc.communicate(timeout=5)\n    except BaseException:\n        try:\n            os.killpg(proc.pid, signal.SIGKILL)\n        except ProcessLookupError:\n            pass\n        proc.communicate()\n        raise\n    return {'rc': proc.returncode, 'value': out}\n"
+    reader = ("import sys\nfrom pathlib import Path\n"
+              "print(Path(__file__).with_name(sys.argv[1] + '.txt').read_text(), end='')\n").encode()
+    files = {path: list(source), "docs/acceptance_tests/_channel.py": list(adapter),
+             "docs/acceptance_tests/_read_state.py": list(reader),
+             "docs/acceptance_tests/sample.txt": list(b"ready"),
+             "docs/acceptance_tests/sample_second.txt": list(b"ready_second")}
+    items = []
+    evidence = []
+    # Фиксированные два входа SPEC: независимый второй результат того же узла.
+    for name, task, value in [("first", "sample", "ready"),
+                              ("second", "sample_second", "ready_second")]:
+        items.append({"id": name + "-command", "ac": 1, "kind": "command",
+                      "effect": {"adapter": "command-result",
+                                 "input": {"operation": "read-state", "task": task},
+                                 "expected": {"rc": 0, "value": value}},
+                      "allowed_evidence": ["pytest"]})
+        evidence.append({"obligation": name + "-command", "kind": "command",
+                         "type": "pytest", "path": path, "nodeid": node})
+    if defect.startswith("missing-"):
+        evidence = [e for e in evidence
+                    if e["obligation"] != defect.removeprefix("missing-") + "-command"]
+    spec = ("## Критерии приёмки\nAC-1. Два независимых результата учебной команды.\n"
+            "## Обязательства проверок\n```json\n"
+            + json.dumps({"version": 1, "items": items}) + "\n```\n").encode()
+    hashes = {key: hashlib.sha256(bytes(value)).hexdigest() for key, value in files.items()}
+    spec_hash = hashlib.sha256(spec).hexdigest()
+    raw = json.dumps({"task": context["task"], "protocol": 1, "status": "ready",
+                      "spec_sha256": spec_hash, "files": hashes, "evidence": evidence})
+
+    def events(changed):
+        result = [{"event": "begin", "nodeid": node}]
+        outcome = "passed"
+        for index, item in enumerate(items):
+            expected = item["effect"]["expected"]
+            actual = dict(expected)
+            if changed == item["id"]:
+                actual["value"] = "wrong"
+            broken = defect == "wrong-" + item["id"].removesuffix("-command")
+            comparison = "passed" if actual == expected or broken else "failed"
+            result.extend([
+                {"event": "call", "nodeid": node, "phase": "call",
+                 "adapter": "command-result", "input": item["effect"]["input"]},
+                {"event": "observed", "nodeid": node, "result": actual},
+                {"event": "assertion", "nodeid": node,
+                 "address": "test_channel.py:" + str(7 + 2 * index),
+                 "expected": expected, "actual": actual, "outcome": comparison},
+            ])
+            if comparison == "failed":
+                outcome = "failed"
+                break
+        result.extend([{"event": "end", "nodeid": node},
+                       {"event": "outcome", "nodeid": node, "outcome": outcome}])
+        return result
+
+    facts = []
+    for item in items:
+        facts.append({"task": context["task"], "generation": context["generation"],
+                      "basis_sha256": spec_hash, "spec_sha256": spec_hash,
+                      "submission_sha256": hashlib.sha256(raw.encode()).hexdigest(),
+                      "files": hashes, "profile": context["profile"],
+                      "verifier_version": context["verifier_version"],
+                      "obligation": item["id"], "kind": "command", "type": "pytest",
+                      "path": path, "nodeid": node, "effect": item["effect"],
+                      "confirmed": True,
+                      "observations": {"ordinary_path_verified": True,
+                                       "positive": events(None),
+                                       "negative": events(item["id"])}})
+    context.update({"approved_spec": list(spec), "current_spec": list(spec),
+                    "obligations": items, "files": files, "submission": raw,
+                    "collected": [node], "verified_evidence": facts})
+    before = copy.deepcopy(context)
+    verdict = test_submission.evaluate(context)
+    assert context == before
+    if defect == "none":
+        assert verdict == {"outcome": "ready", "issues": []}
+    else:
+        selected = defect.split("-", 1)[1] + "-command"
+        assert verdict["outcome"] == "refuse"
+        assert any(i["code"] == "evidence" and i["ac"] == 1 and i["scenario"] == selected
+                   for i in verdict["issues"])
+        assert all(i["reason"].strip() and i["action"].strip() for i in verdict["issues"])
+
+
+@pytest.mark.parametrize("defect", [
+    "none", "added", "removed", "omitted-helper", "duplicate-path", "foreign-spec",
+])
+def test_ac5_file_inventory_and_spec_identity(source_context, defect):
+    """Полный реестр включает помощник и принадлежит согласованному SPEC.
+
+    Группа: долгоживущий
+    Ловит мутацию: сравнение только перечисленных автором файлов пропускает
+    добавленный файл и забытый помощник; JSON-дубликат пути теряется при разборе.
+    """
+    assert importlib.util.find_spec("orchestrator.test_submission") is not None, "модуля ещё нет"
+    from orchestrator import test_submission
+
+    assert hasattr(test_submission, "evaluate"), "функции ещё нет"
+    context = copy.deepcopy(source_context)
+    helper = "docs/acceptance_tests/_helper.py"
+    extra = "docs/acceptance_tests/_extra.py"
+    context["files"][helper] = list(b"VALUE = 1\n")
+    delivery = json.loads(context["submission"])
+    delivery["files"] = {key: hashlib.sha256(bytes(value)).hexdigest()
+                         for key, value in context["files"].items()}
+    if defect == "added":
+        context["files"][extra] = list(b"SECOND = 2\n")
+    elif defect == "removed":
+        del context["files"][helper]
+    elif defect == "omitted-helper":
+        del delivery["files"][helper]
+    elif defect == "foreign-spec":
+        delivery["spec_sha256"] = hashlib.sha256(
+            bytes(context["approved_spec"]) + b"<!-- another spec -->\n").hexdigest()
+    raw = json.dumps(delivery, ensure_ascii=False)
+    if defect == "duplicate-path":
+        entry = json.dumps(helper) + ": " + json.dumps(delivery["files"][helper])
+        raw = raw.replace(entry, entry + ", " + entry)
+    context["submission"] = raw
+    fact = context["verified_evidence"][0]
+    # Факт актуален: дефект принадлежит сдаче, не устаревшему наблюдению.
+    fact["submission_sha256"] = hashlib.sha256(raw.encode()).hexdigest()
+    fact["files"] = {key: hashlib.sha256(bytes(value)).hexdigest()
+                     for key, value in context["files"].items()}
+    before = copy.deepcopy(context)
+    verdict = test_submission.evaluate(context)
+    assert context == before
+    if defect == "none":
+        assert verdict == {"outcome": "ready", "issues": []}
+    else:
+        assert verdict["outcome"] == "refuse"
+        assert verdict["issues"]
+        assert all(i["reason"].strip() and i["action"].strip() for i in verdict["issues"])
+        if defect == "foreign-spec":
+            assert any(i["code"] == "identity" for i in verdict["issues"])
+        elif defect != "duplicate-path":
+            assert any(i["code"] == "files" for i in verdict["issues"])
+
+
+@pytest.mark.parametrize("defect", [
+    "none", "added", "removed", "omitted-helper", "duplicate-path", "foreign-spec",
+])
+def test_ac6_file_inventory_and_spec_identity(source_context, defect):
+    """Полный реестр включает помощник и принадлежит согласованному SPEC.
+
+    Группа: долгоживущий
+    Ловит мутацию: сравнение только перечисленных автором файлов пропускает
+    добавленный файл и забытый помощник; JSON-дубликат пути теряется при разборе.
+    """
+    assert importlib.util.find_spec("orchestrator.test_submission") is not None, "модуля ещё нет"
+    from orchestrator import test_submission
+
+    assert hasattr(test_submission, "evaluate"), "функции ещё нет"
+    context = copy.deepcopy(source_context)
+    helper = "docs/acceptance_tests/_helper.py"
+    extra = "docs/acceptance_tests/_extra.py"
+    context["files"][helper] = list(b"VALUE = 1\n")
+    delivery = json.loads(context["submission"])
+    delivery["files"] = {key: hashlib.sha256(bytes(value)).hexdigest()
+                         for key, value in context["files"].items()}
+    if defect == "added":
+        context["files"][extra] = list(b"SECOND = 2\n")
+    elif defect == "removed":
+        del context["files"][helper]
+    elif defect == "omitted-helper":
+        del delivery["files"][helper]
+    elif defect == "foreign-spec":
+        delivery["spec_sha256"] = hashlib.sha256(
+            bytes(context["approved_spec"]) + b"<!-- another spec -->\n").hexdigest()
+    raw = json.dumps(delivery, ensure_ascii=False)
+    if defect == "duplicate-path":
+        entry = json.dumps(helper) + ": " + json.dumps(delivery["files"][helper])
+        raw = raw.replace(entry, entry + ", " + entry)
+    context["submission"] = raw
+    fact = context["verified_evidence"][0]
+    # Факт актуален: дефект принадлежит сдаче, не устаревшему наблюдению.
+    fact["submission_sha256"] = hashlib.sha256(raw.encode()).hexdigest()
+    fact["files"] = {key: hashlib.sha256(bytes(value)).hexdigest()
+                     for key, value in context["files"].items()}
+    before = copy.deepcopy(context)
+    verdict = test_submission.evaluate(context)
+    assert context == before
+    if defect == "none":
+        assert verdict == {"outcome": "ready", "issues": []}
+    else:
+        assert verdict["outcome"] == "refuse"
+        assert verdict["issues"]
+        assert all(i["reason"].strip() and i["action"].strip() for i in verdict["issues"])
+        if defect == "foreign-spec":
+            assert any(i["code"] == "identity" for i in verdict["issues"])
+        elif defect != "duplicate-path":
+            assert any(i["code"] == "files" for i in verdict["issues"])
