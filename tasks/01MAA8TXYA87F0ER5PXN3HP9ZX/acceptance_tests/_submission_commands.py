@@ -125,6 +125,12 @@ def role_environment(case):
     from contextlib import ExitStack
     from orchestrator import doctor, keychain, stack
     from tests.sandbox import TmpRootTest
+    assert case.git("branch", "--show-current").strip() == config.MAIN_BRANCH
+    text = "# Конвенции\n"
+    (case.root / "CLAUDE.md").write_text(text, encoding="utf-8")
+    case.git("add", "--", "CLAUDE.md")
+    case.git("commit", "-qm", "конвенции стенда", "--", "CLAUDE.md")
+    assert case.git("show", config.MAIN_BRANCH + ":CLAUDE.md") == text
     with ExitStack() as patches:
         patches.enter_context(patch.object(config, "MODELS_LOCAL", case.root / ".artel" / "models.yaml"))
         map_path = case.root / "docs" / "codebase-map.md"

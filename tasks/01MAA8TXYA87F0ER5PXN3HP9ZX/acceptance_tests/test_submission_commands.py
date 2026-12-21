@@ -207,7 +207,7 @@ def _role_command(command, status):
             assert prs[0][0]["tests_locked_sha"] == case.row()["tests_locked_sha"]
             assert prs[0][1][-1][1]["outcome"] == "ready"
             if command == "auto":
-                assert [call[0] for call in calls] == ["test_author", "developer"]
+                assert [call[0] for call in calls] == ["test_author", "developer"], output.getvalue()
         case.on_artifact_branch()
         for rel, data in files.items():
             assert (case.tdir / rel).read_bytes() == data
