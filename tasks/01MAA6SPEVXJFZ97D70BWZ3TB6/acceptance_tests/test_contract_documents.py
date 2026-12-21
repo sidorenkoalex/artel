@@ -139,6 +139,7 @@ def test_ac10_real_guard_each_local_omission(tmp_path):
 
     Ловит мутацию: сторож берёт обязанность из соседнего файла и пропускает локально пустой input.
     """
+    assert_diagnostic_parser_rejects_extra_and_suffix()
     root = installed_tree(tmp_path)
     spec = importlib.util.spec_from_file_location("contract_invariants_copy", root / TEST_FILE)
     module = importlib.util.module_from_spec(spec)
@@ -174,7 +175,7 @@ def test_ac10_real_guard_each_local_omission(tmp_path):
         print(f"{name}#{key}: изменено только тело; прочитано; адресованный failure; восстановлено; success")
 
 
-def test_ac10_diagnostic_parser_rejects_extra_and_suffix():
+def assert_diagnostic_parser_rejects_extra_and_suffix():
     """Служебный префикс unittest не скрывает лишний адрес или неправильный ключ.
 
     Ловит мутацию: поиск подстроки input принимает input_wrong и дополнительный адрес.

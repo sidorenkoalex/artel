@@ -1,12 +1,12 @@
 from pathlib import Path
-import importlib.util,sys,types,tempfile,itertools,hashlib,contextlib
+import importlib.util,importlib.machinery,sys,types,tempfile,itertools,hashlib,contextlib
 from unittest import mock
 p=Path('/Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MAA6SPEVXJFZ97D70BWZ3TB6/acceptance_tests')
 sys.path.insert(0,str(Path.cwd()))
 fake=types.ModuleType('_pult');fake.artifact_text=lambda name:(p.parent/name).read_text();fake.CODE_ROOT=Path.cwd();sys.modules['_pult']=fake
 spec=importlib.util.spec_from_file_location('document_probe',p/'test_contract_documents.py');m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
 fields=['ID задачи','Количество контрактов','Расхождения до согласования','Количество остановок из-за формата после согласования','Ложные отказы']
-with (p/'current-document-protocol.txt').open('w') as log,contextlib.redirect_stdout(log),tempfile.TemporaryDirectory() as tmp:
+with (p/'return-document-protocol.txt').open('w') as log,contextlib.redirect_stdout(log),tempfile.TemporaryDirectory() as tmp:
  root=Path(tmp)
  for phrase in ['Для ближайших трёх применимых задач','Для трёх следующих применимых задач']:
   for order in itertools.permutations(fields):
@@ -28,12 +28,11 @@ with (p/'current-document-protocol.txt').open('w') as log,contextlib.redirect_st
  before={str(f.relative_to(root)):hashlib.sha256(f.read_bytes()).hexdigest() for f in root.rglob('*') if f.is_file()}
  with mock.patch.object(m,'installed_tree',return_value=root),mock.patch.object(m,'CODE_ROOT',root):
   m.test_ac10_real_guard_each_local_omission(root)
-  m.test_ac10_diagnostic_parser_rejects_extra_and_suffix()
   m.test_ac1_author_documents_have_local_contract_fields(root)
   m.test_ac2_observation_obligations_are_local(root)
   m.test_ac3_auditor_form_has_local_obligations(root)
   m.test_ac11_observation_fields_in_direct_documents()
-  stub_spec=importlib.util.spec_from_file_location('orchestrator.spec_contract','/tmp/contract_rule_stub.py')
+  stub_spec=importlib.util.spec_from_loader('orchestrator.spec_contract', importlib.machinery.SourceFileLoader('orchestrator.spec_contract', str(p/'validation-rule-stub.txt')))
   stub=importlib.util.module_from_spec(stub_spec);stub_spec.loader.exec_module(stub)
   with mock.patch.dict(sys.modules,{'orchestrator.spec_contract':stub}):
    m.test_ac1_sample_contract_is_usable()
