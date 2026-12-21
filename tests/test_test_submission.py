@@ -880,3 +880,67 @@ def test_ac6_file_inventory_and_spec_identity(source_context, defect):
             assert any(i["code"] == "identity" for i in verdict["issues"])
         elif defect != "duplicate-path":
             assert any(i["code"] == "files" for i in verdict["issues"])
+
+
+@pytest.mark.parametrize("defect", [
+    "valid", "bool-protocol", "float-protocol", "string-protocol",
+    "null-status", "list-files", "object-evidence", "extra-field",
+    "nan-protocol", "infinite-protocol", "duplicate-task",
+    "duplicate-evidence-kind", "duplicate-selector-name", "duplicate-evidence",
+])
+def test_ac3_submission_schema_rejects_ambiguous_json(source_context, defect):
+    """Полные факты не исправляют неверную схему авторского JSON.
+
+    Группа: долгоживущий
+    Ловит мутацию: bool принимается как версия 1 либо JSON-дубликат
+    внутри evidence теряется при разборе, и некорректная сдача получает ready.
+    """
+    assert importlib.util.find_spec("orchestrator.test_submission") is not None, "модуля ещё нет"
+    from orchestrator import test_submission
+
+    assert hasattr(test_submission, "evaluate"), "функции ещё нет"
+    context = copy.deepcopy(source_context)
+    delivery = json.loads(context["submission"])
+    if defect == "bool-protocol":
+        delivery["protocol"] = True
+    elif defect == "float-protocol":
+        delivery["protocol"] = 1.0
+    elif defect == "string-protocol":
+        delivery["protocol"] = "1"
+    elif defect == "null-status":
+        delivery["status"] = None
+    elif defect == "list-files":
+        delivery["files"] = list(delivery["files"].items())
+    elif defect == "object-evidence":
+        delivery["evidence"] = delivery["evidence"][0]
+    elif defect == "extra-field":
+        delivery["valid"] = True
+    elif defect == "duplicate-evidence":
+        delivery["evidence"].append(copy.deepcopy(delivery["evidence"][0]))
+    raw = json.dumps(delivery, ensure_ascii=False)
+    if defect == "nan-protocol":
+        raw = raw.replace('"protocol": 1', '"protocol": NaN')
+    elif defect == "infinite-protocol":
+        raw = raw.replace('"protocol": 1', '"protocol": Infinity')
+    elif defect == "duplicate-task":
+        pair = '"task": ' + json.dumps(delivery["task"])
+        raw = raw.replace(pair, pair + ", " + pair)
+    elif defect == "duplicate-evidence-kind":
+        raw = raw.replace('"kind": "rule"', '"kind": "rule", "kind": "rule"')
+    elif defect == "duplicate-selector-name":
+        pair = '"name": "test_ac1_sample"'
+        raw = raw.replace(pair, pair + ", " + pair)
+    context["submission"] = raw
+    # Свидетельство связано с точными новыми байтами: проверяется схема,
+    # а не отказ из-за старой суммы авторского документа.
+    context["verified_evidence"][0]["submission_sha256"] = hashlib.sha256(raw.encode()).hexdigest()
+    before = copy.deepcopy(context)
+    verdict = test_submission.evaluate(context)
+    assert context == before
+    if defect == "valid":
+        assert verdict == {"outcome": "ready", "issues": []}
+    else:
+        assert verdict["outcome"] == "refuse"
+        assert verdict["issues"]
+        assert all(issue["reason"].strip() and issue["action"].strip()
+                   for issue in verdict["issues"])
