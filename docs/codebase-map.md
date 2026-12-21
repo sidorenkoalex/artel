@@ -1,5 +1,5 @@
 ---
-built_at_sha: 645097fe20259abafc95d6ba52324530278b290d
+built_at_sha: 92c35f93434c2f3d17c119f8c110602f4d2a2ce4
 ---
 
 # Codebase-map пульта
@@ -2845,6 +2845,7 @@ built_at_sha: 645097fe20259abafc95d6ba52324530278b290d
 - `remove_observation_tasks`
 - `resolve_task_id`
 - `resume_pair_suspension`
+- `review_answer_write_refusal`
 - `review_checkpoint_facts`
 - `review_checkpoint_refusal`
 - `seed_task_counters`

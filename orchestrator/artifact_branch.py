@@ -529,6 +529,12 @@ def _write(task_id: str, files: dict, message: str, author_name: str,
     if hits:
         _journal_token_samples(task_id, hits, target)
         return "", TOKEN_SAMPLE
+    answer_path = re.compile(rf"tasks/{re.escape(task_id)}/ANSWER-[0-9]+\.md")
+    if any(answer_path.fullmatch(str(Path(path)))
+           for path in (*files, *(remove or []))):
+        refusal = store.review_answer_write_refusal(task_id)
+        if refusal:
+            raise SystemExit(refusal)
     ref = branch_name(task_id)
     repo = repo_for_target(target) if target else task_repo(task_id)
     if repo == _NO_REPO:

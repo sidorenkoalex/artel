@@ -2594,6 +2594,49 @@ def _prepare_checkpoint_passport(conn, task_id, before, after):
         raise
 
 
+def review_answer_write_refusal(task_id: str) -> str | None:
+    """Не дать ответу занять место ещё не опубликованного паспорта.
+
+    Проверка общего пишущего API не восстанавливает намерение: это делает
+    команда advance под lease. Отсутствующая строка допустима при new.
+    """
+    conn = None
+    reason = None
+    try:
+        conn = db()
+        if not task_exists(conn, task_id):
+            return None
+        checkpoint = review_checkpoint_facts(conn, task_id)["checkpoint"]
+        if checkpoint is not None:
+            if (not isinstance(checkpoint, dict)
+                    or not isinstance(checkpoint.get("docs_sha"), str)
+                    or not re.fullmatch(r"[0-9a-f]{40}", checkpoint["docs_sha"])):
+                reason = "основание пересмотра не установлено"
+            elif "passport_pending" in checkpoint:
+                reason = "публикация паспорта пересмотра не завершена"
+    except (sqlite3.Error, OSError, ValueError, KeyError, TypeError):
+        reason = "основание пересмотра не прочитано"
+    finally:
+        if conn is not None:
+            conn.close()
+    if reason is None:
+        return None
+    detail = (f"[{task_id}] запись ANSWER отклонена: {reason}. "
+              f"Выполните artel.py advance {task_id} для восстановления, "
+              "затем подготовьте актуальный ответ. Намерение сохранено.")
+    # Если недоступна сама БД, отказ всё равно должен удержать Git-запись.
+    conn = None
+    try:
+        conn = db()
+        journal(conn, task_id, "orchestrator", "ANSWER отклонён: паспорт", detail)
+    except (sqlite3.Error, OSError):
+        detail += " Журнал недоступен."
+    finally:
+        if conn is not None:
+            conn.close()
+    return detail
+
+
 def recover_review_passport(conn, task_id):
     """Под lease завершить только собственное сохранённое намерение.
 
