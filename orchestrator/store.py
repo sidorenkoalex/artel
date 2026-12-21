@@ -1807,6 +1807,14 @@ def journal(conn, task_id: str, actor: str, action: str, detail: str = "",
     `target` — проект задачи, если место вызова его уже прочитало; `None`
     — читается здесь из строки задачи.
     """
+    _journal_insert(conn, task_id, actor, action, detail,
+                    session_id=session_id, target=target)
+    conn.commit()
+
+
+def _journal_insert(conn, task_id, actor, action, detail="", *,
+                    session_id=None, target=None):
+    """Запись журнала внутри транзакции вызывающего без частичного commit."""
     if session_id is None:
         session_id = session.resolve_session_id(None)
     if target is None:
@@ -1816,7 +1824,6 @@ def journal(conn, task_id: str, actor: str, action: str, detail: str = "",
         " session_id) VALUES (?,?,?,?,?,?,?)",
         (task_id, target, now(), actor, action, detail, session_id),
     )
-    conn.commit()
 
 
 # ===== Lease =====
@@ -2595,7 +2602,10 @@ def _checkpoint_return(conn, task_id, state, actor, expected_state, detail,
         if grant is not None:
             cp = facts["checkpoint"]
             if (expected_state != "escalated" or not cp or facts["attempt"]
-                    or cp != grant["basis"] or docs_sha != grant["docs_sha"]):
+                    or cp != grant["basis"] or docs_sha != grant["docs_sha"]
+                    or code_sha != cp["code_sha"]
+                    or artifact_branch.ref_head(task_id) != docs_sha
+                    or review_answer_source(conn, task_id) is None):
                 raise RuntimeError("основание согласования пересмотра изменилось")
             permit = dict(checkpoint_id=cp["id"], stage="developer", started=False,
                           spent_usd=0, limit_usd=grant["limit_usd"],
@@ -2636,17 +2646,17 @@ def _checkpoint_return(conn, task_id, state, actor, expected_state, detail,
             (state, stamp, task_id, expected_state))
         if cur.rowcount != 1:
             raise CasConflict(task_id, expected_state, get_task(conn, task_id)["state"])
+        _journal_insert(conn, task_id, actor, f"state -> {state}", detail)
+        if grant is not None:
+            _journal_insert(conn, task_id, actor, "пересмотр решён",
+                            json.dumps(grant, ensure_ascii=False))
+        if opened:
+            _journal_insert(conn, task_id, actor, "пересмотр открыт",
+                            json.dumps(checkpoint, ensure_ascii=False))
         conn.commit()
     except BaseException:
         conn.rollback()
         raise
-    journal(conn, task_id, actor, f"state -> {state}", detail)
-    if grant is not None:
-        journal(conn, task_id, actor, "пересмотр решён",
-                json.dumps(grant, ensure_ascii=False))
-    if opened:
-        journal(conn, task_id, actor, "пересмотр открыт",
-                json.dumps(checkpoint, ensure_ascii=False))
     print(f"[{task_id}] -> {state}  ({detail})")
     return state
 
@@ -2999,12 +3009,15 @@ def _charge_review_attempt(conn, task_id, usd):
                      (json.dumps(permit, ensure_ascii=False), task_id))
 
 
-def review_attempt_stage(conn, task_id, role, *, complete=False, restore=None):
+def review_attempt_stage(conn, task_id, role, *, complete=False, restore=None,
+                         finished_detail=None):
     """Под lease отметить выдачу или успешное завершение текущей стадии."""
     with conn:
         conn.execute("BEGIN IMMEDIATE")
+        if finished_detail is not None:
+            _journal_insert(conn, task_id, role, "agent run finished", finished_detail)
         permit = review_checkpoint_facts(conn, task_id)["attempt"]
-        if permit is None:
+        if permit is None or (finished_detail is not None and not complete):
             return
         if permit["stage"] != role:
             raise RuntimeError("стадия разрешённой попытки изменилась")

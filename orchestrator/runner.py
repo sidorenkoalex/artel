@@ -1860,7 +1860,6 @@ def run_agent_once(conn, task_id: str, role: str, prompt: str,
 
     result = _finish_ok(conn, task_id, role, pump, rc, numbered, spent, watch,
                         journal_fields=journal_fields)
-    store.review_attempt_stage(conn, task_id, role, complete=True)
     return result
 
 
@@ -2307,8 +2306,9 @@ def _finish_ok(conn, task_id: str, role: str, pump, rc: int,
     checkpoint.watch_main_copy(conn, task_id, role, watch)
     if journal_fields is None:
         journal_fields = f"окружение: {agent_log.environment_fingerprint()}"
-    store.journal(conn, task_id, role, "agent run finished",
-                  f"rc={rc}, {numbered}{spent}, {journal_fields}")
+    store.review_attempt_stage(
+        conn, task_id, role, complete=pump.error is None,
+        finished_detail=f"rc={rc}, {numbered}{spent}, {journal_fields}")
     print(f"[{task_id}] {role} завершил (rc={rc}{spent}); "
           f"дальше: artel.py advance {task_id}")
     return "ok", "", None
