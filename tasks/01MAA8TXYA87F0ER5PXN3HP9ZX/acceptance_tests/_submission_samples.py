@@ -1,0 +1,3 @@
+"""Согласованные байты адаптера вложенных опытов по ANSWER-6."""
+
+ADAPTER_SOURCE = b"import os, signal, subprocess, sys\nfrom pathlib import Path\ndef read_state(task):\n    script = Path(__file__).with_name('_read_state.py')\n    proc = subprocess.Popen([sys.executable, str(script), task],\n                            stdout=subprocess.PIPE, stderr=subprocess.PIPE,\n                            text=True, start_new_session=True)\n    try:\n        out, _ = proc.communicate(timeout=5)\n    except BaseException:\n        try:\n            os.killpg(proc.pid, signal.SIGKILL)\n        except ProcessLookupError:\n            pass\n        proc.communicate()\n        raise\n    return {'rc': proc.returncode, 'value': out}\n"
