@@ -127,6 +127,45 @@ def _fields(text):
     return dict(pairs)
 
 
+def _answer_lineage(facts, source):
+    """Сверить непрерывность уже удостоверенных пультом переходов ANSWER.
+
+    Предыстория содержит только переходы перед последним ответом. Сам
+    последний ответ остаётся источником решения; прежний полный ответ
+    не заменяет неполный текущий. Проверка Git и канала команды относится
+    к сборщику фактов, как и для исходной формы одного ответа.
+    """
+    checkpoint = facts["checkpoint"]
+    cursor = checkpoint["docs_sha"]
+    seen = {cursor}
+    paths = set()
+    lineage = source.get("history", [])
+    if not isinstance(lineage, list):
+        return False
+    for entry in lineage:
+        if not isinstance(entry, dict):
+            return False
+        after = entry.get("after_sha")
+        path = entry.get("path")
+        if (entry.get("task_id") != facts["task_id"]
+                or entry.get("checkpoint_id") != checkpoint["id"]
+                or entry.get("actor") != "operator"
+                or entry.get("before_sha") != cursor
+                or not isinstance(after, str)
+                or not re.fullmatch(r"[0-9a-f]{40}", after)
+                or after in seen
+                or not isinstance(path, str)
+                or not re.fullmatch(
+                    rf"tasks/{re.escape(facts['task_id'])}/ANSWER-[1-9][0-9]*\.md", path)
+                or path in paths):
+            return False
+        cursor = after
+        seen.add(after)
+        paths.add(path)
+    return (source.get("before_sha") == cursor
+            and source.get("after_sha") not in seen)
+
+
 def authorize(facts, answer_text, request):
     """Проверить структуру и привязки решения, не оценивать диагноз Оператора."""
     denied = _decision(True, ["нет полного актуального операторского решения"])
@@ -140,7 +179,7 @@ def authorize(facts, answer_text, request):
             or request.get("review_once") != cp["id"]
             or request.get("docs_sha") != facts["docs_sha"]
             or not re.fullmatch(r"[0-9a-f]{40}", request.get("docs_sha") or "")
-            or source.get("before_sha") != cp["docs_sha"]
+            or not _answer_lineage(facts, source)
             or source.get("after_sha") != facts["docs_sha"]
             or facts["code_sha"] != cp["code_sha"]
             or facts["spec_sha"] != cp["spec_sha"]):
