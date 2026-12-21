@@ -245,3 +245,322 @@ def test_ac3_author_identity_and_duplicate_fields(source_context, defect):
     assert verdict["outcome"] == "refuse"
     assert verdict["issues"]
     assert all(i["reason"].strip() and i["action"].strip() for i in verdict["issues"])
+
+
+@pytest.mark.parametrize("field, value", [
+    ("generation", "new-10"), ("task", "01J00000000000000000000001"),
+    ("profile", "other"), ("verifier_version", "2"),
+    ("basis_sha256", '0000000000000000000000000000000000000000000000000000000000000000'), ("spec_sha256", '0000000000000000000000000000000000000000000000000000000000000000'),
+    ("submission_sha256", '0000000000000000000000000000000000000000000000000000000000000000'), ("confirmed", False),
+])
+def test_ac4_fact_binding_is_exact(source_context, field, value):
+    """Факт другого поколения или снимка не подтверждает текущую обязанность.
+
+    Группа: долгоживущий
+    Ловит мутацию: сравнение generation по префиксу принимает new-10 для
+    new-1; игнорирование привязки факта ошибочно оставляет outcome=ready.
+    """
+    assert importlib.util.find_spec("orchestrator.test_submission") is not None, "модуля ещё нет"
+    from orchestrator import test_submission
+
+    assert hasattr(test_submission, "evaluate"), "функции ещё нет"
+    context = copy.deepcopy(source_context)
+    assert test_submission.evaluate(context) == {"outcome": "ready", "issues": []}
+    context["verified_evidence"][0][field] = value
+    verdict = test_submission.evaluate(context)
+    assert verdict["outcome"] == "refuse"
+    assert any(i["code"] == "evidence" and i["ac"] == 1
+               and i["scenario"] == "trace-one" for i in verdict["issues"])
+    assert all(i["reason"].strip() and i["action"].strip() for i in verdict["issues"])
+
+
+@pytest.mark.parametrize("member", ["spec", "test", "helper"])
+@pytest.mark.parametrize("approved, submitted, current, outcome", [
+    (b"# A\n", b"# A\n", b"# A\n", "ready"),
+    (b"# A\r\n", b"# A\r\n", b"# A\r\n", "ready"),
+    (b"# A\n", b"# A\n", b"# A\r\n", "refuse"),
+    (b"# A\r\n", b"# A\r\n", b"# A\n", "refuse"),
+    (b"# A\n", b"# A\n", b"# B\n", "refuse"),
+    (b"# A\r\n", b"# A\n", b"# A\r\n", "refuse"),
+])
+def test_ac5_snapshot_uses_original_bytes(source_context, member, approved, submitted, current, outcome):
+    """Полный снимок сохраняет различие переносов у каждого входного объекта.
+
+    Группа: долгоживущий
+    Ловит мутацию: нормализация CRLF перед SHA-256 принимает изменённый
+    снимок; проверка лишь первого файла пропускает изменение помощника.
+    Источник диска уже прочитан вызывающим: evaluate получает исходные
+    байты. Фактический выбор источника проверяется отдельным опытом AC-5.
+    """
+    assert importlib.util.find_spec("orchestrator.test_submission") is not None, "модуля ещё нет"
+    from orchestrator import test_submission
+
+    assert hasattr(test_submission, "evaluate"), "функции ещё нет"
+    context = copy.deepcopy(source_context)
+    path = "docs/acceptance_tests/test_ac.py"
+    helper = "docs/acceptance_tests/_helper.py"
+    context["files"][helper] = list(b"VALUE = 1\n")
+    original_spec = bytes(context["approved_spec"])
+    original_files = {k: bytes(v) for k, v in context["files"].items()}
+    submitted_files = dict(original_files)
+    if member == "spec":
+        context["approved_spec"] = list(original_spec + approved)
+        context["current_spec"] = list(original_spec + current)
+        submitted_spec = original_spec + submitted
+    else:
+        target = path if member == "test" else helper
+        context["files"][target] = list(original_files[target] + current)
+        submitted_files[target] = original_files[target] + submitted
+        submitted_spec = original_spec
+    delivery = json.loads(context["submission"])
+    delivery["spec_sha256"] = hashlib.sha256(submitted_spec).hexdigest()
+    delivery["files"] = {k: hashlib.sha256(v).hexdigest() for k, v in submitted_files.items()}
+    context["submission"] = json.dumps(delivery, ensure_ascii=False)
+    # Факт описывает текущие байты; отказ идентичности не маскируется
+    # устаревшим свидетельством или потерянным помощником в его реестре.
+    fact = context["verified_evidence"][0]
+    fact["basis_sha256"] = hashlib.sha256(bytes(context["approved_spec"])).hexdigest()
+    fact["spec_sha256"] = hashlib.sha256(bytes(context["current_spec"])).hexdigest()
+    fact["submission_sha256"] = hashlib.sha256(context["submission"].encode()).hexdigest()
+    fact["files"] = {k: hashlib.sha256(bytes(v)).hexdigest() for k, v in context["files"].items()}
+    before = copy.deepcopy(context)
+    verdict = test_submission.evaluate(context)
+    assert context == before
+    assert verdict["outcome"] == outcome
+    if outcome == "ready":
+        assert verdict["issues"] == []
+    else:
+        assert any(i["code"] == ("identity" if member == "spec" else "files")
+                   for i in verdict["issues"])
+        assert all(i["reason"].strip() and i["action"].strip() for i in verdict["issues"])
+
+
+@pytest.mark.parametrize("member", ["spec", "test", "helper"])
+@pytest.mark.parametrize("approved, submitted, current, outcome", [
+    (b"# A\n", b"# A\n", b"# A\n", "ready"),
+    (b"# A\r\n", b"# A\r\n", b"# A\r\n", "ready"),
+    (b"# A\n", b"# A\n", b"# A\r\n", "refuse"),
+    (b"# A\r\n", b"# A\r\n", b"# A\n", "refuse"),
+    (b"# A\n", b"# A\n", b"# B\n", "refuse"),
+    (b"# A\r\n", b"# A\n", b"# A\r\n", "refuse"),
+])
+def test_ac6_snapshot_uses_original_bytes(source_context, member, approved, submitted, current, outcome):
+    """Полный снимок сохраняет различие переносов у каждого входного объекта.
+
+    Группа: долгоживущий
+    Ловит мутацию: нормализация CRLF перед SHA-256 принимает изменённый
+    снимок; проверка лишь первого файла пропускает изменение помощника.
+    Источник ссылок уже прочитан вызывающим: evaluate получает исходные
+    байты. Фактический выбор источника проверяется отдельным опытом AC-6.
+    """
+    assert importlib.util.find_spec("orchestrator.test_submission") is not None, "модуля ещё нет"
+    from orchestrator import test_submission
+
+    assert hasattr(test_submission, "evaluate"), "функции ещё нет"
+    context = copy.deepcopy(source_context)
+    path = "docs/acceptance_tests/test_ac.py"
+    helper = "docs/acceptance_tests/_helper.py"
+    context["files"][helper] = list(b"VALUE = 1\n")
+    original_spec = bytes(context["approved_spec"])
+    original_files = {k: bytes(v) for k, v in context["files"].items()}
+    submitted_files = dict(original_files)
+    if member == "spec":
+        context["approved_spec"] = list(original_spec + approved)
+        context["current_spec"] = list(original_spec + current)
+        submitted_spec = original_spec + submitted
+    else:
+        target = path if member == "test" else helper
+        context["files"][target] = list(original_files[target] + current)
+        submitted_files[target] = original_files[target] + submitted
+        submitted_spec = original_spec
+    delivery = json.loads(context["submission"])
+    delivery["spec_sha256"] = hashlib.sha256(submitted_spec).hexdigest()
+    delivery["files"] = {k: hashlib.sha256(v).hexdigest() for k, v in submitted_files.items()}
+    context["submission"] = json.dumps(delivery, ensure_ascii=False)
+    # Факт описывает текущие байты; отказ идентичности не маскируется
+    # устаревшим свидетельством или потерянным помощником в его реестре.
+    fact = context["verified_evidence"][0]
+    fact["basis_sha256"] = hashlib.sha256(bytes(context["approved_spec"])).hexdigest()
+    fact["spec_sha256"] = hashlib.sha256(bytes(context["current_spec"])).hexdigest()
+    fact["submission_sha256"] = hashlib.sha256(context["submission"].encode()).hexdigest()
+    fact["files"] = {k: hashlib.sha256(bytes(v)).hexdigest() for k, v in context["files"].items()}
+    before = copy.deepcopy(context)
+    verdict = test_submission.evaluate(context)
+    assert context == before
+    assert verdict["outcome"] == outcome
+    if outcome == "ready":
+        assert verdict["issues"] == []
+    else:
+        assert any(i["code"] == ("identity" if member == "spec" else "files")
+                   for i in verdict["issues"])
+        assert all(i["reason"].strip() and i["action"].strip() for i in verdict["issues"])
+
+
+@pytest.mark.parametrize("defect, expected, scenario", [
+    ("none", "ready", None),
+    ("missing-command", "refuse", "channel-command"),
+    ("missing-trace", "refuse", "channel-trace"),
+    ("no-command-fact", "refuse", "channel-command"),
+    ("no-trace-fact", "refuse", "channel-trace"),
+    ("wrong-passes", "refuse", "channel-command"),
+    ("no-ordinary-path", "refuse", "channel-command"),
+    ("setup-phase", "refuse", "channel-command"),
+    ("before-begin", "refuse", "channel-command"),
+    ("foreign-node", "refuse", "channel-command"),
+    ("uncollected", "refuse", "channel-command"),
+    ("missing-file", "refuse", None),
+    ("whitespace-node", "refuse", "channel-command"),
+])
+def test_ac4_independent_effects_share_a_carrier(source_context, defect, expected, scenario):
+    """Один носитель подтверждает команду и трассировку двумя независимыми фактами.
+
+    Группа: долгоживущий
+    Ловит мутацию: наличие source-факта для того же AC заменяет командный
+    эффект; прошедший контроль wrong принимается по одному confirmed=True.
+    """
+    assert importlib.util.find_spec("orchestrator.test_submission") is not None, "модуля ещё нет"
+    from orchestrator import test_submission
+
+    assert hasattr(test_submission, "evaluate"), "функции ещё нет"
+    context = copy.deepcopy(source_context)
+    fact = copy.deepcopy(context["verified_evidence"][0])
+
+    def sha(value):
+        return hashlib.sha256(bytes(value)).hexdigest()
+
+    command_obligation = {
+        "id": "channel-command", "ac": 1, "kind": "command",
+        "effect": {"adapter": "command-result",
+                   "input": {"operation": "read-state", "task": "sample"},
+                   "expected": {"rc": 0, "value": "ready"}},
+        "allowed_evidence": ["pytest"],
+    }
+    channel_trace = {
+        "id": "channel-trace", "ac": 1, "kind": "rule",
+        "effect": {"adapter": "source-trace",
+                   "input": {"path": "docs/acceptance_tests/test_channel.py",
+                             "name": "test_ac1_state", "parameters": [], "ac": 1},
+                   "expected": {"covered": [1], "markers": []}},
+        "allowed_evidence": ["source"],
+    }
+    channel_items = [command_obligation, channel_trace]
+    command_spec = ("---\ntask: " + context["task"] + "\ntype: spec\n"
+                    "author_role: analyst\nstatus: ready\nschema_version: 5\n"
+                    "budget_usd: 25\nzones: sample.txt\n---\n"
+                    "# SPEC: channel-complete\n\n## Контекст\n"
+                    "Ожидаемые зелёные AC: 1\n\n## Требования\n"
+                    "1. Прочитать состояние sample и проверить точную трассировку носителя.\n"
+                    "\n## Критерии приёмки\n"
+                    "AC-1. read-state(sample) возвращает rc=0,value=ready; "
+                    "носитель test_ac1_state точно покрывает AC-1.\n"
+                    "\n## Зелёный с рождения\nAC-1 — учебная команда работает на базе.\n"
+                    "\n## Не входит\nИзменение продуктовой команды.\n"
+                    "\n## Обязательства проверок\n```json\n"
+                    + json.dumps({"version": 1, "items": channel_items})
+                    + "\n```\n").encode()
+    command_path = "docs/acceptance_tests/test_channel.py"
+    adapter_path = "docs/acceptance_tests/_channel.py"
+    command_source = ('"""Группа: разовый\n'
+                      'Зелёный с рождения: учебная команда читает готовый временный стенд.\n"""\n'
+                      "from _channel import read_state\n"
+                      "def test_ac1_state():\n"
+                      "    result = read_state('sample')\n"
+                      "    assert result == {'rc': 0, 'value': 'ready'}\n").encode()
+    adapter_source = b"import os, signal, subprocess, sys\nfrom pathlib import Path\ndef read_state(task):\n    script = Path(__file__).with_name('_read_state.py')\n    proc = subprocess.Popen([sys.executable, str(script), task],\n                            stdout=subprocess.PIPE, stderr=subprocess.PIPE,\n                            text=True, start_new_session=True)\n    try:\n        out, _ = proc.communicate(timeout=5)\n    except BaseException:\n        try:\n            os.killpg(proc.pid, signal.SIGKILL)\n        except ProcessLookupError:\n            pass\n        proc.communicate()\n        raise\n    return {'rc': proc.returncode, 'value': out}\n"
+    read_state_source = ("import sys\nfrom pathlib import Path\n"
+                         "print(Path(__file__).with_name(sys.argv[1] + '.txt').read_text(), end='')\n").encode()
+    command_files = {command_path: list(command_source),
+                     adapter_path: list(adapter_source),
+                     "docs/acceptance_tests/_read_state.py": list(read_state_source),
+                     "docs/acceptance_tests/sample.txt": list(b"ready")}
+    command_hashes = {key: sha(value) for key, value in command_files.items()}
+    node = "test_channel.py::test_ac1_state"
+    command_submission = {
+        "task": context["task"], "protocol": 1, "status": "ready",
+        "spec_sha256": sha(command_spec), "files": command_hashes,
+        "evidence": [{"obligation": "channel-command", "kind": "command",
+                      "type": "pytest", "path": command_path, "nodeid": node},
+                     {"obligation": "channel-trace", "kind": "rule", "type": "source",
+                      "path": command_path,
+                      "selector": {"name": "test_ac1_state", "parameters": []}}],
+    }
+    command_raw = json.dumps(command_submission)
+    def events(value, outcome):
+        return [
+            {"event": "begin", "nodeid": node},
+            {"event": "call", "nodeid": node, "phase": "call",
+             "adapter": "command-result",
+             "input": {"operation": "read-state", "task": "sample"}},
+            {"event": "observed", "nodeid": node,
+             "result": {"rc": 0, "value": value}},
+            {"event": "assertion", "nodeid": node,
+             "address": "test_channel.py:7", "expected": {"rc": 0, "value": "ready"},
+             "actual": {"rc": 0, "value": value}, "outcome": outcome},
+            {"event": "end", "nodeid": node},
+            {"event": "outcome", "nodeid": node, "outcome": outcome},
+        ]
+    command_fact = {
+        "task": context["task"], "generation": "new-1",
+        "basis_sha256": sha(command_spec), "spec_sha256": sha(command_spec),
+        "submission_sha256": sha(command_raw.encode()), "files": command_hashes,
+        "profile": "artel", "verifier_version": "1",
+        "obligation": "channel-command", "kind": "command", "type": "pytest",
+        "path": command_path, "nodeid": node,
+        "effect": command_obligation["effect"], "confirmed": True,
+        "observations": {"ordinary_path_verified": True,
+                         "positive": events("ready", "passed"),
+                         "negative": events("wrong", "failed")},
+    }
+    trace_fact = copy.deepcopy(fact)
+    trace_fact.update({
+        "basis_sha256": sha(command_spec), "spec_sha256": sha(command_spec),
+        "submission_sha256": sha(command_raw.encode()), "files": command_hashes,
+        "obligation": "channel-trace", "path": command_path,
+        "selector": {"name": "test_ac1_state", "parameters": []},
+        "effect": channel_trace["effect"],
+    })
+    command_context = copy.deepcopy(context)
+    command_context.update({
+        "approved_spec": list(command_spec), "current_spec": list(command_spec),
+        "obligations": channel_items, "submission": command_raw,
+        "files": command_files, "collected": [node],
+        "verified_evidence": [command_fact, trace_fact],
+    })
+    delivery = json.loads(command_context["submission"])
+    if defect in ("missing-command", "missing-trace"):
+        delivery["evidence"] = [e for e in delivery["evidence"] if e["obligation"] != scenario]
+    elif defect in ("no-command-fact", "no-trace-fact"):
+        command_context["verified_evidence"] = [f for f in command_context["verified_evidence"]
+                                               if f["obligation"] != scenario]
+    elif defect == "wrong-passes":
+        command_fact["observations"]["negative"] = events("wrong", "passed")
+    elif defect == "no-ordinary-path":
+        command_fact["observations"]["ordinary_path_verified"] = False
+    elif defect == "setup-phase":
+        command_fact["observations"]["positive"][1]["phase"] = "setup"
+    elif defect == "before-begin":
+        positive = command_fact["observations"]["positive"]
+        positive[0], positive[1] = positive[1], positive[0]
+    elif defect == "foreign-node":
+        for event in command_fact["observations"]["negative"]:
+            event["nodeid"] = "test_channel.py::test_ac1_other"
+    elif defect == "uncollected":
+        command_context["collected"] = ["test_channel.py::test_ac1_state[first]"]
+    elif defect == "missing-file":
+        del command_context["files"][command_path]
+    elif defect == "whitespace-node":
+        delivery["evidence"][0]["nodeid"] = " "
+    command_context["submission"] = json.dumps(delivery)
+    for verified in command_context["verified_evidence"]:
+        verified["submission_sha256"] = sha(command_context["submission"].encode())
+    before = copy.deepcopy(command_context)
+    verdict = test_submission.evaluate(command_context)
+    assert command_context == before
+    assert verdict["outcome"] == expected
+    if expected == "ready":
+        assert verdict["issues"] == []
+    else:
+        assert verdict["issues"]
+        assert all(i["reason"].strip() and i["action"].strip() for i in verdict["issues"])
+        if scenario is not None:
+            assert any(i["ac"] == 1 and i["scenario"] == scenario for i in verdict["issues"])
