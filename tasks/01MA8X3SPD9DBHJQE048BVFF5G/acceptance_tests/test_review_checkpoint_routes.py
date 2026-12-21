@@ -1322,3 +1322,248 @@ def test_ac6_refusal_before_record(cycle, status):
     assert history["events"][-1]["iteration"] == 2
     assert history["events"][-1]["status"] == status
     assert current["spent_usd"] == old["spent_usd"]
+
+
+@pytest.fixture
+def no_paid_step():
+    from orchestrator import zone_lock
+    with mock.patch.object(zone_lock, "claim", wraps=zone_lock.claim) as claim, mock.patch.object(
+            runner, "spawn_agent", side_effect=AssertionError("выдача шага запрещена")) as spawn:
+        yield
+    assert spawn.call_count == claim.call_count == 0
+
+
+@pytest.mark.parametrize("status,field", [("changes_requested", "review_iters"),
+                                           ("escalate", "answer_baseline")])
+@pytest.mark.parametrize("abort", ["none", "field", "state"])
+def test_ac12_negative_publication(cycle, status, field, abort, no_paid_step):
+    """История третьего вердикта и обязательное поле видны и откатываются вместе.
+
+    Ловит мутацию: номер принят до записи счётчика замечаний или границы ответов.
+    """
+    accepted(cycle, 2)
+    cycle.set_state("review")
+    cycle.write_review(status, 3)
+    if status == "escalate":
+        path = cycle.tdir / "REVIEW.md"
+        path.write_text(path.read_text().replace(
+            "iteration:", "question: Как исправлять?\niteration:"), encoding="utf-8")
+        cycle.write_answer(1)
+    before, old = read_saved(cycle.TASK)
+    assert before["history"]["count"] == old["reviewed_iter"] == 2
+    assert old[field] != 1
+    original, samples, errors, opened, hits = store.db, [], [], [], []
+    with contextlib.closing(store.db_readonly(config.DB)) as reader:
+        def observe(_=None):
+            try:
+                reader.execute("BEGIN")
+                row = store.get_task(reader, cycle.TASK)
+                snap = store.review_checkpoint_facts(reader, cycle.TASK)
+                samples.append((snap["history"]["count"], row["reviewed_iter"], row[field]))
+            except Exception as exc:
+                errors.append(str(exc))
+            finally:
+                reader.rollback()
+
+        def connect():
+            conn = original()
+            opened.append(conn)
+            if abort != "none":
+                target = field if abort == "field" else "state"
+                conn.create_function("review_abort", 0, lambda: hits.append(field))
+                conn.execute(f"""
+                    CREATE TEMP TRIGGER fail_verdict AFTER UPDATE ON tasks
+                    WHEN NEW.{target} IS NOT OLD.{target}
+                    BEGIN
+                        SELECT review_abort();
+                        SELECT RAISE(ABORT, 'review-abort');
+                    END""")
+            conn.set_trace_callback(observe)
+            return conn
+
+        observe()
+        try:
+            with mock.patch.object(store, "db", connect):
+                try:
+                    cycle.capture(fsm.cmd_advance, cycle.TASK)
+                except (sqlite3.Error, SystemExit):
+                    if abort == "none":
+                        raise
+        finally:
+            for db in opened:
+                db.close()
+        observe()
+    assert not errors and len(samples) > 2, errors
+    initial = (2, 2, old[field])
+    if abort != "none":
+        assert hits, "точка сбоя не достигнута"
+        failed, same = read_saved(cycle.TASK)
+        assert same["state"] == "review" and same["spent_usd"] == old["spent_usd"]
+        assert failed["attempt"] == before["attempt"]
+        if abort == "field" or failed["history"]["count"] == 2:
+            assert failed["history"] == before["history"]
+            for name in ("reviewed_iter", "review_iters", "answer_baseline"):
+                assert same[name] == old[name]
+            assert failed["checkpoint"] == before["checkpoint"]
+            assert set(samples) == {initial}
+        else:
+            assert failed["history"]["count"] == same["reviewed_iter"] == 3
+            assert same[field] == 1
+            assert set(samples) == {initial, (3, 3, 1)}
+            assert failed["history"]["events"][-1]["status"] == status
+        cycle.capture(fsm.cmd_advance, cycle.TASK)
+    else:
+        assert set(samples) == {initial, (3, 3, 1)}
+    saved, current = read_saved(cycle.TASK)
+    assert current["state"] == "escalated"
+    assert current[field] == 1 and current["spent_usd"] == old["spent_usd"]
+    history = saved["history"]
+    assert history["count"] == history["last_iteration"] == current["reviewed_iter"] == 3
+    assert history["events"][:-1] == before["history"]["events"]
+    event = history["events"][-1]
+    assert (event["iteration"], event["status"]) == (3, status)
+    assert saved["attempt"] is None
+    if status == "changes_requested":
+        assert saved["checkpoint"]["id"]
+    else:
+        assert "Как исправлять" in event["question"]
+
+
+@pytest.mark.parametrize("prior", [0, config.LIMIT_ACCEPT_REJECTS])
+def test_ac12_acceptance_rollback(cycle, prior, no_paid_step):
+    """Сбой возврата с приёмки не расходует лимит и не снимает пересмотр.
+
+    Ловит мутацию: счётчик отказов фиксируется раньше возврата с блокировкой.
+    """
+    accepted(cycle)
+    cycle.set_state("acceptance", accept_rejects=prior)
+    before, old = read_saved(cycle.TASK)
+    hits = []
+    with at_state_write(cycle, lambda: hits.append(True), abort=True):
+        try:
+            fsm.cmd_reject(cycle.TASK, "возврат из acceptance")
+        except (sqlite3.Error, SystemExit):
+            pass
+    assert hits
+    failed, row = read_saved(cycle.TASK)
+    assert failed["history"] == before["history"]
+    assert failed["checkpoint"] is failed["attempt"] is None
+    for field in ("state", "reviewed_iter", "review_iters", "spent_usd", "accept_rejects"):
+        assert row[field] == old[field]
+    cycle.capture(fsm.cmd_reject, cycle.TASK, "возврат из acceptance")
+    after, done = read_saved(cycle.TASK)
+    assert done["state"] == "escalated" and after["checkpoint"]["id"]
+    assert "возврат из acceptance" in after["checkpoint"]["reason"]
+    assert done["accept_rejects"] == min(prior + 1, config.LIMIT_ACCEPT_REJECTS)
+    assert after["history"] == before["history"]
+    assert after["attempt"] is None and done["spent_usd"] == old["spent_usd"]
+
+
+def test_ac12_approved_progress(cycle, no_paid_step):
+    """После падения между вердиктом и переходом тот же документ доводит шаг до приёмки.
+
+    Ловит мутацию: третий номер уже занят, а повтор навсегда оставляет задачу в review.
+    """
+    operation, args = prepare_boundary(cycle, "review")
+    before, old = read_saved(cycle.TASK)
+    hits = []
+    with at_state_write(cycle, lambda: hits.append(True), abort=True):
+        try:
+            operation(*args)
+        except (sqlite3.Error, SystemExit):
+            pass
+    assert hits
+    partial, row = read_saved(cycle.TASK)
+    assert row["state"] == "review" and partial["history"]["count"] in (2, 3)
+    cycle.capture(operation, *args)
+    final, done = read_saved(cycle.TASK)
+    assert done["state"] == "acceptance"
+    assert final["history"]["events"][:-1] == before["history"]["events"]
+    assert final["history"]["count"] == done["reviewed_iter"] == 3
+    assert final["history"]["events"][-1]["status"] == "approved"
+    assert final["attempt"] is final["checkpoint"] is None
+    assert done["spent_usd"] == old["spent_usd"]
+
+
+def test_ac12_gap_resolution(cycle, no_paid_step):
+    """Пробел до восьмого события не закрывается и не лишает штатного решения.
+
+    Ловит мутацию: неполная история превращает пересмотр в вечную блокировку.
+    """
+    cycle.set_state("review", reviewed_iter=7)
+    with earlier_database(cycle, 7):
+        with contextlib.closing(store.db()) as conn:
+            store.migrate(conn)
+            store.migrate(conn)
+        verdict(cycle, 8)
+        assert cycle.state() == "acceptance"
+        cycle.capture(fsm.cmd_reject, cycle.TASK, "возврат из acceptance")
+        opened = facts_for(cycle)
+        assert opened["history"]["incomplete"] is True
+        assert opened["history"]["count"] == 1
+        assert opened["history"]["last_iteration"] == 8
+        key = opened["checkpoint"]["id"]
+        from orchestrator import review_checkpoint as rule
+        text = operator_text(opened).replace("incomplete=false", "incomplete=true")
+        text = text.split("### Динамика")[0] + (
+            "### Динамика\nПодтверждено только ревью №8 approved. "
+            "История до него неполна, число замечаний и цена прежних шагов неизвестны. "
+            "Известный расход $0, остаток $50. Возврат с приёмки.\n### Диагноз"
+        ) + text.split("### Диагноз")[1]
+        sha = submit(cycle, text)
+        answered = facts_for(cycle)
+        request = dict(task_id=cycle.TASK, review_once=key, docs_sha=sha, actor="operator")
+        source = dict(actor="operator", before_sha=opened["docs_sha"], after_sha=sha)
+        facts = dict(answered, answer=source)
+        assert rule.authorize(facts, text, request)["allow"] is True
+        wrong = text.replace("incomplete=true", "incomplete=false")
+        assert rule.authorize(facts, wrong, request)["allow"] is False
+        result = approve_once(cycle, key, sha)
+        done = facts_for(cycle)
+        assert done["state"] == "in_dev", result
+        assert done["checkpoint"] is None and done["attempt"]["checkpoint_id"] == key
+        assert done["attempt"]["started"] is False
+        assert done["history"] == opened["history"]
+        assert done["spent_usd"] == opened["spent_usd"]
+        approve_once(cycle, key, sha)
+        assert facts_for(cycle)["attempt"] == done["attempt"]
+
+
+@pytest.mark.parametrize("complete", [False, True])
+def test_ac7_plain_approve_after_answer(cycle, complete, no_paid_step):
+    """Подсказка после ответа не разрешает обход пересмотра командой без SHA.
+
+    Ловит мутацию: обычный approve скрывает причину отказа или выдаёт попытку.
+    """
+    from tempfile import TemporaryDirectory
+    opened = open_gate(cycle)
+    key = opened["checkpoint"]["id"]
+    text = operator_text(opened)
+    if not complete:
+        text = text.split("### Решение Оператора")[0]
+    path = cycle.tdir.parent / "decision.txt"
+    path.write_text(text, encoding="utf-8")
+    hint = cycle.capture(answer.cmd_answer, cycle.TASK, str(path))
+    assert f"artel.py approve {cycle.TASK} (снятие эскалации)" in hint
+    sha = cycle.versions["docs"]
+    assert len(sha) == 40 and sha != opened["docs_sha"]
+    before = facts_for(cycle)
+    assert before["attempt"] is None and before["checkpoint"]["id"] == key
+    with contextlib.closing(store.db()) as db:
+        last = max(r["id"] for r in store.task_steps(db, cycle.TASK))
+    with TemporaryDirectory() as tmp, mock.patch.object(config, "ROOT", Path(tmp)), \
+            mock.patch.object(sys, "argv", ["artel.py", "approve", cycle.TASK]):
+        refusal = outcome(artel.main)
+    after = facts_for(cycle)
+    assert after["state"] == "escalated"
+    for field in ("state", "checkpoint", "attempt", "history", "spent_usd", "budget_usd"):
+        assert after[field] == before[field]
+    assert key in refusal and "пересмотр" in refusal.lower()
+    assert cycle.TASK in refusal and "оператор" in refusal.lower()
+    if complete:
+        assert f"approve {cycle.TASK} {sha} --review-once {key}" in refusal
+    else:
+        assert f"--review-once {key}" not in refusal
+    with contextlib.closing(store.db()) as db:
+        rows = [dict(r) for r in store.task_steps(db, cycle.TASK) if r["id"] > last]
+    assert any("пересмотр" in str(r).lower() and key in str(r) for r in rows)
