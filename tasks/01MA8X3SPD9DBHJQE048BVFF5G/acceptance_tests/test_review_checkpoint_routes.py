@@ -1255,3 +1255,70 @@ def test_ac13_unknown_price(cycle, command):
     assert re.search(rf"{label}(?: и остаток)?[ :=$—–-]*{unknown}|{unknown}[ :—–-]*{label}", text), card
     assert not re.search(rf"{label}[ :=$—–-]*0(?:[.,]0+)?(?![.,\d])", text), card
     assert cycle.task_row()["spent_usd"] is None
+
+
+@pytest.mark.parametrize("status", ["approved", "escalate"])
+def test_ac6_refusal_before_record(cycle, status):
+    """После отказа тот же вердикт принимается один раз исправным повтором.
+
+    Ловит мутацию: счёт и номер меняются до закрытия реестра или до
+    успешного чтения состава ответов для нового раунда эскалации.
+    """
+    from orchestrator import zone_lock
+    from orchestrator.advance_gates import refusal_classes
+    from tests.test_review_registry_gate import REVIEW_MD, row
+
+    verdict(cycle, 1)
+    cycle.set_state("review")
+    path = cycle.tdir / "REVIEW.md"
+    if status == "approved":
+        text = REVIEW_MD.format(task=cycle.TASK, rows=row("R2-F1", "fixed"))
+        path.write_text(text.replace("iteration: 1", "iteration: 2"), encoding="utf-8")
+    else:
+        cycle.write_review("escalate", 2)
+        path.write_text(path.read_text().replace(
+            "iteration:", "question: Как исправлять?\niteration:"), encoding="utf-8")
+        cycle.write_answer(1)
+    before, old = read_saved(cycle.TASK)
+    assert before["history"]["count"] == old["reviewed_iter"] == 1
+    versions = dict(cycle.versions)
+    with contextlib.closing(store.db()) as conn:
+        step = max(r["id"] for r in store.task_steps(conn, cycle.TASK))
+    with contextlib.ExitStack() as stack:
+        claim = stack.enter_context(mock.patch.object(zone_lock, "claim", wraps=zone_lock.claim))
+        spawn = stack.enter_context(mock.patch.object(
+            runner, "spawn_agent", side_effect=AssertionError("новый вызов запрещён")))
+        if status == "escalate":
+            stack.enter_context(mock.patch.object(artifact_branch, "ls_tree", return_value=None))
+        refused = cycle.capture(fsm.cmd_advance, cycle.TASK)
+    assert spawn.call_count == claim.call_count == 0
+    assert cycle.versions == versions
+    with contextlib.closing(store.db()) as conn:
+        rows = [r for r in store.task_steps(conn, cycle.TASK) if r["id"] > step]
+    if status == "approved":
+        assert any(r["action"] == "переход отклонён: реестр замечаний" and
+                   "R2-F1" in r["detail"] for r in rows), refused
+    else:
+        assert any(r["action"] == refusal_classes.BRANCH_UNREAD_REFUSAL_ACTION and
+                   "ANSWER" in r["detail"] for r in rows), refused
+    after, same = read_saved(cycle.TASK)
+    assert same["state"] == "review"
+    assert after["history"] == before["history"]
+    assert after["checkpoint"] == before["checkpoint"]
+    assert after["attempt"] == before["attempt"]
+    for field in ("reviewed_iter", "review_iters", "spent_usd", "answer_baseline", "accept_rejects"):
+        assert same[field] == old[field]
+    if status == "approved":
+        path.write_text(path.read_text().replace("| fixed |", "| accepted |"), encoding="utf-8")
+    out = cycle.capture(fsm.cmd_advance, cycle.TASK)
+    saved, current = read_saved(cycle.TASK)
+    assert current["state"] == ("acceptance" if status == "approved" else "escalated"), out
+    if status == "escalate":
+        assert current["answer_baseline"] == 1
+    assert current["reviewed_iter"] == 2
+    history = saved["history"]
+    assert history["count"] == history["last_iteration"] == 2
+    assert history["events"][:-1] == before["history"]["events"]
+    assert history["events"][-1]["iteration"] == 2
+    assert history["events"][-1]["status"] == status
+    assert current["spent_usd"] == old["spent_usd"]
