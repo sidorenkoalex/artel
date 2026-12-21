@@ -1445,7 +1445,11 @@ def set_state(conn, task_id: str, state: str, actor: str, *,
             # итоговую голову (ADR-0021 п.3, инвариант 25), иначе
             # следующая сверка увидела бы собственную строку паспорта
             # расхождением.
+            from . import artifact_branch
+            before_passport = artifact_branch.ref_head(task_id)
             _append_passport_line(conn, task_id, state, actor)
+            _checkpoint_passport(conn, task_id, before_passport,
+                                 artifact_branch.ref_head(task_id))
             record_fixation(conn, task_id)
     else:
         fixation.journal_drift(conn, task_id, drift, actor,
@@ -2547,6 +2551,27 @@ def _checkpoint_return(conn, task_id, state, actor, expected_state, detail,
                 json.dumps(checkpoint, ensure_ascii=False))
     print(f"[{task_id}] -> {state}  ({detail})")
     return state
+
+
+def _checkpoint_passport(conn, task_id, before, after):
+    """Продвинуть основание только через собственный коммит паспорта.
+
+    Если переход оборвался до этой записи, старое основание остаётся
+    закрытым для согласования; произвольную новую голову не принимаем.
+    """
+    if not before or not after or before == after:
+        return
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        checkpoint = review_checkpoint_facts(conn, task_id)["checkpoint"]
+        if checkpoint and checkpoint["docs_sha"] == before:
+            checkpoint["docs_sha"] = after
+            conn.execute("UPDATE review_checkpoint_state SET checkpoint=? WHERE task_id=?",
+                         (json.dumps(checkpoint, ensure_ascii=False), task_id))
+        conn.commit()
+    except BaseException:
+        conn.rollback()
+        raise
 
 
 def review_checkpoint_refusal(conn, task_id: str, role: str | None = None) -> str | None:

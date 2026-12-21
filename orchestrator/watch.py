@@ -294,6 +294,7 @@ def _notify(message: str) -> None:
 
 def _significant(action: str) -> bool:
     return (action in _GATE_ACTIONS or action == _AUTO_STOP_ACTION or
+            action in {"пересмотр открыт", "пересмотр решён"} or
             action == mr_sync.OUTCOME_CHANGED_ACTION or
             action == verify.WAIT_ACTION or
             (action.startswith(store.REFUSAL_ACTION_PREFIX) and
