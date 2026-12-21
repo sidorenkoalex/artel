@@ -10,6 +10,7 @@ import json
 from contextlib import redirect_stdout, redirect_stderr
 from pathlib import Path
 import sys
+import subprocess
 from unittest.mock import patch
 
 import pytest
@@ -39,14 +40,36 @@ def _preflight(case, docs, expected):
         observed.append((copy.deepcopy(context), copy.deepcopy(result)))
         return result
     before = _snapshot(case, docs)
+    executions, processes = [], []
+    original_profile = sys.getprofile()
+    original_popen = subprocess.Popen
+    roots = (docs.resolve(), case.tdir.resolve())
+    def profile(frame, event, arg):
+        if event == "call":
+            filename = Path(frame.f_code.co_filename).resolve()
+            if any(filename.is_relative_to(root / "acceptance_tests") for root in roots):
+                executions.append((str(filename), frame.f_code.co_name))
+        if original_profile is not None:
+            original_profile(frame, event, arg)
+    def popen(*args, **kwargs):
+        processes.append(args[0] if args else kwargs.get("args"))
+        return original_popen(*args, **kwargs)
     output = io.StringIO()
     exit_code = 0
     with patch.object(test_submission, "evaluate", side_effect=spy), patch.object(
-            runner, "cmd_run", side_effect=AssertionError("preflight вызвал роль")), redirect_stdout(output), redirect_stderr(output):
+            runner, "cmd_run", side_effect=AssertionError("preflight вызвал роль")), patch.object(
+                subprocess, "Popen", side_effect=popen), redirect_stdout(output), redirect_stderr(output):
+        sys.setprofile(profile)
         try:
-            preflight.cmd_preflight(case.TASK)
-        except SystemExit as exc:
-            exit_code = exc.code
+            try:
+                preflight.cmd_preflight(case.TASK)
+            except SystemExit as exc:
+                exit_code = exc.code
+        finally:
+            sys.setprofile(original_profile)
+    assert not executions, ("preflight импортировал или исполнил носитель", executions)
+    assert not any("pytest" in str(command) or "--collect-only" in str(command)
+                   for command in processes), ("preflight запустил сбор/исполнение", processes)
     assert _snapshot(case, docs) == before
     assert observed, output.getvalue()
     context, verdict = observed[-1]
@@ -110,3 +133,118 @@ def test_ac11_preflight_distinguishes_readable_form_from_unexecuted_command(basi
             assert "channel-command" in output
         else:
             assert verdict == {"outcome": "ready", "issues": []}
+
+
+def _role_command(command, status):
+    from _submission_commands import role_environment
+    from orchestrator import auto, github_adapter
+    from tests.sandbox import FakeProc, event
+
+    assert importlib.util.find_spec("orchestrator.test_submission") is not None, "модуля ещё нет"
+    from orchestrator import test_submission
+    assert hasattr(test_submission, "evaluate"), "функции ещё нет"
+    with command_sandbox("draft-complete") as (case, spec, files, submission):
+        calls, evaluations, prs = [], [], []
+        start_cost = case.row()["spent_usd"]
+        evaluate = test_submission.evaluate
+        def provider(argv, **kwargs):
+            row = dict(case.row())
+            role = runner.step_role(row)
+            calls.append((role, row, copy.deepcopy(evaluations)))
+            if role == "developer":
+                assert command == "auto" and status == "ready"
+                assert row["tests_locked_sha"]
+                assert evaluations[-1][1]["outcome"] == "ready"
+                # Дублёр следующей роли фиксирует выдачу и останавливает опыт.
+                raise StopIteration("разработка наблюдена после фиксации")
+            assert role == "test_author"
+            assert len(calls) == 1, "повторный платный шаг автора"
+            docs = artifact_branch.docs_dir(case.TASK, config.DEFAULT_TARGET)
+            submission["status"] = status
+            (docs / "TEST-SUBMISSION.json").write_text(json.dumps(submission))
+            return FakeProc([event(type="result", subtype="success", is_error=False,
+                                  result="готово", total_cost_usd=0.125)], 0)
+        def observed(context):
+            verdict = evaluate(context)
+            if context["mode"] == "transition":
+                evaluations.append((copy.deepcopy(context), copy.deepcopy(verdict), dict(case.row())))
+            return verdict
+        def hosting(conn, task_id, row):
+            prs.append((dict(row), copy.deepcopy(evaluations)))
+        with role_environment(case), patch.object(runner, "spawn_agent", side_effect=provider), patch.object(
+                test_submission, "evaluate", side_effect=observed), patch.object(
+                github_adapter, "ensure_draft_mr", side_effect=hosting):
+            output = io.StringIO()
+            with redirect_stdout(output), redirect_stderr(output):
+                try:
+                    if command == "run":
+                        runner.cmd_run_and_advance(case.TASK)
+                    else:
+                        auto.cmd_auto(case.TASK)
+                except StopIteration as exc:
+                    assert str(exc) == "разработка наблюдена после фиксации"
+        assert [call[0] for call in calls].count("test_author") == 1, output.getvalue()
+        assert evaluations, output.getvalue()
+        context, verdict, boundary = evaluations[-1]
+        assert verdict == evaluate(context)
+        expected = "ready" if status == "ready" else "refuse"
+        assert verdict["outcome"] == expected
+        assert boundary["spent_usd"] == pytest.approx(start_cost + 0.125)
+        assert case.row()["spent_usd"] == pytest.approx(start_cost + 0.125)
+        if status == "draft":
+            assert dict(case.row()) == boundary
+            assert case.state() == "tests_writing"
+            assert case.row()["tests_locked_sha"] is None
+            assert not prs
+            assert [call[0] for call in calls] == ["test_author"]
+            for issue in verdict["issues"]:
+                assert issue["reason"] in output.getvalue()
+                assert issue["action"] in output.getvalue()
+        else:
+            assert case.state() == "in_dev", output.getvalue()
+            assert case.row()["tests_locked_sha"]
+            assert len(prs) == 1
+            assert prs[0][0]["tests_locked_sha"] == case.row()["tests_locked_sha"]
+            assert prs[0][1][-1][1]["outcome"] == "ready"
+            if command == "auto":
+                assert [call[0] for call in calls] == ["test_author", "developer"]
+        case.on_artifact_branch()
+        for rel, data in files.items():
+            assert (case.tdir / rel).read_bytes() == data
+        assert json.loads((case.tdir / "TEST-SUBMISSION.json").read_text()) == submission
+
+
+def test_ac12_run_accounts_once_and_preserves_rejected_draft():
+    """Успешный процесс автора оставляет draft; отказ следует после учёта стоимости.
+
+    Ловит мутацию: rc=0 заменяет ready, либо отказ запускает второго автора;
+    состояние, число вызовов, стоимость и сохранённый JSON расходятся.
+    """
+    _role_command("run", "draft")
+
+
+def test_ac15_run_accepts_author_delivery_once():
+    """Один шаг автора сохраняет ready, затем открывается PR с проверенным локом.
+
+    Ловит мутацию: run игнорирует ready или повторяет платный шаг автора;
+    отсутствует лок либо число вызовов/стоимость удваиваются.
+    """
+    _role_command("run", "ready")
+
+
+def test_ac16_auto_stops_after_rejected_author_delivery():
+    """Автоцикл исполняет автора один раз и сохраняет draft после отказа.
+
+    Ловит мутацию: auto повторяет автора после отказа вместо остановки;
+    второй вызов провайдера обнаруживается до нового платного процесса.
+    """
+    _role_command("auto", "draft")
+
+
+def test_ac17_auto_issues_development_after_verified_lock():
+    """Дублёр разработчика наблюдает уже принятый комплект после одного автора.
+
+    Ловит мутацию: разработка выдана до ready/лока либо стоимость автора
+    учтена дважды; наблюдение следующей роли и итоговый счёт расходятся.
+    """
+    _role_command("auto", "ready")

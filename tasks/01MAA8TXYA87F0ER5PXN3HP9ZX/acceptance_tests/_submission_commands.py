@@ -117,3 +117,24 @@ def command_sandbox(delivery="channel-complete", basis="mixed"):
         yield case, spec, files, submission
     finally:
         case.doCleanups()
+
+
+@contextmanager
+def role_environment(case):
+    """Карта роли и модели принадлежат временному стенду, не машине Оператора."""
+    from contextlib import ExitStack
+    from orchestrator import doctor, keychain, stack
+    from tests.sandbox import TmpRootTest
+    with ExitStack() as patches:
+        patches.enter_context(patch.object(config, "MODELS_LOCAL", case.root / ".artel" / "models.yaml"))
+        map_path = case.root / "docs" / "codebase-map.md"
+        map_path.parent.mkdir(parents=True, exist_ok=True)
+        map_path.write_text("built_at_sha: " + case.git("rev-parse", "HEAD").strip() + "\n")
+        TmpRootTest.use_catalog_fixture(case)
+        TmpRootTest.use_role_map(case)
+        patches.enter_context(patch.object(keychain, "token", return_value="test-token"))
+        patches.enter_context(patch.object(doctor, "preflight_checks", return_value=[]))
+        patches.enter_context(patch.object(stack, "check_stack", return_value=[
+            stack.StackCheck(name, "ok", "временный дублёр")
+            for name in ("python", "git", "gh", "claude", "codex", "venv")]))
+        yield
