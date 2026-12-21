@@ -944,3 +944,299 @@ def test_ac3_submission_schema_rejects_ambiguous_json(source_context, defect):
         assert verdict["issues"]
         assert all(issue["reason"].strip() and issue["action"].strip()
                    for issue in verdict["issues"])
+
+
+@pytest.mark.parametrize("delivery", ["ready-missing-command", "draft-complete"])
+def test_ac7_refusal_preserves_draft(delivery):
+    """Неполная сдача останавливает настоящий переход с сохранением исходного комплекта.
+
+    Группа: долгоживущий
+    Ловит мутацию: advance принимает draft или неполный ready и меняет строку/лок/PR.
+    Проверяется связка команда — FSM — БД — настоящие ссылки Git.
+    """
+    import re
+    from unittest.mock import patch
+    from orchestrator import config, fsm, github_adapter, runner, store
+    from tests.sandbox import ARTEL_TEST_PROFILE
+    from tests.test_acceptance_tests_flow import LockTest
+
+    assert importlib.util.find_spec("orchestrator.test_submission") is not None, "модуля ещё нет"
+    from orchestrator import test_submission
+    assert hasattr(test_submission, "evaluate"), "функции ещё нет"
+    def channel(task):
+        def sha(value):
+            return hashlib.sha256(bytes(value)).hexdigest()
+        command_obligation = {
+            "id": "channel-command", "ac": 1, "kind": "command",
+            "effect": {"adapter": "command-result",
+                       "input": {"operation": "read-state", "task": "sample"},
+                       "expected": {"rc": 0, "value": "ready"}},
+            "allowed_evidence": ["pytest"],
+        }
+        channel_trace = {
+            "id": "channel-trace", "ac": 1, "kind": "rule",
+            "effect": {"adapter": "source-trace",
+                       "input": {"path": "docs/acceptance_tests/test_channel.py",
+                                 "name": "test_ac1_state", "parameters": [], "ac": 1},
+                       "expected": {"covered": [1], "markers": []}},
+            "allowed_evidence": ["source"],
+        }
+        channel_items = [command_obligation, channel_trace]
+        command_spec = ("---\ntask: " + task + "\ntype: spec\n"
+                        "author_role: analyst\nstatus: ready\nschema_version: 5\n"
+                        "budget_usd: 25\nzones: sample.txt\n---\n"
+                        "# SPEC: channel-complete\n\n## Контекст\n"
+                        "Ожидаемые зелёные AC: 1\n\n## Требования\n"
+                        "1. Прочитать состояние sample и проверить точную трассировку носителя.\n"
+                        "\n## Критерии приёмки\n"
+                        "AC-1. read-state(sample) возвращает rc=0,value=ready; "
+                        "носитель test_ac1_state точно покрывает AC-1.\n"
+                        "\n## Зелёный с рождения\nAC-1 — учебная команда работает на базе.\n"
+                        "\n## Не входит\nИзменение продуктовой команды.\n"
+                        "\n## Обязательства проверок\n```json\n"
+                        + json.dumps({"version": 1, "items": channel_items})
+                        + "\n```\n").encode()
+        command_path = "docs/acceptance_tests/test_channel.py"
+        adapter_path = "docs/acceptance_tests/_channel.py"
+        command_source = ('"""Группа: разовый\n'
+                          'Зелёный с рождения: учебная команда читает готовый временный стенд.\n"""\n'
+                          "from _channel import read_state\n"
+                          "def test_ac1_state():\n"
+                          "    result = read_state('sample')\n"
+                          "    assert result == {'rc': 0, 'value': 'ready'}\n").encode()
+        adapter_source = b"import os, signal, subprocess, sys\nfrom pathlib import Path\ndef read_state(task):\n    script = Path(__file__).with_name('_read_state.py')\n    proc = subprocess.Popen([sys.executable, str(script), task],\n                            stdout=subprocess.PIPE, stderr=subprocess.PIPE,\n                            text=True, start_new_session=True)\n    try:\n        out, _ = proc.communicate(timeout=5)\n    except BaseException:\n        try:\n            os.killpg(proc.pid, signal.SIGKILL)\n        except ProcessLookupError:\n            pass\n        proc.communicate()\n        raise\n    return {'rc': proc.returncode, 'value': out}\n"
+        read_state_source = ("import sys\nfrom pathlib import Path\n"
+                             "print(Path(__file__).with_name(sys.argv[1] + '.txt').read_text(), end='')\n").encode()
+        command_files = {command_path: list(command_source),
+                         adapter_path: list(adapter_source),
+                         "docs/acceptance_tests/_read_state.py": list(read_state_source),
+                         "docs/acceptance_tests/sample.txt": list(b"ready")}
+        command_hashes = {key: sha(value) for key, value in command_files.items()}
+        node = case.tdir.relative_to(case.root).as_posix() + "/acceptance_tests/test_channel.py::test_ac1_state"
+        command_submission = {
+            "task": task, "protocol": 1, "status": "ready",
+            "spec_sha256": sha(command_spec), "files": command_hashes,
+            "evidence": [{"obligation": "channel-command", "kind": "command",
+                          "type": "pytest", "path": command_path, "nodeid": node},
+                         {"obligation": "channel-trace", "kind": "rule", "type": "source",
+                          "path": command_path,
+                          "selector": {"name": "test_ac1_state", "parameters": []}}],
+        }
+        return command_spec, {k.removeprefix("docs/"): bytes(v) for k, v in command_files.items()}, command_submission
+
+    components = re.search(r"(?m)^    components:\n(?:^      .*\n|^ *#.*\n)+", config.TARGETS.read_text())[0]
+    case = LockTest("runTest")
+    try:
+        case.setUp()
+        config.TARGETS.write_text(config.TARGETS.read_text().replace(ARTEL_TEST_PROFILE, components))
+        spec, files, submission = channel(case.TASK)
+        case.on_artifact_branch()
+        (case.tdir / "SPEC.md").write_bytes(spec)
+        case.commit_task_dir("исходный согласуемый SPEC")
+        assert runner.step_role(case.row()) is None, "для входа Оператора без ТЗ аудит неприменим"
+        first = case.capture(fsm.cmd_advance, case.TASK)
+        assert case.state() == "spec_gate", first
+        second = case.capture(fsm.cmd_approve, case.TASK, case.head())
+        assert case.state() == "tests_writing", second
+        if delivery == "ready-missing-command":
+            submission["evidence"] = submission["evidence"][1:]
+        elif delivery == "draft-complete":
+            submission["status"] = "draft"
+        case.on_artifact_branch()
+        for rel, content in files.items():
+            destination = case.tdir / rel
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_bytes(content)
+        (case.tdir / "TEST-SUBMISSION.json").write_text(json.dumps(submission))
+        case.commit_task_dir("сдача вложенной планки")
+        before = dict(case.row())
+        docs_head = case.head()
+        code_head = case.git("rev-parse", case.code_branch).strip()
+        evaluations = []
+        evaluate = test_submission.evaluate
+        def observed(context):
+            snapshot = copy.deepcopy(context)
+            result = evaluate(context)
+            evaluations.append((snapshot, copy.deepcopy(result)))
+            return result
+        effects = []
+        def hosting(conn, task_id, row):
+            effects.append((dict(row), copy.deepcopy(evaluations)))
+        with patch.object(test_submission, "evaluate", side_effect=observed), patch.object(
+                github_adapter, "ensure_draft_mr", side_effect=hosting):
+            output = case.capture(fsm.cmd_advance, case.TASK)
+        assert evaluations, output
+        contexts = [item for item in evaluations if item[0]["task"] == case.TASK
+                    and item[0]["mode"] == "transition"]
+        assert contexts, evaluations
+        context, verdict = contexts[-1]
+        assert verdict == evaluate(context)
+        assert verdict["outcome"] == "refuse"
+        assert dict(case.row()) == before
+        assert case.head() == docs_head
+        assert case.git("rev-parse", case.code_branch).strip() == code_head
+        assert not effects
+        assert case.row()["tests_locked_sha"] is None
+        journal = "\n".join(str(dict(row)) for row in store.task_steps(store.db(), case.TASK))
+        for issue in verdict["issues"]:
+            for field in ("reason", "action"):
+                assert issue[field] in output
+                assert issue[field] in journal
+            if issue["scenario"] is not None:
+                assert issue["scenario"] in output
+                assert issue["scenario"] in journal
+        if delivery == "ready-missing-command":
+            assert any(i["scenario"] == "channel-command" and i["ac"] == 1
+                       for i in verdict["issues"])
+        else:
+            assert any(i["code"] == "status" for i in verdict["issues"])
+        case.on_artifact_branch()
+        for rel, data in files.items():
+            assert (case.tdir / rel).read_bytes() == data
+        assert json.loads((case.tdir / "TEST-SUBMISSION.json").read_text()) == submission
+    finally:
+        case.doCleanups()
+
+
+def test_ac8_ready_locks_verified_snapshot():
+    """Полная сдача связывает проверку с единственной фиксацией и открытием PR.
+
+    Группа: долгоживущий
+    Ловит мутацию: advance фиксирует иной снимок либо открывает PR до подтверждённого ready.
+    Проверяется связка команда — FSM — БД — настоящие ссылки Git.
+    """
+    import re
+    from unittest.mock import patch
+    from orchestrator import config, fsm, github_adapter, runner, store
+    from tests.sandbox import ARTEL_TEST_PROFILE
+    from tests.test_acceptance_tests_flow import LockTest
+
+    assert importlib.util.find_spec("orchestrator.test_submission") is not None, "модуля ещё нет"
+    from orchestrator import test_submission
+    assert hasattr(test_submission, "evaluate"), "функции ещё нет"
+    delivery = "channel-complete"  # полный вход с двумя независимыми эффектами.
+    def channel(task):
+        def sha(value):
+            return hashlib.sha256(bytes(value)).hexdigest()
+        command_obligation = {
+            "id": "channel-command", "ac": 1, "kind": "command",
+            "effect": {"adapter": "command-result",
+                       "input": {"operation": "read-state", "task": "sample"},
+                       "expected": {"rc": 0, "value": "ready"}},
+            "allowed_evidence": ["pytest"],
+        }
+        channel_trace = {
+            "id": "channel-trace", "ac": 1, "kind": "rule",
+            "effect": {"adapter": "source-trace",
+                       "input": {"path": "docs/acceptance_tests/test_channel.py",
+                                 "name": "test_ac1_state", "parameters": [], "ac": 1},
+                       "expected": {"covered": [1], "markers": []}},
+            "allowed_evidence": ["source"],
+        }
+        channel_items = [command_obligation, channel_trace]
+        command_spec = ("---\ntask: " + task + "\ntype: spec\n"
+                        "author_role: analyst\nstatus: ready\nschema_version: 5\n"
+                        "budget_usd: 25\nzones: sample.txt\n---\n"
+                        "# SPEC: channel-complete\n\n## Контекст\n"
+                        "Ожидаемые зелёные AC: 1\n\n## Требования\n"
+                        "1. Прочитать состояние sample и проверить точную трассировку носителя.\n"
+                        "\n## Критерии приёмки\n"
+                        "AC-1. read-state(sample) возвращает rc=0,value=ready; "
+                        "носитель test_ac1_state точно покрывает AC-1.\n"
+                        "\n## Зелёный с рождения\nAC-1 — учебная команда работает на базе.\n"
+                        "\n## Не входит\nИзменение продуктовой команды.\n"
+                        "\n## Обязательства проверок\n```json\n"
+                        + json.dumps({"version": 1, "items": channel_items})
+                        + "\n```\n").encode()
+        command_path = "docs/acceptance_tests/test_channel.py"
+        adapter_path = "docs/acceptance_tests/_channel.py"
+        command_source = ('"""Группа: разовый\n'
+                          'Зелёный с рождения: учебная команда читает готовый временный стенд.\n"""\n'
+                          "from _channel import read_state\n"
+                          "def test_ac1_state():\n"
+                          "    result = read_state('sample')\n"
+                          "    assert result == {'rc': 0, 'value': 'ready'}\n").encode()
+        adapter_source = b"import os, signal, subprocess, sys\nfrom pathlib import Path\ndef read_state(task):\n    script = Path(__file__).with_name('_read_state.py')\n    proc = subprocess.Popen([sys.executable, str(script), task],\n                            stdout=subprocess.PIPE, stderr=subprocess.PIPE,\n                            text=True, start_new_session=True)\n    try:\n        out, _ = proc.communicate(timeout=5)\n    except BaseException:\n        try:\n            os.killpg(proc.pid, signal.SIGKILL)\n        except ProcessLookupError:\n            pass\n        proc.communicate()\n        raise\n    return {'rc': proc.returncode, 'value': out}\n"
+        read_state_source = ("import sys\nfrom pathlib import Path\n"
+                             "print(Path(__file__).with_name(sys.argv[1] + '.txt').read_text(), end='')\n").encode()
+        command_files = {command_path: list(command_source),
+                         adapter_path: list(adapter_source),
+                         "docs/acceptance_tests/_read_state.py": list(read_state_source),
+                         "docs/acceptance_tests/sample.txt": list(b"ready")}
+        command_hashes = {key: sha(value) for key, value in command_files.items()}
+        node = case.tdir.relative_to(case.root).as_posix() + "/acceptance_tests/test_channel.py::test_ac1_state"
+        command_submission = {
+            "task": task, "protocol": 1, "status": "ready",
+            "spec_sha256": sha(command_spec), "files": command_hashes,
+            "evidence": [{"obligation": "channel-command", "kind": "command",
+                          "type": "pytest", "path": command_path, "nodeid": node},
+                         {"obligation": "channel-trace", "kind": "rule", "type": "source",
+                          "path": command_path,
+                          "selector": {"name": "test_ac1_state", "parameters": []}}],
+        }
+        return command_spec, {k.removeprefix("docs/"): bytes(v) for k, v in command_files.items()}, command_submission
+
+    components = re.search(r"(?m)^    components:\n(?:^      .*\n|^ *#.*\n)+", config.TARGETS.read_text())[0]
+    case = LockTest("runTest")
+    try:
+        case.setUp()
+        config.TARGETS.write_text(config.TARGETS.read_text().replace(ARTEL_TEST_PROFILE, components))
+        spec, files, submission = channel(case.TASK)
+        case.on_artifact_branch()
+        (case.tdir / "SPEC.md").write_bytes(spec)
+        case.commit_task_dir("исходный согласуемый SPEC")
+        assert runner.step_role(case.row()) is None, "для входа Оператора без ТЗ аудит неприменим"
+        first = case.capture(fsm.cmd_advance, case.TASK)
+        assert case.state() == "spec_gate", first
+        second = case.capture(fsm.cmd_approve, case.TASK, case.head())
+        assert case.state() == "tests_writing", second
+        if delivery == "ready-missing-command":
+            submission["evidence"] = submission["evidence"][1:]
+        elif delivery == "draft-complete":
+            submission["status"] = "draft"
+        case.on_artifact_branch()
+        for rel, content in files.items():
+            destination = case.tdir / rel
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_bytes(content)
+        (case.tdir / "TEST-SUBMISSION.json").write_text(json.dumps(submission))
+        case.commit_task_dir("сдача вложенной планки")
+        before = dict(case.row())
+        docs_head = case.head()
+        code_head = case.git("rev-parse", case.code_branch).strip()
+        evaluations = []
+        evaluate = test_submission.evaluate
+        def observed(context):
+            snapshot = copy.deepcopy(context)
+            result = evaluate(context)
+            evaluations.append((snapshot, copy.deepcopy(result)))
+            return result
+        effects = []
+        def hosting(conn, task_id, row):
+            effects.append((dict(row), copy.deepcopy(evaluations)))
+        with patch.object(test_submission, "evaluate", side_effect=observed), patch.object(
+                github_adapter, "ensure_draft_mr", side_effect=hosting):
+            output = case.capture(fsm.cmd_advance, case.TASK)
+        assert evaluations, output
+        contexts = [item for item in evaluations if item[0]["task"] == case.TASK
+                    and item[0]["mode"] == "transition"]
+        assert contexts, evaluations
+        context, verdict = contexts[-1]
+        assert verdict == evaluate(context)
+        assert verdict == {"outcome": "ready", "issues": []}
+        assert case.state() == "in_dev", output
+        locked = case.row()["tests_locked_sha"]
+        assert locked
+        prefix = case.tdir.relative_to(case.root).as_posix()
+        for rel, data in files.items():
+            assert case.git("show", f"{locked}:{prefix}/{rel}").encode() == data
+        assert case.git("show", f"{locked}:{prefix}/SPEC.md").encode() == spec
+        assert json.loads(case.git("show", f"{locked}:{prefix}/TEST-SUBMISSION.json")) == submission
+        assert len(effects) == 1
+        assert effects[0][0]["tests_locked_sha"] == locked
+        assert any(item[1]["outcome"] == "ready" for item in effects[0][1])
+        case.on_artifact_branch()
+        for rel, data in files.items():
+            assert (case.tdir / rel).read_bytes() == data
+    finally:
+        case.doCleanups()
