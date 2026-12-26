@@ -262,7 +262,7 @@ def _print_line(ts: str, task_id: str, actor: str, action: str,
     `alert:<kind>`, `detail`=`message`)."""
     line = f"{safe_text(ts)}  {safe_text(task_id)}  {safe_text(actor)}  {safe_text(action)}"
     if detail:
-        line += f"  | {safe_text(detail)}"
+        line += f"  | {safe_text(_review_event_message(action, detail))}"
     print(line, flush=True)
 
 
@@ -272,6 +272,17 @@ def safe_text(value: str) -> str:
                     else f"\\u{ord(ch):04x}")
                    if unicodedata.category(ch) in {"Cc", "Cf", "Zl", "Zp"}
                    else ch for ch in str(value))
+
+
+def _review_event_message(action, detail):
+    """Снимок события неизменен, даже когда задача получила новый пересмотр."""
+    import json
+    if action in {"пересмотр открыт", "пересмотр решён"}:
+        try:
+            return json.loads(detail).get("message", detail)
+        except (ValueError, AttributeError):
+            pass
+    return detail
 
 
 def _notify(message: str) -> None:
@@ -335,7 +346,7 @@ def _observation_events(conn, row, start_step: int, start_alert: int,
             _print_line(item["ts"], item["task_id"], item["actor"],
                         action, detail)
             if notify and _significant(action):
-                _notify(f"{item['task_id']}: {action} {detail}")
+                _notify(f"{item['task_id']}: {action} {_review_event_message(action, detail)}")
     alerts = store.alerts_since(conn, start_alert, top_alert)
     next_alert = max(start_alert, top_alert)
     if "alerts" in events:

@@ -96,19 +96,24 @@ def launch_decision(facts, role):
             reasons.append("основание попытки устарело")
         if permit["stage"] != role:
             reasons.append("эта стадия попытки недоступна")
+        if permit.get("issuing"):
+            reasons.append("выдача процесса не подтверждена: нужна диагностика Оператора")
         if permit.get("pending_result") == "question":
             reasons.append("вопрос роли ожидает обработки: выполните advance")
         elif permit.get("pending_result") == "unreadable":
             reasons.append("результат роли не прочитан: восстановите чтение и выполните advance")
+        elif permit.get("pending_result") == "spawn_unknown":
+            reasons.append("исход создания процесса неизвестен: нужна диагностика Оператора")
         if permit["spent_usd"] is None:
             reasons.append("расход попытки неизвестен")
         elif Decimal(str(permit["spent_usd"])) >= Decimal(str(permit["limit_usd"])):
             reasons.append("сумма попытки исчерпана")
     elif role in {"developer", "reviewer"} and _threshold(facts["history"]):
         required = True
-    if facts.get("spent_usd") is None:
+    if facts.get("spent_usd") is None or facts.get("cost_unknown"):
         reasons.append("расход задачи неизвестен")
-    elif Decimal(str(facts["spent_usd"])) >= Decimal(str(facts["budget_usd"])):
+    elif (Decimal(str(facts["spent_usd"])) + Decimal(str(facts.get("spent_estimate_usd", 0)))
+          >= Decimal(str(facts["budget_usd"]))):
         reasons.append("бюджет задачи исчерпан")
     if required and facts.get("checkpoint"):
         reasons.append(facts["checkpoint"]["reason"])
@@ -250,13 +255,25 @@ def presentation(facts, events, seen_events):
     """Показать сохранённые основания и новые события без изменения курсора."""
     history = facts["history"]
     spent = facts.get("spent_usd")
+    estimate = facts.get("spent_estimate_usd", 0)
     money = ("расход и остаток неизвестны" if spent is None else
-             f"расход ${spent:.2f}, остаток ${facts['budget_usd'] - spent:.2f}")
+             f"расход ${spent:.2f}, "
+             + (f"верхняя оценка ${estimate:.2f}, " if estimate else "")
+             + ("полный расход и остаток неизвестны" if facts.get("cost_unknown") else
+                f"остаток ${facts['budget_usd'] - spent - estimate:.2f}"))
     prefix = (f"{facts['task_id']}: учтено {history['count']} ревью, "
               f"последняя iteration {history['last_iteration']}, "
               f"замечаний {facts['review_iters']}; {money}.")
     if history["incomplete"]:
         prefix += " История неполна."
+    cp = facts.get("checkpoint")
+    permit = facts.get("attempt") or (cp or {}).get("previous_attempt")
+    if permit:
+        price, limit = permit["spent_usd"], permit["limit_usd"]
+        prefix += (f" Расход попытки неизвестен, лимит ${limit:.2f}." if price is None else
+                   f" Расход попытки ${price:.2f} из ${limit:.2f}.")
+        if price is not None and price > limit:
+            prefix += f" Перерасход попытки ${price - limit:.2f}."
 
     def message(basis):
         return (f"{prefix} Пересмотр {basis.get('checkpoint_id', basis.get('id'))}: "
@@ -265,7 +282,6 @@ def presentation(facts, events, seen_events):
                 + (f"Решение Оператора: {basis['action']}." if basis.get("kind") == "resolved"
                    else "Подготовьте заключение и ответ Оператора."))
 
-    cp = facts.get("checkpoint")
     return dict(messages=[message(cp) if cp else prefix],
                 notifications=[dict(event, message=message(event)) for event in events
                                if event["id"] not in seen_events])

@@ -2051,6 +2051,18 @@ def _spawn_and_wait(conn, task_id: str, role: str, log_path: Path,
             print(f"claude CLI не найден. Промпт шага целиком записан в "
                   f"{prompt_path} — запусти роль вручную с ним.")
             return ("skipped", "claude CLI не найден", None), None
+        except PermissionError:
+            # ОС отклонила создание/exec до выдачи роли; право не потрачено.
+            if previous_attempt is not None:
+                store.review_attempt_stage(conn, task_id, role, restore=previous_attempt)
+            raise
+        except BaseException:
+            # Неизвестный исход создания нельзя считать доказанным отсутствием
+            # процесса: новая сессия должна удержать повтор до диагностики.
+            if previous_attempt is not None:
+                store.review_attempt_stage(conn, task_id, role, pending_result="spawn_unknown")
+            raise
+        store.review_attempt_stage(conn, task_id, role, spawned=True)
 
     # pgid агентного процесса — рядом с существующим pid держателя lease
     # (SPEC 01M1PNBSHR2PMFECMP7C204MF1, AC-2): `spawn_agent` спавнит его

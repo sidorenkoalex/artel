@@ -585,6 +585,9 @@ def _cmd_budget(conn, task_id: str, raw_usd: str, mid_step: bool = False) -> Non
     # неоткуда), и поднятие потолка эту блокировку снимает целиком: возвращаем
     # задачу в шаг, на котором её застал потолок, как это делает approve.
     if t["state"] == "escalated" and old > 0 and spent >= old:
+        if store.review_checkpoint_facts(conn, task_id)["checkpoint"]:
+            print("  бюджет поднят; пересмотр требует отдельного явного решения Оператора")
+            return
         back = t["escalated_from"] or "in_dev"
         store.update_task(conn, task_id, escalated_from=None)
         store.set_state(conn, task_id, back, "operator",

@@ -1449,7 +1449,14 @@ def set_state(conn, task_id: str, state: str, actor: str, *,
     if drift is not None and drift.moved and state not in ("escalated", "killed"):
         _escalate_on_moved_ref(conn, task_id, state, actor, expected_state,
                                drift)
-    if review_return or review_event is not None or review_grant is not None or review_resume:
+    review_return = _review_transition_return(
+        conn, task_id, expected_state, state, review_return,
+        review_grant is not None or review_resume)
+    if (review_checkpoint_facts(conn, task_id)["checkpoint"]
+            and state not in ("escalated", "killed") and review_grant is None):
+        refuse_review_checkpoint(conn, task_id, "переход")
+    if (review_return or review_event is not None or review_grant is not None
+            or review_resume or review_fields):
         state = _checkpoint_return(conn, task_id, state, actor, expected_state, detail,
                                    review_return, review_event, review_fields, review_grant,
                                    review_resume)
@@ -2514,6 +2521,7 @@ def restore_review_checkpoint_history(conn) -> None:
                 meta = meta or {}
                 iteration = meta.get("iteration")
                 if (meta.get("task") == task_id and meta.get("status") == pending
+                        and meta.get("type") == "review" and meta.get("author_role") == "reviewer"
                         and isinstance(iteration, int) and not isinstance(iteration, bool)
                         and 0 < iteration <= row["reviewed_iter"]
                         and iteration > max((e["iteration"] for e in events), default=0)):
@@ -2556,9 +2564,15 @@ def review_checkpoint_facts(conn, task_id: str) -> dict:
                        incomplete=bool(last), possible_count=last)
     else:
         history = json.loads(history)
+    unknown = conn.execute(
+        "SELECT 1 FROM steps WHERE task_id=? AND action IN "
+        "('agent cost UNKNOWN', 'agent cost UNCHARGED', 'agent cost LOST') LIMIT 1",
+        (task_id,)).fetchone() is not None
     return dict(task_id=task_id, state=row["state"], history=history,
                 review_iters=row["review_iters"], accept_rejects=row["accept_rejects"],
                 spent_usd=row["spent_usd"], budget_usd=row["budget_usd"],
+                spent_estimate_usd=row["spent_estimate_usd"] or 0,
+                cost_unknown=unknown,
                 checkpoint=json.loads(row["checkpoint"]) if row["checkpoint"] else None,
                 attempt=json.loads(row["attempt"]) if row["attempt"] else None)
 
@@ -2590,6 +2604,51 @@ def record_review_checkpoint_verdict(conn, task_id: str, event: dict) -> None:
         raise
 
 
+def _review_transition_return(conn, task_id, before, after, explicit, authorized):
+    """Общий смысл перехода: новая правка, а не первая выдача или повтор шага."""
+    if authorized:
+        return False
+    if explicit:
+        return True
+    checking = {"review", "verifying", "acceptance", "merge_gate", "awaiting_human"}
+    if before in checking and after == "in_dev":
+        return True
+    if before == "escalated" and after == "in_dev":
+        # Технический сбой developer возвращает тот же незавершённый шаг.
+        # Эскалация проверок с последующим возвратом к коду — новый цикл.
+        source = None
+        escalation_source = None
+        for step in task_steps(conn, task_id):
+            action = step["action"]
+            if action == "state -> escalated":
+                escalation_source = source
+            if action.startswith("state -> "):
+                source = action.removeprefix("state -> ")
+        return escalation_source in checking
+    return False
+
+
+def _approved_spec_sha(conn, task_id):
+    """Опора — фиксация согласования SPEC, не очередной вход в tests_writing."""
+    import re
+    from .advance_gates.tests_writing import SPEC_GATE_PASSED_DETAIL
+    pending = False
+    previous_state = None
+    for step in task_steps(conn, task_id):
+        action, detail = step["action"], step["detail"] or ""
+        if action.startswith("state -> "):
+            pending = (step["actor"] in {"operator", "fsm"} and (
+                action == "state -> tests_writing" and detail == SPEC_GATE_PASSED_DETAIL
+                or action == "state -> in_dev" and previous_state == "spec_gate"
+                and (detail.startswith("тесты пропущены (skip_tests): ")
+                     or detail.startswith("SPEC schema_version "))))
+            previous_state = action.removeprefix("state -> ")
+        elif pending and action == "sha зафиксирован":
+            match = re.search(r"артефакты=([0-9a-f]{40})(?:,|\s|$)", detail)
+            return match[1] if match else None
+    return None
+
+
 def _checkpoint_return(conn, task_id, state, actor, expected_state, detail,
                        review_return=True, event=None, fields=None, grant=None,
                        resume=False):
@@ -2601,17 +2660,13 @@ def _checkpoint_return(conn, task_id, state, actor, expected_state, detail,
         raise RuntimeError("возврат требует собственной транзакции")
     code_sha = fixation.default_code_sha(conn, task_id)
     docs_sha = artifact_branch.ref_head(task_id)
-    spec_sha = None
-    spec_entry = False
-    for step in task_steps(conn, task_id):
-        if step["action"] == "state -> tests_writing":
-            spec_entry = True
-        elif spec_entry and step["action"] == "sha зафиксирован":
-            import re
-            match = re.search(r"артефакты=([0-9a-f]{40})", step["detail"] or "")
-            if match:
-                spec_sha = match.group(1)
-            spec_entry = False
+    spec_sha = _approved_spec_sha(conn, task_id)
+    return_reason = detail
+    if expected_state == "escalated" and review_return:
+        previous = next((s for s in reversed(task_steps(conn, task_id))
+                         if s["action"] == "state -> escalated"), None)
+        if previous is not None:
+            return_reason = previous["detail"] or detail
     conn.execute("BEGIN IMMEDIATE")
     opened = False
     pair_notice = None
@@ -2662,7 +2717,7 @@ def _checkpoint_return(conn, task_id, state, actor, expected_state, detail,
                         conn, task_id, verdict, transactional=True)
             facts["history"] = history
         for field, value in (fields or {}).items():
-            if field not in {"review_iters", "answer_baseline", "accept_rejects"}:
+            if field not in {"review_iters", "answer_baseline", "accept_rejects", "verify_fails"}:
                 raise ValueError(f"поле возврата не разрешено: {field}")
             conn.execute(f"UPDATE tasks SET {field}=? WHERE id=?", (value, task_id))
         decision = review_checkpoint.decide(facts, dict(kind="return", reason=detail))
@@ -2670,8 +2725,12 @@ def _checkpoint_return(conn, task_id, state, actor, expected_state, detail,
             state = "escalated"
             checkpoint = facts["checkpoint"]
             if checkpoint is None:
-                checkpoint = dict(id=uuid4().hex, reason=detail, code_sha=code_sha,
+                checkpoint = dict(id=uuid4().hex, reason=return_reason, code_sha=code_sha,
                                   docs_sha=docs_sha, spec_sha=spec_sha)
+                if facts["attempt"]:
+                    checkpoint["previous_attempt"] = {
+                        key: facts["attempt"][key]
+                        for key in ("checkpoint_id", "spent_usd", "limit_usd")}
                 opened = True
             conn.execute(
                 "INSERT INTO review_checkpoint_state(task_id, history, checkpoint) "
@@ -2688,10 +2747,10 @@ def _checkpoint_return(conn, task_id, state, actor, expected_state, detail,
         _journal_insert(conn, task_id, actor, f"state -> {state}", detail)
         if grant is not None:
             _journal_insert(conn, task_id, actor, "пересмотр решён",
-                            json.dumps(grant, ensure_ascii=False))
+                            _review_event_detail(conn, task_id, grant, "resolved"))
         if opened:
             _journal_insert(conn, task_id, actor, "пересмотр открыт",
-                            json.dumps(checkpoint, ensure_ascii=False))
+                            _review_event_detail(conn, task_id, checkpoint, "opened"))
         conn.commit()
     except BaseException:
         conn.rollback()
@@ -2700,6 +2759,14 @@ def _checkpoint_return(conn, task_id, state, actor, expected_state, detail,
         print(pair_notice)
     print(f"[{task_id}] -> {state}  ({detail})")
     return state
+
+
+def _review_event_detail(conn, task_id, data, kind):
+    from . import review_checkpoint
+    facts = review_checkpoint_facts(conn, task_id)
+    basis = dict(data.get("basis", data), kind=kind, action=data.get("action"))
+    message = review_checkpoint.presentation(facts, [basis], [])["notifications"][0]["message"]
+    return json.dumps(dict(data, message=message), ensure_ascii=False)
 
 
 def _review_passport_commit(conn, task_id, state, actor, before):
@@ -2811,7 +2878,8 @@ def review_answer_source(conn, task_id):
     from . import artifact_branch, gitcmd, fixation
     facts = review_checkpoint_facts(conn, task_id)
     cp = facts["checkpoint"]
-    if not cp or cp.get("passport_pending") or facts["state"] != "escalated":
+    if (not cp or not cp.get("spec_sha") or cp.get("passport_pending")
+            or facts["state"] != "escalated"):
         return None
     head = artifact_branch.ref_head(task_id)
     if not head or get_task(conn, task_id)["fixed_sha"] != head:
@@ -2992,6 +3060,9 @@ def review_checkpoint_refusal(conn, task_id: str, role: str | None = None) -> st
                    "Подготовьте заключение и получите явный выбор Оператора. "
                    "ANSWER и обычный approve не разрешают попытку. "
                    "Пауза, разделение и пересмотр решения не дают права запуска.")
+        if not checkpoint.get("spec_sha"):
+            detail += (" Опора согласования SPEC не подтверждена журналом; "
+                       "требуется восстановить доказательство.")
         source = review_answer_source(conn, task_id)
         if source is not None:
             answer, answer_text = source
@@ -3013,8 +3084,18 @@ def review_checkpoint_refusal(conn, task_id: str, role: str | None = None) -> st
 
 def refuse_review_checkpoint(conn, task_id: str, command: str,
                              role: str | None = None) -> None:
-    """Именованный отказ без изменения основания и без выдачи шага."""
+    """Под lease открыть недостающее основание старой задачи и удержать выдачу."""
     recover_review_passport(conn, task_id)
+    if command == "run" and role in {"developer", "reviewer"}:
+        from . import review_checkpoint
+        facts = review_checkpoint_facts(conn, task_id)
+        if (facts["state"] in {"in_dev", "review"} and not facts["checkpoint"]
+                and not facts["attempt"] and review_checkpoint._threshold(facts["history"])):
+            reason = ("перед новой выдачей роли: история ревью неполна, порог возможен"
+                      if facts["history"]["incomplete"] else
+                      "перед новой выдачей роли после трёх принятых ревью")
+            set_state(conn, task_id, "escalated", "fsm", expected_state=facts["state"],
+                      detail=reason, review_return=True)
     detail = review_checkpoint_refusal(conn, task_id, role)
     if detail:
         journal(conn, task_id, "fsm", f"{command} отклонён: пересмотр", detail)
@@ -3058,7 +3139,7 @@ def _charge_review_attempt(conn, task_id, usd):
 
 def review_attempt_stage(conn, task_id, role, *, complete=False, restore=None,
                          finished_detail=None, pending_result=None,
-                         result_digest=None, resolved_result=False):
+                         result_digest=None, resolved_result=False, spawned=False):
     """Под lease отметить выдачу или успешное завершение текущей стадии."""
     with conn:
         conn.execute("BEGIN IMMEDIATE")
@@ -3079,13 +3160,15 @@ def review_attempt_stage(conn, task_id, role, *, complete=False, restore=None,
             if restore["checkpoint_id"] != permit["checkpoint_id"]:
                 raise RuntimeError("разрешение попытки изменилось")
             permit = restore
+        elif spawned:
+            permit.pop("issuing", None)
         elif complete or pending_result:
             if not permit["started"]:
                 raise RuntimeError("стадия попытки не начиналась")
             if complete:
                 permit.update(stage="reviewer" if role == "developer" else "finished",
                               started=False)
-            elif pending_result == "unreadable" or (
+            elif pending_result in {"unreadable", "spawn_unknown"} or (
                     pending_result == "question" and result_digest != permit.get("answered_question")):
                 permit["pending_result"] = pending_result
                 permit["question_digest"] = result_digest
@@ -3093,6 +3176,7 @@ def review_attempt_stage(conn, task_id, role, *, complete=False, restore=None,
             if permit.get("pending_result"):
                 raise RuntimeError("результат роли ожидает бесплатной обработки")
             permit["started"] = True
+            permit["issuing"] = True
         conn.execute("UPDATE review_checkpoint_state SET attempt=? WHERE task_id=?",
                      (json.dumps(permit, ensure_ascii=False), task_id))
 

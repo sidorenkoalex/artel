@@ -1699,6 +1699,7 @@ def _pass_escalated_with_synthetic_answer(conn, task_id: str) -> None:
     ответ за ответ по другой задаче (SPEC 01M3MHBNMT1VDXSRQNV1GX30BV,
     требование 3).
     """
+    store.refuse_review_checkpoint(conn, task_id, "синтетический ответ")
     tmp = tempfile.NamedTemporaryFile(
         mode="w", suffix=".md", delete=False, encoding="utf-8")
     try:
@@ -1883,6 +1884,7 @@ def _raise_task_ceiling(conn, task_id: str, t) -> None:
     `budget.budget_block` на первом же запуске роли, то есть подъём не дал
     бы прогону продолжиться.
     """
+    store.refuse_review_checkpoint(conn, task_id, "синтетическое повышение бюджета")
     before = t["budget_usd"] or 0.0
     after = before * config.CANARY_BUDGET_CEILING_FACTOR
     spent = budget.spent_with_estimate(t)
@@ -1974,6 +1976,7 @@ def _drive_task(conn, task_id: str) -> None:
             _pass_verifying(conn, task_id)
             continue
         if state == "escalated":
+            store.refuse_review_checkpoint(conn, task_id, "продолжение канарейки")
             # Требования 6-9: эскалация ПО БЮДЖЕТУ идёт своим путём —
             # первая закрывается однократным подъёмом потолка, повторная
             # (потолок уже поднят) снимает задачу своим исходом. Развилка
