@@ -2,8 +2,7 @@
 task: 01MA8X3SPD9DBHJQE048BVFF5G
 type: plan
 author_role: developer
-status: escalate
-question: "Как совместить неизвестную цену технического повтора с обязательными AGENT_ATTEMPTS защищённого сценария?"
+status: ready
 schema_version: 5
 ---
 
@@ -272,7 +271,9 @@ show подтвердил in_dev; HEAD 4af7bf842b84b3cb84d7c3a58db944efeb623639 
 
 ## Расширение зон
 
-Пути: orchestrator/artifact_branch.py
+Пути: orchestrator/artifact_branch.py, tests/test_01m3ychvvek14sk8gt4r0h7m2c_set_trial_suspension.py, orchestrator/models.py
+
+ANSWER-23 разрешает только исторический метод теста пары и его локальный стенд: две ветви same/next сохраняют прежние свойства после pair-resume. ANSWER-24 разрешает orchestrator/models.py только для транзакционного record_review_verdict/_suspend_pair: запись пары и приостановки входит в транзакцию принятия вердикта без изменения порогов. ANSWER-25 подтверждает эти три пути в едином перечне.
 
 ANSWER-15 разрешает строгое ожидание parent и сохранение подготовленного SHA до CAS в едином пишущем API. Обычные вызовы сохраняют прежние повторы, идентичность, фильтр токенов и отправку. Намерение и восстановление принадлежат store; второй узел записи не создаётся.
 
@@ -581,7 +582,7 @@ show подтвердил in_dev; HEAD b29501a9220ba14a244e4d629fcaeb542bd6eb0b 
 
 ## Приложение: защищённый сценарий ANSWER-2
 
-Итоговое приложение по ANSWER-22; прямой правки защищённого файла нет.
+Итоговое приложение по ANSWER-22 и ценовая подготовка ANSWER-25; прямой правки защищённого файла нет.
 
 ```diff
 diff --git a/tests/test_invariants.py b/tests/test_invariants.py
@@ -775,7 +776,7 @@ diff --git a/tests/test_invariants.py b/tests/test_invariants.py
          # ADR-0015: маршрут теперь in_dev -> verifying -> review ->
          # acceptance — каждый возврат в in_dev перед новым вердиктом
          # снова проходит через verifying, зелёный CI мокается один раз
-@@ -1742,20 +1921,45 @@
+@@ -1742,20 +1921,59 @@
          # прямиком в `acceptance`.
          self.assertEqual(self.state(), "acceptance")
          self.step("отказ приёмки", fsm.cmd_reject, self.TASK, "не то")
@@ -809,8 +810,22 @@ diff --git a/tests/test_invariants.py b/tests/test_invariants.py
 +            finally:
 +                seen.append(executor.call_count)
 +
-+        with mock.patch.object(runner, "cmd_run", side_effect=observe):
++        make_process = FakeProc
++        def priced_failure(lines, rc):
++            from tests.sandbox import event
++            self.assertEqual(rc, 1)
++            return make_process([*lines, event(type="result", subtype="error", is_error=True,
++                                              result="ошибка", total_cost_usd=0.125)], rc)
++
++        initial_attempt = store.review_checkpoint_facts(store.db(), self.TASK)["attempt"]
++        initial_spent = self.task_row()["spent_usd"]
++        with mock.patch.object(runner, "cmd_run", side_effect=observe), \
++                mock.patch(__name__ + ".FakeProc", side_effect=priced_failure):
 +            self.step("провал агента", self.failing_run)
++        self.assertEqual(self.task_row()["spent_usd"], initial_spent + 0.125 * config.AGENT_ATTEMPTS)
++        final_attempt = store.review_checkpoint_facts(store.db(), self.TASK)["attempt"]
++        self.assertEqual(final_attempt["checkpoint_id"], initial_attempt["checkpoint_id"])
++        self.assertEqual(final_attempt["spent_usd"], initial_attempt["spent_usd"] + 0.125 * config.AGENT_ATTEMPTS)
 +        self.assertEqual(seen, [config.AGENT_ATTEMPTS])
          self.assertEqual(self.state(), "escalated")
 +        self.assertEqual(self.task_row()["escalated_from"], "in_dev")
@@ -1093,7 +1108,7 @@ HEAD с наложением текущих изменённых файлов. �
 Приложение и закреплённая планка неизменны. Независимые аварийные опыты
 пункта 3 ANSWER-24 остаются за Оператором на итоговом коде.
 
-## Эскалация
+## Закрытая эскалация (ANSWER-25)
 
 **Вопросы**
 
@@ -1140,3 +1155,53 @@ SHA-256 test_review_checkpoint.py: 2c69d20286109412b8ee054ca21af6a8d08a12d5daac5
 SHA-256 answer24-invariants.patch: 695f56268f532d433a4f3835da88b20b70a33b2582816de92dd75b3497229033.
 
 Карта регенерирована; мутаций в коде нет. Независимый аварийный опыт, расширенные контрпримеры стадий/auto и разрешение конфликта повторов не объявляются пройденными.
+
+
+## Продолжение по ANSWER-25
+
+show подтвердил in_dev, HEAD c3309d2093f270b6a183baa4e6dc2dfc1d6ce516 совпадает с выпиской ANSWER-25; база 61107b3e6ceb3229a5c8dcb53cd3efa0bdf497bf, лок f39dd45c665a10613d7dfdeee2d74b5cb0423962. Целых файлов нет; все 14 функций tests/test_review_checkpoint.py перечислены в разделе сверки выше и в ANSWER-25, принятая строка кода вне функций eb4289b4e5494f6882ff335092b76ed307148909a8973e94c4242ef367395f6d с базой «-». Закреплённые проверки остаются без правки. Приложение меняется только вставкой ценового стенда, явно приведённой в ANSWER-25; исходный защищённый файл не меняется.
+
+План продолжения: сохранить вопрос роли как отдельный ожидающий бесплатного advance результат, атомарно с журналом завершения. Удерживать повторный run обеих ролей; штатный ответ разрешает продолжение developer той же попытки, reviewer учитывается обычным advance и требует нового пересмотра. Проверить свежесть, расходы, прежние маршруты, приложение на совмещённом дереве, планку и guard. Дополнительные закреплённые проверки не создаются: независимые разовые случаи и повтор принадлежат сессии Оператора по ANSWER-25.
+
+
+## Итог продолжения ANSWER-25
+
+Все три пункта ANSWER-25 выполнены; статус ready относится к текущему дереву и приложению выше, исторические результаты предыдущих шагов сохранены выше.
+
+1. В единственном приложении tests/test_invariants.py заменены ровно две строки подготовки вызова на блок Оператора из ANSWER-25. failing_run, общие помощники, остальные методы и все прежние утверждения сохранены. Каждый rc=1 несёт подтверждённую цену $0.125, итог задачи и попытки +$0.375 при неизменном ID. Продуктовая защита неизвестной цены не менялась.
+2. runner._review_attempt_result различает готовую стадию, свежий валидный вопрос, незавершённый результат и ошибку чтения. store.review_attempt_stage сохраняет ожидающий вопрос в той же транзакции, что agent run finished. launch_decision удерживает повтор до зоны и процесса, сообщает advance. Бесплатный advance и auto остаются доступны. После штатного ответа fsm передаёт review_resume в атомарный set_state: сохраняются ID/предел/расход, снимается только ожидание вопроса developer. Ответивший PLAN запоминается по сумме: неизменённый документ не завершает стадию и не открывает старый вопрос повторно. REVIEW сверяется с reviewed_iter; принятый escalate №4 учитывается единожды и открывает новый пересмотр обычным путём.
+3. Ошибка чтения сохраняет отказ вместо права повтора. Под lease refresh_review_attempt_result повторяет только неудавшееся чтение, сверяя основание; доступный результат обрабатывается бесплатно, без нового agent run finished. Переход результата и диагностическая запись атомарны. Две проверки чтения (developer/reviewer) удержали второй запуск; восстановленный документ был обработан advance с прежним расходом.
+4. Единая строка раздела «Расширение зон» содержит все три разрешённых пути; основания каждого приведены там же. Изменения models и исторического теста пары из ANSWER-24 не переделывались.
+
+### Проверка поведения и сохранения
+
+Контрпримеры ANSWER-25 воспроизведены адресно на временных БД и Git-дублёрах существующего стенда cycle из неизменной планки; это диагностические вызовы, новые тестовые файлы не создавались. Штатные answer/approve выдавали $5 после трёх вердиктов. Для обеих ролей валидность escalate подтверждалась guard.check_content == []; rc=0 стоил $0.50. Второй run из другой сессии оставлял ровно один вызов и прежний расход. Проверены все четыре сочетания developer/reviewer × ручной advance/auto. Developer после ответа продолжал тот же ID с остатком, ready передавал стадию reviewer. Reviewer оставлял count=4, iteration=4, новый ID пересмотра; повтор advance не увеличивал счёт, обычный approve не снимал гейт. После последней правки четыре сочетания повторены успешно.
+
+Отдельно проверен отвеченный неизменённый PLAN до и после следующего незавершённого запуска: in_dev сохранён, нового вопроса и завершения стадии нет. Проверка ошибок чтения использовала подмену результата чтения, а не настоящую аварию диска; независимое внедрение сбоев и повтор всей матрицы остаются обязанностью сессии Оператора по ANSWER-25, не объявляются выполненными этим шагом.
+
+Адресные команды (все с -q -p no:cacheprovider -p timeout -o timeout=120, без полного набора):
+
+- tests/test_review_checkpoint.py, tests/test_auto_cycle.py, tests/test_agent_failure.py, tests/test_pair_suspension_units.py, tests/test_01m3ychvvek14sk8gt4r0h7m2c_set_trial_suspension.py: 165 passed, 33 subtests passed.
+- tests/test_answer_gate.py, tests/test_cas_set_state.py, tests/test_01m3xtf1cebxt4j7p0ekg5j342_plan_escalation_marker.py, tests/test_auto_escalated_return_rework_gate.py: 23 passed, 2 subtests passed.
+- После добавления повторного чтения адресный набор из семи затронутых файлов выявил пропущенный локальный импорт runner в fsm._cmd_advance: 46 failed, 129 passed, 26 subtests passed. Импорт исправлен; повтор всех трёх файлов с падениями (test_auto_cycle.py, test_answer_gate.py, test_01m3xtf1cebxt4j7p0ekg5j342_plan_escalation_marker.py) дал 66 passed, 33 subtests passed. Остальные файлы этого адресного набора прошли без падений.
+- Финальный штатный plank-run: 78 passed, exit 0 (15.36 s по сводке пульта).
+- git apply --check и git apply приложения выполнены на чистой временной копии git archive HEAD с наложением текущего продуктового diff. Совмещённый защищённый сценарий прошёл; после финальных продуктовых правок — 1 passed, 3.65 s. Прямой правки защищённого файла в ветке нет. Для выборочного исполнения приложения штатной команды нет; использован ранее описанный в разделе «Проверка приложения» временный стенд, предложение команды сохраняется.
+- Мутация сброса review_iters при выдаче решения дала 1 failed: сравнение монотонности обнаружило 0 < 1. Мутация пропуска двух технических вызовов дала 1 failed: расход $0.125 вместо $0.375. Обе мутации возвращены; восстановленный сценарий зелёный.
+- Карта регенерирована python3 scripts/codebase_map.py; git diff --check прошёл.
+
+### Согласованность инструкций и границы доказательства
+
+У сессии Оператора прежнее действие при готовом вопросе — обработка эскалации. Новая защита удерживает платный повтор до бесплатного advance, не меняя полномочий answer/approve. Точные инструкции дополнены в docs/operator-gates.md, «Гейт эскалации», и docs/operator-session.md, «Обязательный пересмотр после третьего ревью». Четыре адресных воспроизведения подтверждают этот маршрут; старые правила ручного пилота, лимитов и третьего ревью сохранены. Полный пример заключения и обе ветви pair-resume из ANSWER-24 не изменены; независимые свидетельства ANSWER-25 для них сохраняют применимость.
+
+Новых платных ролей, полного набора, мержа, правки лока, закреплённых функций или защищённого файла в рабочей ветке не было. Следующий независимый повтор матрицы принадлежит сессии Оператора; этот PLAN не объявляет её проверку либо ревью пройденными.
+
+### Версии сдаваемого дерева
+
+HEAD c3309d2093f270b6a183baa4e6dc2dfc1d6ce516, merge-base 61107b3e6ceb3229a5c8dcb53cd3efa0bdf497bf, лок f39dd45c665a10613d7dfdeee2d74b5cb0423962 из ANSWER-25. Blob tests/test_invariants.py на HEAD и базе одинаков: f9ee328a466dbec9ed935a5c38d2dfe8c777c10f.
+
+- SHA-256 tests/test_review_checkpoint.py: 2c69d20286109412b8ee054ca21af6a8d08a12d5daac513abb2cd4bb0c6031b5.
+- SHA-256 планки test_review_checkpoint_routes.py: d5d5254ffc1faf5d85b07290037976a94c3dac3da78d5cd4da43f591a83ca83e.
+- SHA-256 текущего приложения: fa3e0d312520d8b3dbedc5c2c5f924b76e3178a6fc9b26423cab185a2885da5b.
+- SHA-256 git diff --binary текущего шага: b2ef0677ce415637fc9f57340d949eea4d4aaf9f5546743e565d602d216f3292.
+
+Финальный scripts/guard.py для PLAN.md и NOTE-developer.md: GUARD: ок (2 файлов).
