@@ -1363,3 +1363,459 @@ HEAD 554eb84fb49689e2399aa27cb1bde39f2dacd94b; база 61107b3e6ceb3229a5c8dcb5
 Финальные результаты: tests/test_pull.py, tests/test_pull_conflict_marker_states.py, tests/test_merge_gate_ci_wait.py, tests/test_01m6bmg29kzv1rx21hfaxzg3cm_verifying_outcome_gate.py, tests/test_01m6f3dkm3kb2jymd0j50yrbpe_verify_flow.py, tests/test_budget_live_lease_and_escalation.py, tests/test_canary_synthetic_answer.py, tests/test_watch.py, tests/test_catalog_status_log.py — **178 passed, 4 subtests passed**, 739.01 s. Финальный штатный plank-run — **78 passed**, 15.82 s по сводке пульта, exit 0. Неизменная планка выполнена на текущем коде после последних правок; адресный прогон старых модулей начался до последних добавлений барьера spawn и защиты canary/рендерера watch, поэтому spawn повторен отдельными 84 проверками и диагностикой, canary/watch повторяются ниже.
 
 Последний повтор tests/test_canary_synthetic_answer.py и tests/test_watch.py после добавленных барьеров и общего рендерера: **25 passed, 4 subtests passed**, 12.68 s. show снова подтвердил in_dev. Пять пунктов ANSWER-26 реализованы и доступны для независимого ревью; PLAN сдаётся ready. Дополнительных долгоживущих тестов нет по договору единственного автора тестов; проверены уже закреплённые малые правила и разовые подключения. Код оставлен в worktree для штатного автокоммита. Мержа, push и запусков других ролей не было.
+
+
+## Продолжение по ANSWER-27
+
+Основание: REVIEW R1-F1–R1-F3 и единое задание ANSWER-27. HEAD кода 52483952841e9ffc92d449dcddaea781b1399479, база 61107b3e6ceb3229a5c8dcb53cd3efa0bdf497bf. Пульт show подтвердил in_dev до записи. Ранее выполненные свидетельства выше сохраняются; новые результаты относятся к текущей доработке.
+
+1. R1-F1: проверять пять заполненных граф строки данных матрицы, отличать заголовок и разделитель; содержательное решение остаётся Оператору.
+2. R1-F2: получать изменения разрешения из review_checkpoint.attempt на старте, отказе до старта, техническом повторе/списании, завершении и содержательном возврате; применять их атомарно с сохранением технических отметок выдачи и чтения.
+3. R1-F3: восстанавливать ожидающую публикацию только через диагностический advance; остальные входы удерживать с указанием этого маршрута без изменения основания.
+4. Проверить закреплённые малые правила, штатную планку и адресные диагностические случаи ANSWER-27, включая влияние подменённого результата attempt. Обновить карту, реестр замечаний, записку и guard.
+
+Правки тестов и приложения не планируются. Доставленный ANSWER-27 подтверждает лок f39dd45c665a10613d7dfdeee2d74b5cb0423962; дополнительного постоянного теста нет. Диагностические примеры сохраняются в PLAN, независимая расширенная матрица и полный набор — исполнение Оператора/CI согласно ANSWER-27. Инструкции docs/operator-session.md о диагностическом advance сохраняются: R1-F3 приводит общий отказ в соответствие с ними. Лимиты, полномочия, история и платёжные источники не изменяются; откат продуктовой доработки единым revert без удаления данных.
+
+Для адресной диагностики и сценария с приложением вновь использована временная копия git archive HEAD с продуктовым diff и неизменным приложением (штатной команды выборочного совмещённого прогона нет, наблюдение уже зафиксировано в «Предложения системе»). Подготовка /tmp-дерева не изменяет рабочую планку; её исполнение — только plank-run. Исходник новой диагностики и результаты будут сохранены здесь.
+
+
+## Итог продолжения ANSWER-27
+
+Исправлены три замечания одной доработкой; прежние свидетельства и единственное приложение сохранены без переписывания.
+
+| Замечание | Исправление | Проверка и результат |
+|---|---|---|
+| R1-F1 | orchestrator/review_checkpoint.py:211 — ровно пять заполненных граф; строка разделителей отделена от заголовка и данных, незаконченная строка не игнорируется. Экранированный разделитель внутри ячейки поддержан. | Семь вариантов через чистый authorize и настоящий answer/CLI approve: пустая строка, пустая ячейка, разделитель вместо данных, шестая графа, штатная строка, неполная добавочная строка, экранированный разделитель. Неверный ID отклонён во всех вариантах. Полный пример docs/operator-gates.md после замены демонстрационных привязок выдал лимит $2. |
+| R1-F2 | orchestrator/store.py:2683,2727,3141,3153 — start, retry/стоимость, complete, refused_before_start, resume и return получают результат из attempt. Хранилище применяет его в прежних транзакциях; issuing, исход spawn, digest вопроса и чтение остаются техническими фактами. | Настоящий run с техническим повтором developer и reviewer: 3 процесса-дублёра, суммы 1.25 → 1.65, стадии reviewer → finished, следующий возврат очищает разрешение. Подмена результата attempt отдельно изменила фактические старт, сумму, завершение, возврат и восстановление до старта. ENOENT/EACCES возвращают право, неопределённый spawn удержан, отказ зоны не расходует право. |
+| R1-F3 | orchestrator/store.py:3100 — восстановление только для command=advance; общий отказ сообщает эту команду. Отказ перехода при открытом пересмотре проверяется до диагностики дрейфа. Первое открытие старой задачи при run сохранено. | 16 опытов: обрывы до/после CAS × run, approve без SHA, approve с исходным SHA, технический переход, три входа канарейки, auto. Снимки задачи/истории/разрешения/бюджета/документов и фиксации неизменны, публикация и процесс не вызваны. advance затем восстановил паспорт; повтор не изменил снимок. Чужая ссылка, ошибка чтения и ранний ANSWER сохранили намерение. |
+
+Дополнительно: вопросы developer/reviewer и повторное чтение результата обеих ролей проверены с реальным парсером и ошибкой чтения. Ответ developer сохраняет ID/цену и продолжает ту же попытку; вопрос reviewer открывает новый пересмотр. UNKNOWN/LOST/UNCHARGED сохраняют неизвестность; оценка .75 вместе с известными .25 даёт расход попытки 1 без подмены фактических .25 задачи. Перерасход 1.5 при лимите 1 показан, следующий запуск удержан. Три отказа SQLite COMMIT (start, complete, return) оставили прежние снимки после повторного чтения.
+
+### Проверка и границы свидетельства ANSWER-27
+
+- Первичный адресный прогон tests/test_review_checkpoint.py, tests/test_agent_failure.py, tests/test_cas_set_state.py: 91 passed, 8.56 s.
+- Финальный адресный прогон tests/test_review_checkpoint.py, tests/test_cas_set_state.py, tests/test_budget.py, tests/test_canary_synthetic_answer.py, tests/test_answer_gate.py, tests/test_review_freshness.py: 98 passed, 4 subtests passed, 8.56 s. Команда python3 -m pytest с -q -p no:cacheprovider -p timeout -o timeout=60; внешний subprocess.run(timeout=240).
+- Неизменная планка через штатный plank-run: первый прогон 78 passed, код 0. Финальный повтор после уточнения матрицы и resume — результат ниже. Внешний предел каждого прогона 180 s.
+- Временное дерево: git archive HEAD + текущий продуктовый diff + единственный прежний diff-блок PLAN. git apply --check и git apply прошли. tests/test_invariants.py::CountersNeverResetTest::test_no_transition_of_the_full_cycle_resets_a_counter: 1 passed, 2.63 s; timeout=60, внешний предел 120 s.
+- Девять групп адресной диагностики ниже прошли на финальном коде; внешний предел 150 s. Используются настоящие команды/SQLite, временные документы, модель Git неизменного helpers routes и подменённый платный процесс. Это самопроверка разработчика, не независимая матрица с реальным Git и не новый полный CI. Независимый повтор и актуальная applied-публикация после исправлений остаются сессии Оператора/Пульту по ANSWER-27. Старый applied из ANSWER-27 относится к предыдущему комплекту.
+- Продуктовые правки только orchestrator/review_checkpoint.py и orchestrator/store.py; docs/codebase-map.md регенерирован. Закреплённые тесты, SPEC и приложение не изменены, новые постоянные проверки не добавлены. Состав лока и права — доставленный ANSWER-27 и выписка ANSWER-26/25. Реестр REVIEW размечен fixed без самоприсвоения accepted.
+- Инструкции сверены: docs/operator-session.md:576–584 предписывают явный диагностический advance, теперь общий отказ ему соответствует; полноценный пример docs/operator-gates.md:1010–1041 исполняется. Ответственный за тесты, матрицу и независимую проверку не изменён.
+
+### Воспроизведение адресной диагностики ANSWER-27
+
+Изолированная копия подготовлена git archive HEAD; продуктовый git diff --binary применён git apply, затем единственное неизменное приложение PLAN. В её корне находятся диагностический исходник ниже и неизменный test_review_checkpoint_routes.py из документов задачи (используются helpers; тестовые функции планки вручную не запускаются). Команда python3 diagnostic27.py, cwd — эта копия, внешний subprocess.run(timeout=150). Внутри цикла действует штатная isolate_keychain_and_role; настоящие роли/сеть/мерж исключены стендом.
+
+```python
+import contextlib
+import copy
+import io
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import test_review_checkpoint_routes as routes
+from orchestrator import store, runner, fsm, review_checkpoint as rule, artifact_branch
+from orchestrator import answer, canary, auto, gitcmd, zone_lock
+from tests.sandbox import isolate_keychain_and_role, patch_retry_pause
+
+
+@contextlib.contextmanager
+def cycle():
+    gen = routes.cycle.__wrapped__()
+    env = next(gen)
+    try:
+        with contextlib.ExitStack() as stack:
+            isolate_keychain_and_role(SimpleNamespace(addCleanup=stack.callback))
+            yield env
+    finally:
+        gen.close()
+
+
+def snapshot(env):
+    with contextlib.closing(store.db()) as conn:
+        return routes.facts_for(env), dict(store.get_task(conn, env.TASK))
+
+
+def run(env, cost=.5):
+    with patch.object(runner, 'spawn_agent', return_value=routes.fake_step(cost)) as issued:
+        text = routes.outcome(runner.cmd_run, env.TASK)
+    return issued.call_count, text
+
+
+def authorized(env):
+    opened = routes.open_gate(env)
+    routes.authorize_one(env, opened)
+    assert env.state() == 'in_dev'
+    return opened
+
+
+def matrix_cases():
+    row = '| Запись причины | Лимит возвратов | Да | Повтор отказа | Сохранить |'
+    replacements = [
+        ('| | | | | |', False),
+        ('| Запись | Лимит | | Проверка | Решение |', False),
+        ('|---|---|---|---|---|', False),
+        ('| Запись | Лимит | Да | Проверка | Решение | Лишнее |', False),
+        (row, True),
+        (row + '\n| extra | incomplete', False),
+        (row.replace('Запись причины', r'Запись \| причины'), True),
+    ]
+    for replacement, valid in replacements:
+        with cycle() as env:
+            opened = routes.open_gate(env)
+            text = routes.operator_text(opened).replace(row, replacement)
+            sha = routes.submit(env, text)
+            with contextlib.closing(store.db()) as conn:
+                source, saved_text = store.review_answer_source(conn, env.TASK)
+            facts = dict(routes.facts_for(env), answer=source)
+            request = dict(actor='operator', task_id=env.TASK,
+                           docs_sha=sha, review_once=opened['checkpoint']['id'])
+            assert rule.authorize(facts, saved_text, request)['allow'] == valid
+            assert not rule.authorize(facts, saved_text, dict(request, review_once='wrong'))['allow']
+            routes.approve_once(env, request['review_once'], sha)
+            assert (env.state() == 'in_dev') == valid
+    print(f'matrix: {len(replacements)} cases, pure and real approve; wrong binding rejected')
+
+
+def stages():
+    with cycle() as env:
+        opened = authorized(env)
+        with patch.object(rule, 'attempt', wraps=rule.attempt) as observed, \
+                patch.object(runner, 'spawn_agent', side_effect=[
+                    routes.fake_step(.25, 1), routes.fake_step(1), routes.fake_step(.4)]) as issued, \
+                routes.fixtures.patch_sleep(runner, lambda _: None), patch_retry_pause([]):
+            routes.outcome(runner.cmd_run, env.TASK)
+            permit = routes.facts_for(env)['attempt']
+            assert issued.call_count == 2 and permit['spent_usd'] == 1.25
+            assert permit['stage'] == 'reviewer'
+            routes.outcome(fsm.cmd_advance, env.TASK)
+            routes.outcome(fsm.cmd_advance, env.TASK)
+            env.write_review('approved', 4)
+            routes.outcome(runner.cmd_run, env.TASK)
+            permit = routes.facts_for(env)['attempt']
+            assert issued.call_count == 3 and permit['spent_usd'] == 1.65
+            assert permit['stage'] == 'finished'
+            assert routes.facts_for(env)['spent_usd'] == opened['spent_usd'] + 1.65
+            routes.outcome(fsm.cmd_advance, env.TASK)
+            routes.reject_at(env, 'acceptance')
+            assert routes.facts_for(env)['attempt'] is None
+            assert routes.facts_for(env)['checkpoint']['previous_attempt']['spent_usd'] == 1.65
+            kinds = [call.args[1]['kind'] for call in observed.call_args_list]
+            assert {'start', 'retry', 'complete', 'return'} <= set(kinds)
+    print('stages: technical retry, two roles, costs 1.25/1.65, new return')
+
+
+def result_influence():
+    original = rule.attempt
+    for kind in ('start', 'retry', 'complete', 'return', 'refused_before_start'):
+        with cycle() as env:
+            authorized(env)
+            def changed(facts, event):
+                result = original(facts, event)
+                if event['kind'] == kind:
+                    if kind == 'start':
+                        result['decision'] = dict(allow=False, reason='diagnostic denial')
+                    elif kind == 'retry' and event.get('cost_usd'):
+                        result['attempt']['spent_usd'] = 3.75
+                    elif kind == 'complete':
+                        result['attempt']['stage'] = 'developer'
+                    elif kind == 'return':
+                        result['attempt'] = copy.deepcopy(facts['attempt'])
+                    elif kind == 'refused_before_start':
+                        result['attempt']['diagnostic_marker'] = True
+                return result
+            with patch.object(rule, 'attempt', side_effect=changed):
+                if kind == 'refused_before_start':
+                    with patch.object(runner, 'spawn_agent', side_effect=FileNotFoundError):
+                        routes.outcome(runner.cmd_run, env.TASK)
+                    assert routes.facts_for(env)['attempt']['diagnostic_marker']
+                else:
+                    count, text = run(env)
+                    permit = routes.facts_for(env)['attempt']
+                    if kind == 'start':
+                        assert count == 0 and 'diagnostic denial' in text and not permit['started']
+                    elif kind == 'retry':
+                        assert count == 1 and permit['spent_usd'] == 3.75
+                        assert routes.facts_for(env)['spent_usd'] == .5
+                    elif kind == 'complete':
+                        assert permit['stage'] == 'developer'
+                    elif kind == 'return':
+                        routes.reject_at(env, 'verifying')
+                        assert routes.facts_for(env)['attempt'] == permit
+    print('attempt result affects start, charge, complete, return, rollback')
+
+
+def spawn_failures():
+    for error in (FileNotFoundError(), PermissionError(), RuntimeError('unknown spawn')):
+        with cycle() as env:
+            authorized(env)
+            before = routes.facts_for(env)['attempt']
+            with patch.object(runner, 'spawn_agent', side_effect=error) as issued:
+                try:
+                    routes.outcome(runner.cmd_run, env.TASK)
+                except (PermissionError, RuntimeError):
+                    pass
+                after = routes.facts_for(env)['attempt']
+                if isinstance(error, (FileNotFoundError, PermissionError)):
+                    assert after == before
+                else:
+                    assert after['issuing'] and after['pending_result'] == 'spawn_unknown'
+                    routes.outcome(runner.cmd_run, env.TASK)
+                    assert issued.call_count == 1
+    with cycle() as env:
+        authorized(env)
+        before = snapshot(env)
+        with patch.object(zone_lock, 'claim', return_value=('busy', False)), \
+                patch.object(runner, 'spawn_agent') as issued:
+            routes.outcome(runner.cmd_run, env.TASK)
+        assert not issued.called and snapshot(env) == before
+    print('spawn: ENOENT/EACCES restore; unknown held; zone refusal preserves permit')
+
+
+def crash(env, after):
+    routes.accepted(env)
+    env.set_state('verifying')
+    publish = artifact_branch.publish_prepared
+    def interrupted(*args, **kwargs):
+        if after:
+            publish(*args, **kwargs)
+        raise RuntimeError('publication interrupted')
+    with patch.object(artifact_branch, 'publish_prepared', side_effect=interrupted):
+        try:
+            routes.outcome(fsm.cmd_reject, env.TASK, 'return for crash')
+        except RuntimeError:
+            pass
+    assert routes.facts_for(env)['checkpoint']['passport_pending']
+
+
+def held_commands():
+    for after in (False, True):
+        for entry in ('run', 'approve', 'approve-sha', 'transition', 'canary-answer',
+                      'canary-budget', 'canary-drive', 'auto'):
+            with cycle() as env:
+                crash(env, after)
+                before = snapshot(env)
+                with contextlib.closing(store.db()) as conn, \
+                        patch.object(runner, 'spawn_agent') as issued, \
+                        patch.object(artifact_branch, 'publish_prepared', wraps=artifact_branch.publish_prepared) as publication:
+                    if entry == 'run':
+                        text = routes.outcome(runner.cmd_run, env.TASK)
+                    elif entry.startswith('approve'):
+                        args = (before[1]['fixed_sha'],) if entry == 'approve-sha' else ()
+                        text = routes.outcome(fsm.cmd_approve, env.TASK, *args)
+                    elif entry == 'transition':
+                        text = routes.outcome(lambda: store.set_state(
+                            conn, env.TASK, 'in_dev', 'operator', expected_state='escalated'))
+                    elif entry == 'canary-answer':
+                        text = routes.outcome(canary._pass_escalated_with_synthetic_answer, conn, env.TASK)
+                    elif entry == 'canary-budget':
+                        text = routes.outcome(canary._raise_task_ceiling, conn, env.TASK, store.get_task(conn, env.TASK))
+                    elif entry == 'auto':
+                        text = routes.outcome(auto.cmd_auto, env.TASK)
+                    else:
+                        with patch.object(auto, 'cmd_auto'):
+                            text = routes.outcome(canary._drive_task, conn, env.TASK)
+                    assert not publication.called and not issued.called
+                assert snapshot(env) == before, (after, entry)
+                if entry in ('run', 'approve', 'approve-sha', 'transition'):
+                    assert 'advance' in text, text
+                routes.outcome(fsm.cmd_advance, env.TASK)
+                recovered = snapshot(env)
+                assert 'passport_pending' not in recovered[0]['checkpoint']
+                assert recovered[0]['docs_sha'] == recovered[1]['fixed_sha']
+                routes.outcome(fsm.cmd_advance, env.TASK)
+                assert snapshot(env) == recovered
+    print('passport: 16 held entries, before/after CAS, explicit advance and repeat')
+
+
+def recovery_refusals():
+    for fault in ('foreign', 'read'):
+        with cycle() as env:
+            crash(env, False)
+            if fault == 'foreign':
+                env.versions['docs'] = 'c' * 40
+            before = snapshot(env)
+            with contextlib.ExitStack() as stack:
+                if fault == 'read':
+                    stack.enter_context(patch.object(gitcmd, 'in_repo', return_value=
+                        SimpleNamespace(returncode=1, stdout='', stderr='read failed')))
+                try:
+                    routes.outcome(fsm.cmd_advance, env.TASK)
+                except store.DocsRefIncident:
+                    pass
+            assert snapshot(env) == before
+    for after in (False, True):
+        with cycle() as env:
+            crash(env, after)
+            before = snapshot(env)
+            try:
+                routes.submit(env, routes.operator_text(before[0]))
+            except SystemExit:
+                pass
+            assert snapshot(env) == before
+    print('recovery: foreign ref/read failure and premature answer preserve pending')
+
+
+def pending_results():
+    for role in ('developer', 'reviewer'):
+        with cycle() as env:
+            authorized(env)
+            if role == 'reviewer':
+                run(env)
+                routes.outcome(fsm.cmd_advance, env.TASK)
+                routes.outcome(fsm.cmd_advance, env.TASK)
+                env.write_review('escalate', 4)
+            else:
+                env.write_plan('escalate')
+            before = routes.facts_for(env)['attempt']
+            assert run(env)[0] == 1
+            pending = routes.facts_for(env)['attempt']
+            assert pending['stage'] == role and pending['pending_result'] == 'question'
+            assert pending['spent_usd'] == before['spent_usd'] + .5
+            assert run(env)[0] == 0
+            routes.outcome(fsm.cmd_advance, env.TASK)
+            assert env.state() == 'escalated'
+            sha = routes.submit(env, 'Уточнение вопроса без изменения требований.')
+            routes.outcome(fsm.cmd_approve, env.TASK, sha)
+            if role == 'developer':
+                resumed = routes.facts_for(env)['attempt']
+                assert env.state() == 'in_dev' and not resumed['started']
+                assert resumed['checkpoint_id'] == before['checkpoint_id']
+                assert resumed['spent_usd'] == .5 and not resumed.get('pending_result')
+                env.write_plan('ready')
+                assert run(env)[0] == 1
+                assert routes.facts_for(env)['attempt']['stage'] == 'reviewer'
+                assert routes.facts_for(env)['attempt']['spent_usd'] == 1
+            else:
+                assert env.state() == 'escalated' and routes.facts_for(env)['checkpoint']
+    for role in ('developer', 'reviewer'):
+        with cycle() as env:
+            authorized(env)
+            if role == 'reviewer':
+                run(env)
+                routes.outcome(fsm.cmd_advance, env.TASK)
+                routes.outcome(fsm.cmd_advance, env.TASK)
+                env.write_review('approved', 4)
+            from pathlib import Path
+            from orchestrator import artifact_source
+            original_result = runner._review_attempt_result
+            original_read = Path.read_text
+            name = 'PLAN.md' if role == 'developer' else 'REVIEW.md'
+            def unread(conn, task, current_role):
+                def read(path, *args, **kwargs):
+                    if path == env.tdir / name:
+                        raise OSError('diagnostic read failure')
+                    return original_read(path, *args, **kwargs)
+                with patch.object(artifact_source, 'resolve', return_value=('', False)), \
+                        patch.object(Path, 'read_text', read):
+                    return original_result(conn, task, current_role)
+            with patch.object(runner, '_review_attempt_result', side_effect=unread):
+                assert run(env)[0] == 1
+            pending = routes.facts_for(env)['attempt']
+            assert pending['pending_result'] == 'unreadable' and pending['stage'] == role
+            with contextlib.closing(store.db()) as conn:
+                runner.refresh_review_attempt_result(conn, env.TASK)
+            completed = routes.facts_for(env)['attempt']
+            assert completed['stage'] == ('reviewer' if role == 'developer' else 'finished')
+            assert completed['spent_usd'] == pending['spent_usd']
+    print('results: questions/answers and actual read failure/recovery for both roles')
+
+
+def prices_and_atomicity():
+    for action in ('agent cost UNKNOWN', 'agent cost LOST', 'agent cost UNCHARGED', 'estimate'):
+        with cycle() as env:
+            authorized(env)
+            with contextlib.closing(store.db()) as conn:
+                store.review_attempt_stage(conn, env.TASK, 'developer')
+                store.review_attempt_stage(conn, env.TASK, 'developer', spawned=True)
+                store.charge(conn, env.TASK, .25)
+                if action == 'estimate':
+                    store.charge_estimate(conn, env.TASK, .75)
+                else:
+                    store.journal(conn, env.TASK, 'developer', action, 'diagnostic price')
+                store.review_attempt_stage(conn, env.TASK, 'developer', complete=True)
+            facts = routes.facts_for(env)
+            assert facts['spent_usd'] == .25
+            assert facts['attempt']['spent_usd'] == (1 if action == 'estimate' else None)
+            if action == 'estimate':
+                assert facts['spent_estimate_usd'] == .75
+            else:
+                assert facts['cost_unknown'] and not rule.launch_decision(facts, 'reviewer')['allow']
+    with cycle() as env:
+        opened = routes.open_gate(env)
+        routes.authorize_one(env, opened, amount=1)
+        assert run(env, 1.5)[0] == 1
+        facts = routes.facts_for(env)
+        assert facts['attempt']['stage'] == 'reviewer' and facts['attempt']['spent_usd'] == 1.5
+        routes.outcome(fsm.cmd_advance, env.TASK)
+        routes.outcome(fsm.cmd_advance, env.TASK)
+        assert run(env)[0] == 0
+        assert 'Перерасход' in rule.presentation(facts, [], [])['messages'][0]
+    for kind in ('start', 'complete', 'return'):
+        with cycle() as env:
+            authorized(env)
+            if kind == 'complete':
+                with contextlib.closing(store.db()) as conn:
+                    store.review_attempt_stage(conn, env.TASK, 'developer')
+                    store.review_attempt_stage(conn, env.TASK, 'developer', spawned=True)
+            elif kind == 'return':
+                env.set_state('verifying')
+            before = snapshot(env)
+            with contextlib.closing(store.db()) as conn:
+                def abort(action, first, second, db, trigger):
+                    import sqlite3
+                    return sqlite3.SQLITE_DENY if action == sqlite3.SQLITE_TRANSACTION and first == 'COMMIT' else sqlite3.SQLITE_OK
+                conn.set_authorizer(abort)
+                try:
+                    if kind == 'return':
+                        store.set_state(conn, env.TASK, 'in_dev', 'operator', expected_state='verifying', review_return=True)
+                    else:
+                        store.review_attempt_stage(conn, env.TASK, 'developer', complete=kind == 'complete')
+                except Exception as error:
+                    assert 'authorized' in str(error), error
+                finally:
+                    conn.set_authorizer(None)
+            assert snapshot(env) == before
+    print('prices: UNKNOWN/LOST/UNCHARGED, estimate, overspend; 3 commit aborts atomic')
+
+
+def documented_example():
+    import re
+    from pathlib import Path
+    text = Path('docs/operator-gates.md').read_text()
+    template = text.split('### Полное заключение пересмотра: тело для answer')[1]
+    template = template.split('```markdown\n')[1].split('```')[0]
+    with cycle() as env:
+        opened = routes.open_gate(env)
+        cp = opened['checkpoint']
+        fields = dict(task_id=env.TASK, checkpoint_id=cp['id'], count='3', last_iteration='3',
+                      code_sha=cp['code_sha'], spec_sha=cp['spec_sha'], docs_sha=cp['docs_sha'])
+        for key, value in fields.items():
+            template = re.sub(r'\b' + key + r'=\S+', key + '=' + value, template)
+        sha = routes.submit(env, template)
+        routes.approve_once(env, cp['id'], sha)
+        assert env.state() == 'in_dev' and routes.facts_for(env)['attempt']['limit_usd'] == 2
+    print('documented full example: real answer and explicit approve, limit $2')
+
+
+if __name__ == '__main__':
+    for fn in (matrix_cases, stages, result_influence, spawn_failures, held_commands, recovery_refusals,
+               pending_results, prices_and_atomicity, documented_example):
+        stream = io.StringIO()
+        with contextlib.redirect_stdout(stream):
+            fn()
+        print(stream.getvalue().splitlines()[-1])
+```
+
+Версии текущего продолжения: HEAD 52483952841e9ffc92d449dcddaea781b1399479; база 61107b3e6ceb3229a5c8dcb53cd3efa0bdf497bf; лок f39dd45c665a10613d7dfdeee2d74b5cb0423962. SHA-256 продуктового diff с картой: 250217d2eb1bd4862c22543e11be9c7cc913e1fb1cb7ec57f1ec8bfdb06cddf6.
+
+- orchestrator/review_checkpoint.py: SHA-256 168aced5b6464a869a763982ff2f91fb8d025720dd8f14b33420f4f2ce6712a7.
+
+- orchestrator/store.py: SHA-256 c8e10a9de25d8f32a66f3822c214e18f6766f2b11fa87f4c10b26580db0493f1.
+
+- tests/test_review_checkpoint.py: SHA-256 2c69d20286109412b8ee054ca21af6a8d08a12d5daac513abb2cd4bb0c6031b5.
+
+Единственное приложение: SHA-256 fa3e0d312520d8b3dbedc5c2c5f924b76e3178a6fc9b26423cab185a2885da5b (побайтно прежнее).
+
+Финальная сдача ANSWER-27: штатный повтор планки на финальном коде — 78 passed, exit 0. PLAN ready; полный набор и другие роли не запускались. Код оставлен для штатного автокоммита Пульта, без мержа и push.
+
+Финальный plank-run: 78 passed, 10.63 s по сводке (11.47 s pytest). scripts/guard.py для PLAN.md, REVIEW.md и NOTE-developer.md: GUARD: ок (3 файлов). git diff --check: exit 0. Рабочий diff содержит только два продуктовых модуля и регенерированную карту.
