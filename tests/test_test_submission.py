@@ -1,6 +1,7 @@
 """Публичное решение о готовности приёмочной планки.
 
 Группа: долгоживущий
+Красен до реализации: отсутствует orchestrator.test_submission.evaluate, проверяющая полноту сдачи тестов.
 """
 
 import copy
@@ -1240,3 +1241,302 @@ def test_ac8_ready_locks_verified_snapshot():
             assert (case.tdir / rel).read_bytes() == data
     finally:
         case.doCleanups()
+
+
+@pytest.mark.parametrize("kind, defect", [
+    ("rule", "complete"), ("rule", "only-rule"), ("rule", "draft-only-rule"),
+    ("rule", "missing"), ("rule", "other-fact"), ("rule", "lost-selector"),
+    ("command", "missing"), ("migration", "missing"), ("fault", "missing"), ("race", "missing"),
+    ("command", "other-fact"), ("migration", "other-fact"), ("fault", "other-fact"),
+    ("race", "other-fact"),
+    ("command", "no-parameter"), ("migration", "no-parameter"), ("fault", "no-parameter"),
+    ("race", "no-parameter"),
+    ("command", "wrong-parameter"), ("migration", "wrong-parameter"),
+    ("fault", "wrong-parameter"), ("race", "wrong-parameter"),
+    ("command", "absent-file"), ("migration", "absent-file"), ("fault", "absent-file"),
+    ("race", "absent-file"),
+    ("command", "promise"), ("migration", "promise"), ("fault", "promise"), ("race", "promise"),
+    ("migration", "blank"), ("fault", "blank"), ("race", "blank"),
+    ("command", "small"), ("migration", "small"), ("fault", "small"), ("race", "small"),
+    ("migration", "lost-generation"), ("migration", "lost-old-row"),
+    ("migration", "second-migration-change"), ("migration", "rows-reordered"),
+    ("migration", "duplicate-row"), ("migration", "broken-chain"),
+    ("fault", "no-injection"), ("fault", "wrong-recovery"), ("fault", "missing-injection"),
+    ("race", "double-effect"), ("race", "no-sequential"), ("race", "no-outside-barrier"),
+    ("race", "sequential"), ("race", "outside-barrier"), ("race", "missing-end"),
+    ("race", "mixed-experiment"), ("race", "seq-gap"), ("race", "wrong-actual"),
+    ("race", "bool-count"), ("race", "no-observed"), ("race", "no-end"),
+    ("race", "setup-error"), ("race", "import-error"), ("race", "timeout"),
+    ("race", "skipped"), ("race", "xfail"),
+])
+def test_ac4_five_independent_obligations(source_context, kind, defect):
+    """Для одного AC проверяются пять различных эффектов и точные параметры узлов.
+
+    Группа: долгоживущий
+    Красен до реализации: отсутствует evaluate для проверки фактов сдачи.
+    Ловит мутацию: достаточно одного факта AC либо confirmed без проверки
+    наблюдений. Неполная сдача должна отказать с адресом каждой потери.
+    """
+    # Модель границы evaluate. Вложенные исходники обозначают адреса
+    # сравнений наблюдателя. Реальные вызовы и сбор проверяются отдельно.
+    def sha(data):
+        return hashlib.sha256(bytes(data)).hexdigest()
+
+    def row(name, state, protocol, lock, tree):
+        return dict(id=name, state=state, protocol=protocol, lock=lock, tree=tree)
+
+    old = [row("old-writing", "tests_writing", None, None, [65]),
+           row("old-dev", "in_dev", None, "old-lock", [66]),
+           row("old-done", "done", None, "done-lock", [67])]
+    operations = ["migrate", "create", "read-before-author", "close", "reopen-new-session",
+                  "delete-submission-and-section", "read", "migrate", "close",
+                  "reopen-new-session", "read"]
+    migration = dict(rows=old, operations=operations, create=[
+        dict(id="new", state="spec_writing", has_tests_stage=True),
+        dict(id="no-stage", state="spec_writing", has_tests_stage=False)])
+
+    def reopen(control):
+        rows = copy.deepcopy(old)
+        steps, reads = [], []
+        for index, operation in enumerate(operations):
+            step = dict(operation=operation, before=copy.deepcopy(rows), success=True)
+            if index == 0:
+                rows = [dict(r, protocol=0) for r in rows]
+            elif index == 1:
+                rows.extend(row(r["id"], r["state"], 1, None, []) for r in migration["create"])
+            elif index == 4 and control == "lost-generation":
+                rows[3]["protocol"] = 0
+                step["injection"] = dict(kind=control, row="new", field="protocol", before=1, after=0)
+            elif index == 4 and control == "lost-old-row":
+                rows.pop(1)
+            elif index == 7 and control == "second-migration-change":
+                rows[2]["tree"] = [68]
+            if operation in ("read-before-author", "read"):
+                reads.append(next(r["protocol"] for r in rows if r["id"] == "new"))
+            step["after"] = copy.deepcopy(rows)
+            steps.append(step)
+        result = dict(rows=[r for r in rows if r["id"].startswith("old-")],
+                      new_protocol_at_reads=reads, no_stage_new_gate=False,
+                      reopen_count=2, migrate_count=2)
+        return result, {"steps": steps}
+
+    fault = dict(state="tests_writing", delivery="channel-complete", point="base-outcome",
+                 injection="separately-approved-no-green-spec-and-red-marker")
+
+    def rejection(control):
+        injected = control != "no-injection"
+        locks = int(control == "wrong-recovery")
+        first = dict(outcome="refuse", state="tests_writing", transitions=0, locks=locks, prs=0,
+                     developer_calls=0, unchanged=["task", "git", "refs", "draft"])
+        before = dict(state="tests_writing", source_bytes=dict(spec=[65, 10], test=[65, 10],
+                                                              helper=[65, 10]),
+                      locks=0, prs=0, developer_calls=0, journal=[])
+        step = dict(operation="first", reached=True, injection=fault["injection"] if injected else None,
+                    before=before, after=dict(before, locks=locks, journal=["submission-refusal"]),
+                    result=first)
+        return dict(point_reached=True, injected=injected, first=first,
+                    failure_class="unexpected-green"), {"steps": [step]}
+
+    overlap = ["A.begin", "A.barrier", "B.begin", "B.end", "A.release", "A.end"]
+    orders = {"sequential": ["A.begin", "A.barrier", "A.release", "A.end", "B.begin", "B.end"],
+              "outside-barrier": ["A.begin", "B.begin", "B.end", "A.barrier", "A.release", "A.end"]}
+    race = dict(state="tests_writing", source="refs", delivery="channel-complete",
+                operations=[dict(id=op, command="advance") for op in ("A", "B")],
+                barrier="A-after-read-before-fixation", schedule=overlap)
+
+    def advances(control):
+        extra = int(control == "double-effect")
+        result = dict(operations=[
+            dict(id="A", state="in_dev", new_transitions=1, new_locks=1, new_prs=1, developer_calls=0),
+            dict(id="B", state="tests_writing", new_transitions=0, new_locks=extra, new_prs=0,
+                 outcome="lease-refusal", developer_calls=0)],
+            final=dict(state="in_dev", transitions=1, locks=1 + extra, prs=1,
+                       lock_matches_snapshot=True, developer_calls=0))
+        schedule = [dict(event=label[2:], op=label[0], seq=n)
+                    for n, label in enumerate(orders.get(control, overlap), 1)]
+        return result, {"schedule": schedule}
+
+    def read_state(control):
+        return {"rc": 0, "value": "wrong" if control else "ready"}, {}
+
+    # Однотипные поля факта пересчитываются после изменения сдачи.
+    context = copy.deepcopy(source_context)
+    trace = context["obligations"][0]
+    trace.update(ac=12, id="check-rule")
+    trace["effect"]["input"].update(ac=12, name="test_ac12_sample")
+    trace["effect"]["expected"]["covered"] = [12]
+    fact = context["verified_evidence"][0]
+    fact.update(obligation=trace["id"], effect=trace["effect"])
+    fact["selector"]["name"] = "test_ac12_sample"
+    fact["observations"]["positive"]["covered"] = [12]
+    fact["observations"]["negative"]["missing_selected_ac"] = 12
+    path = fact["path"]
+    context["files"][path] = list(bytes(context["files"][path]).replace(b"ac1_", b"ac12_"))
+    evidence = [{k: fact[k] for k in ("obligation", "kind", "path", "type", "selector")}]
+    selected = "check-" + kind
+
+    def add(name, adapter, contract, case, request, observe, controls):
+        filename = "test_" + name + ".py"
+        path = "docs/acceptance_tests/" + filename
+        node = filename + "::test_case[second]"
+        expected = observe(None)[0]
+        effect = dict(adapter=adapter, input=request, expected=expected)
+        if contract:
+            effect.update(input=dict(contract=contract, cases=[dict(case=case, request=request)]),
+                          expected=dict(cases=[dict(case=case, result=expected)]))
+        identifier = "check-" + name
+        context["obligations"].append(dict(id=identifier, ac=12, kind=name, effect=effect,
+                                           allowed_evidence=["pytest"]))
+        entry = dict(obligation=identifier, kind=name, path=path, type="pytest", nodeid=node)
+        evidence.append(entry)
+        # Макет входа наблюдателя. Зависимость observe задаётся стендом,
+        # её результат и адрес конкретного assert находятся в событиях.
+        call = f"observe({adapter!r}, {request!r})"
+        small = kind == name and defect == "small"
+        if small:
+            call = repr(expected)
+        source = ('"""Группа: разовый\nПроверка AC-12."""\n'
+                  'import pytest\n@pytest.mark.parametrize("variant", ["second"])\n'
+                  'def test_case(variant, observe):\n'
+                  f'    result = {call}\n'
+                  f'    assert result == {expected!r}\n')
+        context["files"][path] = list(source.encode())
+        context["collected"].append(node)
+
+        def experiment(control):
+            result, detail = observe(control)
+            status = "failed" if control and control not in orders else "passed"
+            events = [dict(event="begin"),
+                      dict(event="call", adapter=adapter, input=request, phase="call"),
+                      dict(event="observed", result=result),
+                      dict(event="assertion", address=filename + ":7", expected=expected,
+                           actual=result, outcome=status),
+                      dict(event="end"), dict(event="outcome", outcome=status)]
+            if not contract:
+                return [dict(e, nodeid=node) for e in events]
+            for seq, event in enumerate(events, 1):
+                event.update(seq=seq, experiment=name + "-" + (control or "positive"), nodeid=node)
+            sample = dict(case=case, request=request, result=result, events=events, **detail)
+            if control:
+                sample["control"] = control
+            return sample
+
+        observations = dict(ordinary_path_verified=not small, positive=experiment(None))
+        if contract:
+            observations["negatives"] = [experiment(control) for control in controls]
+        else:
+            observations["negative"] = experiment("result-change")
+        context["verified_evidence"].append(dict(entry, confirmed=True, observations=observations,
+                                                 effect=effect))
+
+    add("command", "command-result", None, None, dict(operation="read-state", task="sample"),
+        read_state, [])
+    add("migration", "reopened-state", "version-persistence", "migrate-reopen-repeat",
+        migration, reopen, ["lost-generation", "lost-old-row", "second-migration-change"])
+    add("fault", "recovery-state", "independent-gates", "unexpected-green",
+        fault, rejection, ["no-injection", "wrong-recovery"])
+    add("race", "overlapping-state", "concurrency", "two-advances",
+        race, advances, ["sequential", "outside-barrier", "double-effect"])
+    items = context["obligations"]
+    spec = ("## Критерии приёмки\nAC-12. Пять независимых эффектов.\n"
+            "## Обязательства проверок\n```json\n"
+            + json.dumps(dict(version=1, items=items)) + "\n```\n").encode()
+    context.update(ac=[12], approved_spec=list(spec), current_spec=list(spec))
+    hashes = {path: sha(data) for path, data in context["files"].items()}
+    delivery = dict(task=context["task"], protocol=1, status="ready",
+                    spec_sha256=sha(spec), files=hashes, evidence=evidence)
+    # Разорвать все ссылки между ожидаемыми и наблюдаемыми полями.
+    context = json.loads(json.dumps(context))
+    facts = context["verified_evidence"]
+    entry = next(e for e in evidence if e["obligation"] == selected)
+    witness = next(f for f in facts if f["obligation"] == selected)
+    observations = witness["observations"]
+    positive = observations["positive"]
+    negatives = observations.get("negatives", [])
+    missing = [selected]
+    if defect in ("only-rule", "draft-only-rule"):
+        missing = sorted(e["obligation"] for e in evidence[1:])
+        delivery["evidence"] = evidence[:1]
+        if defect == "draft-only-rule":
+            delivery["status"] = "draft"
+    elif defect == "missing":
+        evidence.remove(entry)
+    elif defect == "other-fact":
+        witness["kind"] = "command" if kind == "rule" else "rule"
+    elif defect == "lost-selector":
+        entry["selector"]["name"] = "test_ac11_sample"
+    elif defect == "wrong-parameter":
+        i = context["collected"].index(entry["nodeid"])
+        context["collected"][i] = entry["nodeid"].replace("[second]", "[first]")
+    elif defect == "no-parameter":
+        entry["nodeid"] = entry["nodeid"].split("[")[0]
+    elif defect == "absent-file":
+        entry["path"] = "docs/acceptance_tests/test_absent.py"
+    elif defect == "promise":
+        entry["nodeid"] = "test_case()"
+    elif defect == "blank":
+        entry["nodeid"] = " "
+    elif defect in ("lost-generation", "lost-old-row", "second-migration-change",
+                    "no-injection", "wrong-recovery", "double-effect"):
+        events = next(n["events"] for n in negatives if n["control"] == defect)
+        events[3]["outcome"] = events[-1]["outcome"] = "passed"
+    elif defect == "rows-reordered":
+        positive["steps"][-1]["after"].reverse()
+        positive["result"]["rows"].reverse()
+        positive["events"][2]["result"]["rows"].reverse()
+        positive["events"][3]["actual"]["rows"].reverse()
+    elif defect == "duplicate-row":
+        positive["steps"][-1]["after"].append(old[0].copy())
+        positive["steps"][-1]["after"][-1]["protocol"] = 0
+    elif defect == "broken-chain":
+        positive["steps"][5]["before"][3]["protocol"] = 0
+    elif defect == "missing-injection":
+        positive["steps"][0]["injection"] = None
+    elif defect in ("no-sequential", "no-outside-barrier"):
+        negatives.remove(next(n for n in negatives if n["control"] == defect[3:]))
+    elif defect in orders:
+        positive["schedule"] = advances(defect)[1]["schedule"]
+    elif defect == "missing-end":
+        positive["schedule"].pop()
+    elif defect == "mixed-experiment":
+        positive["events"][2]["experiment"] = negatives[0]["events"][2]["experiment"]
+    elif defect == "seq-gap":
+        positive["events"][-1]["seq"] += 1
+    elif defect == "wrong-actual":
+        positive["events"][3]["actual"]["final"]["locks"] = 2
+    elif defect == "bool-count":
+        positive["events"][2]["result"]["final"]["locks"] = True
+    elif defect in ("no-observed", "no-end"):
+        positive["events"].pop(2 if defect == "no-observed" else 4)
+        for seq, event in enumerate(positive["events"], 1):
+            event["seq"] = seq
+    elif defect in ("setup-error", "import-error", "timeout", "skipped", "xfail"):
+        negatives[-1]["events"][-1]["outcome"] = defect
+    else:
+        assert defect in ("complete", "small", "rows-reordered")
+
+    raw = json.dumps(delivery)
+    context["submission"] = raw
+    for observed in facts:
+        observed.update(task=context["task"], generation=context["generation"],
+                        profile=context["profile"], verifier_version=context["verifier_version"],
+                        basis_sha256=sha(spec), spec_sha256=sha(spec),
+                        submission_sha256=sha(raw.encode()), files=hashes.copy())
+    before = copy.deepcopy(context)
+    assert importlib.util.find_spec("orchestrator.test_submission") is not None, "модуля ещё нет"
+    from orchestrator import test_submission
+
+    assert hasattr(test_submission, "evaluate"), "функции ещё нет"
+    verdict = test_submission.evaluate(context)
+    assert context == before
+    if defect in ("complete", "rows-reordered"):
+        assert verdict == {"outcome": "ready", "issues": []}
+    else:
+        assert verdict["outcome"] == "refuse"
+        issues = verdict["issues"]
+        addresses = [(i["code"], i["ac"], i["scenario"]) for i in issues]
+        expected = [("evidence", 12, scenario) for scenario in missing]
+        if defect == "draft-only-rule":
+            expected.insert(0, ("status", None, None))
+        assert addresses == expected
+        assert all(i["reason"].strip() and i["action"].strip() for i in issues)
