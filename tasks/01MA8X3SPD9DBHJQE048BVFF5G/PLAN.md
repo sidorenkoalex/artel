@@ -74,6 +74,10 @@ ANSWER-6 закрыл прежний запрос выписки: tests_locked_s
 
 ## Предложения системе
 
+Адресный прогон девяти затронутых модулей занял 739.01 s при timeout=120 на тест: это не общий предел команды в 10 минут. Предложение — штатный адресный раннер с общим wall-clock пределом и отчётом медленных проверок; при следующем запуске нужен общий предел отдельно от pytest-timeout. Полный набор этим прогоном не подменялся.
+
+Диагностика ANSWER-26: сторож pytest отклонил четыре явно названных файла в diagnostics/ временного дерева как полный набор. Предложение — документировать размещение разрешённых разовых опытов под tests/ временной копии или поддержать отдельную команду; гейт не отключался. Повторилась проблема наследования роли в ручном стенде: для CLI approve требуется штатный isolate_keychain_and_role (см. итог ANSWER-25); включать это в описание воспроизведения.
+
 Стык нового протокола и исключённых зон: подсказка answer.py:558 остаётся обычным approve при требуемом явном --review-once. При согласовании SPEC проверять также подсказки команд, предшествующих изменяемому действию; решение границы запрошено ниже.
 
 Бриф developer доставляет перечни закрепления, но не подтверждённый SHA действующего лока после amend-tests. coding-standards требует эту привязку до обязательного приложения. Предложение: включать в бриф подтверждённую выписку tests_locked_sha, состав перечней и привязку к базе, чтобы роль могла выполнить сверку без отдельного возврата к Оператору.
@@ -271,7 +275,7 @@ show подтвердил in_dev; HEAD 4af7bf842b84b3cb84d7c3a58db944efeb623639 
 
 ## Расширение зон
 
-Пути: orchestrator/artifact_branch.py, tests/test_01m3ychvvek14sk8gt4r0h7m2c_set_trial_suspension.py, orchestrator/models.py
+Пути: orchestrator/artifact_branch.py, tests/test_01m3ychvvek14sk8gt4r0h7m2c_set_trial_suspension.py, orchestrator/models.py, orchestrator/advance_gates/outcome_integrity.py, orchestrator/fsm_merge_gate.py, orchestrator/verify.py, orchestrator/pull.py, orchestrator/budget.py, orchestrator/canary.py
 
 ANSWER-23 разрешает только исторический метод теста пары и его локальный стенд: две ветви same/next сохраняют прежние свойства после pair-resume. ANSWER-24 разрешает orchestrator/models.py только для транзакционного record_review_verdict/_suspend_pair: запись пары и приостановки входит в транзакцию принятия вердикта без изменения порогов. ANSWER-25 подтверждает эти три пути в едином перечне.
 
@@ -1205,3 +1209,157 @@ HEAD c3309d2093f270b6a183baa4e6dc2dfc1d6ce516, merge-base 61107b3e6ceb3229a5c8dc
 - SHA-256 git diff --binary текущего шага: b2ef0677ce415637fc9f57340d949eea4d4aaf9f5546743e565d602d216f3292.
 
 Финальный scripts/guard.py для PLAN.md и NOTE-developer.md: GUARD: ок (2 файлов).
+
+
+## Продолжение по ANSWER-26
+
+show подтвердил in_dev; HEAD 554eb84fb49689e2399aa27cb1bde39f2dacd94b. Действующий лок f39dd45c665a10613d7dfdeee2d74b5cb0423962 подтверждён ANSWER-26; закреплённые функции, планка и единственное приложение не меняются. REVIEW отсутствует.
+
+План шага: (1) общий критерий содержательного возврата и атомарное открытие пересмотра, включая косвенные маршруты; (2) сохранение пересмотра при повышении бюджета; (3) достижимое решение для восстановленной истории и проверенная опора SPEC; (4) возврат разрешения при доказанном отказе spawn; (5) достоверная стоимость и снимки уведомлений. Проверки — неизменная планка и малые тесты, адресные тесты затронутых модулей, четыре диагностических опыта ANSWER-26 в изолированной копии. Новых постоянных тестов и полного набора нет.
+
+Диагностический запуск в временном diagnostics/ отказал сторожем как полный набор, хотя указаны четыре файла. Для разрешённого ANSWER-26 опыта каталог размещён внутри tests/ временного дерева; сторож не отключается. Предложение: разрешить явные диагностические файлы вне tests/ в изолированном дереве либо документировать это ограничение.
+
+Расширение ANSWER-26 фактически требуется для шести добавленных путей: outcome_integrity сохраняет причину находки и предел повторов; fsm_merge_gate включает защищённый конфликт; verify фиксирует независимый счётчик вместе с переходом; pull связывает содержательные конфликты и красную планку с пересмотром; budget сохраняет открытый пересмотр после повышения; canary удерживает синтетический ответ. spend.py не изменён: штатный учёт уже передаёт значения и неизвестность в store.
+
+Промежуточно: 93 passed (review_checkpoint, cas_set_state, budget, agent_failure). Четыре диагностических исходника ANSWER-26 без изменения утверждений дали 20 passed на временной копии. Первый запуск без isolate_keychain_and_role дал 13 failed / 7 passed из-за наследования роли developer в approve; штатный помощник подключён отдельным временным pytest-плагином, исходники и гейты не менялись.
+
+Аудит косвенных путей: canary удерживается до синтетического ответа, увеличения бюджета и автоматического исхода по числу эскалаций. Техническая ошибка merge без конфликтов сохраняет merge_gate. Косвенный возврат из escalated к коду после проверки получает исходную причину эскалации; успешный verifying → review и технический повтор незавершённого developer не считаются новой правкой.
+
+Согласованность действия: docs/operator-session.md (обязательный пересмотр после третьего ревью) и docs/operator-gates.md (гейт эскалации) дополнены новым маршрутом старой задачи, независимостью бюджета, трактовкой оценки/неизвестной цены и удержанием неопределённой выдачи. Обязанности ролей, ручной пилот и требование явной команды Оператора сохранены. Новых инструкций для test_author и прав на изменение тестов не вводится.
+
+### Дополнительный адресный аудит ANSWER-26
+
+Шесть групп опыта (семь независимых временных БД) прошли: прямое согласование SPEC без тестов + повтор tests_writing; отсутствие доказательства SPEC; два неопределённых исхода spawn; незавершённая выдача после перезапуска; канарейка без синтетического ответа/роста бюджета/автоматического исхода; косвенный возврат через approve с исходной причиной. Первый вариант подготовки прямой ветви подменял SHA без Git-объекта и корректно отказал «неизвестный родитель»; подготовка исправлена штатным append_passport_line временного стенда. Это ошибка подготовки опыта, продукт под неё не менялся. Ниже сохранён воспроизводимый код временного опыта; рядом — неизменные routes/markers из планки.
+
+```python
+from contextlib import contextmanager, ExitStack, closing
+from types import SimpleNamespace
+from unittest.mock import patch
+import sys
+sys.path.insert(0, "tests/answer26_diagnostics")
+import test_review_checkpoint_routes as routes
+from tests.sandbox import isolate_keychain_and_role
+from orchestrator import store, runner, fsm, canary, auto, artifact_branch
+
+@contextmanager
+def cycle():
+    generator = routes.cycle.__wrapped__()
+    env = next(generator)
+    try:
+        with ExitStack() as stack:
+            isolate_keychain_and_role(SimpleNamespace(addCleanup=stack.callback))
+            yield env
+    finally:
+        generator.close()
+
+with cycle() as env:
+    # Только история временной БД стенда: прямое согласование без test_author.
+    with closing(store.db()) as conn:
+        conn.execute("DELETE FROM steps WHERE task_id=?", (env.TASK,))
+        conn.commit()
+        store.journal(conn, env.TASK, "fsm", "state -> spec_gate", "SPEC готов")
+        store.journal(conn, env.TASK, "operator", "state -> in_dev", "тесты пропущены (skip_tests): стенд")
+        store.record_fixation(conn, env.TASK)
+        original = env.versions["docs"]
+        artifact_branch.append_passport_line(env.TASK, "tests_writing", "fsm")
+        store.journal(conn, env.TASK, "fsm", "state -> tests_writing", "повтор после ответа")
+        store.record_fixation(conn, env.TASK)
+    opened = routes.open_gate(env)
+    assert opened["checkpoint"]["spec_sha"] == original
+    routes.authorize_one(env, opened)
+    assert env.state() == "in_dev"
+print("direct SPEC approval and repeated tests_writing: passed")
+
+with cycle() as env:
+    with closing(store.db()) as conn:
+        conn.execute("DELETE FROM steps WHERE task_id=?", (env.TASK,))
+        conn.commit()
+    opened = routes.open_gate(env)
+    assert opened["checkpoint"]["spec_sha"] is None
+    text = routes.outcome(runner.cmd_run, env.TASK)
+    assert "Опора согласования SPEC не подтверждена" in text
+    routes.authorize_one(env, opened)
+    assert env.state() == "escalated" and routes.facts_for(env)["attempt"] is None
+print("missing SPEC approval fails closed: passed")
+
+for exception in (RuntimeError("uncertain spawn"), SystemExit("interrupted spawn")):
+    with cycle() as env:
+        opened = routes.open_gate(env)
+        routes.authorize_one(env, opened)
+        with patch.object(runner, "spawn_agent", side_effect=exception) as spawn:
+            try:
+                routes.outcome(runner.cmd_run, env.TASK, "first")
+            except RuntimeError:
+                pass
+            before = routes.facts_for(env)
+            assert before["attempt"]["started"] and before["attempt"]["issuing"]
+            assert before["attempt"]["pending_result"] == "spawn_unknown"
+            routes.outcome(runner.cmd_run, env.TASK, "second")
+            assert spawn.call_count == 1 and routes.facts_for(env) == before
+print("uncertain spawn and interruption hold repeat: passed")
+
+with cycle() as env:
+    opened = routes.open_gate(env)
+    routes.authorize_one(env, opened)
+    # Моделируем аварийную границу после резерва, до возврата spawn.
+    with closing(store.db()) as conn:
+        store.review_attempt_stage(conn, env.TASK, "developer")
+    with patch.object(runner, "spawn_agent") as spawn:
+        text = routes.outcome(runner.cmd_run, env.TASK, "restart")
+        assert "выдача процесса не подтверждена" in text
+        spawn.assert_not_called()
+print("reserved launch survives restart without duplicate: passed")
+
+with cycle() as env:
+    opened = routes.open_gate(env)
+    before = routes.facts_for(env)
+    with closing(store.db()) as conn, patch.object(canary.answer, "cmd_answer") as answer:
+        with patch.object(auto, "cmd_auto"):
+            routes.outcome(canary._drive_task, conn, env.TASK)
+        routes.outcome(canary._raise_task_ceiling, conn, env.TASK, store.get_task(conn, env.TASK))
+        routes.outcome(canary._pass_escalated_with_synthetic_answer, conn, env.TASK)
+        answer.assert_not_called()
+    assert routes.facts_for(env) == before
+print("canary keeps checkpoint and budget, no synthetic answer: passed")
+
+with cycle() as env:
+    routes.accepted(env)
+    env.set_state("verifying")
+    with closing(store.db()) as conn:
+        store.set_state(conn, env.TASK, "escalated", "fsm", expected_state="verifying", detail="инфраструктура требует решения")
+    assert routes.facts_for(env)["checkpoint"] is None
+    text = routes.outcome(fsm.cmd_approve, env.TASK, env.versions["docs"])
+    after = routes.facts_for(env)
+    assert after["state"] == "escalated" and after["checkpoint"]
+    assert after["checkpoint"]["reason"] == "инфраструктура требует решения"
+print("indirect approval to new development preserves original cause: passed")
+```
+
+## Итог продолжения ANSWER-26
+
+Пять пунктов связаны одним сохранённым основанием. Изменения:
+
+1. store.set_state распознаёт возврат из проверок в in_dev независимо от флага вызывающего; косвенный возврат из escalated сохраняет исходную причину. Содержательные конфликты pull/rebase, защищённый merge, отказ результата verifying и verify-fail входят в ту же транзакцию пересмотра. verify_fails обновляется вместе с возвратом; гейт исходов продолжает считать свой предел и при escalated. Новый возврат закрывает старое разрешение и сохраняет краткий снимок его расхода/предела. Технический merge без конфликтов, первая выдача и незавершённый шаг сохраняют прежнее поведение.
+2. budget сохраняет открытые ID/основание и escalated после повышения. Канарейка удерживается до синтетического ответа, роста бюджета и автоматического исхода по лимиту эскалаций; других ветвей её исходов правка не меняет.
+3. Перед новой выдачей run под lease идемпотентно открывает пересмотр старой задачи с подтверждённым или возможным порогом. Бесплатные advance/CI сохранены. Восстановление требует type=review/author_role=reviewer. Опора SPEC — подтверждённая фиксация согласования, включая прямой маршрут; повтор tests_writing её не заменяет, отсутствующая опора явно удерживает согласование.
+4. ENOENT/EACCES восстанавливают прежнее разрешение. Резерв выдачи устойчив; неопределённое исключение и авария до подтверждения spawn удерживают повтор из другой сессии. Штатные платные повторы сохраняют ID и сумму.
+5. Проекция использует штатные spent_usd/spent_estimate_usd и записи UNKNOWN/LOST/UNCHARGED. Цена задачи, резерв оценки и расход/лимит попытки показываются отдельно. Неизвестность не теряется после завершения или нового возврата; следующий платный шаг удержан. watch показывает сохранённое сообщение события, а не текущую карточку другого пересмотра. Снимок записан атомарно с событием, до штатного паспортного коммита; прежние сообщения не переписываются.
+
+Откат — единый revert продуктовой правки с сохранением журналов/истории; действующая защита требует ручного порядка до восстановления автоматики. Защищённый сценарий и все закреплённые функции/планка не изменены. Приложение сохранено побайтно, SHA-256 fa3e0d312520d8b3dbedc5c2c5f924b76e3178a6fc9b26423cab185a2885da5b.
+
+### Проверка сдаваемого дерева
+
+Команды pytest выполнялись с -q -p no:cacheprovider -p timeout -o timeout=120 --tb=short. Это адресные проверки, полный набор не запускался.
+
+- tests/test_review_checkpoint.py, tests/test_cas_set_state.py, tests/test_budget.py, tests/test_agent_failure.py: 93 passed. После изменения резерва spawn повтор двух затронутых файлов (review_checkpoint, agent_failure): 84 passed, 7.31 s.
+- Четыре исходника ANSWER-26 в изолированном дереве: первый корректно изолированный прогон 20 passed, 5.35 s; после финальных изменений хранения/выдачи — 20 passed, 5.63 s. Исходники тестов не менялись, терминал изолирован штатным tests.sandbox.isolate_keychain_and_role.
+- Дополнительный адресный аудит выше: все шесть групп прошли. Это самопроверка реализации на дублёрах, не независимая матрица Оператора.
+- git apply --check единственного приложения на временной копии git archive HEAD с текущим продуктовым diff: exit 0; после наложения tests/test_invariants.py::CountersNeverResetTest::test_no_transition_of_the_full_cycle_resets_a_counter: 1 passed, 3.58 s. Новых мутаций/правок приложения в этом шаге нет; предыдущие мутационные свидетельства ANSWER-25 относятся к тому же приложению.
+- Штатный plank-run на промежуточном дереве: 78 passed; финальный повтор и адресный прогон прежних модулей — результат ниже.
+- Карта обновлена python3 scripts/codebase_map.py; guard PLAN/NOTE прошёл; diff --check чист. Финальная повторная проверка артефакта выполняется после записи итогов.
+
+HEAD 554eb84fb49689e2399aa27cb1bde39f2dacd94b; база 61107b3e6ceb3229a5c8dcb53cd3efa0bdf497bf; лок f39dd45c665a10613d7dfdeee2d74b5cb0423962 подтверждён ANSWER-26. Перечни закрепления остаются указанными выше: целых файлов нет, 14 функций tests/test_review_checkpoint.py, принятая строка кода вне функций eb4289b4e5494f6882ff335092b76ed307148909a8973e94c4242ef367395f6d с базой «-». Тесты не правились. SHA-256 файла review_checkpoint: 2c69d20286109412b8ee054ca21af6a8d08a12d5daac513abb2cd4bb0c6031b5; routes: d5d5254ffc1faf5d85b07290037976a94c3dac3da78d5cd4da43f591a83ca83e; защищённого файла в ветке: d489fb419a5e1198b2bf6457d346562f671f0eec699d55fe0e836fa6be4740c6. SHA-256 git diff --binary: ecb139937965e9724ef8e8b80aa11dfb973b4720ac1d2dbe9b5309fd2aa90346. Независимый повтор матрицы до ревью остаётся сессии Оператора по ANSWER-26.
+
+Финальные результаты: tests/test_pull.py, tests/test_pull_conflict_marker_states.py, tests/test_merge_gate_ci_wait.py, tests/test_01m6bmg29kzv1rx21hfaxzg3cm_verifying_outcome_gate.py, tests/test_01m6f3dkm3kb2jymd0j50yrbpe_verify_flow.py, tests/test_budget_live_lease_and_escalation.py, tests/test_canary_synthetic_answer.py, tests/test_watch.py, tests/test_catalog_status_log.py — **178 passed, 4 subtests passed**, 739.01 s. Финальный штатный plank-run — **78 passed**, 15.82 s по сводке пульта, exit 0. Неизменная планка выполнена на текущем коде после последних правок; адресный прогон старых модулей начался до последних добавлений барьера spawn и защиты canary/рендерера watch, поэтому spawn повторен отдельными 84 проверками и диагностикой, canary/watch повторяются ниже.
+
+Последний повтор tests/test_canary_synthetic_answer.py и tests/test_watch.py после добавленных барьеров и общего рендерера: **25 passed, 4 subtests passed**, 12.68 s. show снова подтвердил in_dev. Пять пунктов ANSWER-26 реализованы и доступны для независимого ревью; PLAN сдаётся ready. Дополнительных долгоживущих тестов нет по договору единственного автора тестов; проверены уже закреплённые малые правила и разовые подключения. Код оставлен в worktree для штатного автокоммита. Мержа, push и запусков других ролей не было.
