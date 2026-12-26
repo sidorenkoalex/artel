@@ -208,9 +208,16 @@ def authorize(facts, answer_text, request):
                     **{k: cp[k] for k in ("code_sha", "spec_sha", "docs_sha")})
     if any(basis.get(k) != v for k, v in expected.items()):
         return denied
-    matrix = [line for line in sections["Матрица неослабления"].splitlines()
-              if line.strip().startswith("|")]
-    if len(matrix) < 3 or any(len(line.split("|")) < 7 for line in matrix):
+    rows = [line.strip() for line in sections["Матрица неослабления"].splitlines()
+            if line.strip().startswith("|")]
+    if any(not line.endswith("|") for line in rows):
+        return denied
+    matrix = [[cell.strip() for cell in re.split(r"(?<!\\)\|", line)[1:-1]]
+              for line in rows]
+    if (len(matrix) < 3 or any(len(row) != 5 or not all(row) for row in matrix)
+            or not all(re.fullmatch(r":?-{3,}:?", cell) for cell in matrix[1])
+            or any(re.fullmatch(r":?-{3,}:?", cell)
+                   for row in (matrix[:1] + matrix[2:]) for cell in row)):
         return denied
     decision = _fields(sections["Решение Оператора"])
     if decision.get("action") != "review_once" or decision.get("checkpoint_id") != cp["id"]:
@@ -229,13 +236,24 @@ def authorize(facts, answer_text, request):
 def attempt(facts, event):
     """Одна доработка передаёт право одному ревью; повтор сохраняет стадию."""
     permit = deepcopy(facts.get("attempt"))
-    if event["kind"] not in {"start", "retry", "complete", "refused_before_start"}:
+    if event["kind"] not in {"start", "retry", "complete", "refused_before_start", "resume"}:
         decision = decide(facts, event)
         return dict(attempt=None if _return(event) and decision["review_required"]
                     else permit, decision=decision)
     decision = launch_decision(facts, event["role"])
-    if not permit or event["kind"] == "refused_before_start":
+    if not permit:
         return dict(attempt=permit, decision=decision)
+    if event["kind"] == "refused_before_start":
+        return dict(attempt=deepcopy(event.get("previous_attempt", permit)),
+                    decision=decision)
+    if event["kind"] == "resume":
+        if (facts["state"] != "escalated" or facts.get("checkpoint")
+                or event["role"] != "developer" or permit["stage"] != "developer"
+                or not permit.get("pending_result")):
+            return dict(attempt=permit, decision=_decision(
+                False, ["нет ожидающего ответа результата доработки"]))
+        permit["started"] = False
+        return dict(attempt=permit, decision=_decision())
     if event["kind"] == "start":
         if decision["allow"]:
             permit["started"] = True

@@ -1444,6 +1444,9 @@ def set_state(conn, task_id: str, state: str, actor: str, *,
     refusal = unsynced_kill_refusal(state, docs_unsynced)
     if refusal is not None:
         raise ValueError(f"[{task_id}] {refusal}")
+    if (review_checkpoint_facts(conn, task_id)["checkpoint"]
+            and state not in ("escalated", "killed") and review_grant is None):
+        refuse_review_checkpoint(conn, task_id, "переход")
     from . import fixation
     drift = fixation.ref_drift(conn, task_id)
     if drift is not None and drift.moved and state not in ("escalated", "killed"):
@@ -1452,9 +1455,6 @@ def set_state(conn, task_id: str, state: str, actor: str, *,
     review_return = _review_transition_return(
         conn, task_id, expected_state, state, review_return,
         review_grant is not None or review_resume)
-    if (review_checkpoint_facts(conn, task_id)["checkpoint"]
-            and state not in ("escalated", "killed") and review_grant is None):
-        refuse_review_checkpoint(conn, task_id, "переход")
     if (review_return or review_event is not None or review_grant is not None
             or review_resume or review_fields):
         state = _checkpoint_return(conn, task_id, state, actor, expected_state, detail,
@@ -2680,9 +2680,13 @@ def _checkpoint_return(conn, task_id, state, actor, expected_state, detail,
                     or state != "in_dev" or actor != "operator" or not permit
                     or permit["stage"] != "developer" or not permit.get("pending_result")):
                 raise RuntimeError("нет ожидающего ответа результата доработки")
+            result = review_checkpoint.attempt(
+                facts, dict(kind="resume", role=permit["stage"]))
+            if not result["decision"]["allow"]:
+                raise RuntimeError(result["decision"]["reason"])
+            permit = result["attempt"]
             permit.pop("pending_result")
             permit["answered_question"] = permit.pop("question_digest", None)
-            permit["started"] = False
             conn.execute("UPDATE review_checkpoint_state SET attempt=? WHERE task_id=?",
                          (json.dumps(permit, ensure_ascii=False), task_id))
             conn.execute("UPDATE tasks SET escalated_from=NULL, answer_baseline=NULL WHERE id=?", (task_id,))
@@ -2720,8 +2724,13 @@ def _checkpoint_return(conn, task_id, state, actor, expected_state, detail,
             if field not in {"review_iters", "answer_baseline", "accept_rejects", "verify_fails"}:
                 raise ValueError(f"поле возврата не разрешено: {field}")
             conn.execute(f"UPDATE tasks SET {field}=? WHERE id=?", (value, task_id))
-        decision = review_checkpoint.decide(facts, dict(kind="return", reason=detail))
-        if review_return and decision["review_required"]:
+        result = (review_checkpoint.attempt(facts, dict(kind="return", reason=detail))
+                  if review_return else None)
+        if result is not None:
+            conn.execute("UPDATE review_checkpoint_state SET attempt=? WHERE task_id=?",
+                         (json.dumps(result["attempt"], ensure_ascii=False)
+                          if result["attempt"] is not None else None, task_id))
+        if result is not None and result["decision"]["review_required"]:
             state = "escalated"
             checkpoint = facts["checkpoint"]
             if checkpoint is None:
@@ -2735,7 +2744,7 @@ def _checkpoint_return(conn, task_id, state, actor, expected_state, detail,
             conn.execute(
                 "INSERT INTO review_checkpoint_state(task_id, history, checkpoint) "
                 "VALUES (?, ?, ?) ON CONFLICT(task_id) DO UPDATE SET "
-                "checkpoint=excluded.checkpoint, attempt=NULL",
+                "checkpoint=excluded.checkpoint",
                 (task_id, json.dumps(facts["history"], ensure_ascii=False),
                  json.dumps(checkpoint, ensure_ascii=False)))
         stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S.%fZ")
@@ -3063,6 +3072,9 @@ def review_checkpoint_refusal(conn, task_id: str, role: str | None = None) -> st
         if not checkpoint.get("spec_sha"):
             detail += (" Опора согласования SPEC не подтверждена журналом; "
                        "требуется восстановить доказательство.")
+        if checkpoint.get("passport_pending"):
+            detail += (f" Публикация паспорта не завершена; "
+                       f"для восстановления выполните artel.py advance {task_id}.")
         source = review_answer_source(conn, task_id)
         if source is not None:
             answer, answer_text = source
@@ -3085,7 +3097,8 @@ def review_checkpoint_refusal(conn, task_id: str, role: str | None = None) -> st
 def refuse_review_checkpoint(conn, task_id: str, command: str,
                              role: str | None = None) -> None:
     """Под lease открыть недостающее основание старой задачи и удержать выдачу."""
-    recover_review_passport(conn, task_id)
+    if command == "advance":
+        recover_review_passport(conn, task_id)
     if command == "run" and role in {"developer", "reviewer"}:
         from . import review_checkpoint
         facts = review_checkpoint_facts(conn, task_id)
@@ -3127,12 +3140,12 @@ def review_checkpoint_authorization(conn, task_id, sha, checkpoint_id):
 
 def _charge_review_attempt(conn, task_id, usd):
     """Стоимость попытки фиксируется той же транзакцией, что расход задачи."""
-    from decimal import Decimal
-    permit = review_checkpoint_facts(conn, task_id)["attempt"]
+    from . import review_checkpoint
+    facts = review_checkpoint_facts(conn, task_id)
+    permit = facts["attempt"]
     if permit and permit["started"]:
-        old = permit["spent_usd"]
-        permit["spent_usd"] = (None if old is None or usd is None else
-                               float(Decimal(str(old)) + Decimal(str(usd))))
+        permit = review_checkpoint.attempt(
+            facts, dict(kind="retry", role=permit["stage"], cost_usd=usd))["attempt"]
         conn.execute("UPDATE review_checkpoint_state SET attempt=? WHERE task_id=?",
                      (json.dumps(permit, ensure_ascii=False), task_id))
 
@@ -3141,11 +3154,13 @@ def review_attempt_stage(conn, task_id, role, *, complete=False, restore=None,
                          finished_detail=None, pending_result=None,
                          result_digest=None, resolved_result=False, spawned=False):
     """Под lease отметить выдачу или успешное завершение текущей стадии."""
+    from . import review_checkpoint
     with conn:
         conn.execute("BEGIN IMMEDIATE")
         if finished_detail is not None:
             _journal_insert(conn, task_id, role, "agent run finished", finished_detail)
-        permit = review_checkpoint_facts(conn, task_id)["attempt"]
+        facts = review_checkpoint_facts(conn, task_id)
+        permit = facts["attempt"]
         if permit is None or (finished_detail is not None and not complete and not pending_result):
             return
         if permit["stage"] != role:
@@ -3159,23 +3174,33 @@ def review_attempt_stage(conn, task_id, role, *, complete=False, restore=None,
         if restore is not None:
             if restore["checkpoint_id"] != permit["checkpoint_id"]:
                 raise RuntimeError("разрешение попытки изменилось")
-            permit = restore
+            permit = review_checkpoint.attempt(
+                facts, dict(kind="refused_before_start", role=role,
+                            previous_attempt=restore))["attempt"]
         elif spawned:
             permit.pop("issuing", None)
         elif complete or pending_result:
             if not permit["started"]:
                 raise RuntimeError("стадия попытки не начиналась")
-            if complete:
-                permit.update(stage="reviewer" if role == "developer" else "finished",
-                              started=False)
-            elif pending_result in {"unreadable", "spawn_unknown"} or (
-                    pending_result == "question" and result_digest != permit.get("answered_question")):
+            # Стоимость уже записана через charge/charge_estimate; здесь
+            # только исход шага, поэтому повторного списания нет.
+            result = review_checkpoint.attempt(
+                facts, dict(kind="complete" if complete else "retry", role=role))
+            if not result["decision"]["allow"]:
+                raise RuntimeError(result["decision"]["reason"])
+            permit = result["attempt"]
+            if not complete and (pending_result in {"unreadable", "spawn_unknown"} or (
+                    pending_result == "question" and result_digest != permit.get("answered_question"))):
                 permit["pending_result"] = pending_result
                 permit["question_digest"] = result_digest
         else:
             if permit.get("pending_result"):
                 raise RuntimeError("результат роли ожидает бесплатной обработки")
-            permit["started"] = True
+            facts["basis_current"] = review_attempt_basis_current(conn, task_id, facts)
+            result = review_checkpoint.attempt(facts, dict(kind="start", role=role))
+            if not result["decision"]["allow"]:
+                raise SystemExit(f"[{task_id}] {result['decision']['reason']}")
+            permit = result["attempt"]
             permit["issuing"] = True
         conn.execute("UPDATE review_checkpoint_state SET attempt=? WHERE task_id=?",
                      (json.dumps(permit, ensure_ascii=False), task_id))
