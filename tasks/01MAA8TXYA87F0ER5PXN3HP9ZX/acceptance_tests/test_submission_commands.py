@@ -248,3 +248,187 @@ def test_ac17_auto_issues_development_after_verified_lock():
     учтена дважды; наблюдение следующей роли и итоговый счёт расходятся.
     """
     _role_command("auto", "ready")
+
+
+import copy
+import hashlib
+import importlib.util
+import io
+import json
+import re
+import sys
+from contextlib import closing, redirect_stderr, redirect_stdout
+from pathlib import Path
+from unittest.mock import patch
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _submission_commands import command_sandbox, role_environment
+from orchestrator import artifact_branch, auto, config, github_adapter, runner, store
+from tests.sandbox import FakeProc, event, patch_retry_pause
+
+
+def _require_submission():
+    assert importlib.util.find_spec("orchestrator.test_submission") is not None, "нет модуля сдачи"
+    from orchestrator import test_submission
+    assert hasattr(test_submission, "evaluate"), "нет evaluate"
+    return test_submission
+
+
+def _steps(case):
+    with closing(store.db()) as conn:
+        return [dict(row) for row in store.task_steps(conn, case.TASK)]
+
+
+def _check_missing(verdict, names, *messages):
+    assert verdict["outcome"] == "refuse", verdict
+    missing = [i for i in verdict["issues"] if i["code"] == "evidence"]
+    assert [(i["ac"], i["scenario"]) for i in missing] == [(1, name) for name in names], verdict
+    assert not any(i["code"] == "status" for i in verdict["issues"]), verdict
+    for text in messages:
+        assert re.search(r"(?i)\bAC\s*[-–:#№]?\s*1\b", text), text
+        for issue in missing:
+            for field in ("scenario", "reason", "action"):
+                assert issue[field] and issue[field] in text, (field, issue, text)
+
+
+@pytest.mark.parametrize("keep_command", [True, False], ids=["unexecuted-plus-missing", "two-missing"])
+def test_ac10_preflight_known_gaps_precede_unknown_execution(keep_command):
+    """У готовой по статусу сдачи на диске нет одного или обоих свидетельств.
+
+    Ловит мутацию: NOT_CHECKED для команды скрыл отсутствие source или
+    первая недостача оборвала диагностику остальных обязательств AC-1.
+    """
+    _require_submission()
+    with command_sandbox() as (case, spec, files, submission):
+        docs = artifact_branch.docs_dir(case.TASK, config.DEFAULT_TARGET)
+        for rel, data in {"SPEC.md": spec, **files}.items():
+            target = docs / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+        assert submission["status"] == "ready"
+        submission["evidence"] = submission["evidence"][:1] if keep_command else []
+        (docs / "TEST-SUBMISSION.json").write_text(json.dumps(submission), encoding="utf-8")
+        with patch.object(github_adapter, "ensure_draft_mr") as hosting, patch.object(
+                runner, "spawn_agent", side_effect=AssertionError("выдана роль")) as process:
+            verdict, output = _preflight(case, docs, "refuse")
+        hosting.assert_not_called()
+        process.assert_not_called()
+        names = ["channel-trace"] if keep_command else ["channel-command", "channel-trace"]
+        _check_missing(verdict, names, output)
+
+
+def _exercise(command, variant):
+    module = _require_submission()
+    evaluate = module.evaluate
+    with command_sandbox("draft-complete") as (case, spec, files, submission):
+        initial = dict(case.row())
+        assert initial["state"] == "tests_writing" and initial["tests_locked_sha"] is None
+        assert initial["budget_usd"] > initial["spent_usd"]
+        start = initial["spent_usd"]
+        attempts = config.AGENT_ATTEMPTS if variant == "attempts" else 1
+        price = initial["budget_usd"] - start if variant == "budget" else 0.125
+        calls, observations, output = [], [], io.StringIO()
+        question = "какое состояние считать допустимым"
+        delivery = copy.deepcopy(submission)
+        delivery["status"] = "ready"
+        if variant == "missing":
+            delivery["evidence"] = delivery["evidence"][1:]
+        if variant == "marker":
+            path = "acceptance_tests/test_channel.py"
+            files[path] += ("\n# AC-1: escalate — " + question + "\n").encode()
+            delivery["files"]["docs/" + path] = hashlib.sha256(files[path]).hexdigest()
+        payload = json.dumps(delivery).encode()
+
+        def provider(argv, **kwargs):
+            calls.append(runner.step_role(case.row()))
+            assert calls[-1] == "test_author" and len(calls) <= attempts, (calls, output.getvalue())
+            docs = artifact_branch.docs_dir(case.TASK, config.DEFAULT_TARGET)
+            if variant == "marker":
+                (docs / path).write_bytes(files[path])
+            (docs / "TEST-SUBMISSION.json").write_bytes(payload)
+            rc = int(variant == "attempts")
+            return FakeProc([event(type="result", subtype="error" if rc else "success",
+                                   is_error=bool(rc), result="ошибка" if rc else "готово",
+                                   total_cost_usd=price)], rc)
+
+        def observe(context):
+            before = copy.deepcopy(context)
+            result = evaluate(context)
+            if calls and before["mode"] == "transition":
+                observations.append((before, copy.deepcopy(result), dict(case.row())))
+            return result
+
+        with role_environment(case), patch_retry_pause([]), patch.object(
+                runner, "spawn_agent", side_effect=provider), patch.object(
+                github_adapter, "ensure_draft_mr") as hosting, patch.object(
+                module, "evaluate", side_effect=observe), redirect_stdout(output), redirect_stderr(output):
+            offset = len(_steps(case))
+            if command == "auto":
+                auto.cmd_auto(case.TASK)
+            else:
+                runner.cmd_run_and_advance(case.TASK)
+        text = output.getvalue()
+        assert calls == ["test_author"] * attempts, (calls, text)
+        hosting.assert_not_called()
+        row = dict(case.row())
+        assert row["budget_usd"] == initial["budget_usd"]
+        assert row["spent_usd"] == pytest.approx(start + attempts * price), text
+        assert row["tests_locked_sha"] is None, text
+        steps = _steps(case)[offset:]
+        assert not any(s["action"] == "state -> in_dev" for s in steps), steps
+        if variant == "missing":
+            assert observations, text
+            context, result, boundary = observations[-1]
+            assert json.loads(context["submission"]) == delivery
+            assert result == evaluate(context)
+            assert row == boundary and row["state"] == "tests_writing", text
+            finished = [n for n, s in enumerate(steps) if s["action"] == "agent run finished"]
+            assert len(finished) == 1, steps
+            journal = "\n".join(s["action"] + " " + (s["detail"] or "")
+                                for s in steps[finished[0] + 1:])
+            _check_missing(result, ["channel-command"], text, journal)
+        else:
+            assert row["state"] == "escalated" and row["escalated_from"] == "tests_writing", text
+            reasons = [s["detail"] for s in steps if s["action"] == "state -> escalated"]
+            assert len(reasons) == 1, (reasons, text)
+            if variant == "marker":
+                assert question in reasons[0] and "AC-1" in reasons[0], reasons
+                assert row["answer_baseline"] is not None
+            elif variant == "budget":
+                assert "бюджет исчерпан" in reasons[0], reasons
+            else:
+                assert f"агент не отработал за {attempts} " in reasons[0], reasons
+                assert sum(s["action"] == "agent run retry" for s in steps) == attempts - 1
+                assert sum(s["action"] == "agent run FAILED" for s in steps) == attempts
+        if variant != "attempts":
+            case.on_artifact_branch()
+            assert (case.tdir / "TEST-SUBMISSION.json").read_bytes() == payload
+            for rel, data in files.items():
+                assert (case.tdir / rel).read_bytes() == data
+
+
+def test_ac12_run_ready_missing_command_preserves_paid_result():
+    """Успешный процесс передаёт ready только с source вместо двух обязательств.
+
+    Ловит мутацию: run пропускает неполный ready или оплачивает повтор.
+    """
+    _exercise("run", "missing")
+
+
+def test_ac16_auto_ready_missing_command_stops_with_repair_action():
+    """Отказ относится к сохранённому ready после автора, не к исходному draft.
+
+    Ловит мутацию: auto повторяет автора или теряет адрес и действие отказа.
+    """
+    _exercise("auto", "missing")
+
+
+@pytest.mark.parametrize("variant", ["budget", "attempts", "marker"])
+def test_ac17_auto_ready_respects_independent_limits_and_question(variant):
+    """Полный манифест не отменяет бюджет, предел попыток и вопрос автора.
+
+    Ловит мутацию: ready обходит эскалацию либо возврат ведёт к разработчику.
+    """
+    _exercise("auto", variant)
