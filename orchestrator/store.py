@@ -1472,7 +1472,9 @@ def set_state(conn, task_id: str, state: str, actor: str, *,
             from . import artifact_branch
             before_passport = artifact_branch.ref_head(task_id)
             checkpoint = review_checkpoint_facts(conn, task_id)["checkpoint"]
-            if checkpoint:
+            # Закрытие не меняет основание пересмотра: после ANSWER его
+            # docs_sha уже не является родителем штатного паспорта killed.
+            if checkpoint and state != "killed":
                 before_passport = checkpoint["docs_sha"]
                 passport_sha = _review_passport_commit(conn, task_id, state, actor,
                                                        before_passport)
