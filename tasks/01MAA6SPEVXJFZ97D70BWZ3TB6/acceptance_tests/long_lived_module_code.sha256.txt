@@ -1,1 +1,1 @@
-1cbbdcf1e3cc262827cb81b1e7b7c61aa8d5053d61a20591b0098373fe370020 -  tests/test_spec_contract.py
+58b19376a1b35b87ea7e24779284057c898819676e672b0a1c7172d72ad802ff -  tests/test_spec_contract.py

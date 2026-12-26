@@ -143,7 +143,8 @@ def test_ac8_refusal_preserves_state_and_selected_source(foreign, accept_fail):
             store.journal(conn, TASK, "fsm", spec_audit.VERDICT_ACTION, "вердикт fail; сигналы: нет")
             conn.close()
         with mock.patch.object(artifact_source, "resolve", return_value=(ref, foreign)), \
-                mock.patch.object(runner, "cmd_run") as launch:
+                mock.patch.object(runner, "cmd_run") as launch, \
+                mock.patch.object(store, "charge", wraps=store.charge) as charge:
             # Положительный контроль того же наблюдателя, затем чистый журнал вызовов.
             runner.cmd_run(TASK)
             launch.assert_called_once_with(TASK)
@@ -158,6 +159,17 @@ def test_ac8_refusal_preserves_state_and_selected_source(foreign, accept_fail):
             output = capture(lambda: fsm.cmd_approve(TASK, session_id="contract-probe", accept_audit_fail="Принято" if accept_fail else None))
             after = snapshot(sb, wt, disk)
             launch.assert_not_called()
+            charge.assert_not_called()
+            # Контроль после обоих снимков не меняет вход approve. Проверяем и
+            # вызов, и видимость реального списания новым читателем временной БД.
+            writer = store.db()
+            try:
+                store.charge(writer, TASK, 0.25)
+                charge.assert_called_once_with(writer, TASK, 0.25)
+            finally:
+                writer.close()
+            charged = snapshot(sb, wt, disk)
+            assert charged[0]["spent_usd"] == after[0]["spent_usd"] + 0.25
         assert after[0] == before[0], output
         assert after[2] == before[2], output
         events = [r for r in after[1] if r["id"] not in {x["id"] for x in before[1]}]
