@@ -1395,7 +1395,7 @@ def set_state(conn, task_id: str, state: str, actor: str, *,
               expected_state: str, detail: str = "",
               docs_unsynced: bool = False, review_return: bool = False,
               review_event: dict | None = None, review_fields: dict | None = None,
-              review_grant: dict | None = None) -> None:
+              review_grant: dict | None = None, review_resume: bool = False) -> None:
     """Атомарный переход `tasks.state` — единственная точка его мутации.
 
     CAS (SPEC T050, требования 1-4): `expected_state` обязателен и
@@ -1449,9 +1449,10 @@ def set_state(conn, task_id: str, state: str, actor: str, *,
     if drift is not None and drift.moved and state not in ("escalated", "killed"):
         _escalate_on_moved_ref(conn, task_id, state, actor, expected_state,
                                drift)
-    if review_return or review_event is not None or review_grant is not None:
+    if review_return or review_event is not None or review_grant is not None or review_resume:
         state = _checkpoint_return(conn, task_id, state, actor, expected_state, detail,
-                                   review_return, review_event, review_fields, review_grant)
+                                   review_return, review_event, review_fields, review_grant,
+                                   review_resume)
     else:
         _cas_state(conn, task_id, state, actor, expected_state, detail)
     if drift is None:
@@ -2590,7 +2591,8 @@ def record_review_checkpoint_verdict(conn, task_id: str, event: dict) -> None:
 
 
 def _checkpoint_return(conn, task_id, state, actor, expected_state, detail,
-                       review_return=True, event=None, fields=None, grant=None):
+                       review_return=True, event=None, fields=None, grant=None,
+                       resume=False):
     """Публиковать содержательный возврат и его блокировку совместно."""
     from . import review_checkpoint, fixation, artifact_branch
     from uuid import uuid4
@@ -2617,6 +2619,18 @@ def _checkpoint_return(conn, task_id, state, actor, expected_state, detail,
         facts = review_checkpoint_facts(conn, task_id)
         if facts["state"] != expected_state:
             raise CasConflict(task_id, expected_state, facts["state"])
+        if resume:
+            permit = facts["attempt"]
+            if (grant is not None or facts["checkpoint"] or expected_state != "escalated"
+                    or state != "in_dev" or actor != "operator" or not permit
+                    or permit["stage"] != "developer" or not permit.get("pending_result")):
+                raise RuntimeError("нет ожидающего ответа результата доработки")
+            permit.pop("pending_result")
+            permit["answered_question"] = permit.pop("question_digest", None)
+            permit["started"] = False
+            conn.execute("UPDATE review_checkpoint_state SET attempt=? WHERE task_id=?",
+                         (json.dumps(permit, ensure_ascii=False), task_id))
+            conn.execute("UPDATE tasks SET escalated_from=NULL, answer_baseline=NULL WHERE id=?", (task_id,))
         if grant is not None:
             cp = facts["checkpoint"]
             if (expected_state != "escalated" or not cp or facts["attempt"]
@@ -2990,6 +3004,8 @@ def review_checkpoint_refusal(conn, task_id: str, role: str | None = None) -> st
                 detail += (f" Полное актуальное заключение: после явного выбора Оператора "
                            f"artel.py approve {task_id} {docs_sha} "
                            f"--review-once {checkpoint['id']}.")
+    elif facts["attempt"] and facts["attempt"].get("pending_result"):
+        detail += f" Платный повтор удержан; artel.py advance {task_id}."
     else:
         detail += " Нужен пересмотр перед новым платным шагом."
     return detail
@@ -3041,28 +3057,41 @@ def _charge_review_attempt(conn, task_id, usd):
 
 
 def review_attempt_stage(conn, task_id, role, *, complete=False, restore=None,
-                         finished_detail=None):
+                         finished_detail=None, pending_result=None,
+                         result_digest=None, resolved_result=False):
     """Под lease отметить выдачу или успешное завершение текущей стадии."""
     with conn:
         conn.execute("BEGIN IMMEDIATE")
         if finished_detail is not None:
             _journal_insert(conn, task_id, role, "agent run finished", finished_detail)
         permit = review_checkpoint_facts(conn, task_id)["attempt"]
-        if permit is None or (finished_detail is not None and not complete):
+        if permit is None or (finished_detail is not None and not complete and not pending_result):
             return
         if permit["stage"] != role:
             raise RuntimeError("стадия разрешённой попытки изменилась")
+        if resolved_result:
+            if permit.get("pending_result") != "unreadable":
+                raise RuntimeError("нет результата, ожидающего повторного чтения")
+            permit.pop("pending_result")
+            _journal_insert(conn, task_id, role, "результат роли прочитан", pending_result)
         previous = dict(permit)
         if restore is not None:
             if restore["checkpoint_id"] != permit["checkpoint_id"]:
                 raise RuntimeError("разрешение попытки изменилось")
             permit = restore
-        elif complete:
+        elif complete or pending_result:
             if not permit["started"]:
                 raise RuntimeError("стадия попытки не начиналась")
-            permit.update(stage="reviewer" if role == "developer" else "finished",
-                          started=False)
+            if complete:
+                permit.update(stage="reviewer" if role == "developer" else "finished",
+                              started=False)
+            elif pending_result == "unreadable" or (
+                    pending_result == "question" and result_digest != permit.get("answered_question")):
+                permit["pending_result"] = pending_result
+                permit["question_digest"] = result_digest
         else:
+            if permit.get("pending_result"):
+                raise RuntimeError("результат роли ожидает бесплатной обработки")
             permit["started"] = True
         conn.execute("UPDATE review_checkpoint_state SET attempt=? WHERE task_id=?",
                      (json.dumps(permit, ensure_ascii=False), task_id))

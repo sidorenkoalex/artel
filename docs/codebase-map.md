@@ -1,5 +1,5 @@
 ---
-built_at_sha: 05cf4bf7bfe6b17897fca2f1e5257a62433997d7
+built_at_sha: c3309d2093f270b6a183baa4e6dc2dfc1d6ce516
 ---
 
 # Codebase-map пульта
@@ -2590,6 +2590,7 @@ built_at_sha: 05cf4bf7bfe6b17897fca2f1e5257a62433997d7
 - `in_role_environment`
 - `own_long_lived_test`
 - `path_without_role_git`
+- `refresh_review_attempt_result`
 - `refuse_unsupported_project`
 - `role_cmd`
 - `role_cwd`

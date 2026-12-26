@@ -96,6 +96,10 @@ def launch_decision(facts, role):
             reasons.append("основание попытки устарело")
         if permit["stage"] != role:
             reasons.append("эта стадия попытки недоступна")
+        if permit.get("pending_result") == "question":
+            reasons.append("вопрос роли ожидает обработки: выполните advance")
+        elif permit.get("pending_result") == "unreadable":
+            reasons.append("результат роли не прочитан: восстановите чтение и выполните advance")
         if permit["spent_usd"] is None:
             reasons.append("расход попытки неизвестен")
         elif Decimal(str(permit["spent_usd"])) >= Decimal(str(permit["limit_usd"])):

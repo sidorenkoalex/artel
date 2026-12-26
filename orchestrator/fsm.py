@@ -817,7 +817,9 @@ def _advance_with_refixation(conn, task_id: str) -> bool:
 
 
 def _cmd_advance(conn, task_id: str) -> bool:
+    from . import runner
     store.refuse_review_checkpoint(conn, task_id, "advance")
+    runner.refresh_review_attempt_result(conn, task_id)
     t = store.get_task(conn, task_id)
     state = t["state"]
     tdir = config.TASKS / task_id
@@ -2048,11 +2050,15 @@ def _approve_escalated(conn, task_id: str, t, state: str, sid: str,
     # становится принятой.
     from . import mr_sync
     mr_sync.accept_server_head(conn, task_id)
-    if review_grant is None:
+    attempt = store.review_checkpoint_facts(conn, task_id)["attempt"]
+    resume_attempt = bool(review_grant is None and back == "in_dev" and attempt
+                          and attempt["stage"] == "developer" and attempt.get("pending_result"))
+    if review_grant is None and not resume_attempt:
         store.update_task(conn, task_id, escalated_from=None, answer_baseline=None)
     store.set_state(conn, task_id, back, "operator",
                     expected_state=state, detail="эскалация разрешена, продолжаем",
-                    **({"review_grant": review_grant} if review_grant else {}))
+                    **({"review_grant": review_grant} if review_grant else
+                       {"review_resume": True} if resume_attempt else {}))
     if back == "in_dev":
         _maybe_ensure_draft_mr(conn, task_id)
     if back == "spec_audit":

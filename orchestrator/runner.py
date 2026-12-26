@@ -7,6 +7,7 @@ WIP-чекпоинты рабочего дерева — `orchestrator/checkpoin
 агента, окружение/cwd/argv шага и сам цикл попыток `cmd_run`.
 """
 import contextlib
+import hashlib
 import json
 import os
 import resource
@@ -355,6 +356,7 @@ def _cmd_run(conn, task_id: str) -> bool | None:
     # Неподдержанный проект (SPEC 01M5W27CY7K7NR9347NKD8F0NX, требование
     # 4) — первым действием под обвязкой: до подтяжки, агента и git.
     refuse_unsupported_project(conn, task_id, "run")
+    refresh_review_attempt_result(conn, task_id)
     store.refuse_review_checkpoint(
         conn, task_id, "run", step_role(store.get_task(conn, task_id)))
     t = store.get_task(conn, task_id)
@@ -2306,8 +2308,12 @@ def _finish_ok(conn, task_id: str, role: str, pump, rc: int,
     checkpoint.watch_main_copy(conn, task_id, role, watch)
     if journal_fields is None:
         journal_fields = f"окружение: {agent_log.environment_fingerprint()}"
+    result_kind, result_digest = (_review_attempt_result(conn, task_id, role)
+                                  if pump.error is None else ("unfinished", None))
     store.review_attempt_stage(
-        conn, task_id, role, complete=pump.error is None and _review_attempt_result_ready(conn, task_id, role),
+        conn, task_id, role, complete=result_kind == "complete",
+        pending_result=result_kind if result_kind in {"question", "unreadable"} else None,
+        result_digest=result_digest,
         finished_detail=f"rc={rc}, {numbered}{spent}, {journal_fields}")
     print(f"[{task_id}] {role} завершил (rc={rc}{spent}); "
           f"дальше: artel.py advance {task_id}")
@@ -2644,29 +2650,46 @@ class RoleRequestExecutor:
                 conn.close()
 
 
-def _review_attempt_result_ready(conn, task_id, role):
-    """Процесс завершился; право следующей стадии требует результата роли."""
+def refresh_review_attempt_result(conn, task_id):
+    """Под lease повторить только неудавшееся чтение завершившейся роли."""
+    permit = store.review_checkpoint_facts(conn, task_id)["attempt"]
+    if not permit or permit.get("pending_result") != "unreadable":
+        return
+    if not store.review_attempt_basis_current(
+            conn, task_id, store.review_checkpoint_facts(conn, task_id)):
+        return
+    kind, digest = _review_attempt_result(conn, task_id, permit["stage"])
+    if kind != "unreadable":
+        store.review_attempt_stage(
+            conn, task_id, permit["stage"], complete=kind == "complete",
+            pending_result=kind, result_digest=digest, resolved_result=True)
+
+
+def _review_attempt_result(conn, task_id, role):
+    """Вопрос требует бесплатного advance, а черновик — продолжения роли."""
     from . import artifacts, yamlmini, artifact_source, artifact_branch
     if store.review_checkpoint_facts(conn, task_id)["attempt"] is None:
-        return False
+        return "unfinished", None
     if role not in {"developer", "reviewer"}:
-        return False
+        return "unfinished", None
     name = "PLAN.md" if role == "developer" else "REVIEW.md"
     branch, foreign = artifact_source.resolve(conn, task_id)
     if foreign:
         text, error = artifact_branch.show(task_id, branch, f"tasks/{task_id}/{name}")
         if error or text is None:
-            return False
+            return "unreadable", None
     else:
         try:
             text = (config.TASKS / task_id / name).read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
-            return False
+            return "unreadable", None
     meta = yamlmini.frontmatter(text) or {}
     if guard.check_content(f"tasks/{task_id}/{name}", text):
-        return False
-    if role == "developer":
-        return meta.get("status") in {"ready", "approved"}
-    return (meta.get("status") in {"approved", "changes_requested"}
-            and artifacts.fresh_verdict_iteration(
-                meta, store.get_task(conn, task_id)["reviewed_iter"]) is not None)
+        return "unfinished", None
+    if role == "reviewer" and artifacts.fresh_verdict_iteration(
+            meta, store.get_task(conn, task_id)["reviewed_iter"]) is None:
+        return "unfinished", None
+    if meta.get("status") == "escalate":
+        return "question", hashlib.sha256(text.encode("utf-8")).hexdigest()
+    ready = {"ready", "approved"} if role == "developer" else {"approved", "changes_requested"}
+    return ("complete" if meta.get("status") in ready else "unfinished"), None

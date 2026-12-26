@@ -736,6 +736,12 @@ def _in_dev_plan_escalate(conn, task_id: str, tdir, plan_text: str,
     PLAN.md и эскалировал снова, не позвав developer с ANSWER. Ставит его
     ИМЕННО эта функция: эскалации `in_dev` по бюджету, целостности или
     провалу агента основания переделки для роли не несут."""
+    import hashlib
+    attempt = store.review_checkpoint_facts(conn, task_id)["attempt"]
+    if attempt and attempt.get("answered_question") == hashlib.sha256(
+            plan_text.encode("utf-8")).hexdigest():
+        print(f"[{task_id}] прежний вопрос PLAN.md уже отвечен — доработка ещё не завершена")
+        return False
     answer_baseline = fsm._answer_baseline_or_refuse(conn, task_id, tdir)
     if answer_baseline is None:
         return False
