@@ -1,6 +1,7 @@
 """Структурные контракты явно объявленных функций.
 
 Группа: долгоживущий
+Красен до реализации: отсутствует orchestrator.spec_contract.check, проверяющая контракты функций в SPEC.
 """
 import copy
 import importlib
@@ -413,4 +414,25 @@ def test_ac7_damaged_declaration_keeps_other_example_error():
     result = check(text)
     assert [(x["function"], x["acs"], x["field"]) for x in result["issues"]] == [
         ("a.allowed", [1], "declaration"), ("b.allowed", [2], "examples[1].output")]
+    assert result == decision(result["issues"])
+
+
+def test_ac4_no_arguments_still_requires_example_input():
+    """У вызова без аргументов обязателен ключ input с пустым объектом.
+
+    Группа: долгоживущий
+    Ловит мутацию: example.get("input", {}) принимает отсутствие входа за пустой вызов.
+    """
+    row = contract()
+    row["signature"] = "sample.allowed()"
+    row["inputs"] = {}
+    row["multiple_outcomes"] = False
+    row["examples"] = [{"kind": "normal", "input": {}, "output": False}]
+    declarations = [(1, "sample.allowed()"), (2, "sample.allowed()")]
+    assert check(document([row], declarations)) == decision([])
+    del row["examples"][0]["input"]
+    result = check(document([row], declarations))
+    assert [(issue["function"], issue["acs"], issue["field"]) for issue in result["issues"]] == [
+        ("sample.allowed", [1, 2], "examples[0].input")]
+    assert result["issues"][0]["fix"].strip()
     assert result == decision(result["issues"])
