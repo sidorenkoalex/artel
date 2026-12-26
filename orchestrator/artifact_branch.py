@@ -420,7 +420,8 @@ def _stage_by_files(repo: Path, env: dict, files: dict, parent: str | None,
 def commit_files(task_id: str, files: dict, message: str,
                  author_name: str = fixation.FIXATION_AUTHOR_NAME,
                  author_email: str = fixation.FIXATION_AUTHOR_EMAIL,
-                 remove: list | None = None, target: str | None = None) -> str:
+                 remove: list | None = None, target: str | None = None, *,
+                 expected_parent: str | None = None, prepared=None) -> str:
     """Единый узел записи документов задачи (ADR-0021 п.3): коммит `files`
     поверх головы `refs/artifacts/<id>` (ссылки нет — первый коммит без
     родителя), `update-ref` со сверкой прежнего значения, затем отправка
@@ -430,9 +431,14 @@ def commit_files(task_id: str, files: dict, message: str,
     ответил. `remove` — см. `write_commit`. Проигрыш сверки и отказ
     отправки — см. докстринг модуля. `target` — проект задачи, когда её
     строки в БД ещё нет (`new` пишет первый коммит до строки): иначе
-    репозиторий взялся бы по проекту по умолчанию."""
+    репозиторий взялся бы по проекту по умолчанию.
+    При expected_parent задан prepared(parent, sha): он обязан устойчиво
+    сохранить намерение до публикации. Исключение callback прерывает запись
+    без update-ref. В этом режиме проигрыш CAS не повторяется на новой голове;
+    восстановление использует publish_prepared с сохранённой парой SHA."""
     sha, _outcome = _write(task_id, files, message, author_name, author_email,
-                           remove, require_change=False, target=target)
+                           remove, require_change=False, target=target,
+                           expected_parent=expected_parent, prepared=prepared)
     return sha
 
 
@@ -515,13 +521,20 @@ def _same_tree(repo: Path, commit_sha: str, parent: str) -> bool | None:
 
 def _write(task_id: str, files: dict, message: str, author_name: str,
            author_email: str, remove: list | None,
-           require_change: bool, target: str | None = None) -> tuple[str, str]:
+           require_change: bool, target: str | None = None, *,
+           expected_parent: str | None = None, prepared=None) -> tuple[str, str]:
     # Проверка до первого вызова git: отказанное значение не должно стать
     # даже блобом объектной базы — отправленное в `origin` назад не забрать.
     hits = token_sample_hits(files)
     if hits:
         _journal_token_samples(task_id, hits, target)
         return "", TOKEN_SAMPLE
+    answer_path = re.compile(rf"tasks/{re.escape(task_id)}/ANSWER-[0-9]+\.md")
+    if any(answer_path.fullmatch(str(Path(path)))
+           for path in (*files, *(remove or []))):
+        refusal = store.review_answer_write_refusal(task_id)
+        if refusal:
+            raise SystemExit(refusal)
     ref = branch_name(task_id)
     repo = repo_for_target(target) if target else task_repo(task_id)
     if repo == _NO_REPO:
@@ -533,8 +546,12 @@ def _write(task_id: str, files: dict, message: str, author_name: str,
     author_name, author_email = gitcmd.pult_identity(project, author_name,
                                                      author_email)
     message = gitcmd.pult_message(message, project)
-    for _ in range(_CAS_ATTEMPTS):
+    if expected_parent is not None and (not expected_parent or prepared is None):
+        raise ValueError("strict publication requires parent and durable preparation")
+    for _ in range(1 if expected_parent is not None else _CAS_ATTEMPTS):
         parent = _head(task_id, repo)
+        if expected_parent is not None and parent != expected_parent:
+            return "", "parent-changed"
         commit_sha = write_commit(repo, files, message, author_name,
                                   author_email, parent=parent or None,
                                   remove=remove)
@@ -546,6 +563,12 @@ def _write(task_id: str, files: dict, message: str, author_name: str,
                 return "", TREE_UNKNOWN
             if same:
                 return "", UNCHANGED
+        answer_paths = [path for path in files if answer_path.fullmatch(str(path))]
+        if answer_paths:
+            store.prepare_review_answer(task_id, parent, commit_sha, answer_paths)
+        if expected_parent is not None:
+            prepared(parent, commit_sha)
+            return publish_prepared(task_id, parent, commit_sha, target=target), ""
         upd_ref = _git(repo, "update-ref", ref, commit_sha,
                        parent or _ABSENT_OID)
         if upd_ref is None:
@@ -557,6 +580,35 @@ def _write(task_id: str, files: dict, message: str, author_name: str,
                 _send(task_id, repo)
             return commit_sha, ""
     return "", ""
+
+
+def publish_prepared(task_id: str, parent: str, commit_sha: str, *,
+                     target: str | None = None) -> str:
+    """Опубликовать устойчиво сохранённое намерение только от его parent.
+
+    Вызывающий передаёт SHA из собственного журнала подготовки, а не из
+    входного документа. Повтор после публикации идемпотентен; чужая голова
+    никогда не становится новым родителем.
+    """
+    repo = repo_for_target(target) if target else task_repo(task_id)
+    if repo == _NO_REPO or not parent or not commit_sha:
+        return ""
+    lineage = _git(repo, "rev-list", "--parents", "-n", "1", commit_sha)
+    if (lineage is None or lineage.returncode != 0
+            or lineage.stdout.split() != [commit_sha, parent]):
+        return ""
+    current = _head(task_id, repo)
+    if current == parent:
+        result = _git(repo, "update-ref", branch_name(task_id), commit_sha, parent)
+        if result is None or result.returncode != 0:
+            return ""
+    elif current != commit_sha:
+        return ""
+    if _area_depth:
+        _remember_unsent(task_id, repo)
+    else:
+        _send(task_id, repo)
+    return commit_sha
 
 
 def classify_push_failure(stderr: str) -> str:

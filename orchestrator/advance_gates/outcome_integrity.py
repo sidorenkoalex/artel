@@ -1915,8 +1915,9 @@ def _cycle_reason(conn, task_id: str, detail: str) -> str:
             any(r["id"] > previous["id"] and r["actor"] == "developer"
                 and r["action"] == _DEVELOPER_STEP_ACTION for r in steps):
         return REPEAT_REASON
-    returns = sum(1 for r in steps if r["action"] == "state -> in_dev"
-                  and (r["detail"] or "") == RETURN_DETAIL)
+    returns = sum(1 for r in steps if r["action"] in {"state -> in_dev", "state -> escalated"}
+                  and ((r["detail"] or "") == RETURN_DETAIL
+                       or (r["detail"] or "").startswith(RETURN_DETAIL + ": ")))
     if returns >= VERIFYING_RETURNS_LIMIT:
         return LIMIT_REASON
     return ""
@@ -1942,7 +1943,7 @@ def verifying_gate(conn, task_id: str, t, state: str) -> VerifyingVerdict:
         reason = _cycle_reason(conn, task_id, refusal.detail)
         if not reason:
             store.set_state(conn, task_id, "in_dev", "fsm",
-                            expected_state=state, detail=RETURN_DETAIL)
+                            expected_state=state, detail=f"{RETURN_DETAIL}: {refusal.detail}")
             store.journal(conn, task_id, "fsm", refusal.action, refusal.detail)
             print(f"[{task_id}] переход отклонён: {refusal.detail}")
             if refusal.hint:
@@ -1952,7 +1953,8 @@ def verifying_gate(conn, task_id: str, t, state: str) -> VerifyingVerdict:
     print(f"[{task_id}] переход отклонён: {refusal.detail}")
     detail = f"{reason}: {refusal.detail}" if reason else refusal.detail
     store.set_state(conn, task_id, "escalated", "fsm", expected_state=state,
-                    detail=f"{CHECK_OUTCOME} на verifying: {detail}")
+                    detail=f"{CHECK_OUTCOME} на verifying: {detail}",
+                    review_return=refusal.action == BROKEN_REFUSAL_ACTION)
     return VerifyingVerdict(True, "")
 
 

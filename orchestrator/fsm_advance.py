@@ -323,17 +323,13 @@ def _spec_audit_escalate(conn, task_id: str, tdir, state: str) -> bool:
 
 
 def _review_approved(conn, task_id: str, t, tdir, target: str, state: str,
-                     branch: str, review_text, meta) -> bool:
-    if guard.requires_registry(meta):
-        if _run_gates(conn, task_id,
-                      [lambda: _registry_gate(conn, task_id, tdir, review_text, meta)]):
-            return False
+                     branch: str, review_text, meta, event=None) -> bool:
     # Прогон приёмки и сверка головы на origin переехали на переход
     # `in_dev -> verifying` (ADR-0015, требование 2; `fsm_advance.in_dev`
     # выше) — approved с зелёным CI ведёт прямиком в acceptance, второй
     # раз ничего из этого не проверяется.
     store.set_state(conn, task_id, "acceptance", "fsm", expected_state=state,
-                    detail="ревью пройдено — вход в приёмку")
+                    detail="ревью пройдено — вход в приёмку", review_event=event)
     # Автогейт acceptance (ADR-0007, SPEC T066) — тем же приёмом, что
     # раньше стоял на входе `verifying -> acceptance` (`verifying()`
     # ниже, до ADR-0015): каталог планки резолвится тем же способом,
@@ -370,23 +366,24 @@ def _autogate_skipped(conn, task_id: str, reason: str) -> None:
     print(f"[{task_id}] автогейт приёмки пропущен: {reason}")
 
 
-def _review_changes_requested(conn, task_id: str, t, state: str) -> bool:
+def _review_changes_requested(conn, task_id: str, t, state: str, event=None) -> bool:
     iters = t["review_iters"] + 1
     if iters >= config.LIMIT_REVIEW_ITERS:
         store.set_state(conn, task_id, "escalated", "fsm",
                         expected_state=state,
                         detail=f"лимит ревью "
-                        f"{config.LIMIT_REVIEW_ITERS} исчерпан")
+                        f"{config.LIMIT_REVIEW_ITERS} исчерпан", review_return=True,
+                        review_event=event)
     else:
-        store.update_task(conn, task_id, review_iters=iters)
         store.set_state(conn, task_id, "in_dev", "fsm",
                         expected_state=state,
-                        detail=f"замечания ревью, итерация {iters}")
+                        detail=f"замечания ревью, итерация {iters}", review_return=True,
+                        review_event=event, review_fields={"review_iters": iters})
         fsm._maybe_ensure_draft_mr(conn, task_id)
     return False
 
 
-def _review_escalate(conn, task_id: str, t, tdir, state: str) -> bool:
+def _review_escalate(conn, task_id: str, t, tdir, state: str, answer_baseline, event=None) -> bool:
     # Третья точка эскалации по содержимому артефакта роли (SPEC
     # 01M31JWD10728N5YGWVQGWYACW, требование 1) — тот же класс, что
     # пометка `AC-n: escalate` и батч `QUESTIONS.md` выше: разрешить
@@ -401,13 +398,10 @@ def _review_escalate(conn, task_id: str, t, tdir, state: str) -> bool:
     # перехода в `escalated`: эскалация по бюджету из того же состояния
     # собственного основания переделки не несёт и лишнего шага роли
     # требовать не должна (требование 4).
-    answer_baseline = fsm._answer_baseline_or_refuse(conn, task_id, tdir)
-    if answer_baseline is None:
-        return False
-    store.update_task(conn, task_id, answer_baseline=answer_baseline)
     detail = "эскалация от ревьювера"
     store.set_state(conn, task_id, "escalated", "fsm",
-                    expected_state=state, detail=detail)
+                    expected_state=state, detail=detail, review_return=True,
+                    review_event=event, review_fields={"answer_baseline": answer_baseline})
     _mark_artifact_escalation(conn, task_id, detail)
     return False
 
@@ -450,16 +444,31 @@ def review(conn, task_id: str, t, tdir, target: str, state: str) -> bool:
         # `in_dev` (`changes_requested`) не сверяется (Р4).
         if _long_lived_manifest_refuses(conn, task_id):
             return False
+        if guard.requires_registry(meta):
+            if _run_gates(conn, task_id,
+                          [lambda: _registry_gate(conn, task_id, tdir, review_text, meta)]):
+                return False
+
+    answer_baseline = None
+    if status == "escalate":
+        answer_baseline = fsm._answer_baseline_or_refuse(conn, task_id, tdir)
+        if answer_baseline is None:
+            return False
 
     iteration = artifacts.fresh_verdict_iteration(meta, t["reviewed_iter"])
-    store.update_task(conn, task_id, reviewed_iter=iteration)
+    from . import fixation
+    event = dict(
+        kind="review", task_id=task_id, iteration=iteration, status=status,
+        fresh=True, prechecked=True, question=meta.get("question"),
+        code_sha=fixation.default_code_sha(conn, task_id),
+        docs_sha=artifact_branch.ref_head(task_id))
 
     if status == "approved":
         return _review_approved(conn, task_id, t, tdir, target, state,
-                                branch, review_text, meta)
+                                branch, review_text, meta, event)
     if status == "changes_requested":
-        return _review_changes_requested(conn, task_id, t, state)
-    return _review_escalate(conn, task_id, t, tdir, state)
+        return _review_changes_requested(conn, task_id, t, state, event)
+    return _review_escalate(conn, task_id, t, tdir, state, answer_baseline, event)
 
 
 def verifying(conn, task_id: str, t, tdir, target: str, state: str) -> bool:
@@ -727,6 +736,12 @@ def _in_dev_plan_escalate(conn, task_id: str, tdir, plan_text: str,
     PLAN.md и эскалировал снова, не позвав developer с ANSWER. Ставит его
     ИМЕННО эта функция: эскалации `in_dev` по бюджету, целостности или
     провалу агента основания переделки для роли не несут."""
+    import hashlib
+    attempt = store.review_checkpoint_facts(conn, task_id)["attempt"]
+    if attempt and attempt.get("answered_question") == hashlib.sha256(
+            plan_text.encode("utf-8")).hexdigest():
+        print(f"[{task_id}] прежний вопрос PLAN.md уже отвечен — доработка ещё не завершена")
+        return False
     answer_baseline = fsm._answer_baseline_or_refuse(conn, task_id, tdir)
     if answer_baseline is None:
         return False

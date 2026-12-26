@@ -7,6 +7,7 @@ WIP-чекпоинты рабочего дерева — `orchestrator/checkpoin
 агента, окружение/cwd/argv шага и сам цикл попыток `cmd_run`.
 """
 import contextlib
+import hashlib
 import json
 import os
 import resource
@@ -355,6 +356,9 @@ def _cmd_run(conn, task_id: str) -> bool | None:
     # Неподдержанный проект (SPEC 01M5W27CY7K7NR9347NKD8F0NX, требование
     # 4) — первым действием под обвязкой: до подтяжки, агента и git.
     refuse_unsupported_project(conn, task_id, "run")
+    refresh_review_attempt_result(conn, task_id)
+    store.refuse_review_checkpoint(
+        conn, task_id, "run", step_role(store.get_task(conn, task_id)))
     t = store.get_task(conn, task_id)
     # Бюджет проверяем до всего остального: потраченные деньги не зависят от
     # состояния задачи, а из escalated Оператор её вернуть уже мог.
@@ -1856,8 +1860,9 @@ def run_agent_once(conn, task_id: str, role: str, prompt: str,
                                         missing_artifact, cwd, numbered,
                                         spent, watch)
 
-    return _finish_ok(conn, task_id, role, pump, rc, numbered, spent, watch,
-                      journal_fields=journal_fields)
+    result = _finish_ok(conn, task_id, role, pump, rc, numbered, spent, watch,
+                        journal_fields=journal_fields)
+    return result
 
 
 def _prepare_step(conn, task_id: str, role: str, prompt: str, attempt: int,
@@ -2025,6 +2030,8 @@ def _spawn_and_wait(conn, task_id: str, role: str, log_path: Path,
         # вызов попытки без него запускает агента как прежде.
         limit_kwargs = ({"nproc_limit": nproc_limit}
                         if nproc_limit is not None else {})
+        store.refuse_review_checkpoint(conn, task_id, "run", role)
+        previous_attempt = store.review_attempt_stage(conn, task_id, role)
         try:
             proc = spawn_agent(
                 # Промпт — файлом на стандартном входе, им и отдаётся
@@ -2035,6 +2042,8 @@ def _spawn_and_wait(conn, task_id: str, role: str, log_path: Path,
                 stderr=subprocess.STDOUT, **limit_kwargs,
             )
         except FileNotFoundError:
+            if previous_attempt is not None:
+                store.review_attempt_stage(conn, task_id, role, restore=previous_attempt)
             # Промпт уже на диске, и это весь смысл ветки: ручной прогон роли
             # делается тем же текстом, из скроллбэка его было бы не скопировать.
             store.journal(conn, task_id, role, "agent run SKIPPED",
@@ -2042,6 +2051,18 @@ def _spawn_and_wait(conn, task_id: str, role: str, log_path: Path,
             print(f"claude CLI не найден. Промпт шага целиком записан в "
                   f"{prompt_path} — запусти роль вручную с ним.")
             return ("skipped", "claude CLI не найден", None), None
+        except PermissionError:
+            # ОС отклонила создание/exec до выдачи роли; право не потрачено.
+            if previous_attempt is not None:
+                store.review_attempt_stage(conn, task_id, role, restore=previous_attempt)
+            raise
+        except BaseException:
+            # Неизвестный исход создания нельзя считать доказанным отсутствием
+            # процесса: новая сессия должна удержать повтор до диагностики.
+            if previous_attempt is not None:
+                store.review_attempt_stage(conn, task_id, role, pending_result="spawn_unknown")
+            raise
+        store.review_attempt_stage(conn, task_id, role, spawned=True)
 
     # pgid агентного процесса — рядом с существующим pid держателя lease
     # (SPEC 01M1PNBSHR2PMFECMP7C204MF1, AC-2): `spawn_agent` спавнит его
@@ -2299,8 +2320,13 @@ def _finish_ok(conn, task_id: str, role: str, pump, rc: int,
     checkpoint.watch_main_copy(conn, task_id, role, watch)
     if journal_fields is None:
         journal_fields = f"окружение: {agent_log.environment_fingerprint()}"
-    store.journal(conn, task_id, role, "agent run finished",
-                  f"rc={rc}, {numbered}{spent}, {journal_fields}")
+    result_kind, result_digest = (_review_attempt_result(conn, task_id, role)
+                                  if pump.error is None else ("unfinished", None))
+    store.review_attempt_stage(
+        conn, task_id, role, complete=result_kind == "complete",
+        pending_result=result_kind if result_kind in {"question", "unreadable"} else None,
+        result_digest=result_digest,
+        finished_detail=f"rc={rc}, {numbered}{spent}, {journal_fields}")
     print(f"[{task_id}] {role} завершил (rc={rc}{spent}); "
           f"дальше: artel.py advance {task_id}")
     return "ok", "", None
@@ -2634,3 +2660,48 @@ class RoleRequestExecutor:
         finally:
             if own:
                 conn.close()
+
+
+def refresh_review_attempt_result(conn, task_id):
+    """Под lease повторить только неудавшееся чтение завершившейся роли."""
+    permit = store.review_checkpoint_facts(conn, task_id)["attempt"]
+    if not permit or permit.get("pending_result") != "unreadable":
+        return
+    if not store.review_attempt_basis_current(
+            conn, task_id, store.review_checkpoint_facts(conn, task_id)):
+        return
+    kind, digest = _review_attempt_result(conn, task_id, permit["stage"])
+    if kind != "unreadable":
+        store.review_attempt_stage(
+            conn, task_id, permit["stage"], complete=kind == "complete",
+            pending_result=kind, result_digest=digest, resolved_result=True)
+
+
+def _review_attempt_result(conn, task_id, role):
+    """Вопрос требует бесплатного advance, а черновик — продолжения роли."""
+    from . import artifacts, yamlmini, artifact_source, artifact_branch
+    if store.review_checkpoint_facts(conn, task_id)["attempt"] is None:
+        return "unfinished", None
+    if role not in {"developer", "reviewer"}:
+        return "unfinished", None
+    name = "PLAN.md" if role == "developer" else "REVIEW.md"
+    branch, foreign = artifact_source.resolve(conn, task_id)
+    if foreign:
+        text, error = artifact_branch.show(task_id, branch, f"tasks/{task_id}/{name}")
+        if error or text is None:
+            return "unreadable", None
+    else:
+        try:
+            text = (config.TASKS / task_id / name).read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            return "unreadable", None
+    meta = yamlmini.frontmatter(text) or {}
+    if guard.check_content(f"tasks/{task_id}/{name}", text):
+        return "unfinished", None
+    if role == "reviewer" and artifacts.fresh_verdict_iteration(
+            meta, store.get_task(conn, task_id)["reviewed_iter"]) is None:
+        return "unfinished", None
+    if meta.get("status") == "escalate":
+        return "question", hashlib.sha256(text.encode("utf-8")).hexdigest()
+    ready = {"ready", "approved"} if role == "developer" else {"approved", "changes_requested"}
+    return ("complete" if meta.get("status") in ready else "unfinished"), None

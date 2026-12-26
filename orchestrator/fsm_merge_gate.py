@@ -346,7 +346,7 @@ def _handle_merge_conflict(conn, task_id: str, state: str, branch: str,
                   f"({', '.join(protected)}); конфликтующие файлы: "
                   f"{file_list}")
         store.set_state(conn, task_id, "escalated", "fsm",
-                        expected_state=state, detail=detail)
+                        expected_state=state, detail=detail, review_return=True)
     else:
         detail = (f"содержательный конфликт merge — возврат в разработку; "
                   f"конфликтующие файлы: {file_list}")

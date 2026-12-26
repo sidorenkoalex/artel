@@ -585,6 +585,9 @@ def auto_stop_advice(conn, task_id: str, state: str) -> tuple[str, str]:
     `AUTO_STOP_BUDGET` (без `{sha}`, следующая команда — `budget`, не
     `approve`) — sha в этом случае не ищется.
     """
+    checkpoint_refusal = store.review_checkpoint_refusal(conn, task_id)
+    if checkpoint_refusal:
+        return checkpoint_refusal, f"artel.py show {task_id}"
     reason, hint = config.AUTO_STOP.get(
         state, (f"состояние {state} циклом не обслуживается", "artel.py show {id}"))
     needs_sha = state in fsm.APPROVE_NEEDS_SHA
@@ -625,7 +628,7 @@ def auto_stop_advice(conn, task_id: str, state: str) -> tuple[str, str]:
 
 
 def auto_stop(conn, task_id: str, state: str, reason: str, hint: str, *,
-              alert: bool) -> None:
+              alert: bool, review_checkpoint: bool = False) -> None:
     """Остановка цикла: запись в журнал и итог Оператору (требования 2, 5).
 
     `alert` (требование 3, обязателен и keyword-only — молчаливый дефолт
@@ -635,8 +638,16 @@ def auto_stop(conn, task_id: str, state: str, reason: str, hint: str, *,
     `False` только для ручного гейта/паузы/нулевого числа шагов без роли
     с самого начала (AC-14..AC-16), `True` во всех прочих случаях.
     """
-    store.journal(conn, task_id, "operator", zone_lock.AUTO_STOPPED_ACTION,
-                  f"{state}: {reason}")
+    # Действие остановки нужно надзору циклов и ожидания зон. Тип причины
+    # передаётся отдельно: открытие пересмотра уже уведомило Оператора.
+    opened_checkpoint = (review_checkpoint
+                         and store.review_checkpoint_facts(conn, task_id)["checkpoint"])
+    detail = f"{state}: {reason}"
+    if opened_checkpoint:
+        import json
+        detail = json.dumps(dict(kind="review_checkpoint", checkpoint_id=opened_checkpoint["id"],
+                                 message=detail), ensure_ascii=False)
+    store.journal(conn, task_id, "operator", zone_lock.AUTO_STOPPED_ACTION, detail)
     print(f"[{task_id}] auto остановлен: {reason}")
     print(f"  состояние: {state}")
     print(f"  дальше: {hint}")
@@ -761,6 +772,7 @@ class Stop:
     reason: str
     hint: str
     alert: bool
+    review_checkpoint: bool = False
 
 
 def _step_limit_stop(conn, task_id: str, state: str, steps: int) -> Stop | None:
@@ -1058,6 +1070,12 @@ def _role_run_step(conn, task_id: str, session_id: str, role: str,
             if first_step is not None:
                 reason, hint = first_step
                 return Stop(state, reason, hint, False)
+            checkpoint_refusal = store.review_checkpoint_refusal(
+                conn, task_id, config.STATE_ROLE.get(state))
+            if checkpoint_refusal:
+                return Stop(store.get_task(conn, task_id)["state"],
+                            checkpoint_refusal, f"artel.py show {task_id}", False,
+                            review_checkpoint=True)
             return Stop(state, "run отказался стартовать",
                         f"artel.py budget {task_id} <usd> или artel.py kill {task_id}",
                         True)
@@ -1137,6 +1155,12 @@ def _auto_cycle(conn, task_id: str, session_id: str, wait_zone: bool = False) ->
     # входом в `verifying` (диагностировано ANSWER-2/ANSWER-3, инцидент
     # 04-05.09 — часовые «зависания» шагов developer этой же задачи).
     while role is not None or (state == "verifying" and not t["is_canary"]):
+        checkpoint_refusal = store.review_checkpoint_refusal(conn, task_id)
+        if checkpoint_refusal:
+            auto_stop(conn, task_id, store.get_task(conn, task_id)["state"],
+                      checkpoint_refusal, f"artel.py show {task_id}", alert=False,
+                      review_checkpoint=True)
+            return
         # Цвет CI main после слияний доводится между шагами любой задачи
         # (SPEC 01M91HJWSKEQRK9F21A8Q7N3ZY, требование 9): частоту держит
         # таблица `merge_ci_watch`, исход пишется в журнал задачи слияния.
@@ -1193,7 +1217,8 @@ def _auto_cycle(conn, task_id: str, session_id: str, wait_zone: bool = False) ->
                                  before, steps, wait_zone)
         if isinstance(outcome, Stop):
             auto_stop(conn, task_id, outcome.state, outcome.reason,
-                      outcome.hint, alert=outcome.alert)
+                      outcome.hint, alert=outcome.alert,
+                      review_checkpoint=outcome.review_checkpoint)
             return
         rounds.raise_once(conn, task_id)
         t = store.get_task(conn, task_id)
@@ -1202,8 +1227,11 @@ def _auto_cycle(conn, task_id: str, session_id: str, wait_zone: bool = False) ->
 
     merge_ci.settle(conn)
     reason, hint = auto_stop_advice(conn, task_id, state)
+    checkpoint_stop = (store.review_checkpoint_refusal(conn, task_id) is not None
+                       and store.review_checkpoint_facts(conn, task_id)["checkpoint"] is not None)
     auto_stop(conn, task_id, state, reason, hint,
-              alert=_final_stop_raises_alert(state, steps))
+              alert=False if checkpoint_stop else _final_stop_raises_alert(state, steps),
+              review_checkpoint=checkpoint_stop)
 
 
 # ===== Надзор эпика `auto --epic` (SPEC 01M5TBF7JRZ6FGRR4K53KPAJDS) =====

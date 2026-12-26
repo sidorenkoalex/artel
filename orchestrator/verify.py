@@ -245,20 +245,23 @@ def _verify_fail(conn, task_id: str, name: str, reason: str) -> None:
     # Счётчик растёт на каждом возврате и эскалацией не сбрасывается
     # (инвариант 3): после возврата из эскалации следующий `verify-fail`
     # снова доводит его до предела.
-    store.update_task(conn, task_id, verify_fails=fails)
-    store.journal(conn, task_id, "operator", FAIL_ACTION,
-                  f"{name} ({fails}/{limit}): {reason}")
     if fails >= limit:
         store.set_state(conn, task_id, "escalated", "operator",
                         expected_state="verifying",
+                        review_return=True, review_fields={"verify_fails": fails},
                         detail=f"лимит возвратов verify-fail {limit} "
                                f"исчерпан — проверка {name} не пройдена: "
-                               f"{reason}")
+                                f"{reason}")
+        store.journal(conn, task_id, "operator", FAIL_ACTION,
+                      f"{name} ({fails}/{limit}): {reason}")
         print(f"[{task_id}] лимит возвратов verify-fail исчерпан — эскалация")
         return
     store.set_state(conn, task_id, "in_dev", "operator",
                     expected_state="verifying",
+                    review_fields={"verify_fails": fails},
                     detail=f"проверка {name} не пройдена (verify-fail "
                            f"{fails}/{limit}): {reason}")
+    store.journal(conn, task_id, "operator", FAIL_ACTION,
+                  f"{name} ({fails}/{limit}): {reason}")
     fsm._maybe_ensure_draft_mr(conn, task_id)
-    print(f"[{task_id}] проверка {name} не пройдена — in_dev")
+    print(f"[{task_id}] проверка {name} не пройдена — {store.task_state(conn, task_id)}")

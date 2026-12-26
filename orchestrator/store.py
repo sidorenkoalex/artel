@@ -18,6 +18,7 @@
 и тренды считаются одним запросом. Принадлежность строки проекту
 хранит колонка `target` и у задач, и у записей журнала.
 """
+import json
 import re
 import sqlite3
 import sys
@@ -409,6 +410,7 @@ def db() -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     enable_wal(conn)
     migrate(conn)
+    restore_review_checkpoint_history(conn)
     with _TRACKED_LOCK:
         _TRACKED[id(conn)] = conn
         # Эталон — замер, а не число: внутренних ссылок цикла у соединения
@@ -1130,6 +1132,7 @@ def charge(conn: sqlite3.Connection, task_id: str, usd: float) -> None:
     """Прибавляет стоимость шага к израсходованному задачей."""
     conn.execute("UPDATE tasks SET spent_usd=spent_usd+?, updated_at=? "
                  "WHERE id=?", (usd, now(), task_id))
+    _charge_review_attempt(conn, task_id, usd)
     conn.commit()
     _canary_charge_snapshot(conn, task_id)
 
@@ -1148,6 +1151,7 @@ def charge_estimate(conn: sqlite3.Connection, task_id: str, usd: float) -> None:
     точную сумму, а называет то, что тариф модели посчитать не смог."""
     conn.execute("UPDATE tasks SET spent_estimate_usd=spent_estimate_usd+?, "
                  "updated_at=? WHERE id=?", (usd, now(), task_id))
+    _charge_review_attempt(conn, task_id, usd)
     conn.commit()
 
 
@@ -1208,11 +1212,17 @@ def record_model_tariff(conn: sqlite3.Connection, model_id: str,
 
 def insert_pair_verdict(conn: sqlite3.Connection, role: str, model: str,
                         task_id: str, verdict: str) -> int:
+    result = _insert_pair_verdict(conn, role, model, task_id, verdict)
+    conn.commit()
+    return result
+
+
+def _insert_pair_verdict(conn: sqlite3.Connection, role: str, model: str,
+                        task_id: str, verdict: str) -> int:
     """Вердикт ревью задачи на паре «роль → модель»; возвращает `id`."""
     cur = conn.execute(
         "INSERT INTO pair_verdicts (role, model, task_id, verdict, ts) "
         "VALUES (?,?,?,?,?)", (role, model, task_id, verdict, now()))
-    conn.commit()
     return cur.lastrowid
 
 
@@ -1250,11 +1260,17 @@ def last_pair_resume_mark(conn: sqlite3.Connection, role: str,
 
 def insert_pair_suspension(conn: sqlite3.Connection, role: str, model: str,
                            set_name: str, task_id: str, reason: str) -> int:
+    result = _insert_pair_suspension(conn, role, model, set_name, task_id, reason)
+    conn.commit()
+    return result
+
+
+def _insert_pair_suspension(conn: sqlite3.Connection, role: str, model: str,
+                           set_name: str, task_id: str, reason: str) -> int:
     cur = conn.execute(
         "INSERT INTO pair_suspensions (role, model, set_name, task_id, "
         "reason, ts) VALUES (?,?,?,?,?,?)",
         (role, model, set_name, task_id, reason, now()))
-    conn.commit()
     return cur.lastrowid
 
 
@@ -1377,7 +1393,9 @@ def unsynced_kill_refusal(state: str, docs_unsynced: bool) -> str | None:
 
 def set_state(conn, task_id: str, state: str, actor: str, *,
               expected_state: str, detail: str = "",
-              docs_unsynced: bool = False) -> None:
+              docs_unsynced: bool = False, review_return: bool = False,
+              review_event: dict | None = None, review_fields: dict | None = None,
+              review_grant: dict | None = None, review_resume: bool = False) -> None:
     """Атомарный переход `tasks.state` — единственная точка его мутации.
 
     CAS (SPEC T050, требования 1-4): `expected_state` обязателен и
@@ -1426,12 +1444,24 @@ def set_state(conn, task_id: str, state: str, actor: str, *,
     refusal = unsynced_kill_refusal(state, docs_unsynced)
     if refusal is not None:
         raise ValueError(f"[{task_id}] {refusal}")
+    if (review_checkpoint_facts(conn, task_id)["checkpoint"]
+            and state not in ("escalated", "killed") and review_grant is None):
+        refuse_review_checkpoint(conn, task_id, "переход")
     from . import fixation
     drift = fixation.ref_drift(conn, task_id)
     if drift is not None and drift.moved and state not in ("escalated", "killed"):
         _escalate_on_moved_ref(conn, task_id, state, actor, expected_state,
                                drift)
-    _cas_state(conn, task_id, state, actor, expected_state, detail)
+    review_return = _review_transition_return(
+        conn, task_id, expected_state, state, review_return,
+        review_grant is not None or review_resume)
+    if (review_return or review_event is not None or review_grant is not None
+            or review_resume or review_fields):
+        state = _checkpoint_return(conn, task_id, state, actor, expected_state, detail,
+                                   review_return, review_event, review_fields, review_grant,
+                                   review_resume)
+    else:
+        _cas_state(conn, task_id, state, actor, expected_state, detail)
     if drift is None:
         if not docs_unsynced:
             # Паспорт — ДО фиксации: его коммит сдвигает голову ссылки
@@ -1439,13 +1469,25 @@ def set_state(conn, task_id: str, state: str, actor: str, *,
             # итоговую голову (ADR-0021 п.3, инвариант 25), иначе
             # следующая сверка увидела бы собственную строку паспорта
             # расхождением.
-            _append_passport_line(conn, task_id, state, actor)
-            record_fixation(conn, task_id)
+            from . import artifact_branch
+            before_passport = artifact_branch.ref_head(task_id)
+            checkpoint = review_checkpoint_facts(conn, task_id)["checkpoint"]
+            # Закрытие не меняет основание пересмотра: после ANSWER его
+            # docs_sha уже не является родителем штатного паспорта killed.
+            if checkpoint and state != "killed":
+                before_passport = checkpoint["docs_sha"]
+                passport_sha = _review_passport_commit(conn, task_id, state, actor,
+                                                       before_passport)
+                _checkpoint_passport(conn, task_id, before_passport, passport_sha)
+            else:
+                _append_passport_line(conn, task_id, state, actor)
+                record_fixation(conn, task_id)
     else:
         fixation.journal_drift(conn, task_id, drift, actor,
                                f"переход в {state} без паспорта и фиксации")
     _close_attention_alert(conn, task_id)
-    _record_review_verdict(conn, task_id, expected_state, state)
+    if review_event is None:
+        _record_review_verdict(conn, task_id, expected_state, state)
 
 
 class DocsRefIncident(SystemExit):
@@ -1788,6 +1830,16 @@ def journal(conn, task_id: str, actor: str, action: str, detail: str = "",
     `target` — проект задачи, если место вызова его уже прочитало; `None`
     — читается здесь из строки задачи.
     """
+    if action in {"agent cost UNKNOWN", "agent cost UNCHARGED", "agent cost LOST"}:
+        _charge_review_attempt(conn, task_id, None)
+    _journal_insert(conn, task_id, actor, action, detail,
+                    session_id=session_id, target=target)
+    conn.commit()
+
+
+def _journal_insert(conn, task_id, actor, action, detail="", *,
+                    session_id=None, target=None):
+    """Запись журнала внутри транзакции вызывающего без частичного commit."""
     if session_id is None:
         session_id = session.resolve_session_id(None)
     if target is None:
@@ -1797,7 +1849,6 @@ def journal(conn, task_id: str, actor: str, action: str, detail: str = "",
         " session_id) VALUES (?,?,?,?,?,?,?)",
         (task_id, target, now(), actor, action, detail, session_id),
     )
-    conn.commit()
 
 
 # ===== Lease =====
@@ -2419,3 +2470,768 @@ def set_canary_baseline(conn, title: str, steps: int, cost_usd: float,
 # универсальными функциями группы «Задачи и переходы» (`get_task`/
 # `all_tasks`/`update_task`), собственных SQL-запросов область не несёт;
 # логика зонного гейта и очереди — `orchestrator/zone_lock.py`.
+
+
+def restore_review_checkpoint_history(conn) -> None:
+    """Восстановить старые принятые переходы по зафиксированным REVIEW.
+
+    Выполняется при открытии БД, а не в проекции читателя. Снимок
+    сохраняется один раз; отсутствие доказательства оставляет верхнюю
+    границу, которую следующий вердикт не сможет стереть.
+    """
+    from . import artifact_branch, fsm, gitcmd, review_checkpoint, yamlmini
+    import re
+
+    if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tasks'").fetchone():
+        return
+    terminal_slots = ", ".join("?" for _ in fsm.TERMINAL_STATES)
+    rows = conn.execute(
+        "SELECT t.* FROM tasks t LEFT JOIN review_checkpoint_state r ON r.task_id=t.id "
+        "WHERE r.task_id IS NULL AND t.reviewed_iter>0 "
+        f"AND t.state NOT IN ({terminal_slots})", fsm.TERMINAL_STATES).fetchall()
+    for row in rows:
+        task_id = row["id"]
+        events = []
+        pending = None
+        previous_state = None
+        uncertain = False
+        repo = artifact_branch.repo_for_target(row["target"])
+        for step in task_steps(conn, task_id):
+            action, detail = step["action"], step["detail"] or ""
+            if action.startswith("state -> "):
+                if pending:
+                    uncertain = True
+                state = action.removeprefix("state -> ")
+                pending = None
+                if previous_state == "review" and step["actor"] == "fsm":
+                    if state == "acceptance" and detail == "ревью пройдено — вход в приёмку":
+                        pending = "approved"
+                    elif state == "in_dev" and detail.startswith("замечания ревью, итерация "):
+                        pending = "changes_requested"
+                    elif state == "escalated" and detail.startswith("лимит ревью "):
+                        pending = "changes_requested"
+                    elif state == "escalated" and detail == "эскалация от ревьювера":
+                        pending = "escalate"
+                previous_state = state
+            elif action == "sha зафиксирован" and pending:
+                version = re.search(r"артефакты=([0-9a-f]{40})(?:,|\s|$)", detail)
+                code = re.search(r"код=([0-9a-f]{40})(?:,|\s|$)", detail)
+                text = None
+                if version and code:
+                    text, _ = gitcmd.show(version[1], f"tasks/{task_id}/REVIEW.md", repo=repo)
+                meta = yamlmini.frontmatter(text) if text else {}
+                meta = meta or {}
+                iteration = meta.get("iteration")
+                if (meta.get("task") == task_id and meta.get("status") == pending
+                        and meta.get("type") == "review" and meta.get("author_role") == "reviewer"
+                        and isinstance(iteration, int) and not isinstance(iteration, bool)
+                        and 0 < iteration <= row["reviewed_iter"]
+                        and iteration > max((e["iteration"] for e in events), default=0)):
+                    events.append(dict(kind="review", task_id=task_id,
+                                       iteration=iteration, status=pending,
+                                       code_sha=code[1], docs_sha=version[1],
+                                       fresh=True, prechecked=True))
+                else:
+                    uncertain = True
+                pending = None
+        history = review_checkpoint.restore(events, events, dict(
+            task_id=task_id, reviewed_iter=row["reviewed_iter"]))
+        if uncertain or pending:
+            history.update(incomplete=True, possible_count=max(
+                row["reviewed_iter"], history["count"]))
+        # Не затирать историю, которую другой процесс успел записать
+        # во время чтения Git; обновление номера также делает снимок старым.
+        with conn:
+            conn.execute(
+                "INSERT OR IGNORE INTO review_checkpoint_state(task_id, history) "
+                "SELECT id, ? FROM tasks WHERE id=? AND reviewed_iter=? "
+                f"AND state NOT IN ({terminal_slots})",
+                (json.dumps(history, ensure_ascii=False), task_id, row["reviewed_iter"],
+                 *fsm.TERMINAL_STATES))
+
+
+def review_checkpoint_facts(conn, task_id: str) -> dict:
+    """Проекция сохранённого учёта без изменения транзакции читателя."""
+    row = conn.execute(
+        "SELECT t.*, r.history AS checkpoint_history, r.checkpoint, r.attempt "
+        "FROM tasks t LEFT JOIN review_checkpoint_state r ON r.task_id=t.id "
+        "WHERE t.id=?", (task_id,)).fetchone()
+    if row is None:
+        raise KeyError(task_id)
+    history = row["checkpoint_history"]
+    if history is None:
+        # До первого нового события старый номер — лишь верхняя граница.
+        last = row["reviewed_iter"] or 0
+        history = dict(events=[], count=0, last_iteration=last,
+                       incomplete=bool(last), possible_count=last)
+    else:
+        history = json.loads(history)
+    unknown = conn.execute(
+        "SELECT 1 FROM steps WHERE task_id=? AND action IN "
+        "('agent cost UNKNOWN', 'agent cost UNCHARGED', 'agent cost LOST') LIMIT 1",
+        (task_id,)).fetchone() is not None
+    return dict(task_id=task_id, state=row["state"], history=history,
+                review_iters=row["review_iters"], accept_rejects=row["accept_rejects"],
+                spent_usd=row["spent_usd"], budget_usd=row["budget_usd"],
+                spent_estimate_usd=row["spent_estimate_usd"] or 0,
+                cost_unknown=unknown,
+                checkpoint=json.loads(row["checkpoint"]) if row["checkpoint"] else None,
+                attempt=json.loads(row["attempt"]) if row["attempt"] else None)
+
+
+def record_review_checkpoint_verdict(conn, task_id: str, event: dict) -> None:
+    """Зафиксировать принятый вердикт и его номер одной транзакцией.
+
+    Проверки формата, свежести и полномочий остаются у вызывающего.
+    Повторное событие не меняет ни историю, ни номер. Незавершённую
+    транзакцию чужого владельца функция не подтверждает.
+    """
+    from . import review_checkpoint
+    if conn.in_transaction:
+        raise RuntimeError("учёт вердикта требует собственной транзакции")
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        facts = review_checkpoint_facts(conn, task_id)
+        history = review_checkpoint.record(facts["history"], event)
+        if history != facts["history"]:
+            conn.execute(
+                "INSERT INTO review_checkpoint_state(task_id, history) VALUES (?, ?) "
+                "ON CONFLICT(task_id) DO UPDATE SET history=excluded.history",
+                (task_id, json.dumps(history, ensure_ascii=False)))
+            conn.execute("UPDATE tasks SET reviewed_iter=? WHERE id=?",
+                         (history["last_iteration"], task_id))
+        conn.commit()
+    except BaseException:
+        conn.rollback()
+        raise
+
+
+def _review_transition_return(conn, task_id, before, after, explicit, authorized):
+    """Общий смысл перехода: новая правка, а не первая выдача или повтор шага."""
+    if authorized:
+        return False
+    if explicit:
+        return True
+    checking = {"review", "verifying", "acceptance", "merge_gate", "awaiting_human"}
+    if before in checking and after == "in_dev":
+        return True
+    if before == "escalated" and after == "in_dev":
+        # Технический сбой developer возвращает тот же незавершённый шаг.
+        # Эскалация проверок с последующим возвратом к коду — новый цикл.
+        source = None
+        escalation_source = None
+        for step in task_steps(conn, task_id):
+            action = step["action"]
+            if action == "state -> escalated":
+                escalation_source = source
+            if action.startswith("state -> "):
+                source = action.removeprefix("state -> ")
+        return escalation_source in checking
+    return False
+
+
+def _approved_spec_sha(conn, task_id):
+    """Опора — фиксация согласования SPEC, не очередной вход в tests_writing."""
+    import re
+    from .advance_gates.tests_writing import SPEC_GATE_PASSED_DETAIL
+    pending = False
+    previous_state = None
+    for step in task_steps(conn, task_id):
+        action, detail = step["action"], step["detail"] or ""
+        if action.startswith("state -> "):
+            pending = (step["actor"] in {"operator", "fsm"} and (
+                action == "state -> tests_writing" and detail == SPEC_GATE_PASSED_DETAIL
+                or action == "state -> in_dev" and previous_state == "spec_gate"
+                and (detail.startswith("тесты пропущены (skip_tests): ")
+                     or detail.startswith("SPEC schema_version "))))
+            previous_state = action.removeprefix("state -> ")
+        elif pending and action == "sha зафиксирован":
+            match = re.search(r"артефакты=([0-9a-f]{40})(?:,|\s|$)", detail)
+            return match[1] if match else None
+    return None
+
+
+def _checkpoint_return(conn, task_id, state, actor, expected_state, detail,
+                       review_return=True, event=None, fields=None, grant=None,
+                       resume=False):
+    """Публиковать содержательный возврат и его блокировку совместно."""
+    from . import review_checkpoint, fixation, artifact_branch
+    from uuid import uuid4
+
+    if conn.in_transaction:
+        raise RuntimeError("возврат требует собственной транзакции")
+    code_sha = fixation.default_code_sha(conn, task_id)
+    docs_sha = artifact_branch.ref_head(task_id)
+    spec_sha = _approved_spec_sha(conn, task_id)
+    return_reason = detail
+    if expected_state == "escalated" and review_return:
+        previous = next((s for s in reversed(task_steps(conn, task_id))
+                         if s["action"] == "state -> escalated"), None)
+        if previous is not None:
+            return_reason = previous["detail"] or detail
+    conn.execute("BEGIN IMMEDIATE")
+    opened = False
+    pair_notice = None
+    try:
+        facts = review_checkpoint_facts(conn, task_id)
+        if facts["state"] != expected_state:
+            raise CasConflict(task_id, expected_state, facts["state"])
+        if resume:
+            permit = facts["attempt"]
+            if (grant is not None or facts["checkpoint"] or expected_state != "escalated"
+                    or state != "in_dev" or actor != "operator" or not permit
+                    or permit["stage"] != "developer" or not permit.get("pending_result")):
+                raise RuntimeError("нет ожидающего ответа результата доработки")
+            result = review_checkpoint.attempt(
+                facts, dict(kind="resume", role=permit["stage"]))
+            if not result["decision"]["allow"]:
+                raise RuntimeError(result["decision"]["reason"])
+            permit = result["attempt"]
+            permit.pop("pending_result")
+            permit["answered_question"] = permit.pop("question_digest", None)
+            conn.execute("UPDATE review_checkpoint_state SET attempt=? WHERE task_id=?",
+                         (json.dumps(permit, ensure_ascii=False), task_id))
+            conn.execute("UPDATE tasks SET escalated_from=NULL, answer_baseline=NULL WHERE id=?", (task_id,))
+        if grant is not None:
+            cp = facts["checkpoint"]
+            if (expected_state != "escalated" or not cp or facts["attempt"]
+                    or cp != grant["basis"] or docs_sha != grant["docs_sha"]
+                    or code_sha != cp["code_sha"]
+                    or artifact_branch.ref_head(task_id) != docs_sha
+                    or review_answer_source(conn, task_id) is None):
+                raise RuntimeError("основание согласования пересмотра изменилось")
+            permit = dict(checkpoint_id=cp["id"], stage="developer", started=False,
+                          spent_usd=0, limit_usd=grant["limit_usd"],
+                          basis=cp, answer_sha=docs_sha)
+            conn.execute("UPDATE review_checkpoint_state SET checkpoint=NULL, attempt=? WHERE task_id=?",
+                         (json.dumps(permit, ensure_ascii=False), task_id))
+            conn.execute("UPDATE tasks SET escalated_from=NULL, answer_baseline=NULL WHERE id=?", (task_id,))
+        if event is not None:
+            history = review_checkpoint.record(facts["history"], event)
+            conn.execute(
+                "INSERT INTO review_checkpoint_state(task_id, history) VALUES (?, ?) "
+                "ON CONFLICT(task_id) DO UPDATE SET history=excluded.history",
+                (task_id, json.dumps(history, ensure_ascii=False)))
+            conn.execute("UPDATE tasks SET reviewed_iter=? WHERE id=?",
+                         (history["last_iteration"], task_id))
+            if history["count"] > facts["history"]["count"]:
+                from . import models
+                verdict = {"changes_requested": models.VERDICT_RETURN,
+                           "approved": "approved"}.get(event.get("status"))
+                if verdict is not None:
+                    pair_notice = models.record_review_verdict(
+                        conn, task_id, verdict, transactional=True)
+            facts["history"] = history
+        for field, value in (fields or {}).items():
+            if field not in {"review_iters", "answer_baseline", "accept_rejects", "verify_fails"}:
+                raise ValueError(f"поле возврата не разрешено: {field}")
+            conn.execute(f"UPDATE tasks SET {field}=? WHERE id=?", (value, task_id))
+        result = (review_checkpoint.attempt(facts, dict(kind="return", reason=detail))
+                  if review_return else None)
+        if result is not None:
+            conn.execute("UPDATE review_checkpoint_state SET attempt=? WHERE task_id=?",
+                         (json.dumps(result["attempt"], ensure_ascii=False)
+                          if result["attempt"] is not None else None, task_id))
+        if result is not None and result["decision"]["review_required"]:
+            state = "escalated"
+            checkpoint = facts["checkpoint"]
+            if checkpoint is None:
+                checkpoint = dict(id=uuid4().hex, reason=return_reason, code_sha=code_sha,
+                                  docs_sha=docs_sha, spec_sha=spec_sha)
+                if facts["attempt"]:
+                    checkpoint["previous_attempt"] = {
+                        key: facts["attempt"][key]
+                        for key in ("checkpoint_id", "spent_usd", "limit_usd")}
+                opened = True
+            conn.execute(
+                "INSERT INTO review_checkpoint_state(task_id, history, checkpoint) "
+                "VALUES (?, ?, ?) ON CONFLICT(task_id) DO UPDATE SET "
+                "checkpoint=excluded.checkpoint",
+                (task_id, json.dumps(facts["history"], ensure_ascii=False),
+                 json.dumps(checkpoint, ensure_ascii=False)))
+        stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S.%fZ")
+        cur = conn.execute(
+            "UPDATE tasks SET state=?, updated_at=? WHERE id=? AND state=?",
+            (state, stamp, task_id, expected_state))
+        if cur.rowcount != 1:
+            raise CasConflict(task_id, expected_state, get_task(conn, task_id)["state"])
+        _journal_insert(conn, task_id, actor, f"state -> {state}", detail)
+        if grant is not None:
+            _journal_insert(conn, task_id, actor, "пересмотр решён",
+                            _review_event_detail(conn, task_id, grant, "resolved"))
+        if opened:
+            _journal_insert(conn, task_id, actor, "пересмотр открыт",
+                            _review_event_detail(conn, task_id, checkpoint, "opened"))
+        conn.commit()
+    except BaseException:
+        conn.rollback()
+        raise
+    if pair_notice:
+        print(pair_notice)
+    print(f"[{task_id}] -> {state}  ({detail})")
+    return state
+
+
+def _review_event_detail(conn, task_id, data, kind):
+    from . import review_checkpoint
+    facts = review_checkpoint_facts(conn, task_id)
+    basis = dict(data.get("basis", data), kind=kind, action=data.get("action"))
+    message = review_checkpoint.presentation(facts, [basis], [])["notifications"][0]["message"]
+    return json.dumps(dict(data, message=message), ensure_ascii=False)
+
+
+def _review_passport_commit(conn, task_id, state, actor, before):
+    """Получить SHA собственного коммита из пишущего API, не из головы."""
+    from . import artifact_branch, gitcmd
+    if not before:
+        return ""
+    repo = artifact_branch.task_repo(task_id)
+    rel = artifact_branch.PASSPORT_REL_TMPL.format(task_id=task_id)
+    prior, error = gitcmd.show(before, rel, repo=repo)
+    if prior is None:
+        # Не путать ошибку чтения существующего основания с пустым паспортом.
+        return ""
+    return artifact_branch.commit_files(
+        task_id, {rel: prior + f"{now()}  {state}  actor={actor}\n"},
+        f"{task_id}: паспорт — {state}", expected_parent=before,
+        prepared=lambda parent, sha: _prepare_checkpoint_passport(
+            conn, task_id, parent, sha))
+
+
+def _prepare_checkpoint_passport(conn, task_id, before, after):
+    """Устойчивое намерение записывается до публикации Git."""
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        checkpoint = review_checkpoint_facts(conn, task_id)["checkpoint"]
+        if (not checkpoint or checkpoint["docs_sha"] != before
+                or get_task(conn, task_id)["fixed_sha"] != before
+                or checkpoint.get("passport_pending")):
+            raise DocsRefIncident(f"[{task_id}] основание подготовки паспорта изменилось")
+        checkpoint["passport_pending"] = dict(parent=before, commit=after)
+        conn.execute("UPDATE review_checkpoint_state SET checkpoint=? WHERE task_id=?",
+                     (json.dumps(checkpoint, ensure_ascii=False), task_id))
+        conn.commit()
+    except BaseException:
+        conn.rollback()
+        raise
+
+
+def review_answer_write_refusal(task_id: str) -> str | None:
+    """Не дать ответу занять место ещё не опубликованного паспорта.
+
+    Проверка общего пишущего API не восстанавливает намерение: это делает
+    команда advance под lease. Отсутствующая строка допустима при new.
+    """
+    conn = None
+    reason = None
+    try:
+        conn = db()
+        if not task_exists(conn, task_id):
+            return None
+        checkpoint = review_checkpoint_facts(conn, task_id)["checkpoint"]
+        if checkpoint is not None:
+            if (not isinstance(checkpoint, dict)
+                    or not isinstance(checkpoint.get("docs_sha"), str)
+                    or not re.fullmatch(r"[0-9a-f]{40}", checkpoint["docs_sha"])):
+                reason = "основание пересмотра не установлено"
+            elif "passport_pending" in checkpoint:
+                reason = "публикация паспорта пересмотра не завершена"
+    except (sqlite3.Error, OSError, ValueError, KeyError, TypeError):
+        reason = "основание пересмотра не прочитано"
+    finally:
+        if conn is not None:
+            conn.close()
+    if reason is None:
+        return None
+    detail = (f"[{task_id}] запись ANSWER отклонена: {reason}. "
+              f"Выполните artel.py advance {task_id} для восстановления, "
+              "затем подготовьте актуальный ответ. Намерение сохранено.")
+    # Если недоступна сама БД, отказ всё равно должен удержать Git-запись.
+    conn = None
+    try:
+        conn = db()
+        journal(conn, task_id, "orchestrator", "ANSWER отклонён: паспорт", detail)
+    except (sqlite3.Error, OSError):
+        detail += " Журнал недоступен."
+    finally:
+        if conn is not None:
+            conn.close()
+    return detail
+
+
+def prepare_review_answer(task_id, before, after, paths):
+    """Сохранить точные SHA пишущего узла; это ещё не решение Оператора."""
+    conn = db()
+    try:
+        if not task_exists(conn, task_id):
+            return
+        cp = review_checkpoint_facts(conn, task_id)["checkpoint"]
+        if not cp:
+            return
+        if cp.get("passport_pending"):
+            raise RuntimeError("паспорт пересмотра не завершён")
+        journal(conn, task_id, "orchestrator", "ANSWER пересмотра подготовлен",
+                json.dumps(dict(task_id=task_id, checkpoint_id=cp["id"],
+                                before_sha=before, after_sha=after, paths=paths),
+                           ensure_ascii=False))
+    finally:
+        conn.close()
+
+
+def review_answer_source(conn, task_id):
+    """Прочитать последний ответ только по непрерывной удостоверенной цепочке.
+
+    Подготовленный Git-объект не даёт полномочий: после него должна быть
+    завершена штатная команда answer той же сессии. zones-extend такого
+    события ожидания approve не пишет. Тексты и авторы коммитов не служат
+    доказательством происхождения.
+    """
+    from . import artifact_branch, gitcmd, fixation
+    facts = review_checkpoint_facts(conn, task_id)
+    cp = facts["checkpoint"]
+    if (not cp or not cp.get("spec_sha") or cp.get("passport_pending")
+            or facts["state"] != "escalated"):
+        return None
+    head = artifact_branch.ref_head(task_id)
+    if not head or get_task(conn, task_id)["fixed_sha"] != head:
+        return None
+    if fixation.default_code_sha(conn, task_id) != cp["code_sha"]:
+        return None
+    steps = task_steps(conn, task_id)
+    repo = artifact_branch.task_repo(task_id)
+    spec_path = f"tasks/{task_id}/SPEC.md"
+    original_spec, original_error = gitcmd.show(cp["spec_sha"], spec_path, repo=repo)
+    current_spec, current_error = gitcmd.show(head, spec_path, repo=repo)
+    if (original_error or current_error or original_spec is None
+            or current_spec != original_spec):
+        return None
+    cursor = cp["docs_sha"]
+    chain = []
+    last_command = -1
+    seen = {cursor}
+    while cursor != head:
+        candidates = []
+        for index, step in enumerate(steps):
+            if (index <= last_command or step["actor"] != "orchestrator"
+                    or step["action"] != "ANSWER пересмотра подготовлен"):
+                continue
+            try:
+                item = json.loads(step["detail"])
+            except (ValueError, TypeError):
+                return None
+            if not isinstance(item, dict):
+                return None
+            if (item.get("task_id") != task_id
+                    or item.get("checkpoint_id") != cp["id"]
+                    or item.get("before_sha") != cursor):
+                continue
+            paths = item.get("paths")
+            after = item.get("after_sha")
+            if (not isinstance(paths, list) or len(paths) != 1
+                    or not isinstance(paths[0], str)
+                    or not re.fullmatch(rf"tasks/{re.escape(task_id)}/ANSWER-[1-9][0-9]*\.md", paths[0])
+                    or not isinstance(after, str)
+                    or not re.fullmatch(r"[0-9a-f]{40}", after)):
+                return None
+            commands = [(i, entry) for i, entry in enumerate(steps[index + 1:], index + 1)
+                        if entry["actor"] == "operator"
+                        and entry["action"].startswith("ANSWER создан")
+                        and entry["action"].endswith(", ждёт approve")
+                        and entry["detail"] == paths[0]
+                        and entry["session_id"] == step["session_id"]]
+            if len(commands) != 1:
+                continue
+            parents = gitcmd.in_repo(repo, "rev-list", "--parents", "-n", "1", after)
+            changed = gitcmd.in_repo(repo, "diff-tree", "--no-commit-id", "--name-status",
+                                     "-r", "--no-renames", cursor, after)
+            if (parents.returncode or parents.stdout.split() != [after, cursor]
+                    or changed.returncode or changed.stdout.strip() != "A\t" + paths[0]):
+                continue
+            candidates.append((commands[0][0], dict(
+                task_id=task_id, checkpoint_id=cp["id"], actor="operator",
+                before_sha=cursor, after_sha=after, path=paths[0])))
+        if len(candidates) != 1:
+            return None
+        last_command, entry = candidates[0]
+        cursor = entry["after_sha"]
+        if cursor in seen:
+            return None
+        seen.add(cursor)
+        chain.append(entry)
+    if not chain:
+        return None
+    source = dict(chain[-1], history=chain[:-1])
+    text, error = gitcmd.show(head, source["path"], repo=repo)
+    if error or text is None or artifact_branch.ref_head(task_id) != head:
+        return None
+    return source, text
+
+
+def recover_review_passport(conn, task_id):
+    """Под lease завершить только собственное сохранённое намерение.
+
+    Ни состояние пересмотра, ни разрешение запуска восстановление не снимает.
+    При неизвестной голове намерение сохраняется для диагностики.
+    """
+    from . import artifact_branch
+    facts = review_checkpoint_facts(conn, task_id)
+    from . import fsm
+
+    if facts["state"] in fsm.TERMINAL_STATES:
+        return
+    checkpoint = facts["checkpoint"]
+    pending = checkpoint.get("passport_pending") if checkpoint else None
+    if not pending:
+        return
+    before, after = pending["parent"], pending["commit"]
+    if (checkpoint["docs_sha"] != before
+            or get_task(conn, task_id)["fixed_sha"] != before):
+        raise DocsRefIncident(f"[{task_id}] основание восстановления паспорта изменилось")
+    published = artifact_branch.publish_prepared(task_id, before, after)
+    _checkpoint_passport(conn, task_id, before, published)
+
+
+def _checkpoint_passport(conn, task_id, before, after):
+    """Фиксировать точный собственный коммит, сохраняя внешний сдвиг отказом.
+
+    Привязка checkpoint и общая фиксация публикуются одной транзакцией.
+    Обрыв до неё восстанавливается только по сохранённому намерению.
+    """
+    from . import artifact_branch, fixation, gitcmd
+    repo = artifact_branch.task_repo(task_id)
+    parent = (gitcmd.in_repo(repo, "rev-parse", "--verify", f"{after}^")
+              if after else None)
+    current = artifact_branch.ref_head(task_id)
+    if (not before or not after or parent is None or parent.returncode != 0
+            or parent.stdout.strip() != before or current != after):
+        drift = fixation.ref_drift(conn, task_id)
+        if drift is not None:
+            fixation.journal_drift(conn, task_id, drift, "fsm",
+                                   "паспорт пересмотра не зафиксирован")
+        journal(conn, task_id, "fsm", "паспорт пересмотра отклонён",
+                f"основание={before}, собственный коммит={after}, голова={current}")
+        raise DocsRefIncident(f"[{task_id}] происхождение паспорта не подтверждено; "
+                              "фиксация сохранена, требуется диагностика Оператора")
+    code_sha = fixation.default_code_sha(conn, task_id)
+    target = task_target(conn, task_id)
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        checkpoint = review_checkpoint_facts(conn, task_id)["checkpoint"]
+        fixed = get_task(conn, task_id)["fixed_sha"]
+        if (not checkpoint or checkpoint["docs_sha"] != before or fixed != before
+                or checkpoint.get("passport_pending") != dict(parent=before, commit=after)):
+            raise DocsRefIncident(f"[{task_id}] основание паспорта изменилось")
+        del checkpoint["passport_pending"]
+        checkpoint["docs_sha"] = after
+        conn.execute("UPDATE review_checkpoint_state SET checkpoint=? WHERE task_id=?",
+                     (json.dumps(checkpoint, ensure_ascii=False), task_id))
+        conn.execute("UPDATE tasks SET fixed_sha=? WHERE id=?", (after, task_id))
+        conn.execute(
+            "INSERT INTO steps (task_id, target, ts, actor, action, detail, session_id) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (task_id, target, now(), "fsm", "sha зафиксирован",
+             f"target={target}, sha={after}, чисто=True, "
+             f"код={code_sha or '—'}, артефакты={after}",
+             session.resolve_session_id(None)))
+        conn.commit()
+    except BaseException:
+        conn.rollback()
+        raise
+
+
+def review_checkpoint_refusal(conn, task_id: str, role: str | None = None) -> str | None:
+    """Актуальная причина удержания; чтение не снимает ни одного запрета."""
+    from . import review_checkpoint, artifact_branch, budget
+    facts = review_checkpoint_facts(conn, task_id)
+    from . import fsm
+
+    if facts["state"] in fsm.TERMINAL_STATES:
+        return None
+    checkpoint = facts["checkpoint"]
+    if checkpoint is None and role not in {"developer", "reviewer"}:
+        return None
+    if checkpoint is None and not facts["attempt"] and not review_checkpoint._threshold(facts["history"]):
+        return None
+    facts["basis_current"] = review_attempt_basis_current(conn, task_id, facts)
+    decision = review_checkpoint.launch_decision(facts, role)
+    if decision["allow"]:
+        return None
+    history = facts["history"]
+    detail = (f"[{task_id}] {decision['reason']}. Учтено {history['count']} ревью; "
+              f"последняя iteration {history['last_iteration']}.")
+    if history["incomplete"]:
+        detail += " История неполна."
+    independent = budget.budget_block(get_task(conn, task_id))
+    if independent:
+        detail += " " + independent
+    if checkpoint:
+        docs_sha = artifact_branch.ref_head(task_id)
+        detail += (f" Пересмотр {checkpoint['id']}. "
+                   f"Актуальная версия документов: {docs_sha}. "
+                   "Подготовьте заключение и получите явный выбор Оператора. "
+                   "ANSWER и обычный approve не разрешают попытку. "
+                   "Пауза, разделение и пересмотр решения не дают права запуска.")
+        if not checkpoint.get("spec_sha"):
+            detail += (" Опора согласования SPEC не подтверждена журналом; "
+                       "требуется восстановить доказательство.")
+        if checkpoint.get("passport_pending"):
+            detail += (f" Публикация паспорта не завершена; "
+                       f"для восстановления выполните artel.py advance {task_id}.")
+        source = review_answer_source(conn, task_id)
+        if source is not None:
+            answer, answer_text = source
+            authorized_facts = dict(facts, answer=answer, basis_current=True,
+                                    docs_sha=docs_sha, code_sha=checkpoint["code_sha"],
+                                    spec_sha=checkpoint["spec_sha"])
+            request = dict(actor="operator", task_id=task_id,
+                           docs_sha=docs_sha, review_once=checkpoint["id"])
+            if review_checkpoint.authorize(authorized_facts, answer_text, request)["allow"]:
+                detail += (f" Полное актуальное заключение: после явного выбора Оператора "
+                           f"artel.py approve {task_id} {docs_sha} "
+                           f"--review-once {checkpoint['id']}.")
+    elif facts["attempt"] and facts["attempt"].get("pending_result"):
+        detail += f" Платный повтор удержан; artel.py advance {task_id}."
+    else:
+        detail += " Нужен пересмотр перед новым платным шагом."
+    return detail
+
+
+def refuse_review_checkpoint(conn, task_id: str, command: str,
+                             role: str | None = None) -> None:
+    """Под lease открыть недостающее основание старой задачи и удержать выдачу."""
+    if command == "advance":
+        recover_review_passport(conn, task_id)
+    if command == "run" and role in {"developer", "reviewer"}:
+        from . import review_checkpoint
+        facts = review_checkpoint_facts(conn, task_id)
+        if (facts["state"] in {"in_dev", "review"} and not facts["checkpoint"]
+                and not facts["attempt"] and review_checkpoint._threshold(facts["history"])):
+            reason = ("перед новой выдачей роли: история ревью неполна, порог возможен"
+                      if facts["history"]["incomplete"] else
+                      "перед новой выдачей роли после трёх принятых ревью")
+            set_state(conn, task_id, "escalated", "fsm", expected_state=facts["state"],
+                      detail=reason, review_return=True)
+    detail = review_checkpoint_refusal(conn, task_id, role)
+    if detail:
+        journal(conn, task_id, "fsm", f"{command} отклонён: пересмотр", detail)
+        raise SystemExit(detail)
+
+
+def review_checkpoint_authorization(conn, task_id, sha, checkpoint_id):
+    """Проверить явный запрос под lease до любых изменений фиксации."""
+    from . import artifact_branch, review_checkpoint
+    source = review_answer_source(conn, task_id)
+    facts = review_checkpoint_facts(conn, task_id)
+    cp = facts["checkpoint"]
+    if source is None or cp is None:
+        detail = "нет удостоверенного актуального ответа пересмотра"
+    else:
+        answer, text = source
+        facts.update(answer=answer, basis_current=True,
+                     docs_sha=artifact_branch.ref_head(task_id),
+                     code_sha=cp["code_sha"], spec_sha=cp["spec_sha"])
+        decision = review_checkpoint.authorize(facts, text, dict(
+            actor="operator", task_id=task_id, docs_sha=sha, review_once=checkpoint_id))
+        if decision["allow"]:
+            return dict(basis=cp, docs_sha=sha, action="review_once",
+                        limit_usd=decision["limit_usd"], spent_usd=0)
+        detail = decision["reason"]
+    journal(conn, task_id, "operator", "approve отклонён: пересмотр", detail)
+    raise SystemExit(f"[{task_id}] {detail}")
+
+
+def _charge_review_attempt(conn, task_id, usd):
+    """Стоимость попытки фиксируется той же транзакцией, что расход задачи."""
+    from . import review_checkpoint
+    facts = review_checkpoint_facts(conn, task_id)
+    permit = facts["attempt"]
+    if permit and permit["started"]:
+        permit = review_checkpoint.attempt(
+            facts, dict(kind="retry", role=permit["stage"], cost_usd=usd))["attempt"]
+        conn.execute("UPDATE review_checkpoint_state SET attempt=? WHERE task_id=?",
+                     (json.dumps(permit, ensure_ascii=False), task_id))
+
+
+def review_attempt_stage(conn, task_id, role, *, complete=False, restore=None,
+                         finished_detail=None, pending_result=None,
+                         result_digest=None, resolved_result=False, spawned=False):
+    """Под lease отметить выдачу или успешное завершение текущей стадии."""
+    from . import review_checkpoint
+    with conn:
+        conn.execute("BEGIN IMMEDIATE")
+        if finished_detail is not None:
+            _journal_insert(conn, task_id, role, "agent run finished", finished_detail)
+        facts = review_checkpoint_facts(conn, task_id)
+        permit = facts["attempt"]
+        if permit is None or (finished_detail is not None and not complete and not pending_result):
+            return
+        if permit["stage"] != role:
+            raise RuntimeError("стадия разрешённой попытки изменилась")
+        if resolved_result:
+            if permit.get("pending_result") != "unreadable":
+                raise RuntimeError("нет результата, ожидающего повторного чтения")
+            permit.pop("pending_result")
+            _journal_insert(conn, task_id, role, "результат роли прочитан", pending_result)
+        previous = dict(permit)
+        if restore is not None:
+            if restore["checkpoint_id"] != permit["checkpoint_id"]:
+                raise RuntimeError("разрешение попытки изменилось")
+            permit = review_checkpoint.attempt(
+                facts, dict(kind="refused_before_start", role=role,
+                            previous_attempt=restore))["attempt"]
+        elif spawned:
+            permit.pop("issuing", None)
+        elif complete or pending_result:
+            if not permit["started"]:
+                raise RuntimeError("стадия попытки не начиналась")
+            # Стоимость уже записана через charge/charge_estimate; здесь
+            # только исход шага, поэтому повторного списания нет.
+            result = review_checkpoint.attempt(
+                facts, dict(kind="complete" if complete else "retry", role=role))
+            if not result["decision"]["allow"]:
+                raise RuntimeError(result["decision"]["reason"])
+            permit = result["attempt"]
+            if not complete and (pending_result in {"unreadable", "spawn_unknown"} or (
+                    pending_result == "question" and result_digest != permit.get("answered_question"))):
+                permit["pending_result"] = pending_result
+                permit["question_digest"] = result_digest
+        else:
+            if permit.get("pending_result"):
+                raise RuntimeError("результат роли ожидает бесплатной обработки")
+            facts["basis_current"] = review_attempt_basis_current(conn, task_id, facts)
+            result = review_checkpoint.attempt(facts, dict(kind="start", role=role))
+            if not result["decision"]["allow"]:
+                raise SystemExit(f"[{task_id}] {result['decision']['reason']}")
+            permit = result["attempt"]
+            permit["issuing"] = True
+        conn.execute("UPDATE review_checkpoint_state SET attempt=? WHERE task_id=?",
+                     (json.dumps(permit, ensure_ascii=False), task_id))
+
+        return previous
+
+
+def review_attempt_basis_current(conn, task_id, facts):
+    """Обычная фиксация шага допускает его коммиты, но не дрейф документов."""
+    from . import fixation, artifact_branch, gitcmd
+    permit = facts["attempt"]
+    if not permit:
+        return True
+    if fixation.check_integrity(conn, task_id) is not None:
+        return False
+    spec_path = f"tasks/{task_id}/SPEC.md"
+    repo = artifact_branch.task_repo(task_id)
+    original, error = gitcmd.show(permit["basis"]["spec_sha"], spec_path, repo=repo)
+    current, current_error = gitcmd.show(artifact_branch.ref_head(task_id), spec_path, repo=repo)
+    return not error and not current_error and original is not None and original == current
+
+
+def _pair_suspension_notice(conn, task_id, action, source, detail):
+    """Журнал и дедуп алерта в транзакции принятого вердикта."""
+    from . import alerts
+    kind = "incident"
+    if kind not in alerts.KINDS:
+        raise ValueError(f"alerts: kind '{kind}' — не {alerts.KINDS}")
+    _journal_insert(conn, task_id, "fsm", action, detail)
+    if not open_alert_exists(conn, task_id, kind, source, detail):
+        conn.execute("INSERT INTO alerts (target, kind, source, message, ts) "
+                     "VALUES (?,?,?,?,?)", (task_id, kind, source, detail, now()))

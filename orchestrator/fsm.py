@@ -817,6 +817,9 @@ def _advance_with_refixation(conn, task_id: str) -> bool:
 
 
 def _cmd_advance(conn, task_id: str) -> bool:
+    from . import runner
+    store.refuse_review_checkpoint(conn, task_id, "advance")
+    runner.refresh_review_attempt_result(conn, task_id)
     t = store.get_task(conn, task_id)
     state = t["state"]
     tdir = config.TASKS / task_id
@@ -957,7 +960,8 @@ def cmd_approve(task_id: str, sha: str | None = None,
                accept_audit_fail: str | None = None,
                during_canary: str | None = None,
                as_epic: bool = False,
-               note: str | None = None) -> None:
+               note: str | None = None,
+               review_once: str | None = None) -> None:
     """Берёт lease задачи перед работой (SPEC T044, требование 2).
 
     Префикс -> полный id (SPEC T094, требование 3, AC-3) резолвится ЗДЕСЬ,
@@ -1007,17 +1011,18 @@ def cmd_approve(task_id: str, sha: str | None = None,
     as_epic_goal = _as_epic_goal(conn, task_id) if as_epic else None
     note_text = (_spec_gate_note_text(conn, task_id, note)
                  if note is not None else None)
+    extra = {} if review_once is None else {"review_once": review_once}
     lease.run_locked(
         conn, task_id, session_id,
         lambda sid: (_cmd_approve(conn, task_id, sha, sid, accept_red,
                                   fixes_main, no_answer, fresh_suite,
                                   accept_audit_fail, during_canary,
-                                  as_epic_goal)
+                                  as_epic_goal, **extra)
                      if note_text is None else
                      _cmd_approve(conn, task_id, sha, sid, accept_red,
                                   fixes_main, no_answer, fresh_suite,
                                   accept_audit_fail, during_canary,
-                                  as_epic_goal, note_text=note_text)))
+                                  as_epic_goal, note_text=note_text, **extra)))
 
 
 def _spec_gate_note_state_refusal(t) -> str:
@@ -1969,7 +1974,8 @@ def _is_answer_created(row) -> bool:
 
 def _approve_escalated(conn, task_id: str, t, state: str, sid: str,
                        no_answer: str | None = None,
-                       legitimize_sha: bool = False) -> None:
+                       legitimize_sha: bool = False,
+                       review_grant: dict | None = None) -> None:
     # Ответ Оператора (SPEC T075, AC-3): эскалация со структурированным
     # вопросом роли (QUESTIONS.md/spec_writing, `AC-n: escalate`/
     # tests_writing, REVIEW.md `status: escalate`/review) зафиксировала
@@ -2044,9 +2050,15 @@ def _approve_escalated(conn, task_id: str, t, state: str, sid: str,
     # становится принятой.
     from . import mr_sync
     mr_sync.accept_server_head(conn, task_id)
-    store.update_task(conn, task_id, escalated_from=None, answer_baseline=None)
+    attempt = store.review_checkpoint_facts(conn, task_id)["attempt"]
+    resume_attempt = bool(review_grant is None and back == "in_dev" and attempt
+                          and attempt["stage"] == "developer" and attempt.get("pending_result"))
+    if review_grant is None and not resume_attempt:
+        store.update_task(conn, task_id, escalated_from=None, answer_baseline=None)
     store.set_state(conn, task_id, back, "operator",
-                    expected_state=state, detail="эскалация разрешена, продолжаем")
+                    expected_state=state, detail="эскалация разрешена, продолжаем",
+                    **({"review_grant": review_grant} if review_grant else
+                       {"review_resume": True} if resume_attempt else {}))
     if back == "in_dev":
         _maybe_ensure_draft_mr(conn, task_id)
     if back == "spec_audit":
@@ -2065,13 +2077,19 @@ def _cmd_approve(conn, task_id: str, sha: str | None, sid: str,
                  accept_audit_fail: str | None = None,
                  during_canary: str | None = None,
                  as_epic_goal: str | None = None,
-                 note_text: str | None = None) -> None:
+                 note_text: str | None = None,
+                 review_once: str | None = None) -> None:
     # Неподдержанный проект (SPEC 01M5W27CY7K7NR9347NKD8F0NX, требование
     # 5) — первым действием под lease, до таблицы состояний: в любом
     # состоянии, иначе гейт мержа влил бы ветку в `base` проекта с гейтом
     # людей проекта сам.
     from . import runner
     runner.refuse_unsupported_project(conn, task_id, "approve")
+    grant = None
+    if review_once is None:
+        store.refuse_review_checkpoint(conn, task_id, "approve")
+    else:
+        grant = store.review_checkpoint_authorization(conn, task_id, sha, review_once)
     t = store.get_task(conn, task_id)
     state = t["state"]
     if state == AWAITING_HUMAN:
@@ -2128,7 +2146,7 @@ def _cmd_approve(conn, task_id: str, sha: str | None, sid: str,
     # и только при флаге: без него `partial` прежний.
     spec_gate_kwargs = ({} if note_text is None
                         else {"note_text": note_text})
-    escalated_kwargs = {}
+    escalated_kwargs = {} if grant is None else {"review_grant": grant}
     if sha is not None:
         # Сверка SHA уже прошла; принятие новой головы ждёт разрешения A2,
         # чтобы отказ зон не оставлял изменения фиксации и второго события.
@@ -2310,7 +2328,7 @@ def _cmd_reject(conn, task_id: str, reason: str, *,
         # итераций других циклов возвратом из merge_gate не трогаются).
         store.set_state(conn, task_id, "in_dev", "operator",
                         expected_state=state,
-                        detail=f"возврат из merge_gate: {reason}")
+                        detail=f"возврат из merge_gate: {reason}", review_return=True)
         _maybe_ensure_draft_mr(conn, task_id)
         return
     if state == "verifying":
@@ -2323,7 +2341,7 @@ def _cmd_reject(conn, task_id: str, reason: str, *,
         # ожидания (AC-9).
         store.set_state(conn, task_id, "in_dev", "operator",
                         expected_state=state,
-                        detail=f"возврат из verifying: {reason}")
+                        detail=f"возврат из verifying: {reason}", review_return=True)
         _maybe_ensure_draft_mr(conn, task_id)
         return
     if state == "spec_gate":
@@ -2367,12 +2385,12 @@ def _cmd_reject(conn, task_id: str, reason: str, *,
     if rejects > config.LIMIT_ACCEPT_REJECTS:
         store.set_state(conn, task_id, "escalated", "fsm",
                         expected_state=state,
-                        detail=f"лимит отказов приёмки исчерпан: {reason}")
+                        detail=f"лимит отказов приёмки исчерпан: {reason}", review_return=True)
     else:
-        store.update_task(conn, task_id, accept_rejects=rejects)
         store.set_state(conn, task_id, "in_dev", "operator",
                         expected_state=state,
-                        detail=f"приёмка отклонена: {reason}")
+                        detail=f"приёмка отклонена: {reason}", review_return=True,
+                        review_fields={"accept_rejects": rejects})
         _maybe_ensure_draft_mr(conn, task_id)
 
 

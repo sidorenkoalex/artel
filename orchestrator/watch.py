@@ -234,7 +234,8 @@ def _matches_class(action: str, detail: str, events: set) -> bool:
     # требование 2) — тоже ожидание Оператора: одна запись на визит и голову.
     if "gates" in events and (action in _GATE_ACTIONS
                               or action == mr_sync.OUTCOME_CHANGED_ACTION
-                              or action == verify.WAIT_ACTION):
+                              or action == verify.WAIT_ACTION
+                              or action in {"пересмотр открыт", "пересмотр решён"}):
         return True
     if ("refusals" in events and action.startswith(store.REFUSAL_ACTION_PREFIX)
             and action not in _PRE_ADVANCE_REFUSAL_ACTIONS):
@@ -261,7 +262,7 @@ def _print_line(ts: str, task_id: str, actor: str, action: str,
     `alert:<kind>`, `detail`=`message`)."""
     line = f"{safe_text(ts)}  {safe_text(task_id)}  {safe_text(actor)}  {safe_text(action)}"
     if detail:
-        line += f"  | {safe_text(detail)}"
+        line += f"  | {safe_text(_review_event_message(action, detail))}"
     print(line, flush=True)
 
 
@@ -271,6 +272,35 @@ def safe_text(value: str) -> str:
                     else f"\\u{ord(ch):04x}")
                    if unicodedata.category(ch) in {"Cc", "Cf", "Zl", "Zp"}
                    else ch for ch in str(value))
+
+
+def _review_event_message(action, detail):
+    """Снимок события неизменен, даже когда задача получила новый пересмотр."""
+    import json
+    if action == _AUTO_STOP_ACTION:
+        message = _review_stop_message(detail)
+        if message is not None:
+            return message
+    if action in {"пересмотр открыт", "пересмотр решён"}:
+        try:
+            return json.loads(detail).get("message", detail)
+        except (ValueError, AttributeError):
+            pass
+    return detail
+
+
+def _review_stop_message(detail: str) -> str | None:
+    """Только типизированный отказ открытого пересмотра, не поиск ID в тексте."""
+    import json
+    try:
+        event = json.loads(detail)
+    except (ValueError, TypeError):
+        return None
+    if (isinstance(event, dict) and event.get("kind") == "review_checkpoint"
+            and isinstance(event.get("checkpoint_id"), str) and event["checkpoint_id"]
+            and isinstance(event.get("message"), str)):
+        return event["message"]
+    return None
 
 
 def _notify(message: str) -> None:
@@ -291,8 +321,11 @@ def _notify(message: str) -> None:
         print(f"уведомление недоступно: {safe_text(str(exc))}", flush=True)
 
 
-def _significant(action: str) -> bool:
+def _significant(action: str, detail: str = "") -> bool:
+    if action == _AUTO_STOP_ACTION and _review_stop_message(detail) is not None:
+        return False
     return (action in _GATE_ACTIONS or action == _AUTO_STOP_ACTION or
+            action in {"пересмотр открыт", "пересмотр решён"} or
             action == mr_sync.OUTCOME_CHANGED_ACTION or
             action == verify.WAIT_ACTION or
             (action.startswith(store.REFUSAL_ACTION_PREFIX) and
@@ -332,8 +365,8 @@ def _observation_events(conn, row, start_step: int, start_alert: int,
                 continue
             _print_line(item["ts"], item["task_id"], item["actor"],
                         action, detail)
-            if notify and _significant(action):
-                _notify(f"{item['task_id']}: {action} {detail}")
+            if notify and _significant(action, detail):
+                _notify(f"{item['task_id']}: {action} {_review_event_message(action, detail)}")
     alerts = store.alerts_since(conn, start_alert, top_alert)
     next_alert = max(start_alert, top_alert)
     if "alerts" in events:

@@ -597,7 +597,7 @@ def _handle_merge_failure(conn, task_id: str, state: str, branch: str,
                 f"{abort.stderr.strip()[:200] if abort is not None else 'git не ответил'}")
     detail = f"конфликт подтяжки {source_branch} в ветку {branch}: {note}"
     store.set_state(conn, task_id, "escalated", "fsm", expected_state=state,
-                    detail=detail)
+                    detail=detail, review_return=bool(files))
     if state in PULL_CONFLICT_MARKED_STATES:
         # SPEC 01M3EM7A84KE0W690M02VWPNXF, требования 1-3: метятся все три
         # состояния набора, не одно `in_dev`. Основание — сама эта
@@ -740,7 +740,7 @@ def _materialize_and_run_plank(conn, task_id: str, t, branch: str,
             detail = (f"приёмочные тесты красные после подтяжки {source_branch} "
                       f"(слияние сохранено, откат не выполняется):\n{tail}")
             store.set_state(conn, task_id, "escalated", "fsm", expected_state=state,
-                            detail=detail)
+                            detail=detail, review_return=True)
             return Conflict([], detail)
         return Pulled(base)
     finally:
@@ -1122,7 +1122,7 @@ def _rebase(conn, task_id: str, t, state: str, wt_path, base: str,
     detail = (f"конфликт перебазирования ветки {t['branch']} на {base}: "
               f"{note}")
     store.set_state(conn, task_id, "escalated", "fsm", expected_state=state,
-                    detail=detail)
+                    detail=detail, review_return=bool(files))
     if state in PULL_CONFLICT_MARKED_STATES:
         store.journal(conn, task_id, "fsm", PULL_CONFLICT_ROLE_STEP_MARKER, detail)
     return Conflict(files, detail)
