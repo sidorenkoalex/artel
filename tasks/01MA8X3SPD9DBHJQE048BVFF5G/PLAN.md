@@ -74,6 +74,8 @@ ANSWER-6 закрыл прежний запрос выписки: tests_locked_s
 
 ## Предложения системе
 
+Продолжение ANSWER-29: в PATH роли отсутствует также mkdir (exit 127); создание временного каталога выполнено инструментом записи. Уточнить доступные утилиты окружения вместе с ранее отмеченными cat/sed.
+
 Адресный прогон девяти затронутых модулей занял 739.01 s при timeout=120 на тест: это не общий предел команды в 10 минут. Предложение — штатный адресный раннер с общим wall-clock пределом и отчётом медленных проверок; при следующем запуске нужен общий предел отдельно от pytest-timeout. Полный набор этим прогоном не подменялся.
 
 Диагностика ANSWER-26: сторож pytest отклонил четыре явно названных файла в diagnostics/ временного дерева как полный набор. Предложение — документировать размещение разрешённых разовых опытов под tests/ временной копии или поддержать отдельную команду; гейт не отключался. Повторилась проблема наследования роли в ручном стенде: для CLI approve требуется штатный isolate_keychain_and_role (см. итог ANSWER-25); включать это в описание воспроизведения.
@@ -1819,3 +1821,264 @@ if __name__ == '__main__':
 Финальная сдача ANSWER-27: штатный повтор планки на финальном коде — 78 passed, exit 0. PLAN ready; полный набор и другие роли не запускались. Код оставлен для штатного автокоммита Пульта, без мержа и push.
 
 Финальный plank-run: 78 passed, 10.63 s по сводке (11.47 s pytest). scripts/guard.py для PLAN.md, REVIEW.md и NOTE-developer.md: GUARD: ок (3 файлов). git diff --check: exit 0. Рабочий diff содержит только два продуктовых модуля и регенерированную карту.
+
+
+## Продолжение по ANSWER-29
+
+Основание: код 53c6bd246d549666cc3ff4395bcfc45226ba9fed, база 61107b3e6ceb3229a5c8dcb53cd3efa0bdf497bf; действующий лок f39dd45c665a10613d7dfdeee2d74b5cb0423962 подтверждён ANSWER-29. Состояние in_dev и бюджет $128.52/$145 сверены штатным show перед записью. REVIEW iteration 2 approved, реестр accepted; его не меняю. Новые постоянные проверки не добавляются: ANSWER-29 требует неизменности тестов и приложения; адресные опыты остаются свидетельствами в PLAN.
+
+1. K: отделить штатный паспорт killed от паспорта открытия пересмотра в store.set_state. Сохранить основание и цепочку ANSWER, прежнюю проверку дрейфа и ветку docs_unsynced. Проверить kill без ответа, после одного/двух ответов и после acceptance, повтор, обрывы публикации пересмотра и чужую голову.
+2. W: передавать явный тип причины остановки из ветвей пересмотра auto до журнала и watch, сохранив действие «auto остановлен» для существующих потребителей. Сохранить точную причину каждого отказа и отображение stops, уведомления выдавать по событиям открытия/решения. Проверить обычный watch, gates, первый/повторный отказ, следующий ID и независимые остановки/алерты.
+3. Выполнить неизменную планку, адресные модули и защищённый сценарий на временном совмещённом дереве; обновить карту и guard. Независимый повтор и актуальное свидетельство перед третьим ревью выполняет сессия Оператора по ANSWER-29.
+
+Это исправления требований 3/AC-13 и сохранения штатного завершения. Инструкции Оператора docs/operator-session.md и docs/operator-gates.md продолжают требовать явного решения только для доработки; kill и чтение/уведомления не получают новых разрешений. Проверки происхождения паспорта открытия, фиксации и полномочий не снимаются; закрытая задача не получает попытку. Откат — revert этих продуктовых правок без удаления истории. Бюджет и состав приложения прежние.
+
+
+### Результат исправления ANSWER-29
+
+K: store.set_state для killed возвращён в штатную ветвь паспорта терминального перехода. Прежний docs_sha пересмотра больше не подставляется родителем после обычного ANSWER; checkpoint, история и ответы сохраняются. Проверки drift и docs_unsynced стоят до выбора паспортного пути, как прежде. Правила подготовки, происхождения и восстановления паспорта открытия пересмотра не изменены.
+
+W: auto_stop сохраняет прежнее действие журнала «auto остановлен», необходимое auto._child_runs, zone_lock, pause и диагностике. Для отказа по открытому checkpoint detail содержит JSON с kind=review_checkpoint, checkpoint_id и точным сообщением. watch выводит сообщение в классе stops и продвигает курсор, но не уведомляет о дубле; открытие и решение остаются значимыми. Первое открытие, новый ID, остановка без открытого checkpoint, обычные stops и alerts сохраняют уведомления. Произвольный текст с ID не классифицируется как повтор. Ветка устаревшего выбранного шага теперь сохраняет полную актуальную причину в журнале, а не только в подсказке.
+
+Сверка С3.2: инструкции не меняются. Оператор по-прежнему вправе завершить задачу штатным kill; открытый пересмотр удерживает доработку. Дозор сообщает новое основание и решение один раз, подробный отказ остаётся доступным. Роль, её полномочия, бюджет и пороги прежние. Результаты второго REVIEW и оригинальный реестр не переписаны.
+
+Адресный диагностический сценарий ниже использует настоящие команды и SQLite, модель Git из неизменных helpers планки и изоляцию окружения роли. Тестовые функции планки вручную не вызываются. В K подменены операции закрытия/удалённой уборки/уборки worktree/групп; проверены их вызовы, а не реальные внешние эффекты. Условия origin синхронности заданы стендом. Независимый повтор с реальным Git и актуальное свидетельство перед третьим ревью остаются сессии Оператора по ANSWER-29.
+
+На исходном HEAD 53c6bd24 тот же диагностический сценарий воспроизвёл DocsRefIncident для K1, K2, K3 и обрыва до публикации; W1 дал 1,2,3,4 уведомления вместо 1,1,1,2. Контроль K0 достигал закрытия, но менял docs_sha основания; новая реализация сохраняет основание. В раннем варианте диагностики считались все уведомления гейтов вместо уведомлений пересмотра; это исправлено в самом опыте, продуктовые уведомления гейтов не подавлялись.
+
+Применение: git archive HEAD в отдельный временный каталог, затем продуктовый diff текущего worktree и единственное прежнее приложение PLAN. Для каждого git apply --check и git apply завершились exit 0 (предел 30 s). На совмещённом дереве tests/test_invariants.py::CountersNeverResetTest::test_no_transition_of_the_full_cycle_resets_a_counter — 1 passed, 2.70 s, внешний предел 120 s. Это адресное свидетельство, не полный набор и не новая публикация CI. Команды выборочной проверки совмещённого дерева в Пульте по-прежнему нет; исходник и порядок сохранены здесь, как в предыдущих продолжениях.
+
+
+### Проверки текущего дерева ANSWER-29
+
+- `python3 -m pytest tests/test_review_checkpoint.py tests/test_watch.py tests/test_auto_cycle.py tests/test_cas_set_state.py tests/test_kill_cleanup.py -q -p no:cacheprovider -p timeout -o timeout=120`: 164 passed, 31 subtests passed, 65.62 s. После финального изменения формы данных W повторены только затронутые watch/auto/rule: 137 passed, 31 subtests passed, 11.94 s; внешний предел 180 s. K после первого прогона не менялся.
+- Диагностика ниже (внешний предел 90 s): все 14 групп прошли. K0–K3: закрытие=1, удалённая уборка=1, локальная уборка=2 и вызов снятия группы=2 после двух kill. Ни разрешения, ни расхода; основание/история неизменны. Обрывы до/после публикации пересмотра, чужая голова и несинхронная ссылка: ожидаемые запреты записи сохранены; для несинхронной ссылки закрытие=0. Реальные процессы и ресурсы не затрагивались.
+- W0 approve / W1 auto / W2 gates: уведомления пересмотра 1,1,1,2,3,3 — два повтора, решение и следующий ID. Оба auto-отказа сохранены в журнале с прежним action и точной причиной. Обычная остановка с произвольным ID в тексте остаётся видимой. W_first_hold подтверждает первое открытие через auto; W_shape — значимость отказа без открытого основания и некорректных/чужих данных. Цена=0, платных вызовов нет.
+- Из сохранённого исходника ANSWER-27 повторены matrix_cases (7 таблиц и неправильная привязка), result_influence (влияние результата attempt на реальные операции), held_commands (16 отказанных входов до/после CAS и восстановление advance), recovery_refusals (чужая ссылка, ошибка чтения, преждевременный ANSWER). Все завершились успешно; исходник прежнего свидетельства не менялся.
+- Тесты, acceptance_tests, SPEC, REVIEW и приложение в этом продолжении не правились. Новых постоянных тестов нет по прямому ограничению ANSWER-29. Полный набор не запускался.
+
+### Воспроизведение адресной диагностики ANSWER-29
+
+Исходник запускается как обычный Python-сценарий из изолированной копии кода либо текущего worktree; PYTHONPATH содержит эту копию и неизменный каталог acceptance_tests из документов задачи. Запуск `python3 probe.py` ограничен `subprocess.run(timeout=90)`. Для повтора R1 из предыдущего блока извлекается probe_r1.py и вызываются перечисленные четыре функции; тестовые функции закреплённой планки не вызываются. Все временные стенды создают helpers и убирают своим штатным doCleanups. Ни kill, ни answer/approve не направлены на живую задачу.
+
+```python
+import contextlib
+import io
+import json
+import sys
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import test_review_checkpoint_routes as routes
+from orchestrator import artifact_branch, auto, cleanup, fixation, fsm, session, store, watch
+from tests.sandbox import isolate_keychain_and_role, patch_sleep
+
+
+@contextlib.contextmanager
+def cycle():
+    gen = routes.cycle.__wrapped__()
+    env = next(gen)
+    try:
+        with contextlib.ExitStack() as stack:
+            isolate_keychain_and_role(SimpleNamespace(addCleanup=stack.callback))
+            yield env
+    finally:
+        gen.close()
+
+
+def kill_case(answers=0, source='verifying', boundary=None, foreign=False, unsynced=False):
+    with cycle() as env, contextlib.ExitStack() as stack:
+        if boundary:
+            routes.accepted(env)
+            env.set_state(source)
+            publish = artifact_branch.publish_prepared
+            def interrupt(*args, **kwargs):
+                if boundary == 'after':
+                    publish(*args, **kwargs)
+                raise RuntimeError('publication interrupted')
+            with patch.object(artifact_branch, 'publish_prepared', side_effect=interrupt):
+                try:
+                    routes.reject_at(env, source)
+                except RuntimeError as exc:
+                    assert str(exc) == 'publication interrupted'
+                else:
+                    raise AssertionError('no interruption')
+        else:
+            routes.open_gate(env, source)
+        for number in range(answers):
+            routes.submit(env, f'Ответ на вопрос роли {number + 1}; разрешение доработки не выдано.')
+        before = routes.facts_for(env)
+        conn = store.db()
+        fixed = env.task_row()['fixed_sha']
+        if foreign:
+            env.versions['docs'] = 'f' * 40
+        head = env.versions['docs']
+        drift = fixation.ref_drift(conn, env.TASK)
+        assert bool(drift and drift.moved) == (foreign or boundary == 'after')
+        stack.enter_context(patch.object(cleanup, '_unsynced_docs',
+                            return_value=(head, 'e' * 40, 'probe') if unsynced else None))
+        stack.enter_context(patch.object(cleanup, '_journal_tz_before_cleanup'))
+        stack.enter_context(patch.object(cleanup, '_hold_backlog_closing'))
+        counters = {name: stack.enter_context(patch.object(cleanup, name)) for name in (
+            '_commit_closing', 'cleanup_project_remote', 'cleanup_killed_task', '_group_kill_lease_step')}
+        assert cleanup._cmd_kill(conn, env.TASK, reason='isolated probe') is True
+        assert cleanup._cmd_kill(conn, env.TASK, reason='isolated repeat') is False
+        after = routes.facts_for(env)
+        assert after['state'] == 'killed'
+        assert after['checkpoint'] == before['checkpoint'] and after['history'] == before['history']
+        assert after['attempt'] is None and after['spent_usd'] == before['spent_usd']
+        counts = {name: call.call_count for name, call in counters.items()}
+        assert counts == dict(_commit_closing=0 if unsynced else 1, cleanup_project_remote=1,
+                              cleanup_killed_task=2, _group_kill_lease_step=2), counts
+        if foreign or boundary == 'after' or unsynced:
+            assert env.versions['docs'] == head and env.task_row()['fixed_sha'] == fixed
+        else:
+            assert env.versions['docs'] != head
+            assert env.task_row()['fixed_sha'] == env.versions['docs']
+        return counts
+
+
+def watch_case(events=None, repeat='auto'):
+    with cycle() as env:
+        routes.accepted(env)
+        env.set_state('verifying')
+        conn = store.db()
+        obs = store.register_observation(conn, 'artel', 'codex', 'probe',
+                                         session.resolve_session_id(None), [env.TASK])
+        routes.reject_at(env, 'verifying')
+        first = routes.facts_for(env)['checkpoint']['id']
+        stream, notices, counts = io.StringIO(), [], []
+        start = len(store.task_steps(conn, env.TASK))
+        def tick(_):
+            n = len(counts)
+            counts.append(sum('пересмотр' in message.lower() and 'ordinary stop' not in message for message in notices))
+            if n in (0, 1):
+                if repeat == 'auto':
+                    output = routes.auto_output(env)
+                    assert first in output and 'возврат из verifying' in output
+                else:
+                    routes.outcome(fsm.cmd_approve, env.TASK, env.versions['docs'])
+            elif n == 2:
+                routes.authorize_one(env, routes.facts_for(env))
+            elif n == 3:
+                routes.reject_at(env, 'verifying')
+                assert routes.facts_for(env)['checkpoint']['id'] != first
+            elif n == 4:
+                # Arbitrary reason text containing the ID remains a normal stop.
+                auto.auto_stop(conn, env.TASK, 'escalated', f'ordinary stop {first}', 'diagnose', alert=True)
+            else:
+                store.stop_observation(conn, obs)
+            assert n < 8
+        args = ['--observation', obs, '--notify']
+        if events:
+            args += ['--events', events]
+        with patch.object(watch, '_notify', side_effect=notices.append), patch_sleep(watch, tick), \
+                contextlib.redirect_stdout(stream):
+            watch.cmd_watch(args)
+        assert counts[:5] == [1, 1, 1, 2, 3], counts
+        assert counts[5] == 3, (counts, notices)
+        assert any('ordinary stop' in message for message in notices) == (events != 'gates'), notices
+        checkpoint_notices = [message for message in notices if 'пересмотр' in message.lower()]
+        assert first in checkpoint_notices[0] and first in checkpoint_notices[1]
+        rows = store.task_steps(conn, env.TASK)[start:]
+        if repeat == 'auto':
+            stops = [row for row in rows if row['action'] == 'auto остановлен' and 'ordinary stop' not in row['detail']]
+            assert len(stops) == 2 and all(first in row['detail'] for row in stops)
+            if not events:
+                assert stream.getvalue().count('auto остановлен  | escalated:') == 3
+        assert not any(row['action'].startswith('agent run') for row in rows)
+        assert routes.facts_for(env)['spent_usd'] == 0
+        return counts
+
+
+def ordinary_auto():
+    with cycle() as env:
+        env.set_state('escalated')
+        conn = store.db()
+        obs = store.register_observation(conn, 'artel', 'codex', 'probe',
+                                         session.resolve_session_id(None), [env.TASK])
+        routes.auto_output(env)
+        notices = []
+        def tick(_):
+            store.stop_observation(conn, obs)
+        with patch.object(watch, '_notify', side_effect=notices.append), patch_sleep(watch, tick):
+            watch.cmd_watch(['--observation', obs, '--notify'])
+        assert any('auto остановлен' in message for message in notices), notices
+        assert routes.facts_for(env)['checkpoint'] is None
+        return len(notices)
+
+
+def first_hold():
+    with cycle() as env:
+        routes.accepted(env)
+        env.set_state('in_dev')
+        assert routes.facts_for(env)['checkpoint'] is None
+        conn = store.db()
+        obs = store.register_observation(conn, 'artel', 'codex', 'probe',
+                                         session.resolve_session_id(None), [env.TASK])
+        output = routes.auto_output(env)
+        notices = []
+        def tick(_):
+            store.stop_observation(conn, obs)
+        with patch.object(watch, '_notify', side_effect=notices.append), patch_sleep(watch, tick):
+            watch.cmd_watch(['--observation', obs, '--notify'])
+        cp = routes.facts_for(env)['checkpoint']
+        assert cp and sum('пересмотр открыт' in message and cp['id'] in message for message in notices) == 1, notices
+        assert not any('auto остановлен' in message for message in notices), notices
+        assert routes.facts_for(env)['spent_usd'] == 0
+        return len(notices)
+
+
+def notification_shape():
+    for detail in ('escalated: arbitrary ID abcd', 'escalated: {"kind":"review_checkpoint"}',
+                   '[]', 'null', '{"kind":"other"}',
+                   '{"kind":"review_checkpoint","checkpoint_id":[],"message":"hold"}'):
+        assert watch._significant('auto остановлен', detail)
+    with cycle() as env:
+        conn = store.db()
+        auto.auto_stop(conn, env.TASK, 'in_dev', 'first hold', 'diagnose',
+                       alert=False, review_checkpoint=True)
+        row = store.task_steps(conn, env.TASK)[-1]
+        assert row['action'] == 'auto остановлен' and row['detail'] == 'in_dev: first hold'
+        assert watch._significant(row['action'], row['detail'])
+    return 'malformed/unrelated/no checkpoint remain significant'
+
+
+if __name__ == '__main__':
+    cases = {
+        'K0': lambda: kill_case(), 'K1': lambda: kill_case(1), 'K2': lambda: kill_case(2),
+        'K3': lambda: kill_case(1, 'acceptance'),
+        'K_pending_before': lambda: kill_case(boundary='before'),
+        'K_pending_after': lambda: kill_case(boundary='after'),
+        'K_foreign': lambda: kill_case(1, foreign=True),
+        'K_unsynced': lambda: kill_case(1, unsynced=True),
+        'W0_approve': lambda: watch_case(repeat='approve'),
+        'W1_auto': lambda: watch_case(), 'W2_gates': lambda: watch_case('gates'),
+        'W_ordinary': ordinary_auto, 'W_first_hold': first_hold, 'W_shape': notification_shape,
+    }
+    results = {}
+    for name, fn in cases.items():
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                results[name] = {'passed': fn()}
+        except BaseException as exc:
+            results[name] = {'failed': f'{type(exc).__name__}: {exc}'}
+    print(json.dumps(results, ensure_ascii=False, indent=2))
+    sys.exit(any('failed' in result for result in results.values()))
+```
+
+Версии сдаваемых файлов ANSWER-29 (SHA-256):
+
+- orchestrator/store.py: e04b8b407a6f025f34a9ff0c34bc6390441c429621a85e79e89da5807ad46c14.
+- orchestrator/auto.py: 2cbf71fa916027c71bc95ff9966c9c237831a6acb977ea47e23964d542d2ea1c.
+- orchestrator/watch.py: fe5bd2238ca5e36ac1a7adfbacc557031a871d7087aac8e96c40b3e5ad1e52b1.
+- docs/codebase-map.md: f7ef3d545e8bdb61abb72fdaeb4ba1d19dd2a6f33b0ab20947545d37c3758f43.
+- tests/test_review_checkpoint.py: 2c69d20286109412b8ee054ca21af6a8d08a12d5daac513abb2cd4bb0c6031b5.
+- Единственное приложение: fa3e0d312520d8b3dbedc5c2c5f924b76e3178a6fc9b26423cab185a2885da5b, прежнее.
+- Планка routes: d5d5254ffc1faf5d85b07290037976a94c3dac3da78d5cd4da43f591a83ca83e, прежняя.
+- Диагностический исходник ANSWER-29: 7a1475630559169338fe54f635e06d10f90b58ab9fd0973c9ffe585deda04f04.
+
+
+Финальная сдача ANSWER-29: штатный plank-run на финальном коде — 78 passed, 10.36 s по сводке / 11.20 s pytest, exit 0. git diff --check — exit 0. Рабочий diff: только store.py, auto.py, watch.py и регенерированная карта. PLAN ready, код оставлен для штатного автокоммита Пульта; мержа и публикаций нет. Независимое свидетельство по ANSWER-29 должно быть доставлено сессией Оператора перед третьим ревью.
+
+`python3 scripts/guard.py <документы>/PLAN.md <документы>/NOTE-developer.md` — GUARD: ок (2 файлов); записка штатно пропущена.
