@@ -5,17 +5,24 @@ import subprocess
 from types import SimpleNamespace
 from unittest import mock
 
-from orchestrator import acceptance, ci, config, fsm, fsm_merge_gate, store
+from orchestrator import acceptance, ci, config, fsm, fsm_merge_gate, gitcmd, store
 from tests.test_invariants import FsmTest, FAKE_SHA, GREEN_CI, _registered_task_fixture
 
 
 @contextlib.contextmanager
 def stand():
+    import importlib.util
+    if importlib.util.find_spec("orchestrator.review_checkpoint") is not None:
+        __import__("orchestrator.review_checkpoint")
     case = FsmTest()
     try:
         case.setUp()
         _registered_task_fixture(case)
         with contextlib.ExitStack() as patches:
+            original_ls = gitcmd.ls_tree_files
+            patches.enter_context(mock.patch.object(gitcmd, "ls_tree_files",
+                lambda branch, rel, **kwargs: ["checkpoint_sample.py"] if rel == "."
+                else original_ls(branch, rel, **kwargs)))
             patches.enter_context(mock.patch.object(ci, "gh", lambda *a, **kw:
                 subprocess.CompletedProcess(a, 0, GREEN_CI, "")))
             patches.enter_context(mock.patch.object(ci, "head_sha", lambda *a, **kw: (FAKE_SHA, "")))
@@ -46,8 +53,131 @@ def command(fn, *args, **kwargs):
             result = fn(*args, **kwargs)
         except SystemExit as exc:
             result = exc.code
+            if isinstance(exc.code, str):
+                print(exc.code)
     return result, output.getvalue()
 
 
 def steps(case):
     return [dict(row) for row in store.task_steps(store.db(), case.TASK)]
+
+
+# Наблюдение по ANSWER-3: независимое соединение, штатная проекция show.
+import json
+from orchestrator import catalog, artifact_branch, runner, zone_lock, models, stack, agent_log
+from tests.sandbox import FakeProc
+
+
+def projection(case, reader=None):
+    owns = reader is None
+    reader = reader or store.db_readonly(config.DB)
+    try:
+        with mock.patch.object(store, "db", return_value=reader):
+            result, output = command(catalog.cmd_show, case.TASK)
+        snapshots = []
+        for line in output.splitlines():
+            if "review_checkpoint=" in line:
+                value, _ = json.JSONDecoder().raw_decode(line.split("review_checkpoint=", 1)[1])
+                if value.get("task_id") == case.TASK:
+                    snapshots.append(value)
+        assert len(snapshots) == 1, f"Нет единственного снимка review_checkpoint для {case.TASK}: {output}"
+        return snapshots[0]
+    finally:
+        if owns:
+            reader.close()
+
+
+def move(case, fn, expected, *args, **kwargs):
+    result, output = command(fn, case.TASK, *args, **kwargs)
+    assert case.state() == expected, output
+    return result, output
+
+
+def to_review(case):
+    move(case, fsm.cmd_advance, "verifying")
+    move(case, fsm.cmd_advance, "review")
+
+
+def accepted_prefix(case, numbers=(1, 2)):
+    """Реальные approved/reject; до третьего факта новый stop не нужен."""
+    for number in numbers:
+        case.write_review("approved", number)
+        move(case, fsm.cmd_advance, "acceptance")
+        command(fsm.cmd_reject, case.TASK, "нужна доработка")
+        if case.state() == "escalated":
+            case.write_answer(number)
+            move(case, fsm.cmd_approve, "in_dev")
+        else:
+            assert case.state() == "in_dev"
+        to_review(case)
+
+
+def open_checkpoint(case, status="changes_requested"):
+    accepted_prefix(case)
+    case.write_review(status, 3)
+    command(fsm.cmd_advance, case.TASK)
+    snapshot = projection(case)
+    assert snapshot["opened"] is True
+    assert snapshot["state"] == case.state() == "escalated"
+    assert snapshot["count"] == 3
+    assert snapshot["last_iteration"] == 3
+    assert isinstance(snapshot["checkpoint_id"], str) and snapshot["checkpoint_id"]
+    return snapshot
+
+
+def restored_state(case, state):
+    """Модель восстановления прежнего state: уже сохранённые факты не меняются."""
+    conn = store.db()
+    store.set_state(conn, case.TASK, state, "recovery-fixture",
+                    expected_state=case.state(), detail="модель восстановления состояния")
+
+
+def snapshot_state(case):
+    """Все строки временной БД, без зависимости от новых имён таблиц."""
+    with contextlib.closing(store.db_readonly(config.DB, rows=False)) as conn:
+        tables = sorted(row[0] for row in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"))
+        return {name: sorted(conn.execute('SELECT * FROM "' + name.replace('"', '""') + '"').fetchall(), key=repr)
+                for name in tables}
+
+
+@contextlib.contextmanager
+def process_double(case, attempts=((0, 0.0),)):
+    """Только внешний процесс и сведения установленного CLI; решения run настоящие."""
+    supplied = iter(attempts)
+    def spawn(*args, **kwargs):
+        rc, price = next(supplied)
+        tdir = artifact_branch.docs_dir(case.TASK, config.DEFAULT_TARGET)
+        tdir.mkdir(parents=True, exist_ok=True)
+        name = "REVIEW.md" if case.state() == "review" else "PLAN.md"
+        source = case.tdir / name
+        (tdir / name).write_text(source.read_text() if source.exists() else "маркер\n")
+        lines = ["тестовый исполнитель\n"]
+        if price is not None:
+            lines.append(json.dumps({"type": "result", "subtype": "success" if rc == 0 else "error_during_execution",
+                                     "is_error": rc != 0, "total_cost_usd": price}) + "\n")
+        return FakeProc(lines, rc)
+    with contextlib.ExitStack() as patches:
+        patches.enter_context(mock.patch.object(stack, "installed_cli_version",
+            lambda tool=None: max(m.min_cli_version for m in models.load_catalog().models.values())))
+        patches.enter_context(mock.patch.object(agent_log, "environment_fingerprint", return_value="тестовое окружение"))
+        spawned = patches.enter_context(mock.patch.object(runner, "spawn_agent", side_effect=spawn))
+        claimed = patches.enter_context(mock.patch.object(zone_lock, "claim", wraps=zone_lock.claim))
+        yield spawned, claimed
+
+
+def decision(snapshot, action, state=None):
+    import importlib.util
+    assert importlib.util.find_spec("orchestrator.review_checkpoint") is not None, "модуля ещё нет"
+    from orchestrator import review_checkpoint
+    assert hasattr(review_checkpoint, "decision"), "D ещё нет"
+    return review_checkpoint.decision(snapshot["count"], snapshot["uncertain"], snapshot["opened"],
+                                      action, state or snapshot["state"], True)
+
+
+def assert_refusal(output, snapshot, action="paid", state=None):
+    expected = decision(snapshot, action, state)
+    assert expected["allow"] is False
+    assert expected["reason"] in output, output
+    assert "пересмотр" in output.lower(), output
+    assert snapshot["checkpoint_id"] in output, output
