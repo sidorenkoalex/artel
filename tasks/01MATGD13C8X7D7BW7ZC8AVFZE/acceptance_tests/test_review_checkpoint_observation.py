@@ -6,28 +6,15 @@
 import json
 import sys
 from pathlib import Path
-from unittest import mock
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _checkpoint_stand import (accepted_prefix, command, open_checkpoint,
                                process_double, projection, restored_state,
-                               snapshot_state, stand, normalize_snapshot)
+                               snapshot_state, stand, read_snapshot)
 from orchestrator import catalog, config, runner, watch
 from tests.sandbox import patch_sleep
-
-
-def read_snapshot(output, task_id):
-    values = []
-    for line in output.splitlines():
-        if "review_checkpoint=" not in line:
-            continue
-        value, _ = json.JSONDecoder().raw_decode(line.split("review_checkpoint=", 1)[1])
-        if value.get("task_id") == task_id:
-            values.append(value)
-    assert len(values) == 1, f"Нет единственного снимка задачи {task_id}: {output}"
-    return normalize_snapshot(values[0])
 
 
 @pytest.mark.parametrize("numbers", [(1, 7), (3, 4)])

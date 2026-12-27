@@ -11,9 +11,29 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _checkpoint_git import git_stand
-from _checkpoint_stand import (accepted_prefix, command, open_checkpoint,
+from _checkpoint_stand import (accepted_prefix, assert_refusal, command, open_checkpoint,
                                process_double, projection, restored_state, steps)
-from orchestrator import answer, artifact_branch, config, fsm, gitcmd, runner, store, workspace
+from orchestrator import answer, artifact_branch, catalog, ci, config, fsm, gitcmd, runner, store, watch, workspace
+
+
+def developer_versions(journal):
+    """Сопоставить фиксации только с завершённым интервалом разработчика."""
+    active = None
+    proven = set()
+    for step in journal:
+        action, actor = step["action"], step["actor"]
+        if actor == "developer" and action == "agent run started":
+            active = set()
+        elif active is not None and actor == "fsm" and action == "sha зафиксирован":
+            for field in step["detail"].split(", "):
+                if field.startswith("код=") and len(field) == 44:
+                    active.add(field[4:])
+        elif actor == "developer" and action == "agent run finished":
+            assert active is not None and step["detail"].startswith("rc=0,")
+            proven.update(active)
+            active = None
+    assert active is None
+    return proven
 
 
 @pytest.mark.parametrize("external_change", [False, True])
@@ -24,27 +44,49 @@ def test_ac9_real_commit_does_not_allow_review_after_stop(external_change):
     """
     with git_stand() as case:
         before_sha = gitcmd.branch_head_sha(case.task_row()["branch"], repo=config.ROOT)
+        start = len(steps(case))
         with process_double(case) as (spawn, claim):
             original = spawn.side_effect
             committed = []
             def work(*args, **kwargs):
                 committed.append(case.code_commit("VALUE = 1\n"))
-                return original(*args, **kwargs)
+                proc = original(*args, **kwargs)
+                plan = case.tdir / "PLAN.md"
+                plan.write_text(plan.read_text() + "\nПроверена версия " + committed[-1] + "\n")
+                return proc
             spawn.side_effect = work
             _, output = command(runner.cmd_run, case.TASK)
             assert spawn.call_count == 1, output
+            assert claim.call_count == 1
         own_sha = committed[0]
         assert len(own_sha) == 40 and own_sha != before_sha
         wt = workspace.path(case.TASK, config.DEFAULT_TARGET)
         parent = gitcmd.in_repo(wt, "rev-parse", "HEAD^").stdout.strip()
         assert parent == before_sha
+        assert gitcmd.head_sha(wt) == gitcmd.branch_head_sha(case.task_row()["branch"], repo=config.ROOT) == own_sha
+        assert gitcmd.in_repo(wt, "show", own_sha + ":checkpoint_sample.py").stdout == "VALUE = 1\n"
+        interval = steps(case)[start:]
+        assert [s["actor"] for s in interval if s["action"] == "agent run finished"] == ["developer"]
+        assert developer_versions(interval) == {own_sha}, interval
         assert any(s["action"] == "agent run finished" for s in steps(case))
         restored_state(case, "review")
         # Штатный отдельный процесс ревью до остановки.
         with process_double(case) as (spawn, claim):
             _, output = command(runner.cmd_run, case.TASK)
             assert spawn.call_count == 1, output
-        opened = open_checkpoint(case)
+        assert [s["actor"] for s in steps(case)[start:] if s["action"] == "agent run finished"] == [
+            "developer", "reviewer"]
+        checked = []
+        original_head = ci.head_sha
+        def ci_head(*args, **kwargs):
+            result = original_head(*args, **kwargs)
+            checked.append(result[0])
+            return result
+        with mock.patch.object(ci, "head_sha", side_effect=ci_head):
+            opened = open_checkpoint(case)
+        assert checked and set(checked) == {own_sha}
+        assert any(s["action"] == "state -> review" and own_sha[:8] in s["detail"] and "зелён" in s["detail"]
+                   for s in steps(case)[start:])
         assert opened["code_sha"] == own_sha
         assert opened["docs_sha"] == artifact_branch.ref_head(case.TASK)
         spec_text, error = gitcmd.show(artifact_branch.branch_name(case.TASK), f"tasks/{case.TASK}/SPEC.md")
@@ -56,19 +98,75 @@ def test_ac9_real_commit_does_not_allow_review_after_stop(external_change):
         address = spec_version if kind.stdout.strip() == "blob" else spec_version + f":tasks/{case.TASK}/SPEC.md"
         stored = gitcmd.in_repo(config.ROOT, "show", address)
         assert stored.returncode == 0 and stored.stdout == spec_text
+        restored_state(case, "in_dev")
+        before_external = steps(case)
         if external_change:
             external_sha = case.code_commit("VALUE = 2\n")
             assert external_sha != own_sha
+            assert gitcmd.in_repo(wt, "rev-parse", external_sha + "^").stdout.strip() == own_sha
+        real_head = external_sha if external_change else own_sha
+        assert gitcmd.branch_head_sha(case.task_row()["branch"], repo=config.ROOT) == real_head
+        assert gitcmd.head_sha(wt) == real_head
+        with process_double(case) as (spawn, claim):
+            _, output = command(runner.cmd_run, case.TASK)
+            assert_refusal(output, opened, state="in_dev")
+            assert spawn.call_count == claim.call_count == 0
+        assert projection(case)["code_sha"] == own_sha
+        assert case.task_row()["spent_usd"] == opened["spent_usd"]
         restored_state(case, "review")
         before_price = case.task_row()["spent_usd"]
         with process_double(case) as (spawn, claim):
             for sid in ["new-review-client", "repeated-review-client"]:
-                command(runner.cmd_run, case.TASK, session_id=sid)
+                _, output = command(runner.cmd_run, case.TASK, session_id=sid)
+                assert_refusal(output, opened, state="review")
             assert spawn.call_count == claim.call_count == 0
         after = projection(case)
         assert after["checkpoint_id"] == opened["checkpoint_id"]
         assert after["code_sha"] == opened["code_sha"]
-        assert case.task_row()["spent_usd"] == before_price
+        assert case.task_row()["spent_usd"] == before_price == opened["spent_usd"]
+        journal = steps(case)
+        assert journal[:len(before_external)] == before_external
+        assert developer_versions(journal[start:]) == {own_sha}
+        assert not any(s["action"] in ("agent run started", "agent run finished")
+                       for s in journal[len(before_external):])
+
+
+def test_ac9_unbacked_sha_inside_process_is_not_a_commit():
+    """Проба 13. Подмена значения на время заглушки не создаёт объект Git.
+
+    Ловит мутацию: версия, заявленная процессом, подменяет реальную опору.
+    """
+    with git_stand() as case:
+        branch = case.task_row()["branch"]
+        actual = gitcmd.branch_head_sha(branch, repo=config.ROOT)
+        fake = "9" * 40
+        assert actual and actual != fake
+        start = len(steps(case))
+        with process_double(case) as (spawn, claim):
+            original = spawn.side_effect
+            def pretend(*args, **kwargs):
+                with mock.patch.object(gitcmd, "head_sha", return_value=fake):
+                    proc = original(*args, **kwargs)
+                    path = case.tdir / "PLAN.md"
+                    path.write_text(path.read_text() + "\nЗаявленная версия " + gitcmd.head_sha() + "\n")
+                    return proc
+            spawn.side_effect = pretend
+            _, output = command(runner.cmd_run, case.TASK)
+            assert spawn.call_count == 1, output
+        assert gitcmd.branch_head_sha(branch, repo=config.ROOT) == actual
+        assert gitcmd.in_repo(config.ROOT, "cat-file", "-e", fake + "^{commit}").returncode != 0
+        journal = steps(case)[start:]
+        assert [s["actor"] for s in journal if s["action"] == "agent run finished"] == ["developer"]
+        assert fake not in developer_versions(journal)
+        restored_state(case, "review")
+        opened = open_checkpoint(case)
+        assert opened["code_sha"] == actual
+        restored_state(case, "review")
+        with process_double(case) as (spawn, claim):
+            _, output = command(runner.cmd_run, case.TASK)
+            assert_refusal(output, opened, state="review")
+            assert spawn.call_count == claim.call_count == 0
+        assert projection(case)["checkpoint_id"] == opened["checkpoint_id"]
 
 
 @pytest.mark.parametrize("interrupt_publish", [False, True])
@@ -80,7 +178,54 @@ def test_ac19_answer_publication_has_real_sha_and_never_resumes(interrupt_publis
     """
     with git_stand() as case:
         restored_state(case, "review")
-        opened = open_checkpoint(case)
+        accepted_prefix(case)
+        case.write_review("changes_requested", 3)
+        conn = store.db()
+        oid = store.register_observation(conn, config.DEFAULT_TARGET, "codex", "fixture", "fixture", [case.TASK])
+        cursor = store.journal_maxima(conn)
+        prefix = steps(case)
+        command(fsm.cmd_advance, case.TASK)
+        opened = projection(case)
+        assert opened["opened"] and opened["state"] == "escalated" and opened["count"] == 3
+        assert opened["checkpoint_id"] and opened["answer_sha"] is None
+        from orchestrator import review_checkpoint
+        from tests.sandbox import patch_sleep
+        from _checkpoint_stand import read_snapshot
+        expected = review_checkpoint.answer_notice(case.TASK, "escalated", True, "ANSWER создан")
+        def verify_publication(view, count):
+            nonlocal cursor
+            assert view["checkpoint_id"] == opened["checkpoint_id"]
+            assert view["state"] == case.state() == "escalated" and view["opened"] is True
+            assert isinstance(view["checkpoint_id"], str) and view["checkpoint_id"]
+            assert view["count"] == view["last_iteration"] == 3
+            for key in ("code_sha", "docs_sha", "spec_sha", "verdict", "route"):
+                assert view[key] == opened[key]
+            assert view["spent_usd"] == case.task_row()["spent_usd"] == opened["spent_usd"]
+            assert view["reasons"] == opened["reasons"]
+            _, out = command(catalog.cmd_status)
+            assert read_snapshot(out, case.TASK) == view
+            with patch_sleep(watch, lambda _: pytest.fail("watch не завершился")):
+                _, out = command(watch.cmd_watch, ["--tasks", case.TASK, "--until", "escalated"])
+                assert read_snapshot(out, case.TASK) == view
+            assert projection(case) == view
+            with mock.patch.object(watch, "_notify") as notify:
+                cursor, _ = command(watch._observation_events, conn, store.observation(conn, oid),
+                                    *cursor, {"gates", "transitions", "steps"}, notify=True)
+                notices.extend(notify.call_args_list)
+            assert len(notices) == 1 and case.TASK in notices[0].args[0]
+            journal = steps(case)
+            assert journal[:len(prefix)] == prefix
+            delta = journal[len(prefix):]
+            assert sum(s["action"] == "state -> escalated" for s in delta) == 1
+            publications = [s for s in delta if s["action"].startswith("ANSWER создан")]
+            assert [(s["actor"], s["action"]) for s in publications] == [("operator", expected["action"])] * count
+            for step in delta:
+                action = step["action"]
+                assert action in ("state -> escalated", expected["action"], "sha зафиксирован") or (
+                    step["actor"] == "lease" or action.startswith(store.REFUSAL_ACTION_PREFIX)), step
+            return publications
+        notices = []
+        verify_publication(opened, 0)
         text = case.tdir.parent / "answer-input.txt"
         text.write_text("Причины: возврат. Сценарии: воспроизведены. Альтернативы: новая задача.\nСмета: отдельно. Сохранение свойств: обязательно. Проверка: независимая.\nРекомендация: анализ. Решение Оператора: доработать отдельно; текущий ID не запускать.\n")
         branch = artifact_branch.branch_name(case.TASK)
@@ -93,8 +238,10 @@ def test_ac19_answer_publication_has_real_sha_and_never_resumes(interrupt_publis
                 return __import__("subprocess").CompletedProcess(args, 1, "", "модель обрыва публикации")
             return real_git(root, *args, **kwargs)
         if interrupt_publish:
-            with mock.patch.object(gitcmd, "in_repo", side_effect=interruption):
+            with mock.patch.object(gitcmd, "in_repo", side_effect=interruption), \
+                    process_double(case) as (spawn, claim):
                 command(answer.cmd_answer, case.TASK, str(text))
+                assert spawn.call_count == claim.call_count == 0
             assert prepared, "Граница публикации не достигнута"
             candidate = prepared[-1][prepared[-1].index(branch) + 1]
             assert len(candidate) == 40 and candidate != old_ref
@@ -103,6 +250,7 @@ def test_ac19_answer_publication_has_real_sha_and_never_resumes(interrupt_publis
             assert artifact_branch.ref_head(case.TASK) == old_ref
             failed = projection(case)
             assert failed["answer_sha"] == opened["answer_sha"]
+            verify_publication(failed, 0)
             assert failed["checkpoint_id"] == opened["checkpoint_id"]
         before = steps(case)
         with process_double(case) as (spawn, claim):
@@ -114,8 +262,12 @@ def test_ac19_answer_publication_has_real_sha_and_never_resumes(interrupt_publis
             assert seen["checkpoint_id"] == opened["checkpoint_id"]
             assert seen["state"] == "escalated" and seen["opened"] is True
             assert seen["spent_usd"] == opened["spent_usd"]
-            from orchestrator import review_checkpoint
-            expected = review_checkpoint.answer_notice(case.TASK, "escalated", True, "ANSWER создан")
+            publication, = verify_publication(seen, 1)
+            assert gitcmd.in_repo(config.ROOT, "rev-parse", published + "^").stdout.strip() == old_ref
+            changed = gitcmd.in_repo(config.ROOT, "diff", "--name-only", old_ref, published)
+            assert changed.returncode == 0 and changed.stdout.splitlines() == [publication["detail"]]
+            content = gitcmd.in_repo(config.ROOT, "show", published + ":" + publication["detail"])
+            assert content.returncode == 0 and text.read_text().strip() in content.stdout
             assert expected["hint"] in output
             added = steps(case)[len(before):]
             assert sum(s["action"] == expected["action"] for s in added) == 1
@@ -124,6 +276,7 @@ def test_ac19_answer_publication_has_real_sha_and_never_resumes(interrupt_publis
             assert case.state() == "escalated"
             assert projection(case) == seen
             assert artifact_branch.ref_head(case.TASK) == published
+            verify_publication(seen, 1)
             assert spawn.call_count == claim.call_count == 0
 
 

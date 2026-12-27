@@ -78,14 +78,7 @@ def projection(case, reader=None):
     try:
         with mock.patch.object(store, "db", return_value=reader):
             result, output = command(catalog.cmd_show, case.TASK)
-        snapshots = []
-        for line in output.splitlines():
-            if "review_checkpoint=" in line:
-                value, _ = json.JSONDecoder().raw_decode(line.split("review_checkpoint=", 1)[1])
-                if value.get("task_id") == case.TASK:
-                    snapshots.append(value)
-        assert len(snapshots) == 1, f"Нет единственного снимка review_checkpoint для {case.TASK}: {output}"
-        return normalize_snapshot(snapshots[0])
+        return read_snapshot(output, case.TASK)
     finally:
         if owns:
             reader.close()
@@ -312,3 +305,15 @@ def normalize_snapshot(value):
         assert {"iteration", "status"} <= result["verdict"].keys()
         result["verdict"] = {key: result["verdict"][key] for key in ("iteration", "status")}
     return result
+
+
+def read_snapshot(output, task_id):
+    values = []
+    for line in output.splitlines():
+        if "review_checkpoint=" not in line:
+            continue
+        value, _ = json.JSONDecoder().raw_decode(line.split("review_checkpoint=", 1)[1])
+        if value.get("task_id") == task_id:
+            values.append(value)
+    assert len(values) == 1, f"Нет единственного снимка задачи {task_id}: {output}"
+    return normalize_snapshot(values[0])

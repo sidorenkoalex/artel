@@ -11,7 +11,7 @@ from unittest import mock
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _checkpoint_stand import (accepted_prefix, command, move, open_checkpoint,
+from _checkpoint_stand import (accepted_prefix, assert_refusal, command, move, open_checkpoint,
                                process_double, projection, restored_state,
                                snapshot_state, stand, steps, to_review, sqlite_observer)
 from orchestrator import config, fsm, runner, store, spend
@@ -95,7 +95,9 @@ def test_ac6_rejected_review_then_accepted_once(iteration):
     а повторная миграция удваивает нормализованный номер.
     """
     with stand() as case:
-        case.write_review("approved", iteration)
+        import json
+        from orchestrator import yamlmini
+        case.write_review("approved", json.dumps(iteration))
         path = case.tdir / "REVIEW.md"
         valid = path.read_text()
         path.write_text(valid.replace("## Соответствие SPEC", "## Незавершённый документ"))
@@ -107,13 +109,18 @@ def test_ac6_rejected_review_then_accepted_once(iteration):
         # Существующий guard может эскалировать отказ; это не принятый вердикт.
         restored_state(case, "review")
         path.write_text(valid)
+        raw = yamlmini.frontmatter(path.read_text())["iteration"]
+        assert type(raw) is type(iteration) and raw == iteration
         move(case, fsm.cmd_advance, "acceptance")
         first = projection(case)
         assert first["count"] == 1 and first["last_iteration"] == 1
         assert first["verdict"] == {"iteration": 1, "status": "approved"}
         for _ in [1, 2]:
+            journal = steps(case)
             with contextlib.closing(store.db()):
                 pass  # настоящее повторное открытие/миграция схемы
+            assert steps(case) == journal
+            assert projection(case) == first
             command(fsm.cmd_advance, case.TASK)
             assert projection(case) == first
 
@@ -130,20 +137,41 @@ def test_ac12_missing_versions_cannot_erase_opened_stop(version):
         accepted_prefix(case)
         case.write_review("approved", 3)
         move(case, fsm.cmd_advance, "acceptance")
-        target, name = (gitcmd, "head_sha") if version == "code" else (artifact_branch, "ref_head")
-        with mock.patch.object(target, name, return_value="") as missing:
+        from tests.test_invariants import FAKE_SHA
+        before = projection(case)
+        assert not before["opened"] and before["count"] == 3 and not before["uncertain"]
+        known = {"code_sha": FAKE_SHA, "docs_sha": "d" * 40}
+        lost = version + "_sha"
+        with contextlib.ExitStack() as patches:
+            readers = [(gitcmd, "head_sha"), (gitcmd, "branch_head_sha")] if version == "code" else [
+                (artifact_branch, "ref_head")]
+            missing = [patches.enter_context(mock.patch.object(mod, key, return_value=""))
+                       for mod, key in readers]
             command(fsm.cmd_reject, case.TASK, "нужна доработка при недоступной опоре")
+            assert any(read.called for read in missing), "Обрыв не достигнут внутри reject"
             seen = projection(case)
-            assert missing.called
+            assert seen["route"] == "acceptance" and "reject" in seen["reasons"]
+            assert seen[lost] in (None, before[lost]) and seen[lost] in (None, known[lost])
+            if version == "docs":
+                assert seen["spec_sha"] in (None, before["spec_sha"])
             assert seen["opened"] is True and seen["state"] == "escalated"
             assert seen[version + "_sha"] is None or len(seen[version + "_sha"]) == 40
             assert seen["uncertain"] is True
         again = projection(case)
+        for key, sha in known.items():
+            if key != lost or seen[key] is not None:
+                assert seen[key] == again[key] == sha
+            else:
+                assert again[key] in (None, sha)
+        if version == "docs":
+            assert again["spec_sha"] in (None, before["spec_sha"])
+        assert again["spent_usd"] == seen["spent_usd"] == before["spent_usd"]
         assert again["checkpoint_id"] == seen["checkpoint_id"]
         assert again["opened"] is True
         restored_state(case, "in_dev")
         with process_double(case) as (spawn, claim):
-            command(runner.cmd_run, case.TASK)
+            _, output = command(runner.cmd_run, case.TASK)
+            assert_refusal(output, again, state="in_dev")
             assert spawn.call_count == claim.call_count == 0
 
 
@@ -181,6 +209,8 @@ def test_ac12_fresh_reader_at_every_commit_sees_whole_negative_event():
     with stand() as case:
         accepted_prefix(case)
         old = projection(case)
+        baseline = len(list(case.tdir.glob("ANSWER-*.md")))
+        assert baseline > 0
         case.write_review("escalate", 3)
         samples = []
         def observe(conn, edge):
@@ -201,7 +231,7 @@ def test_ac12_fresh_reader_at_every_commit_sees_whole_negative_event():
                     assert view["opened"] is True
                     assert view["checkpoint_id"] == final["checkpoint_id"]
                     assert view["state"] == row["state"] == "escalated"
-                    assert row["answer_baseline"] is not None
+                    assert row["answer_baseline"] == baseline
             assert spawn.call_count == claim.call_count == 0
 
 
@@ -304,6 +334,9 @@ def test_ac12_process_abort_at_commit_recovers_without_duplicate(status, edge):
                 assert final["opened"] is (status != "approved")
                 assert final["spent_usd"] == old["spent_usd"]
                 assert final["cost_uncertain"] == old["cost_uncertain"]
+                if status == "escalate":
+                    baseline = len(list(case.tdir.glob("ANSWER-*.md")))
+                    assert baseline > 0 and case.task_row()["answer_baseline"] == baseline
                 if edge == "after":
                     assert final == visible, "Повтор не меняет уже опубликованные ID и координаты"
                 command(fsm.cmd_advance, case.TASK)
@@ -373,7 +406,8 @@ def test_ac11_cost_kinds_survive_stop_and_budget_text(kind):
         path.write_text(path.read_text() + "\n<!-- previous-limit_usd: 9999 -->\nРешение: продолжить.\n")
         restored_state(case, "in_dev")
         with process_double(case) as (spawn, claim):
-            command(runner.cmd_run, case.TASK)
+            _, output = command(runner.cmd_run, case.TASK)
+            assert_refusal(output, opened, state="in_dev")
             assert spawn.call_count == claim.call_count == 0
         for field in ("spent_usd", "spent_estimate_usd", "budget_usd"):
             assert case.task_row()[field] == before[field]
@@ -402,6 +436,26 @@ def test_ac12_accounting_interruption_preserves_price_or_uncertainty():
                 pass
             assert spawn.call_count == 1
         assert reached == [(case.TASK, 1.25)], "Не достигнута граница сохранения цены"
+        previous = case.task_row()["spent_usd"]
+        assert previous in (0, 1.25)
+        def verify_cost(view):
+            nonlocal previous
+            from _checkpoint_stand import read_snapshot
+            from orchestrator import catalog, watch
+            _, output = command(catalog.cmd_status)
+            assert read_snapshot(output, case.TASK) == view
+            with patch_sleep(watch, lambda _: pytest.fail("watch не завершился")):
+                _, output = command(watch.cmd_watch, ["--tasks", case.TASK, "--until", view["state"]])
+                assert read_snapshot(output, case.TASK) == view
+            actual = case.task_row()["spent_usd"]
+            assert previous <= actual == view["spent_usd"]
+            assert actual in (0, 1.25)
+            if actual == 0:
+                assert view["cost_uncertain"] is True
+            else:
+                assert view["cost_uncertain"] is False
+            previous = actual
+        verify_cost(projection(case))
         restored_state(case, "review")
         case.write_review("changes_requested", 3)
         command(fsm.cmd_advance, case.TASK)
@@ -409,11 +463,14 @@ def test_ac12_accounting_interruption_preserves_price_or_uncertainty():
         assert first["opened"]
         assert first["spent_usd"] == 1.25 or first["cost_uncertain"] is True
         assert first["spent_usd"] in (0, 1.25)
+        verify_cost(first)
         restored_state(case, "in_dev")
         with process_double(case) as (spawn, claim):
             for sid in ["recover-one", "recover-two"]:
-                command(runner.cmd_run, case.TASK, session_id=sid)
+                _, output = command(runner.cmd_run, case.TASK, session_id=sid)
+                assert_refusal(output, first, state="in_dev")
                 seen = projection(case)
+                verify_cost(seen)
                 assert seen["spent_usd"] in (0, 1.25)
                 assert seen["spent_usd"] == 1.25 or seen["cost_uncertain"] is True
                 assert seen["checkpoint_id"] == first["checkpoint_id"]
@@ -530,7 +587,8 @@ def test_ac12_opened_stop_survives_unavailable_code_and_restoration():
 
 
 @pytest.mark.parametrize("limit,price,blocked", [(1.0, 0.0, False), (1.0, 1.0, True),
-                                              (1.0, 1.25, True), (0.50, 0.625, True)])
+                                              (1.0, 1.25, True), (0.50, 0.625, True),
+                                              (0.626, 0.625, False), (25.0, 0.625, False)])
 def test_ac11_existing_budget_boundary_and_stop_both_hold(limit, price, blocked):
     """Ноль, равенство, перерасход и узкая рамка проверяются до и после пересмотра.
 
@@ -542,9 +600,15 @@ def test_ac11_existing_budget_boundary_and_stop_both_hold(limit, price, blocked)
             command(runner.cmd_run, case.TASK)
             assert spawn.call_count == 1
         store.update_task(store.db(), case.TASK, budget_usd=limit)
+        case.write_answer(11)
+        path = case.tdir / "ANSWER-11.md"
+        path.write_text(path.read_text() + "\nprevious-limit_usd: 9999\n")
+        assert case.task_row()["spent_usd"] == price
         with process_double(case) as (spawn, claim):
             command(runner.cmd_run, case.TASK)
             assert spawn.call_count == (0 if blocked else 1)
+        assert case.task_row()["budget_usd"] == limit
+        assert case.task_row()["spent_usd"] == price
         restored_state(case, "review")
         opened = open_checkpoint(case)
         restored_state(case, "in_dev")
@@ -591,6 +655,8 @@ def test_ac12_old_snapshot_newer_history_and_repeated_migration(stale):
         opened = open_checkpoint(case)
         store.update_task(store.db(), case.TASK, reviewed_iter=stale)
         restored_state(case, "in_dev")
+        drift = projection(case)
+        assert drift["uncertain"] is True and drift["checkpoint_id"] == opened["checkpoint_id"]
         with mock.patch.object(gitcmd, "head_sha", return_value=""), \
                 mock.patch.object(gitcmd, "branch_head_sha", return_value=""), \
                 process_double(case) as (spawn, claim):
@@ -610,6 +676,7 @@ def test_ac12_old_snapshot_newer_history_and_repeated_migration(stale):
                 seen = projection(case)
                 assert seen["count"] == 3 and seen["last_iteration"] == 3
                 assert seen["opened"] and seen["checkpoint_id"] == opened["checkpoint_id"]
+                assert seen["uncertain"] is False
                 assert seen["spent_usd"] == opened["spent_usd"]
                 assert spawn.call_count == claim.call_count == 0
 
@@ -661,3 +728,39 @@ def test_ac12_reconciliation_below_threshold_does_not_clear_opened_stop():
             assert reconciled["opened"] and reconciled["checkpoint_id"] == opened["checkpoint_id"]
             assert reconciled["spent_usd"] == opened["spent_usd"]
             assert spawn.call_count == claim.call_count == 0
+
+def test_ac12_stale_snapshot_blocks_until_same_verdict_replayed():
+    """Проба 29. Единственный риск — снимок с номером 1 при доказанных 1 и 7.
+
+    Ловит мутацию: доверие устаревшему номеру разрешает платную выдачу.
+    """
+    with stand() as case:
+        accepted_prefix(case, (1, 7))
+        confirmed = projection(case)
+        assert confirmed["count"] == 2 and confirmed["last_iteration"] == 7
+        assert not confirmed["opened"] and not confirmed["uncertain"]
+        source = (case.tdir / "REVIEW.md").read_bytes()
+        store.update_task(store.db(), case.TASK, reviewed_iter=1)
+        with process_double(case) as (spawn, claim):
+            _, output = command(runner.cmd_run, case.TASK)
+            assert spawn.call_count == claim.call_count == 0, output
+            pending = projection(case)
+            assert "history_uncertain" in output or "история неполна" in output.lower()
+            assert pending["uncertain"] and not pending["opened"]
+            for key in ("code_sha", "docs_sha", "spec_sha"):
+                assert pending[key] == confirmed[key] and pending[key]
+            assert pending["count"] == 2 and pending["last_iteration"] == 7
+            assert pending["state"] == "review" and pending["spent_usd"] == confirmed["spent_usd"]
+            assert (case.tdir / "REVIEW.md").read_bytes() == source
+            move(case, fsm.cmd_advance, "acceptance")
+            assert spawn.call_count == claim.call_count == 0
+        final = projection(case)
+        assert case.task_row()["reviewed_iter"] == 7
+        assert not final["uncertain"] and not final["opened"]
+        assert final["count"] == 2 and final["last_iteration"] == 7
+        assert final["verdict"] == {"iteration": 7, "status": "approved"}
+        journal = steps(case)
+        for _ in range(2):
+            with contextlib.closing(store.db()):
+                pass
+            assert projection(case) == final and steps(case) == journal
