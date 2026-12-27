@@ -1608,7 +1608,7 @@ def cmd_status() -> None:
     wave_breaker_open = bool(runner.wave_breaker_alerts_open(conn))
 
     def line(r) -> str:
-        return (_status_line(conn, rows, r, wave_breaker_open) + "\n  "
+        return (_status_line(conn, rows, r, wave_breaker_open) + "  "
                 + review_checkpoint.display(conn, r["id"]))
 
     # Группы эпиков (SPEC 01M5TBBDFS6DWQY6MS263T1KPY, требование 13) — только

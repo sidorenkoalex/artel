@@ -2471,6 +2471,14 @@ def review_transaction(conn):
         _REVIEW_TRANSACTION.reset(token)
 
 
+def review_checkpoint_opened(conn, task_id):
+    """Точный ранний запрос запрета без чтения истории и версий."""
+    cursor = conn.execute(
+        "SELECT EXISTS(SELECT 1 FROM review_stops WHERE task_id=?)", (task_id,))
+    cursor.row_factory = lambda _cursor, row: row[0]
+    return cursor.fetchone() == 1
+
+
 def review_facts(conn, task_id):
     events = [dict(r) for r in conn.execute(
         "SELECT * FROM review_events WHERE task_id=? ORDER BY id", (task_id,))]

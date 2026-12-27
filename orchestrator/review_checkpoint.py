@@ -2,9 +2,6 @@
 import re
 
 THRESHOLD = 3
-STATES = frozenset(("spec_writing", "spec_audit", "spec_gate", "tests_writing",
-                    "in_dev", "verifying", "review", "acceptance", "merge_gate",
-                    "awaiting_human", "escalated", "done", "killed"))
 VERDICTS = frozenset(("approved", "changes_requested", "escalate"))
 SAFE_HINT = ("Пересмотр открыт: допустимы анализ, ANSWER, сверка, пауза и безопасное "
              "закрытие; платные шаги этой задачи запрещены.")
@@ -56,15 +53,16 @@ def history(task_id: str, events: list[dict], last_iteration: int | str | None,
 
 def decision(count: int, uncertain: bool, opened: bool, action: str,
              state: str, evidence_ok: bool) -> dict:
+    from . import fsm
     if (type(count) is not int or count < 0
             or any(type(v) is not bool for v in (uncertain, opened, evidence_ok))
             or not isinstance(action, str) or action not in ("safe", "paid", "resume", "return", "approved")
-            or not isinstance(state, str) or state not in STATES):
+            or not isinstance(state, str) or state not in fsm.STATES):
         raise ValueError("invalid decision arguments")
     reason, opening = "", False
     if action == "safe":
         pass
-    elif state in ("done", "killed"):
+    elif state in fsm.TERMINAL_STATES:
         reason = "terminal"
     elif opened:
         reason = "review_checkpoint"
@@ -78,8 +76,9 @@ def decision(count: int, uncertain: bool, opened: bool, action: str,
 
 
 def answer_notice(task_id: str, state: str, opened: bool, action: str) -> dict:
+    from . import fsm
     if (not isinstance(task_id, str) or not task_id or not isinstance(state, str)
-            or state not in STATES or type(opened) is not bool or not isinstance(action, str)):
+            or state not in fsm.STATES or type(opened) is not bool or not isinstance(action, str)):
         raise ValueError("invalid notice arguments")
     if opened:
         return {"action": action + ", пересмотр: платные шаги запрещены", "hint": SAFE_HINT}
@@ -151,7 +150,7 @@ def _complete_history(events, steps, transitions):
     return len(covered) == len(events)
 
 
-def snapshot(conn, task_id):
+def snapshot(conn, task_id, *, unanchored_versions=True):
     import json
     from . import store
     t, events, stop, steps, publications, transitions = store.review_snapshot_data(conn, task_id)
@@ -159,7 +158,10 @@ def snapshot(conn, task_id):
     h = history(task_id, events, t["reviewed_iter"], complete)
     latest = events[-1] if events else {}
     anchor = stop or latest
-    current = evidence(conn, task_id)
+    # Для запрета без вердикта/остановки достаточно истории журнала.
+    # Проекция для Оператора дополнительно показывает текущие версии.
+    current = (evidence(conn, task_id) if unanchored_versions or events or stop else
+               dict.fromkeys(("code_sha", "docs_sha", "spec_sha")))
     reasons = json.loads(stop["reasons"]) if stop else []
     versions = {k: anchor.get(k) or current[k] for k in current}
     # Только подтверждённые собственные публикации образуют допустимую
@@ -210,20 +212,20 @@ def display(conn, task_id):
 
 def hold(conn, task_id, action, reason="", *, route=None, fields=None):
     """Отказ до выдачи; открытие и сопутствующие поля фиксируются совместно."""
-    from . import store
-    view = snapshot(conn, task_id)
+    from . import fsm, store
+    view = snapshot(conn, task_id, unanchored_versions=False)
     result = decision(view["count"], view["uncertain"], view["opened"], action, view["state"], True)
     if result["allow"]:
         return None
     if result["open"] or (view["opened"] and action == "return"):
         with store.review_transaction(conn) as tx:
             # Писатели сериализованы: повтор не теряет чужую причину.
-            fresh = snapshot(tx, task_id)
+            fresh = snapshot(tx, task_id, unanchored_versions=False)
             reasons = [result["reason"]] + (reason if isinstance(reason, list) else [reason] if reason else [])
             reasons += fresh["reasons"]
             if fresh["opened"]:
                 stop_id = store.save_review_stop(tx, task_id, fresh["route"], reasons, fresh)
-                if fresh["state"] not in ("escalated", "done", "killed"):
+                if fresh["state"] != "escalated" and fresh["state"] not in fsm.TERMINAL_STATES:
                     store.set_state(tx, task_id, "escalated", "fsm", expected_state=fresh["state"],
                                     detail=f"пересмотр {stop_id}: {', '.join(reasons)}")
             else:
@@ -232,7 +234,7 @@ def hold(conn, task_id, action, reason="", *, route=None, fields=None):
                 initial = evidence(tx, task_id)
                 if fields:
                     store.update_task(tx, task_id, **fields)
-                if fresh["state"] not in ("escalated", "done", "killed"):
+                if fresh["state"] != "escalated" and fresh["state"] not in fsm.TERMINAL_STATES:
                     store.update_task(tx, task_id, escalated_from=route or fresh["state"])
                     store.set_state(tx, task_id, "escalated", "fsm", expected_state=fresh["state"],
                                     detail=f"пересмотр {stop_id}: {', '.join(reasons)}")
@@ -277,5 +279,23 @@ def refuse_opened(task_id, action="paid"):
     from . import store
     conn = store.db()
     task_id = store.resolve_task_id(conn, task_id)
-    if store.review_facts(conn, task_id)[1] is not None:
+    if store.review_checkpoint_opened(conn, task_id):
         refuse(conn, task_id, action)
+
+
+def repeated_return(task_id, reasons):
+    """Уже сохранённый возврат — чтение; новые причины требуют lease команды."""
+    import json
+    from . import store
+    conn = store.db()
+    task_id = store.resolve_task_id(conn, task_id)
+    if not store.review_checkpoint_opened(conn, task_id):
+        return False
+    view = snapshot(conn, task_id)
+    _, stop = store.review_facts(conn, task_id)
+    if (view["state"] != "escalated" or stop is None
+            or not (set(reasons) | set(view["reasons"])) <= set(json.loads(stop["reasons"]))):
+        return False
+    print(f"[{task_id}] review_checkpoint: пересмотр {view['checkpoint_id']}; "
+          "платные шаги этой задачи запрещены. " + "; ".join(view["reasons"]))
+    return True

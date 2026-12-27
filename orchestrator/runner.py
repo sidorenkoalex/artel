@@ -357,7 +357,6 @@ def cmd_run_and_advance(task_id: str) -> None:
 def _cmd_run(conn, task_id: str) -> bool | None:
     # Неподдержанный проект (SPEC 01M5W27CY7K7NR9347NKD8F0NX, требование
     # 4) — первым действием под обвязкой: до подтяжки, агента и git.
-    review_checkpoint.refuse(conn, task_id)
     refuse_unsupported_project(conn, task_id, "run")
     t = store.get_task(conn, task_id)
     # Бюджет проверяем до всего остального: потраченные деньги не зависят от
@@ -384,6 +383,8 @@ def _cmd_run(conn, task_id: str) -> bool | None:
             sys.exit(f"[{task_id}] SPEC пишет Оператор — TZ.md не заведён "
                      f"(`new \"...\" --tz <файл>` заведёт роль analyst)")
         sys.exit(f"[{task_id}] в состоянии {t['state']} агент не запускается")
+
+    review_checkpoint.refuse(conn, task_id)
 
     # Занятость зоны на старте кода (SPEC 01M1P9QAG65GVF69YJEV0V18D9,
     # требование 1): `STATE_ROLE` отображает `in_dev` исключительно на

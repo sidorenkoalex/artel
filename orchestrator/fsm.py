@@ -2171,10 +2171,7 @@ def cmd_reject(task_id: str, reason: str, session_id: str | None = None, *,
     01M6KB0SJHDA4D4GNEM7PGZ40P, требование 1). Без него тело зовётся
     прежним вызовом без именованных аргументов: его закрепляет обвязка
     lease (`tests/test_lease_run_task_command.py`)."""
-    prior = store.db()
-    resolved = store.resolve_task_id(prior, task_id)
-    if store.review_facts(prior, resolved)[1] is not None:
-        print(review_checkpoint.hold(prior, resolved, "return", ["reject", reason]))
+    if review_checkpoint.repeated_return(task_id, ["reject", reason]):
         return
     lease.run_task_command(
         task_id, session_id,
@@ -2304,6 +2301,9 @@ def _spec_gate_reject_text(conn, task_id: str, reason: str,
 
 def _cmd_reject(conn, task_id: str, reason: str, *,
                 decision_file: str | None = None) -> None:
+    if store.review_checkpoint_opened(conn, task_id):
+        print(review_checkpoint.hold(conn, task_id, "return", ["reject", reason]))
+        return
     t = store.get_task(conn, task_id)
     state = t["state"]
     if state in ("acceptance", "verifying", "merge_gate", "escalated"):
