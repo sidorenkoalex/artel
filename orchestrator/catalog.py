@@ -1539,6 +1539,7 @@ def _status_line(conn, rows, r, wave_breaker_open: bool) -> str:
         f"  ${r['spent_usd']:.2f}/{r['budget_usd']:.2f}{set_field}"
         f"  токенов {tokens}  {r['title']}{mr}"
         f"{flag}{audit}{mark}{holder}{zone}{wave_breaker}{division}"
+        f"  {review_checkpoint.display(conn, r['id'])}"
         f"{merge_wait}{deps_wait}{delivery}"
     )
 
@@ -1608,8 +1609,7 @@ def cmd_status() -> None:
     wave_breaker_open = bool(runner.wave_breaker_alerts_open(conn))
 
     def line(r) -> str:
-        return (_status_line(conn, rows, r, wave_breaker_open) + "  "
-                + review_checkpoint.display(conn, r["id"]))
+        return _status_line(conn, rows, r, wave_breaker_open)
 
     # Группы эпиков (SPEC 01M5TBBDFS6DWQY6MS263T1KPY, требование 13) — только
     # когда эпик есть хотя бы у одной задачи; иначе вывод прежний.
