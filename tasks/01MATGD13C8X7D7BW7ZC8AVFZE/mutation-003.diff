@@ -1,0 +1,11 @@
+--- a/orchestrator/fsm_advance.py
++++ b/orchestrator/fsm_advance.py
+@@ -475,7 +475,7 @@
+             if held:
+                 if fresh:
+                     from . import models
+-                    models.record_review_verdict(tx, task_id, "return")
++                    pass  # mutation: lost return
+                 if status == "escalate":
+                     _mark_artifact_escalation(tx, task_id, "эскалация от ревьювера")
+                 print(held)

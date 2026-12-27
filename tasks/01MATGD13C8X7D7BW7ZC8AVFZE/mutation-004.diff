@@ -1,0 +1,10 @@
+--- a/orchestrator/fsm_advance.py
++++ b/orchestrator/fsm_advance.py
+@@ -476,6 +476,7 @@
+                 if fresh:
+                     from . import models
+                     models.record_review_verdict(tx, task_id, "return")
++                    models.record_review_verdict(tx, task_id, "return")
+                 if status == "escalate":
+                     _mark_artifact_escalation(tx, task_id, "эскалация от ревьювера")
+                 print(held)

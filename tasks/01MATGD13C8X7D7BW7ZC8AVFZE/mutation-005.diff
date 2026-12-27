@@ -1,0 +1,11 @@
+--- a/orchestrator/models.py
++++ b/orchestrator/models.py
+@@ -1736,7 +1736,7 @@
+     рвёт. Засчитываются только вердикты после последнего снятия
+     приостановки пары."""
+     from . import store
+-    mark = store.last_pair_resume_mark(conn, role, model)
++    mark = 0  # mutation: continue previous series
+     earlier = [row for row in store.pair_verdicts_after(conn, role, model, mark)
+                if row["id"] < verdict_id]
+     if not earlier or earlier[-1]["verdict"] != VERDICT_RETURN:

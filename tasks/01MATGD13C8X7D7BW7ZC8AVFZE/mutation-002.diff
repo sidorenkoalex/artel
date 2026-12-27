@@ -1,0 +1,11 @@
+--- a/orchestrator/review_checkpoint.py
++++ b/orchestrator/review_checkpoint.py
+@@ -1,7 +1,7 @@
+ """Правило постоянной остановки платных шагов после пересмотра ревью."""
+ import re
+ 
+-THRESHOLD = 3
++THRESHOLD = 5
+ STATES = frozenset(("spec_writing", "spec_audit", "spec_gate", "tests_writing",
+                     "in_dev", "verifying", "review", "acceptance", "merge_gate",
+                     "awaiting_human", "escalated", "done", "killed"))

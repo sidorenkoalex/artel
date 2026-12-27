@@ -1,0 +1,11 @@
+--- a/orchestrator/models.py
++++ b/orchestrator/models.py
+@@ -1818,6 +1818,8 @@
+                  f"{PAIR_SUSPENDED} в {config.MODEL_SETS_REL} ведёт "
+                  f"Оператор через admit/doc-commit)")
+     store.resume_pair_suspension(conn, row["id"], decision)
++    conn.execute("DELETE FROM review_events WHERE task_id=?", (row["task_id"],))
++    conn.commit()
+     detail = (f"пара {role} → {model} набора {row['set_name']} снята с "
+               f"приостановки пульта; решение Оператора: {decision}")
+     store.journal(conn, row["task_id"], "operator", PAIR_RESUMED_ACTION, detail)
