@@ -2,8 +2,9 @@
 task: 01MATGD13C8X7D7BW7ZC8AVFZE
 type: plan
 author_role: developer
-status: ready
+status: escalate
 schema_version: 5
+question: "Передать результат недоступного теста unsupported_project на сдаваемом дереве через ANSWER?"
 ---
 
 # PLAN: Остановка платных шагов при возврате после третьего ревью
@@ -16,19 +17,21 @@ ID пересмотра, атомарное принятие отрицател�
 текущий ID и нового баланса нет. Новые малые тесты доставлены автором тестов,
 дубли не добавлялись.
 
-ANSWER-10 устранил конфликт AC-19 через amend-tests; исправления продукта
-завершены предыдущим шагом и зафиксированы пультом. ANSWER-11 закрывает
-эскалацию среды вариантом А: Оператор передал результаты на коде
-`357ca071494f4fd35d3f872ace13321c97132af3`, база
-`89adfdbecdccf74f720674857c9c6c6289b8474d`, неизменный лок
-`a06bfdaa484317ea80c0e7c59ecc1ef48253bb65`.
-Текущий возврат закрывается по ANSWER-12: применена точная правка входов
-единственного метода AC-10. Глобальное сохранение/восстановление random
-заменено двумя фиксированными значениями randrange только на время локального
-setUp. Продукт, общие помощники, утверждения, SPEC, патчи и единственное
-приложение сохранены. Переданные дорогие прогоны не повторяются; текущий
-контроль — изменённый метод, регенерация карты и guard. Сведения ANSWER-11
-ниже относятся к предыдущему шагу; итог текущего приведён отдельно.
+Текущий шаг закрывает пакет регрессий ANSWER-13 на HEAD
+`4163cbb805f0d612162ef9c655a21c4f855e78ea`, база
+`89adfdbecdccf74f720674857c9c6c6289b8474d`. Перед записью show подтвердил
+in_dev, ветку задачи и 92.71/100 USD; дерево чистое, REVIEW отсутствует.
+Исправляются только реализация и карта. Тесты, SPEC и единственное приложение
+сохраняются; дополнительные тесты не добавляются, свойства уже покрыты
+перечнем регрессий ANSWER-13 и закреплёнными проверками.
+
+План текущего пакета: (1) сохранить одну строку status с JSON;
+(2) отделить ранний запрос открытого пересмотра и расчёт истории от чтения
+Git-версий, сохранить контроль перед процессом; (3) вернуть reject под
+штатный lease и прежнюю диагностику состояний без роли;
+(4) использовать fsm.TERMINAL_STATES; (5) выполнить адресную регрессию,
+закреплённые проверки, карту и guard. Исторические результаты ниже
+не считаются результатами нового дерева.
 
 ## Шаги
 
@@ -239,6 +242,12 @@ GUARD: ок (2 файлов), exit 0. `git diff --check`: exit 0.
 
 ## Риски
 
+Текущий пакет ANSWER-13: один тест CLI недоступен из-за защиты песочницы;
+нужен актуальный результат через ANSWER, описанный в конце. Полный CI
+нового SHA и дерево с приложением остаются у сессии по ANSWER-13.
+Последующий текст этого раздела относится к предыдущим шагам.
+
+
 Блокер исполнения приложения, мутаций, проверки ps и смены версий закрыт
 ANSWER-11 на текущем HEAD. Полный tests/ и CI остаются проверками пульта;
 2310 адресных вариантов не выдаются за полный набор. Рабочий пин не менялся.
@@ -249,6 +258,10 @@ ANSWER-11 на текущем HEAD. Полный tests/ и CI остаются �
 не засчитываются как новые.
 
 ## Предложения системе
+
+- ANSWER-13: тест unsupported_project::test_ac3_run_refuses_before_agent_and_git[gitlab]
+  остановлен защитой «run/auto: песочница Codex без сети и записи вне каталога»
+  до реализации; результат этого входа требует опыта сессии Оператора.
 
 - Штатный version показал отдельное расхождение CLI: установленная claude
   2.1.358 против config.CLI_VERSION_PIN 2.1.283. Это наблюдение среды,
@@ -433,6 +446,113 @@ PLAN сохраняет ready согласно ANSWER-12. Карта реген�
 GUARD: ок (2 файлов), exit 0. `git diff --check` — exit 0. Итоговый diff
 содержит только точный патч метода и служебную строку карты. Код оставлен
 для автокоммита пульта; мержа нет.
+
+## Исправление пакета ANSWER-13
+
+Код опыта: HEAD `4163cbb805f0d612162ef9c655a21c4f855e78ea` плюс текущий
+незакоммиченный diff; база `89adfdbecdccf74f720674857c9c6c6289b8474d`.
+SHA256 `git diff`: `42ddaace9c8745d2f3498e5734578016098836fd7caa2ef3b8fe34fe0ebc3d93`;
+только `git diff -- orchestrator/`:
+`0dc356506d4e1ec96256049752bb49a21489ab5672d6a3948afea28d7688fba6`.
+Дерево включает пять модулей и регенерированную карту. Тесты, SPEC,
+пороги и приложение не менялись. REVIEW отсутствует, разметка реестра
+не требуется. Дополнительные проверки в tests/ не добавлялись.
+
+### Изменения и сохранённые свойства
+
+- catalog.cmd_status: JSON review_checkpoint остаётся в той же строке,
+  что прежние токены и суффикс зоны; одна строка на задачу.
+- store.review_checkpoint_opened: скалярный SELECT EXISTS по task_id
+  на переданном соединении; ранний refuse_opened больше не загружает
+  историю. Ошибки SQL не подавляются, признаков тестовой среды нет.
+- review_checkpoint.snapshot: расчёт запрета без опоры вердикта/остановки
+  не читает Git. История по-прежнему проверяется по журналу, неполнота
+  удерживает выдачу. При наличии опоры версии сверяются; открытие и
+  принятие сохраняют доказательства. Операторские проекции по умолчанию
+  сохраняют чтение текущих версий даже при пустой истории.
+- runner._cmd_run: прежние проверки неподдержанного проекта и отсутствия
+  роли выполняются до полного расчёта пересмотра. Ранний открытый stop,
+  проверка до zone.claim и поздняя граница каждого процесса сохранены.
+- fsm.cmd_reject: новые причины и восстановленное состояние обрабатывает
+  _cmd_reject под lease.run_task_command. Точный повтор уже сохранённых
+  причин в escalated распознаётся чтением до lease; если появилась новая
+  диагностика версий, причина или другое состояние, выполняется путь
+  под lease. Служебное событие lease не размножается на пустом повторе.
+- decision/answer_notice/hold используют STATES и TERMINAL_STATES из fsm;
+  импорты отложены, отдельного списка окончательных состояний больше нет.
+
+Роли и их инструкции не меняются: это восстановление прежних контрактов
+команд в рамках ANSWER-13. Нового права продолжить платный шаг нет.
+Согласованность проверена прежними тестами команд, H/D/N и планкой.
+Откат именно этого пакета вернёт регрессии ANSWER-13; откат всей поставки
+по-прежнему требует остановки выдач и сверки Оператора, как описано выше.
+
+### Фактические проверки
+
+Среда: macOS, Python 3.13.12 из .artel/venv, pytest 9.1.1,
+pytest-timeout 120 секунд, один процесс pytest, без xdist. Все прогоны
+последовательные. Полный tests/, CI, модели, merge и смена пина не запускались.
+
+Первый адресный прогон: 2235 passed, 27 subtests passed, один отказ среды,
+4.87 s. Отказ:
+`tests/test_01m5w27cy7k7nr9347nkd8f0nx_unsupported_project.py::test_ac3_run_refuses_before_agent_and_git[gitlab]`.
+CLI остановил run/auto до проверяемой реализации: «песочница Codex без сети
+и записи вне каталога не позволяет вести цикл». Зерно 269370012, код 1.
+Выписка фактического вывода:
+`/Users/al.sidorenko/projects/artel/.artel/logs/suite-run/01MATGD13C8X7D7BW7ZC8AVFZE-answer13-environment.log`.
+Повтор с обходом ограничения не выполнялся.
+
+Первый plank-run: 96 passed, 3 failed, 85.64 s. Три отказа относились к
+повтору reject: recovery::test_ac9_repeat_and_fresh_connections_keep_checkpoint,
+recovery::test_ac9_concurrent_returns_and_restart_keep_one_opening,
+routes::test_ac3_second_rejection_of_history_b_preserves_all_reasons.
+Причина — лишняя запись lease при точном повторе, исправлена read-only путём.
+Адресные повторы штатным plank-run: recovery 40 passed (21.89 s),
+routes 45 passed (22.79 s). После этого уточнено сохранение версий в проекции.
+
+Финальная адресная регрессия: **2279 passed, 27 subtests passed**, exit 0,
+23.30 s. Все доступные тесты списка ANSWER-13 входят; единственный
+недоступный вход выше повторно не запускался. Дополнительно проверены
+закреплённые H/D/N и модули answer, agent_failure, store_schema_migration_parity.
+Отчёт:
+`/Users/al.sidorenko/projects/artel/.artel/logs/suite-run/01MATGD13C8X7D7BW7ZC8AVFZE-answer13-regression.xml`.
+
+```text
+python3 -m pytest tests/test_01m3xtf5506gf43hd51ece230t_role_refusal.py::DirectCallsTest::test_ac7_direct_calls_are_not_refused tests/test_catalog_status_log.py tests/test_01m5mhvrs39cdp5v4hbwy4k7wk_run_task_command.py::CommandsDelegateTest::test_ac4_commands_delegate_wrapping_to_run_task_command tests/test_01m5tb6vdvv6am8dwpgvqe8cdw_terminal_literal_guard.py tests/test_catalog_zone_overlap.py::ZoneForecastSuffixTest::test_status_line_carries_the_suffix tests/test_review_package.py::CmdRunReviewPackageTest::test_developer_step_has_no_package tests/test_runner_cli_journal.py::test_ac4_role_provider_sequence_with_unavailable_codex tests/test_lease_run_task_command.py tests/test_analyst_role.py::RunWithoutAgentTest::test_other_roleless_state_keeps_the_old_generic_message tests/test_review_checkpoint.py tests/test_agent_failure.py tests/test_answer.py tests/test_store_schema_migration_parity.py -q -p no:xdist -p no:cacheprovider -p timeout -o timeout=120 --junitxml=/Users/al.sidorenko/projects/artel/.artel/logs/suite-run/01MATGD13C8X7D7BW7ZC8AVFZE-answer13-regression.xml
+```
+
+Финальный прогон неизменяемого дерева:
+
+```text
+python3 /Users/al.sidorenko/projects/artel/orchestrator/artel.py plank-run 01MATGD13C8X7D7BW7ZC8AVFZE
+```
+
+Итог: **99 passed**, exit 0, 86.56 s (85.71 s в сводке пульта).
+Штатные выкладка, прогон и уборка завершены. Полный лог:
+`/Users/al.sidorenko/projects/artel/.artel/logs/suite-run/01MATGD13C8X7D7BW7ZC8AVFZE-answer13-plank.log`.
+Карта регенерирована `python3 scripts/codebase_map.py`, exit 0.
+`git diff --check` — exit 0. Проверка артефактов:
+`python3 scripts/guard.py <каталог документов>/PLAN.md <каталог документов>/NOTE-developer.md` — GUARD: ок (2 файлов), exit 0.
+
+Единственное приложение сохранено побайтно, SHA256
+`f810684f2f2fba1d6694d21113ff1cd34cd8dd0af7b8adcd802f04009ae0107d`.
+Приложение в этом шаге не накладывалось; прежние результаты его исполнения
+не выданы за новые. По ANSWER-13 общий прогон и независимую матрицу
+на новом SHA выполнит сессия. Сумма SPEC остаётся
+`d7686f0bf2828e670438d89944d9deba9ff6e9f08877eb511d0c5d5f7f72b47b`.
+
+Состав текущей доставленной планки, SHA256:
+
+```text
+a86e6a4b49064c44071bddb0c385ef7993535d3eccebc323861316b2a7048559  _checkpoint_git.py
+8e521087b6ac6cd70a95f4591c09401de5f5498bfeca7859d0089ace0a300b98  _checkpoint_stand.py
+08ca250d2fc9c867d8d299fe084189b298fdf750c37b14f41a2521c905b4c863  markers.py
+03aba7fec6725ccae054a6bbc93b0e6f0ce4ebaf507e16538814c224f5e91d5e  test_review_checkpoint_git.py
+5bf7f5fd7075cd9aaad5e8e34d01f48186d49a6e80a698d3cef80e1ec28b8027  test_review_checkpoint_observation.py
+42591821c7854338212302c1ed073d064cd0c0c5645e30eccbe82bffe031bdae  test_review_checkpoint_recovery.py
+22d0024ff38daece0835ec265bf8f0f79477e748989ba9bdcd0e91673ac3b9ca  test_review_checkpoint_routes.py
+593ea673ccfcfe1530a13b888ef5e0739e26bf2c321bd2ee293b081c00847f2f  test_review_checkpoint_success.py
+```
 
 ## Приложение: адаптация счётчиков по ANSWER-2
 
@@ -650,3 +770,43 @@ diff --git a/tests/test_invariants.py b/tests/test_invariants.py
      def failing_run(self) -> None:
          """Прогон, в котором агент падает все положенные попытки."""
 ```
+
+## Эскалация
+
+**Вопросы**
+
+1. Передать через ANSWER результат следующего опыта на точном сдаваемом
+   дереве (HEAD 4163cbb805f0d612162ef9c655a21c4f855e78ea + diff указанной
+   выше суммы либо его подтверждённый автокоммит)?
+   Вариант А: сессия выполняет тест вне ограниченной песочницы роли,
+   подтверждает ожидаемый отказ неподдержанного проекта до Git/агента и
+   передаёт код/дерево, команду, среду, результат и отчёт через ANSWER.
+   Вариант Б: оставить задачу на эскалации до доступного опыта.
+   Дефолт при молчании — Б; непроверенное свойство не считается зелёным.
+
+```text
+python3 -m pytest 'tests/test_01m5w27cy7k7nr9347nkd8f0nx_unsupported_project.py::test_ac3_run_refuses_before_agent_and_git[gitlab]' -q -p no:xdist -p no:cacheprovider -p timeout -o timeout=120
+```
+
+**Контекст**
+
+Пакет реализации ANSWER-13 выполнен. Версии, дифф, планка, единственное
+неизменное приложение, доступные результаты и диагностика среды приведены
+в разделе «Исправление пакета ANSWER-13». Недостающий результат — выполнение
+утверждений этого одного теста на новом дереве, с итогом exit 0.
+Ожидается причина неподдержанного сочетания gitlab/operator, запись отказа
+в журнале и ноль Git/процессов; сейчас CLI завершился раньше проверяемого
+входа с отказом среды. Выписка диагностики — answer13-environment.log по
+полному пути выше. Исполнитель — сессия Оператора; предел одного теста
+120 секунд, общий предел команды до 10 минут, без параллельного тяжёлого
+прогона. SHA пульта исполнения должен быть указан сессией в свидетельстве;
+сам тест импортирует реализацию из проверяемого дерева, не из рабочего пина.
+
+**Блокирует**
+
+Подтверждение всего пакета регрессий и статус ready. Основание —
+coding-standards («Недоступный опыт ... PLAN status: escalate») и
+`docs/operator-session.md`, раздел «Передача недоступной проверки»:
+«Разработчик — PLAN, status: escalate». Защита среды не отключалась,
+привилегии не повышались, тесты не менялись. Общий прогон и независимая
+матрица дополнительно остаются за сессией по ANSWER-13.
