@@ -37,6 +37,8 @@ import socket
 import sys
 from pathlib import Path
 
+from . import review_checkpoint
+
 from . import (artifact_branch, artifact_source, cycle_hint, fixation, fsm,
                fsm_advance, gitcmd, lease, merge_after, runner, store,
                workspace, zone_lock)
@@ -542,20 +544,16 @@ def _cmd_answer(conn, task_id: str, file_path: str) -> None:
             kinds.append(f"мандат на зависимости мержа: "
                          f"{', '.join(merge_deps) or merge_after.NONE_WORD}")
         action = f"ANSWER создан ({'; '.join(kinds)})"
-        if state == "escalated":
-            action += ", ждёт approve"
-    elif state == "escalated":
-        # Требование 3: ответ эскалацию НЕ снимает — её снимает `approve`,
-        # и до 26.09 журнал об этом ожидании не говорил, а цикл `auto`
-        # останавливался сразу после ответа.
-        action = "ANSWER создан, ждёт approve"
     else:
         action = "ANSWER создан"
-    store.journal(conn, task_id, "operator", action, rel_answer)
-    print(f"[{task_id}] {rel_answer} создан и закоммичен в артефактную "
-          f"ветку {branch}")
-    if state == "escalated":
-        print(f"  дальше: artel.py approve {task_id} (снятие эскалации)")
+    opened = store.review_facts(conn, task_id)[1] is not None
+    notice = review_checkpoint.answer_notice(task_id, state, opened, action)
+    published_sha = artifact_branch.ref_head(task_id)
+    detail = rel_answer + (f" answer_sha={published_sha}" if opened and published_sha else "")
+    store.journal(conn, task_id, "operator", notice["action"], detail)
+    print(f"[{task_id}] {rel_answer} создан и закоммичен в артефактную ветку {branch}")
+    if notice["hint"] is not None:
+        print("  " + notice["hint"])
     elif state == "merge_gate":
         print(f"  дальше: artel.py approve {task_id} (merge)")
     elif state == "spec_gate":

@@ -18,6 +18,8 @@ import contextlib
 
 from scripts import guard
 
+from . import review_checkpoint
+
 from . import (acceptance, artifact_branch, artifact_source, artifacts, budget, ci, config,
               fsm, fsm_autogate, gitcmd, github_adapter, merge_after,
               project_profile, pull, repo_context, store, targets, verify,
@@ -324,16 +326,6 @@ def _spec_audit_escalate(conn, task_id: str, tdir, state: str) -> bool:
 
 def _review_approved(conn, task_id: str, t, tdir, target: str, state: str,
                      branch: str, review_text, meta) -> bool:
-    if guard.requires_registry(meta):
-        if _run_gates(conn, task_id,
-                      [lambda: _registry_gate(conn, task_id, tdir, review_text, meta)]):
-            return False
-    # Прогон приёмки и сверка головы на origin переехали на переход
-    # `in_dev -> verifying` (ADR-0015, требование 2; `fsm_advance.in_dev`
-    # выше) — approved с зелёным CI ведёт прямиком в acceptance, второй
-    # раз ничего из этого не проверяется.
-    store.set_state(conn, task_id, "acceptance", "fsm", expected_state=state,
-                    detail="ревью пройдено — вход в приёмку")
     # Автогейт acceptance (ADR-0007, SPEC T066) — тем же приёмом, что
     # раньше стоял на входе `verifying -> acceptance` (`verifying()`
     # ниже, до ADR-0015): каталог планки резолвится тем же способом,
@@ -451,15 +443,51 @@ def review(conn, task_id: str, t, tdir, target: str, state: str) -> bool:
         if _long_lived_manifest_refuses(conn, task_id):
             return False
 
+    if status == "approved" and guard.requires_registry(meta):
+        if _run_gates(conn, task_id,
+                      [lambda: _registry_gate(conn, task_id, tdir, review_text, meta)]):
+            return False
+    baseline = None
+    if status == "escalate":
+        baseline = fsm._answer_baseline_or_refuse(conn, task_id, tdir)
+        if baseline is None:
+            return False
     iteration = artifacts.fresh_verdict_iteration(meta, t["reviewed_iter"])
-    store.update_task(conn, task_id, reviewed_iter=iteration)
-
+    versions = review_checkpoint.evidence(conn, task_id)
+    with store.review_transaction(conn) as tx:
+        fresh = store.record_accepted_review(tx, task_id, iteration, status, versions,
+                                             str(meta.get("question", "")))
+        if status == "approved":
+            store.set_state(tx, task_id, "acceptance", "fsm", expected_state=state,
+                            detail="ревью пройдено — вход в приёмку")
+        else:
+            fields = {}
+            reasons = status
+            if status == "changes_requested":
+                iters = t["review_iters"] + 1
+                if iters < config.LIMIT_REVIEW_ITERS:
+                    fields["review_iters"] = iters
+                else:
+                    reasons += ", лимит ревью исчерпан"
+            else:
+                fields["answer_baseline"] = baseline
+            held = review_checkpoint.hold(tx, task_id, "return", status, fields=fields)
+            if held:
+                if fresh:
+                    from . import models
+                    models.record_review_verdict(tx, task_id, "return")
+                if status == "escalate":
+                    _mark_artifact_escalation(tx, task_id, "эскалация от ревьювера")
+                print(held)
+            elif status == "changes_requested":
+                _review_changes_requested(tx, task_id, t, state)
+            else:
+                _review_escalate(tx, task_id, t, tdir, state)
     if status == "approved":
         return _review_approved(conn, task_id, t, tdir, target, state,
                                 branch, review_text, meta)
-    if status == "changes_requested":
-        return _review_changes_requested(conn, task_id, t, state)
-    return _review_escalate(conn, task_id, t, tdir, state)
+    return False
+
 
 
 def verifying(conn, task_id: str, t, tdir, target: str, state: str) -> bool:

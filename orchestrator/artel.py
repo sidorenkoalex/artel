@@ -2835,6 +2835,8 @@ def _manual_check_args(rest: list) -> list:
 
 
 def main() -> None:
+    if any("--review-once" in arg for arg in sys.argv[1:]):
+        sys.exit("--review-once не поддерживается: пересмотр запрещает платное продолжение")
     _refuse_if_worktree()
     args = sys.argv[1:]
     if not args or args[0] in ("-h", "--help"):

@@ -44,6 +44,8 @@ AWAITING_HUMAN_HINT = "состояние ждёт людей проекта —
 
 from scripts import guard
 
+from . import review_checkpoint
+
 from . import (acceptance, appendix_tree, artifact_branch, artifact_source, artifacts, budget, checkpoint, ci,
               config, cycle_hint, fixation, github_adapter, gitcmd, lease,
               merge_after, project_profile, pull, repo_context,
@@ -776,6 +778,7 @@ def cmd_advance(task_id: str, session_id: str | None = None) -> bool:
     префиксом печатал «PLAN.md не ready» на задаче с реально готовым
     PLAN.md).
     """
+    review_checkpoint.refuse_opened(task_id, "paid")
     conn = store.db()
     task_id = store.resolve_task_id(conn, task_id)
     return bool(lease.run_locked(
@@ -1002,6 +1005,7 @@ def cmd_approve(task_id: str, sha: str | None = None,
     `approve <id> --note <файл>`: указание Оператора на гейте SPEC для
     test_author и ревьювера. Отказы флага — до lease без записей и
     повторно под lease; без флага `_cmd_approve` зовётся прежним вызовом."""
+    review_checkpoint.refuse_opened(task_id, "resume")
     conn = store.db()
     task_id = store.resolve_task_id(conn, task_id)
     as_epic_goal = _as_epic_goal(conn, task_id) if as_epic else None
@@ -1979,6 +1983,7 @@ def _approve_escalated(conn, task_id: str, t, state: str, sid: str,
     # неоднозначен между классами, докстрин AC-5 приёмочных тестов).
     # `None` — эскалация класса «лимит»/инцидент, ответа не требует,
     # как и до этой задачи.
+    review_checkpoint.refuse(conn, task_id, "resume")
     baseline = t["answer_baseline"]
     if baseline is not None:
         tdir = config.TASKS / task_id
@@ -2166,6 +2171,11 @@ def cmd_reject(task_id: str, reason: str, session_id: str | None = None, *,
     01M6KB0SJHDA4D4GNEM7PGZ40P, требование 1). Без него тело зовётся
     прежним вызовом без именованных аргументов: его закрепляет обвязка
     lease (`tests/test_lease_run_task_command.py`)."""
+    prior = store.db()
+    resolved = store.resolve_task_id(prior, task_id)
+    if store.review_facts(prior, resolved)[1] is not None:
+        print(review_checkpoint.hold(prior, resolved, "return", "reject"))
+        return
     lease.run_task_command(
         task_id, session_id,
         lambda conn, tid: (_cmd_reject(conn, tid, reason)
@@ -2296,6 +2306,17 @@ def _cmd_reject(conn, task_id: str, reason: str, *,
                 decision_file: str | None = None) -> None:
     t = store.get_task(conn, task_id)
     state = t["state"]
+    if state in ("acceptance", "verifying", "merge_gate", "escalated"):
+        fields = {}
+        if state == "acceptance" and t["accept_rejects"] < config.LIMIT_ACCEPT_REJECTS:
+            fields["accept_rejects"] = t["accept_rejects"] + 1
+        reasons = ["reject"]
+        if state == "acceptance" and t["accept_rejects"] >= config.LIMIT_ACCEPT_REJECTS:
+            reasons.append("accept_rejects")
+        held = review_checkpoint.hold(conn, task_id, "return", reasons, fields=fields)
+        if held:
+            print(held)
+            return
     # Раньше проверки `awaiting_human` (требование 10): ключ вне гейта SPEC
     # называется своим отказом в любом состоянии.
     if decision_file is not None and state != "spec_gate":

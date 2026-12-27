@@ -19,6 +19,9 @@
 хранит колонка `target` и у задач, и у записей журнала.
 """
 import re
+import json
+from contextlib import contextmanager
+from contextvars import ContextVar
 import sqlite3
 import sys
 import threading
@@ -30,6 +33,8 @@ from . import config, session
 from .schema import SCHEMA, add_column, create_schema, migrate, table_columns
 from .schema import (CLOSED_AS_DIVIDED, CLOSED_AS_MERGED_UPSTREAM,  # noqa: F401
                      CLOSED_AS_MERGED_UPSTREAM_OTHER, DIVIDED_DETAIL_PREFIX)
+
+_REVIEW_TRANSACTION = ContextVar("review_transaction", default=None)
 
 TASK_ID = re.compile(r"\AT(\d+)\Z")
 
@@ -402,6 +407,9 @@ def _close_abandoned() -> None:
 
 
 def db() -> sqlite3.Connection:
+    active = _REVIEW_TRANSACTION.get()
+    if active is not None and active[0] == config.DB:
+        return active[1]
     config.DB.parent.mkdir(exist_ok=True)
     with _TRACKED_LOCK:
         _close_abandoned()
@@ -2419,3 +2427,103 @@ def set_canary_baseline(conn, title: str, steps: int, cost_usd: float,
 # универсальными функциями группы «Задачи и переходы» (`get_task`/
 # `all_tasks`/`update_task`), собственных SQL-запросов область не несёт;
 # логика зонного гейта и очереди — `orchestrator/zone_lock.py`.
+
+
+class _ReviewTransaction:
+    """Старые функции записи участвуют в одной транзакции принятия.
+
+    Их промежуточный commit не публикует половину вердикта. Владельцем
+    фиксации и отката остаётся review_transaction, включая вложенные with.
+    """
+    def __init__(self, connection):
+        self.connection = connection
+
+    def __getattr__(self, name):
+        return getattr(self.connection, name)
+
+    def commit(self):
+        pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, kind, value, traceback):
+        return False
+
+
+@contextmanager
+def review_transaction(conn):
+    if isinstance(conn, _ReviewTransaction):
+        yield conn
+        return
+    if conn.in_transaction:
+        raise RuntimeError("Нельзя принять ревью внутри чужой транзакции")
+    conn.execute("BEGIN IMMEDIATE")
+    tx = _ReviewTransaction(conn)
+    token = _REVIEW_TRANSACTION.set((config.DB, tx))
+    try:
+        yield tx
+        conn.commit()
+    except BaseException:
+        conn.rollback()
+        raise
+    finally:
+        _REVIEW_TRANSACTION.reset(token)
+
+
+def review_facts(conn, task_id):
+    events = [dict(r) for r in conn.execute(
+        "SELECT * FROM review_events WHERE task_id=? ORDER BY id", (task_id,))]
+    for event in events:
+        event["accepted"] = True
+    stop = conn.execute("SELECT * FROM review_stops WHERE task_id=?", (task_id,)).fetchone()
+    return events, dict(stop) if stop else None
+
+
+def record_accepted_review(conn, task_id, iteration, status, evidence, question):
+    cur = conn.execute(
+        "INSERT OR IGNORE INTO review_events "
+        "(task_id,iteration,status,source,code_sha,docs_sha,spec_sha,ts,question,step_id) "
+        "VALUES (?,?,?,'REVIEW.md',?,?,?,?,?,(SELECT MAX(id) FROM steps WHERE task_id=?))",
+        (task_id, iteration, status, evidence.get("code_sha"), evidence.get("docs_sha"),
+         evidence.get("spec_sha"), now(), question, task_id))
+    if cur.rowcount:
+        journal(conn, task_id, "fsm", "review accepted",
+                json.dumps({"iteration": iteration, "status": status, **evidence}, ensure_ascii=False))
+    update_task(conn, task_id, reviewed_iter=iteration)
+    return bool(cur.rowcount)
+
+
+def save_review_stop(conn, task_id, route, reasons, evidence):
+    _, stop = review_facts(conn, task_id)
+    if stop is None:
+        stop_id = uuid.uuid4().hex
+        conn.execute(
+            "INSERT INTO review_stops "
+            "(task_id,checkpoint_id,route,reasons,code_sha,docs_sha,spec_sha,ts) "
+            "VALUES (?,?,?,?,?,?,?,?)",
+            (task_id, stop_id, route, json.dumps(sorted(set(reasons)), ensure_ascii=False),
+             evidence.get("code_sha"), evidence.get("docs_sha"), evidence.get("spec_sha"), now()))
+        journal(conn, task_id, "fsm", "review checkpoint opened",
+                json.dumps({"checkpoint_id": stop_id, "route": route, "reasons": reasons,
+                            **evidence}, ensure_ascii=False))
+        return stop_id
+    old = json.loads(stop["reasons"])
+    combined = sorted(set(old) | set(reasons))
+    if combined != sorted(old):
+        conn.execute("UPDATE review_stops SET reasons=? WHERE task_id=?",
+                     (json.dumps(combined, ensure_ascii=False), task_id))
+    return stop["checkpoint_id"]
+
+
+def review_snapshot_data(conn, task_id):
+    own = not conn.in_transaction
+    if own:
+        conn.execute("BEGIN")
+    try:
+        task = dict(get_task(conn, task_id))
+        events, stop = review_facts(conn, task_id)
+        return task, events, stop, [dict(r) for r in task_steps(conn, task_id)]
+    finally:
+        if own:
+            conn.rollback()

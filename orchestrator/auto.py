@@ -14,6 +14,8 @@ import socket
 import time
 from dataclasses import dataclass, field
 
+from . import review_checkpoint
+
 from . import (agent_log, alerts, artifact_branch, budget, ci, config,
               cycle_hint, fixation, fsm, lease, merge_after, merge_ci, models,
               parallel_limit, pause, pull, rounds, runner, session, store,
@@ -684,6 +686,7 @@ def cmd_auto(task_id: str, session_id: str | None = None,
     Префикс -> полный id (SPEC T094, требование 3, AC-3) резолвится ЗДЕСЬ,
     до lease (REVIEW T094 итерация 1, замечание 1).
     """
+    review_checkpoint.refuse_opened(task_id, "paid")
     global _stop_requested
     _stop_requested = False
     # SIGTERM — сигнал команды `stop` (SPEC требование 5), штатная просьба
@@ -1089,6 +1092,8 @@ def _cmd_auto(conn, task_id: str, session_id: str, wait_zone: bool = False) -> N
     # Неподдержанный проект (SPEC 01M5W27CY7K7NR9347NKD8F0NX, требование
     # 4) — на входе цикла, до предварительного advance, опроса CI и git:
     # отказ одного `run` внутри цикла пришёл бы после них.
+    if store.review_facts(conn, task_id)[1] is not None:
+        review_checkpoint.refuse(conn, task_id)
     runner.refuse_unsupported_project(conn, task_id, "auto")
     _auto_cycle(conn, task_id, session_id, wait_zone)
     rounds.raise_once(conn, task_id)

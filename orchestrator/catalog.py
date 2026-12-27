@@ -9,6 +9,8 @@ from pathlib import Path
 
 from scripts import guard
 
+from . import review_checkpoint
+
 from . import (alerts, artifact_branch, board, budget, config, cycle_hint,
               epics, gates, github_adapter, gitcmd, idgen, liveness, merge_after, merge_queue, models,
               notes, plan_route, providers, repo_context, retro, runner,
@@ -1606,7 +1608,8 @@ def cmd_status() -> None:
     wave_breaker_open = bool(runner.wave_breaker_alerts_open(conn))
 
     def line(r) -> str:
-        return _status_line(conn, rows, r, wave_breaker_open)
+        return (_status_line(conn, rows, r, wave_breaker_open) + "\n  "
+                + review_checkpoint.display(conn, r["id"]))
 
     # Группы эпиков (SPEC 01M5TBBDFS6DWQY6MS263T1KPY, требование 13) — только
     # когда эпик есть хотя бы у одной задачи; иначе вывод прежний.
@@ -1640,6 +1643,7 @@ def cmd_show(task_id: str) -> None:
           f"  отказов приёмки: {t['accept_rejects']}"
           f"/{config.LIMIT_ACCEPT_REJECTS}"
           f"  бюджет: ${t['spent_usd']:.2f}/{t['budget_usd']:.2f}")
+    print("  " + review_checkpoint.display(conn, task_id))
     model_set = models.task_set_name(t)
     if model_set:
         print(f"  набор задачи: {model_set} "
