@@ -2174,7 +2174,7 @@ def cmd_reject(task_id: str, reason: str, session_id: str | None = None, *,
     prior = store.db()
     resolved = store.resolve_task_id(prior, task_id)
     if store.review_facts(prior, resolved)[1] is not None:
-        print(review_checkpoint.hold(prior, resolved, "return", "reject"))
+        print(review_checkpoint.hold(prior, resolved, "return", ["reject", reason]))
         return
     lease.run_task_command(
         task_id, session_id,
@@ -2310,7 +2310,7 @@ def _cmd_reject(conn, task_id: str, reason: str, *,
         fields = {}
         if state == "acceptance" and t["accept_rejects"] < config.LIMIT_ACCEPT_REJECTS:
             fields["accept_rejects"] = t["accept_rejects"] + 1
-        reasons = ["reject"]
+        reasons = ["reject", reason]
         if state == "acceptance" and t["accept_rejects"] >= config.LIMIT_ACCEPT_REJECTS:
             reasons.append("accept_rejects")
         held = review_checkpoint.hold(conn, task_id, "return", reasons, fields=fields)

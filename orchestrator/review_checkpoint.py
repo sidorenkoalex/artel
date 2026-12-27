@@ -91,46 +91,94 @@ def answer_notice(task_id: str, state: str, opened: bool, action: str) -> dict:
 
 # Адаптеры границ пульта используют чистые контракты выше; SQL живёт в store.
 def evidence(conn, task_id):
-    import hashlib
-    from . import artifact_source, artifact_branch, gitcmd, store, workspace
-    t = store.get_task(conn, task_id)
-    source, _ = artifact_source.resolve(conn, task_id)
+    from . import artifact_branch, gitcmd, workspace
     code = gitcmd.head_sha(workspace.path(task_id))
     docs = artifact_branch.ref_head(task_id)
-    spec, error = gitcmd.show(source, f"tasks/{task_id}/SPEC.md",
-                             repo=workspace.task_repo(task_id))
-    return {"code_sha": code or None, "docs_sha": docs or None,
-            "spec_sha": hashlib.sha256(spec.encode()).hexdigest() if spec is not None else None}
+    spec = None
+    if docs:
+        repo = workspace.task_repo(task_id)
+        rel = f"tasks/{task_id}/SPEC.md"
+        text, error = gitcmd.show(docs, rel, repo=repo)
+        if text is not None and not error:
+            result = gitcmd.in_repo(repo, "rev-parse", "--verify", f"{docs}:{rel}")
+            blob = result.stdout.strip() if result.returncode == 0 else ""
+            # Успешное чтение из полного commit SHA уже даёт адресуемую
+            # версию SPEC, даже если отдельный blob-id не удалось прочесть.
+            spec = blob if re.fullmatch(r"[0-9a-f]{40}", blob) else docs
+    return {"code_sha": code or None, "docs_sha": docs or None, "spec_sha": spec}
+
+
+def _complete_history(events, steps, transitions):
+    """Новый факт не закрывает пробел в старом журнале принятия."""
+    accepted = {event["step_id"]: event for event in events}
+    by_id = {event["id"]: event for event in events}
+    linked = {row["step_id"]: by_id.get(row["event_id"]) for row in transitions}
+    covered = set()
+    pending = False
+    state = None
+    for row in steps:
+        if row["action"] == "review accepted":
+            event = accepted.get(row["id"])
+            if event is None:
+                return False
+            import json
+            try:
+                detail = json.loads(row["detail"])
+            except (ValueError, TypeError):
+                return False
+            if (not isinstance(detail, dict)
+                    or _iteration(detail.get("iteration")) != _iteration(event["iteration"])
+                    or detail.get("status") != event["status"]):
+                return False
+            covered.add(row["id"])
+            pending = True
+        elif row["action"].startswith("state -> "):
+            target = row["action"][9:]
+            detail = row["detail"] or ""
+            verdict_transition = state == "review" and (
+                target == "acceptance" and detail.startswith("ревью пройдено") or
+                target == "in_dev" and detail.startswith("замечания ревью, итерация ") or
+                target == "escalated" and detail.startswith(("эскалация от ревьювера", "лимит ревью ")))
+
+            event = linked.get(row["id"])
+            replay = event is not None and event["step_id"] in covered and (
+                event["status"] == "approved" and target == "acceptance" or
+                event["status"] in ("changes_requested", "escalate") and target in ("in_dev", "escalated"))
+            if verdict_transition and not (pending or replay):
+                return False
+            state = target
+            pending = False
+    return len(covered) == len(events)
 
 
 def snapshot(conn, task_id):
     import json
     from . import store
-    t, events, stop, steps = store.review_snapshot_data(conn, task_id)
-    # Старый журнал без нового принятого события не доказывает ни номер,
-    # ни статус. Его наличие требует сверки, а не догадки по счётчику.
-    old_review = [r for r in steps if r["action"] == "state -> review"]
-    complete = bool(events) or not old_review or not t["reviewed_iter"]
+    t, events, stop, steps, publications, transitions = store.review_snapshot_data(conn, task_id)
+    complete = _complete_history(events, steps, transitions)
     h = history(task_id, events, t["reviewed_iter"], complete)
     latest = events[-1] if events else {}
     anchor = stop or latest
     current = evidence(conn, task_id)
     reasons = json.loads(stop["reasons"]) if stop else []
     versions = {k: anchor.get(k) or current[k] for k in current}
+    # Только подтверждённые собственные публикации образуют допустимую
+    # цепочку от исходной опоры; внешний коммит между ними не скрывается.
+    published_docs = anchor.get("docs_sha")
+    answer_sha = None
+    for publication in publications:
+        if stop and publication["checkpoint_id"] == stop["checkpoint_id"]:
+            answer_sha = publication["commit_sha"]
+            if publication["parent_sha"] == published_docs:
+                published_docs = publication["commit_sha"]
     if events or stop:
         for key, value in current.items():
             if value is None:
                 h["uncertain"] |= bool(anchor.get(key)) or bool(stop) or h["count"] >= THRESHOLD
                 reasons.append(f"{key}: версия недоступна; нужна сверка")
-            elif stop and anchor.get(key) and value != anchor[key]:
+            elif (stop and anchor.get(key) and value != anchor[key]
+                  and not (key == "docs_sha" and value == published_docs)):
                 reasons.append(f"{key}: версия изменилась {anchor[key]} -> {value}")
-    answered = [r for r in steps if r["action"].startswith("ANSWER создан")]
-    # SHA берётся только из подтверждённого события публикации, не из файла.
-    answer_sha = None
-    if answered:
-        match = re.search(r"(?:^|\s)answer_sha=([0-9a-f]{40})(?:\s|$)", answered[-1]["detail"] or "")
-        if match:
-            answer_sha = match[1]
     uncertain_cost = bool(t["spent_estimate_usd"])
     pending = False
     for row in steps:
@@ -173,14 +221,29 @@ def hold(conn, task_id, action, reason="", *, route=None, fields=None):
             fresh = snapshot(tx, task_id)
             reasons = [result["reason"]] + (reason if isinstance(reason, list) else [reason] if reason else [])
             reasons += fresh["reasons"]
-            stop_id = store.save_review_stop(tx, task_id, route or fresh["state"], reasons,
-                                            {k: fresh[k] for k in ("code_sha", "docs_sha", "spec_sha")})
-            if fields and not fresh["opened"]:
-                store.update_task(tx, task_id, **fields)
-            if fresh["state"] not in ("escalated", "done", "killed"):
-                store.update_task(tx, task_id, escalated_from=route or fresh["state"])
-                store.set_state(tx, task_id, "escalated", "fsm", expected_state=fresh["state"],
-                                detail=f"пересмотр {stop_id}: {', '.join(reasons)}")
+            if fresh["opened"]:
+                stop_id = store.save_review_stop(tx, task_id, fresh["route"], reasons, fresh)
+                if fresh["state"] not in ("escalated", "done", "killed"):
+                    store.set_state(tx, task_id, "escalated", "fsm", expected_state=fresh["state"],
+                                    detail=f"пересмотр {stop_id}: {', '.join(reasons)}")
+            else:
+                import uuid
+                stop_id = uuid.uuid4().hex
+                initial = evidence(tx, task_id)
+                if fields:
+                    store.update_task(tx, task_id, **fields)
+                if fresh["state"] not in ("escalated", "done", "killed"):
+                    store.update_task(tx, task_id, escalated_from=route or fresh["state"])
+                    store.set_state(tx, task_id, "escalated", "fsm", expected_state=fresh["state"],
+                                    detail=f"пересмотр {stop_id}: {', '.join(reasons)}")
+                # Переход публикует паспорт. Опора открытия включает этот
+                # собственный коммит, а опора принятого вердикта неизменна.
+                current = evidence(tx, task_id)
+                versions = {key: current[key] or initial[key] or fresh[key] for key in current}
+                reasons += [f"{key}: версия недоступна; нужна сверка"
+                            for key in current if current[key] is None]
+                store.save_review_stop(tx, task_id, route or fresh["state"], reasons,
+                                       versions, checkpoint_id=stop_id)
         view = snapshot(conn, task_id)
     label = view["checkpoint_id"] or "история неполна, нужна сверка"
     return (f"[{task_id}] {result['reason']}: пересмотр {label}; платные шаги этой задачи запрещены. "

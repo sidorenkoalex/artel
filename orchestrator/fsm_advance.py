@@ -462,16 +462,16 @@ def review(conn, task_id: str, t, tdir, target: str, state: str) -> bool:
                             detail="ревью пройдено — вход в приёмку")
         else:
             fields = {}
-            reasons = status
+            reasons = [status]
             if status == "changes_requested":
                 iters = t["review_iters"] + 1
                 if iters < config.LIMIT_REVIEW_ITERS:
                     fields["review_iters"] = iters
                 else:
-                    reasons += ", лимит ревью исчерпан"
+                    reasons.append("лимит ревью исчерпан")
             else:
                 fields["answer_baseline"] = baseline
-            held = review_checkpoint.hold(tx, task_id, "return", status, fields=fields)
+            held = review_checkpoint.hold(tx, task_id, "return", reasons, fields=fields)
             if held:
                 if fresh:
                     from . import models
@@ -483,6 +483,7 @@ def review(conn, task_id: str, t, tdir, target: str, state: str) -> bool:
                 _review_changes_requested(tx, task_id, t, state)
             else:
                 _review_escalate(tx, task_id, t, tdir, state)
+        store.link_review_transition(tx, task_id, iteration, status)
     if status == "approved":
         return _review_approved(conn, task_id, t, tdir, target, state,
                                 branch, review_text, meta)

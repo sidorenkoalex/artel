@@ -1,5 +1,5 @@
 ---
-built_at_sha: 79805869c41f979edbe2c7c8268dff2ad1e62bc2
+built_at_sha: c7a74d9bff41db43e9e4bdcf6b984541d9f70dc4
 ---
 
 # Codebase-map пульта
@@ -511,7 +511,7 @@ built_at_sha: 79805869c41f979edbe2c7c8268dff2ad1e62bc2
 
 **Импортирует:** `orchestrator/artifact_branch.py`
 
-**Импортируется:** `orchestrator/acceptance.py`, `orchestrator/advance_gates/outcome_integrity.py`, `orchestrator/advance_gates/spec_audit.py`, `orchestrator/answer.py`, `orchestrator/appendix_tree.py`, `orchestrator/brief.py`, `orchestrator/canary.py`, `orchestrator/fsm.py`, `orchestrator/fsm_advance.py`, `orchestrator/fsm_autogate.py`, `orchestrator/fsm_merge_gate.py`, `orchestrator/pull.py`, `orchestrator/review.py`, `orchestrator/review_checkpoint.py`, `orchestrator/runner.py`, `tests/test_01m45fjd46bx45vhc36s4vs9qn_declared_change.py`, `tests/test_01m4nz5w9ztkgtw7dgzqgmp2gp_two_sided_observation.py`, `tests/test_01m4r4jkc28j80z82tza62rf2j_answered_batch.py`, `tests/test_01m4r4jqzex2mbdb195sbj8a7s_spec_gate_mandate_flow.py`, `tests/test_01m56tnty7hec85mc940kzr1zj_helper_scope.py`, `tests/test_01m56tnx1wwkv8pvq94ft4zjqb_skip_labels.py`, `tests/test_01m56tnz3e72xy9xstavs99cn2_parametrize_gate.py`, `tests/test_01m6trky1a41qszmcxy9tkyxg7_ci_result.py`, `tests/test_checkpoint_zone_mandate.py`, `tests/test_fsm_autogate.py`, `tests/test_fsm_autogate_long_lived.py`, `tests/test_spec_audit_gate.py`, `tests/test_task_component_places.py`
+**Импортируется:** `orchestrator/acceptance.py`, `orchestrator/advance_gates/outcome_integrity.py`, `orchestrator/advance_gates/spec_audit.py`, `orchestrator/answer.py`, `orchestrator/appendix_tree.py`, `orchestrator/brief.py`, `orchestrator/canary.py`, `orchestrator/fsm.py`, `orchestrator/fsm_advance.py`, `orchestrator/fsm_autogate.py`, `orchestrator/fsm_merge_gate.py`, `orchestrator/pull.py`, `orchestrator/review.py`, `orchestrator/runner.py`, `tests/test_01m45fjd46bx45vhc36s4vs9qn_declared_change.py`, `tests/test_01m4nz5w9ztkgtw7dgzqgmp2gp_two_sided_observation.py`, `tests/test_01m4r4jkc28j80z82tza62rf2j_answered_batch.py`, `tests/test_01m4r4jqzex2mbdb195sbj8a7s_spec_gate_mandate_flow.py`, `tests/test_01m56tnty7hec85mc940kzr1zj_helper_scope.py`, `tests/test_01m56tnx1wwkv8pvq94ft4zjqb_skip_labels.py`, `tests/test_01m56tnz3e72xy9xstavs99cn2_parametrize_gate.py`, `tests/test_01m6trky1a41qszmcxy9tkyxg7_ci_result.py`, `tests/test_checkpoint_zone_mandate.py`, `tests/test_fsm_autogate.py`, `tests/test_fsm_autogate_long_lived.py`, `tests/test_spec_audit_gate.py`, `tests/test_task_component_places.py`
 
 ## orchestrator/artifacts.py
 
@@ -2504,7 +2504,7 @@ built_at_sha: 79805869c41f979edbe2c7c8268dff2ad1e62bc2
 - `return_to_work`
 - `snapshot`
 
-**Импортирует:** `orchestrator/artifact_branch.py`, `orchestrator/artifact_source.py`, `orchestrator/gitcmd.py`, `orchestrator/store.py`, `orchestrator/workspace.py`
+**Импортирует:** `orchestrator/artifact_branch.py`, `orchestrator/gitcmd.py`, `orchestrator/store.py`, `orchestrator/workspace.py`
 
 **Импортируется:** `orchestrator/answer.py`, `orchestrator/auto.py`, `orchestrator/catalog.py`, `orchestrator/fsm.py`, `orchestrator/fsm_advance.py`, `orchestrator/fsm_merge_gate.py`, `orchestrator/pull.py`, `orchestrator/runner.py`, `orchestrator/verify.py`, `orchestrator/watch.py`, `tests/test_01m3ychvvek14sk8gt4r0h7m2c_set_trial_suspension.py`, `tests/test_review_checkpoint.py`
 
@@ -2803,6 +2803,7 @@ built_at_sha: 79805869c41f979edbe2c7c8268dff2ad1e62bc2
 - `latest_fixed_sha`
 - `latest_green_canary_run`
 - `lease_row`
+- `link_review_transition`
 - `matching_observation`
 - `max_alert_id`
 - `max_pair_verdict_id`
@@ -2836,6 +2837,7 @@ built_at_sha: 79805869c41f979edbe2c7c8268dff2ad1e62bc2
 - `record_fixation`
 - `record_model_tariff`
 - `record_observed_run`
+- `record_review_answer`
 - `record_rounds_alert`
 - `refusal_history`
 - `register_observation`

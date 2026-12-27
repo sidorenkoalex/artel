@@ -46,6 +46,14 @@ CREATE TABLE IF NOT EXISTS review_stops (
   reasons TEXT NOT NULL, code_sha TEXT, docs_sha TEXT, spec_sha TEXT,
   ts TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS review_transitions (
+  step_id INTEGER PRIMARY KEY, event_id INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS review_answer_publications (
+  task_id TEXT NOT NULL, checkpoint_id TEXT NOT NULL, commit_sha TEXT NOT NULL,
+  parent_sha TEXT, path TEXT NOT NULL, step_id INTEGER NOT NULL,
+  PRIMARY KEY(task_id, commit_sha)
+);
 """
 
 MODEL_TARIFFS_DDL = """

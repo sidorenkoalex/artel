@@ -2484,20 +2484,22 @@ def record_accepted_review(conn, task_id, iteration, status, evidence, question)
     cur = conn.execute(
         "INSERT OR IGNORE INTO review_events "
         "(task_id,iteration,status,source,code_sha,docs_sha,spec_sha,ts,question,step_id) "
-        "VALUES (?,?,?,'REVIEW.md',?,?,?,?,?,(SELECT MAX(id) FROM steps WHERE task_id=?))",
+        "VALUES (?,?,?,'REVIEW.md',?,?,?,?,?,NULL)",
         (task_id, iteration, status, evidence.get("code_sha"), evidence.get("docs_sha"),
-         evidence.get("spec_sha"), now(), question, task_id))
+         evidence.get("spec_sha"), now(), question))
     if cur.rowcount:
         journal(conn, task_id, "fsm", "review accepted",
                 json.dumps({"iteration": iteration, "status": status, **evidence}, ensure_ascii=False))
+        conn.execute("UPDATE review_events SET step_id=(SELECT MAX(id) FROM steps "
+                     "WHERE task_id=?) WHERE id=?", (task_id, cur.lastrowid))
     update_task(conn, task_id, reviewed_iter=iteration)
     return bool(cur.rowcount)
 
 
-def save_review_stop(conn, task_id, route, reasons, evidence):
+def save_review_stop(conn, task_id, route, reasons, evidence, *, checkpoint_id=None):
     _, stop = review_facts(conn, task_id)
     if stop is None:
-        stop_id = uuid.uuid4().hex
+        stop_id = checkpoint_id or uuid.uuid4().hex
         conn.execute(
             "INSERT INTO review_stops "
             "(task_id,checkpoint_id,route,reasons,code_sha,docs_sha,spec_sha,ts) "
@@ -2523,7 +2525,37 @@ def review_snapshot_data(conn, task_id):
     try:
         task = dict(get_task(conn, task_id))
         events, stop = review_facts(conn, task_id)
-        return task, events, stop, [dict(r) for r in task_steps(conn, task_id)]
+        publications = [dict(r) for r in conn.execute(
+            "SELECT p.* FROM review_answer_publications p JOIN steps s ON s.id=p.step_id "
+            "WHERE p.task_id=? AND s.task_id=p.task_id AND s.detail=p.path "
+            "AND s.action LIKE 'ANSWER создан%' ORDER BY p.step_id", (task_id,))]
+        transitions = [dict(r) for r in conn.execute(
+            "SELECT t.step_id,e.id AS event_id FROM review_transitions t "
+            "JOIN review_events e ON e.id=t.event_id JOIN steps s ON s.id=t.step_id "
+            "WHERE e.task_id=? AND s.task_id=e.task_id", (task_id,))]
+        return task, events, stop, [dict(r) for r in task_steps(conn, task_id)], publications, transitions
     finally:
         if own:
             conn.rollback()
+
+
+def record_review_answer(conn, task_id, action, path, commit_sha, parent_sha):
+    """Публикация и координата её настоящего события фиксируются вместе."""
+    with review_transaction(conn) as tx:
+        journal(tx, task_id, "operator", action, path)
+        _, stop = review_facts(tx, task_id)
+        if stop:
+            tx.execute(
+                "INSERT INTO review_answer_publications "
+                "(task_id,checkpoint_id,commit_sha,parent_sha,path,step_id) "
+                "VALUES (?,?,?,?,?,(SELECT MAX(id) FROM steps WHERE task_id=?))",
+                (task_id, stop["checkpoint_id"], commit_sha, parent_sha, path, task_id))
+
+
+def link_review_transition(conn, task_id, iteration, status):
+    """Повтор бесплатного перехода ссылается на прежнее принятие, не создаёт новое."""
+    conn.execute(
+        "INSERT INTO review_transitions (step_id,event_id) "
+        "SELECT (SELECT MAX(id) FROM steps WHERE task_id=? AND action LIKE 'state -> %'),id "
+        "FROM review_events WHERE task_id=? AND iteration=? AND status=?",
+        (task_id, task_id, iteration, status))
