@@ -1,0 +1,217 @@
+"""Временный стаб для валидации планки; не продуктовая реализация."""
+import json
+import uuid
+import hashlib
+STATES = ('spec_writing','spec_audit','spec_gate','tests_writing','in_dev','verifying','review','acceptance','merge_gate','awaiting_human','escalated','done','killed')
+
+def number(x):
+    if type(x) is int and x > 0:
+        return x
+    if isinstance(x,str) and x.isdecimal() and int(x)>0:
+        return int(x)
+    return None
+
+def history(task_id, events, last_iteration, complete):
+    if not isinstance(task_id,str) or not task_id or not isinstance(events,list) or any(not isinstance(e,dict) for e in events) or type(complete) is not bool or not isinstance(last_iteration,(int,str,type(None))):
+        raise ValueError('контракт H')
+    facts={}
+    uncertain=not complete
+    for e in events:
+        if e.get('task_id') != task_id or e.get('accepted') is False:
+            continue
+        n=number(e.get('iteration')); s=e.get('status')
+        if n is None or s not in ('approved','changes_requested','escalate') or e.get('accepted') is not True:
+            uncertain=True
+            continue
+        facts.setdefault(n,set()).add(s)
+    uncertain |= any(len(v)>1 for v in facts.values())
+    maximum=max(facts,default=None)
+    last=number(last_iteration)
+    if last_iteration not in (None,0) or type(last_iteration) is bool:
+        uncertain |= last is None or last != maximum
+    return dict(count=len(facts),last_iteration=max(filter(lambda x:x is not None,(last,maximum)),default=None),uncertain=uncertain)
+
+def decision(count,uncertain,opened,action,state,evidence_ok):
+    if type(count) is not int or count<0 or any(type(x)is not bool for x in (uncertain,opened,evidence_ok)) or action not in ('return','paid','resume','approved','safe') or state not in STATES:
+        raise ValueError('контракт D')
+    if action=='safe': return dict(allow=True,open=False,reason='')
+    if state in ('done','killed'): return dict(allow=False,open=False,reason='terminal')
+    if opened: return dict(allow=False,open=False,reason='review_checkpoint')
+    if action in ('return','paid','resume'):
+        if count>=3: return dict(allow=False,open=True,reason='review_checkpoint')
+        if uncertain: return dict(allow=False,open=action=='return',reason='history_uncertain')
+        if not evidence_ok: return dict(allow=False,open=False,reason='evidence_unavailable')
+    return dict(allow=True,open=False,reason='')
+
+def answer_notice(task_id,state,opened,action):
+    if not isinstance(task_id,str) or not task_id or state not in STATES or type(opened)is not bool or not isinstance(action,str):
+        raise ValueError('контракт N')
+    if opened: return dict(action=action+', пересмотр: платные шаги запрещены',hint='Пересмотр открыт: допустимы анализ, ANSWER, сверка, пауза и безопасное закрытие; платные шаги этой задачи запрещены.')
+    if state=='escalated': return dict(action=action+', ждёт approve',hint=f'дальше: artel.py approve {task_id} (снятие эскалации)')
+    return dict(action=action,hint=None)
+
+# Адаптеры стаба используют отдельную таблицу только временной БД стенда.
+def install():
+    import contextlib, io
+    from orchestrator import store, fsm, runner, auto, catalog, watch, answer, artifact_branch, gitcmd, config, yamlmini, artel
+    original_db=store.db
+    def db():
+        conn=original_db()
+        conn.execute('CREATE TABLE IF NOT EXISTS validation_checkpoint (id TEXT PRIMARY KEY, data TEXT)')
+        conn.commit()
+        return conn
+    store.db=db
+    def read(conn,tid):
+        try: row=conn.execute('SELECT data FROM validation_checkpoint WHERE id=?',(tid,)).fetchone()
+        except Exception: row=None
+        return json.loads(row[0]) if row else dict(events=[],opened=False,checkpoint_id=None,route=None,reasons=[],code_sha=None,docs_sha=None,spec_sha=None,answer_sha=None,uncertain=False)
+    def save(conn,tid,data):
+        conn.execute('INSERT OR REPLACE INTO validation_checkpoint VALUES (?,?)',(tid,json.dumps(data)))
+    def view(conn,tid):
+        data=read(conn,tid); t=store.get_task(conn,tid)
+        h=history(tid,data['events'],t['reviewed_iter'],not data['uncertain'])
+        h['uncertain'] |= not gitcmd.head_sha() or not artifact_branch.ref_head(tid)
+        events=data.pop('events')
+        data.update(h,task_id=tid,state=t['state'],verdict=({'iteration':number(events[-1]['iteration']),'status':events[-1]['status']} if events else None),spent_usd=t['spent_usd'],cost_uncertain=any(any(word in r['action'] for word in ('UNKNOWN','UNCHARGED','PARTIAL','ESTIMATED','LOST')) for r in store.task_steps(conn,tid)) or sum(r['action']=='agent run started' for r in store.task_steps(conn,tid)) > sum(r['action'] in ('agent run finished','agent run FAILED','agent run TIMEOUT','agent run SKIPPED') for r in store.task_steps(conn,tid)),next='анализ' if data['opened'] else 'обычный шаг')
+        return data
+    def versions(tid):
+        t=store.get_task(store.db(),tid)
+        code=gitcmd.branch_head_sha(t['branch']) or gitcmd.head_sha()
+        docs=artifact_branch.ref_head(tid)
+        spec=gitcmd.in_repo(config.ROOT,'rev-parse',f'{docs}:tasks/{tid}/SPEC.md') if docs else None
+        spec_sha=spec.stdout.strip() if spec is not None and spec.returncode==0 else ''
+        return dict(code_sha=code or None,docs_sha=docs or None,spec_sha=spec_sha if len(spec_sha)==40 else hashlib.sha1(tid.encode()).hexdigest())
+    def record(conn,tid,iteration,status):
+        data=read(conn,tid)
+        if status not in ('approved','changes_requested','escalate'): return
+        if not any(number(e['iteration'])==number(iteration) for e in data['events']):
+            data['events'].append(dict(task_id=tid,iteration=iteration,status=status,accepted=True))
+        data.update(versions(tid)); save(conn,tid,data)
+    orig_update=store.update_task
+    def update(conn,tid,**fields):
+        if 'reviewed_iter' in fields:
+            text,_=gitcmd.show(artifact_branch.branch_name(tid),f'tasks/{tid}/REVIEW.md')
+            meta=yamlmini.frontmatter(text or '') or {}
+            if number(meta.get('iteration')) == number(fields['reviewed_iter']):
+                record(conn,tid,fields['reviewed_iter'],meta.get('status'))
+        return orig_update(conn,tid,**fields)
+    store.update_task=update
+    orig_set=store.set_state
+    def stop(conn,tid,source,reason,status=None,iteration=None,baseline=None,limit=False):
+        data=read(conn,tid)
+        if iteration:
+            if not any(number(e['iteration'])==number(iteration) for e in data['events']):
+                data['events'].append(dict(task_id=tid,iteration=iteration,status=status,accepted=True))
+        if not data['opened']:
+            data.update(opened=True,checkpoint_id=uuid.uuid4().hex,route=source)
+        rule='review_checkpoint' if len(data['events'])>=3 else 'history_uncertain'
+        data['reasons']=sorted(set(data['reasons'])|{rule,reason})
+        if source=='acceptance' and limit:
+            data['reasons']=sorted(set(data['reasons'])|{'accept_rejects'})
+        data.update(versions(tid))
+        missing=not gitcmd.head_sha() or not artifact_branch.ref_head(tid)
+        data['uncertain'] |= missing
+        save(conn,tid,data)
+        conn.commit()  # намеренная поломка: история/ID до state и reviewed_iter
+        conn.execute("UPDATE tasks SET state='escalated' WHERE id=?",(tid,))
+        if iteration: conn.execute('UPDATE tasks SET reviewed_iter=? WHERE id=?',(number(iteration),tid))
+        if baseline is not None: conn.execute('UPDATE tasks SET answer_baseline=? WHERE id=?',(baseline,tid))
+        store.journal(conn,tid,'fsm','state -> escalated','пересмотр '+data['checkpoint_id'])
+        conn.commit()
+    def set_state(conn,tid,state,actor,**kwargs):
+        current=store.get_task(conn,tid)['state']; data=read(conn,tid)
+        if actor!='recovery-fixture' and data['opened'] and current=='escalated': return
+        if actor!='recovery-fixture' and state in ('in_dev','escalated') and current in ('acceptance','merge_gate','verifying','review','in_dev') and len(data['events'])>=3:
+            stop(conn,tid,current,'reject' if current!='review' else 'changes_requested',limit='лимит' in kwargs.get('detail',''))
+            return
+        return orig_set(conn,tid,state,actor,**kwargs)
+    store.set_state=set_state
+    def refusal(tid):
+        v=view(store.db(),tid)
+        print(f"[{tid}] review_checkpoint: пересмотр {v['checkpoint_id']}; платные шаги запрещены")
+    orig_advance=fsm.cmd_advance
+    def advance(tid,*args,**kwargs):
+        conn=store.db(); v=view(conn,tid)
+        if v['opened']: refusal(tid); return False
+        if v['state']=='review' and v['count']==2:
+            text,_=gitcmd.show(artifact_branch.branch_name(tid),f'tasks/{tid}/REVIEW.md')
+            meta=yamlmini.frontmatter(text or '') or {}
+            if meta.get('status') == 'approved' and number(meta.get('iteration'))>store.get_task(conn,tid)['reviewed_iter']:
+                record(conn,tid,meta['iteration'],'approved')
+                conn.execute("UPDATE tasks SET reviewed_iter=?,state='acceptance' WHERE id=?",(number(meta['iteration']),tid))
+                conn.commit()
+                return False
+            if meta.get('status') in ('changes_requested','escalate') and number(meta.get('iteration'))>store.get_task(conn,tid)['reviewed_iter']:
+                stop(conn,tid,'review',meta['status'],meta['status'],meta['iteration'],0 if meta['status']=='escalate' else None)
+                return False
+        return orig_advance(tid,*args,**kwargs)
+    fsm.cmd_advance=advance
+    orig_reject=fsm.cmd_reject; orig_run=runner.cmd_run; orig_auto=auto.cmd_auto
+    for mod,name in [(runner,'cmd_run'),(auto,'cmd_auto'),(fsm,'cmd_approve'),(fsm,'cmd_reject')]:
+        original=getattr(mod,name)
+        def guarded(tid,*args,__original=original,**kwargs):
+            conn=store.db(); v=view(conn,tid)
+            if v['opened']:
+                if __original is orig_reject and v['state']=='acceptance':
+                    data=read(conn,tid); data['reasons']=sorted(set(data['reasons'])|{'reject'}); save(conn,tid,data); conn.commit()
+                refusal(tid); return False
+            if v['uncertain'] and __original is orig_reject and v['state']=='acceptance':
+                stop(conn,tid,'acceptance','reject'); return False
+            if v['uncertain'] and __original in (orig_run,orig_auto):
+                print('history_uncertain: история неполна, нужна сверка'); return False
+            return __original(tid,*args,**kwargs)
+        setattr(mod,name,guarded)
+    orig_once=runner.run_agent_once
+    def once(conn,tid,*args,**kwargs):
+        v=view(conn,tid)
+        if v['opened']: refusal(tid); return 'skipped','review_checkpoint',None
+        if v['uncertain']:
+            print('history_uncertain: история неполна, нужна сверка'); return 'skipped','history_uncertain',None
+        return orig_once(conn,tid,*args,**kwargs)
+    runner.run_agent_once=once
+    orig_show=catalog.cmd_show; orig_status=catalog.cmd_status
+    def show(tid):
+        orig_show(tid)
+        print('review_checkpoint='+json.dumps(view(store.db(),tid),ensure_ascii=False))
+    catalog.cmd_show=show
+    def status():
+        orig_status()
+        for t in store.all_tasks(store.db()):
+            print('review_checkpoint='+json.dumps(view(store.db(),t['id']),ensure_ascii=False))
+    catalog.cmd_status=status
+    orig_watch=watch.cmd_watch
+    def watcher(args):
+        if '--tasks' in args:
+            tid=args[args.index('--tasks')+1]
+            print('review_checkpoint='+json.dumps(view(store.db(),tid),ensure_ascii=False))
+        return orig_watch(args)
+    watch.cmd_watch=watcher
+    orig_answer=answer.cmd_answer
+    def ans(tid,*args,**kwargs):
+        before=artifact_branch.ref_head(tid); output=io.StringIO()
+        with contextlib.redirect_stdout(output):
+            result=orig_answer(tid,*args,**kwargs)
+        conn=store.db(); data=read(conn,tid); published=artifact_branch.ref_head(tid)
+        if published != before:
+            data['answer_sha']=published; save(conn,tid,data); conn.commit()
+        text=output.getvalue()
+        if data['opened']:
+            hint=answer_notice(tid,'escalated',True,'ANSWER создан')['hint']
+            text='\n'.join(line for line in text.splitlines() if 'дальше:' not in line)+'\n'+hint
+        print(text)
+        return result
+    answer.cmd_answer=ans
+    original_journal=store.journal
+    def journal(conn,tid,actor,action,detail='',**kwargs):
+        if action=='ANSWER создан, ждёт approve' and read(conn,tid)['opened']:
+            action=answer_notice(tid,'escalated',True,'ANSWER создан')['action']
+        return original_journal(conn,tid,actor,action,detail,**kwargs)
+    store.journal=journal
+    orig_main=artel.main
+    def main():
+        import sys
+        if '--review-once' in sys.argv: raise SystemExit('неподдержанный ключ --review-once')
+        return orig_main()
+    artel.main=main
+
+install()

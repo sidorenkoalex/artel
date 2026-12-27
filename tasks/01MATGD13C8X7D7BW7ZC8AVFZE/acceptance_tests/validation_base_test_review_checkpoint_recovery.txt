@@ -1,0 +1,1986 @@
+0bacbb8c57685c4567b65d0cb04a59f5408ddd407026314ad6ba1b46170cf749  /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py
+a86e6a4b49064c44071bddb0c385ef7993535d3eccebc323861316b2a7048559  /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_git.py
+e74b5032af977ba5f5eba781d47f6e55b0ba1e6915e0ca44cc7cbd19869b4ddc  /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py
+COMMAND ['/Users/al.sidorenko/projects/artel/.artel/venv/bin/python3', '/Users/al.sidorenko/projects/artel/orchestrator/artel.py', 'plank-run', '01MATGD13C8X7D7BW7ZC8AVFZE', 'test_review_checkpoint_recovery.py']
+[01MATGD13C8X7D7BW7ZC8AVFZE] plank-run: черновик /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests, cwd /Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01MATGD13C8X7D7BW7ZC8AVFZE
+============================= test session starts ==============================
+platform darwin -- Python 3.13.12, pytest-9.1.1, pluggy-1.6.0
+rootdir: /Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01MATGD13C8X7D7BW7ZC8AVFZE
+configfile: pyproject.toml
+plugins: xdist-3.8.0, timeout-2.4.0
+timeout: 120.0s
+timeout method: signal
+timeout func_only: False
+collected 37 items
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py F [  2%]
+FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF                                     [100%]
+
+=================================== FAILURES ===================================
+_____ test_ac11_paid_retry_then_stop_preserves_exact_total[0.25-1.25-1.5] ______
+
+first_price = 0.25, second_price = 1.25, total = 1.5
+
+    @pytest.mark.parametrize("first_price,second_price,total", [(0.25, 1.25, 1.50), (0.50, 0.125, 0.625)])
+    def test_ac11_paid_retry_then_stop_preserves_exact_total(first_price, second_price, total):
+        """Пробы 9,19: обычный повтор оплачен один раз, повтор успеха после stop запрещён.
+    
+        Ловит мутацию: остановка очищает расход либо новый клиент повторно оплачивает успех.
+        """
+        with stand() as case:
+            restored_state(case, "in_dev")
+            with process_double(case, [(1, first_price), (0, second_price)]) as (spawn, claim):
+                _, output = command(runner.cmd_run, case.TASK)
+                assert spawn.call_count == 2, output
+            assert case.task_row()["spent_usd"] == total
+            finished = [s for s in steps(case) if s["action"] == "agent run finished"]
+            assert len(finished) == 1
+            restored_state(case, "review")
+>           opened = open_checkpoint(case)
+                     ^^^^^^^^^^^^^^^^^^^^^
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py:36: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py:123: in open_checkpoint
+    snapshot = projection(case)
+               ^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+case = <tests.test_invariants.FsmTest testMethod=runTest>
+reader = <sqlite3.Connection object at 0x10b953e20>
+
+    def projection(case, reader=None):
+        owns = reader is None
+        reader = reader or store.db_readonly(config.DB)
+        try:
+            with mock.patch.object(store, "db", return_value=reader):
+                result, output = command(catalog.cmd_show, case.TASK)
+            snapshots = []
+            for line in output.splitlines():
+                if "review_checkpoint=" in line:
+                    value, _ = json.JSONDecoder().raw_decode(line.split("review_checkpoint=", 1)[1])
+                    if value.get("task_id") == case.TASK:
+                        snapshots.append(value)
+>           assert len(snapshots) == 1, f"Нет единственного снимка review_checkpoint для {case.TASK}: {output}"
+                   ^^^^^^^^^^^^^^^^^^^
+E           AssertionError: Нет единственного снимка review_checkpoint для 01MATXNDMNEKA13N8EAY0RH3A5: 01MATXNDMNEKA13N8EAY0RH3A5 «Инварианты системы»  состояние: in_dev  ветка: task/01matxndmneka13n8eay0rh3a5-invarianty-sistemy  проект: artel
+E             ревью-итераций: 1/3  отказов приёмки: 1/1  бюджет: $1.50/50.00
+E             SPEC.md: status=ready
+E             PLAN.md: status=ready
+E             REVIEW.md: status=changes_requested
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py:87: AssertionError
+----------------------------- Captured stdout call -----------------------------
+[01MATXNDMNEKA13N8EAY0RH3A5] -> in_dev  (модель восстановления состояния)
+[01MATXNDMNEKA13N8EAY0RH3A5] -> review  (модель восстановления состояния)
+____ test_ac11_paid_retry_then_stop_preserves_exact_total[0.5-0.125-0.625] _____
+
+first_price = 0.5, second_price = 0.125, total = 0.625
+
+    @pytest.mark.parametrize("first_price,second_price,total", [(0.25, 1.25, 1.50), (0.50, 0.125, 0.625)])
+    def test_ac11_paid_retry_then_stop_preserves_exact_total(first_price, second_price, total):
+        """Пробы 9,19: обычный повтор оплачен один раз, повтор успеха после stop запрещён.
+    
+        Ловит мутацию: остановка очищает расход либо новый клиент повторно оплачивает успех.
+        """
+        with stand() as case:
+            restored_state(case, "in_dev")
+            with process_double(case, [(1, first_price), (0, second_price)]) as (spawn, claim):
+                _, output = command(runner.cmd_run, case.TASK)
+                assert spawn.call_count == 2, output
+            assert case.task_row()["spent_usd"] == total
+            finished = [s for s in steps(case) if s["action"] == "agent run finished"]
+            assert len(finished) == 1
+            restored_state(case, "review")
+>           opened = open_checkpoint(case)
+                     ^^^^^^^^^^^^^^^^^^^^^
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py:36: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py:123: in open_checkpoint
+    snapshot = projection(case)
+               ^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+case = <tests.test_invariants.FsmTest testMethod=runTest>
+reader = <sqlite3.Connection object at 0x10bc6dd50>
+
+    def projection(case, reader=None):
+        owns = reader is None
+        reader = reader or store.db_readonly(config.DB)
+        try:
+            with mock.patch.object(store, "db", return_value=reader):
+                result, output = command(catalog.cmd_show, case.TASK)
+            snapshots = []
+            for line in output.splitlines():
+                if "review_checkpoint=" in line:
+                    value, _ = json.JSONDecoder().raw_decode(line.split("review_checkpoint=", 1)[1])
+                    if value.get("task_id") == case.TASK:
+                        snapshots.append(value)
+>           assert len(snapshots) == 1, f"Нет единственного снимка review_checkpoint для {case.TASK}: {output}"
+                   ^^^^^^^^^^^^^^^^^^^
+E           AssertionError: Нет единственного снимка review_checkpoint для 01MATXNE6SWJFBB5W0AV02G8S6: 01MATXNE6SWJFBB5W0AV02G8S6 «Инварианты системы»  состояние: in_dev  ветка: task/01matxne6swjfbb5w0av02g8s6-invarianty-sistemy  проект: artel
+E             ревью-итераций: 1/3  отказов приёмки: 1/1  бюджет: $0.62/50.00
+E             SPEC.md: status=ready
+E             PLAN.md: status=ready
+E             REVIEW.md: status=changes_requested
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py:87: AssertionError
+----------------------------- Captured stdout call -----------------------------
+[01MATXNE6SWJFBB5W0AV02G8S6] -> in_dev  (модель восстановления состояния)
+[01MATXNE6SWJFBB5W0AV02G8S6] -> review  (модель восстановления состояния)
+________ test_ac11_stop_during_retry_pause_blocks_second_process[None] _________
+
+price = None
+
+    @pytest.mark.parametrize("price", [None, 0.50])
+    def test_ac11_stop_during_retry_pause_blocks_second_process(price):
+        """Пробы 19,20: после первой ошибки реальный возврат открывается на паузе.
+    
+        Ловит мутацию: только ранняя проверка cmd_run пропускает второй процесс;
+        неизвестная цена ошибочно объявляется подтверждённым нулём.
+        """
+        with stand() as case:
+            accepted_prefix(case)
+            restored_state(case, "in_dev")
+            reached = []
+            def pause(seconds):
+                reached.append(seconds)
+                restored_state(case, "review")
+                case.write_review("changes_requested", 3)
+                command(fsm.cmd_advance, case.TASK)
+            with patch_sleep(runner, pause), \
+                    process_double(case, [(1, price), (0, 0.125)]) as (spawn, claim):
+                command(runner.cmd_run, case.TASK)
+                assert reached, "Не достигнута пауза после первой попытки"
+>               assert spawn.call_count == 1
+E               AssertionError: assert 2 == 1
+E                +  where 2 = <MagicMock name='spawn_agent' id='4488862688'>.call_count
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py:68: AssertionError
+----------------------------- Captured stdout call -----------------------------
+[01MATXNER68HFN58FJHJVSQDDN] -> in_dev  (модель восстановления состояния)
+_________ test_ac11_stop_during_retry_pause_blocks_second_process[0.5] _________
+
+price = 0.5
+
+    @pytest.mark.parametrize("price", [None, 0.50])
+    def test_ac11_stop_during_retry_pause_blocks_second_process(price):
+        """Пробы 19,20: после первой ошибки реальный возврат открывается на паузе.
+    
+        Ловит мутацию: только ранняя проверка cmd_run пропускает второй процесс;
+        неизвестная цена ошибочно объявляется подтверждённым нулём.
+        """
+        with stand() as case:
+            accepted_prefix(case)
+            restored_state(case, "in_dev")
+            reached = []
+            def pause(seconds):
+                reached.append(seconds)
+                restored_state(case, "review")
+                case.write_review("changes_requested", 3)
+                command(fsm.cmd_advance, case.TASK)
+            with patch_sleep(runner, pause), \
+                    process_double(case, [(1, price), (0, 0.125)]) as (spawn, claim):
+                command(runner.cmd_run, case.TASK)
+                assert reached, "Не достигнута пауза после первой попытки"
+>               assert spawn.call_count == 1
+E               AssertionError: assert 2 == 1
+E                +  where 2 = <MagicMock name='spawn_agent' id='4488864368'>.call_count
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py:68: AssertionError
+----------------------------- Captured stdout call -----------------------------
+[01MATXNFAAVKX6Z2943ZXFYE25] -> in_dev  (модель восстановления состояния)
+__________ test_ac11_unknown_cost_before_threshold_keeps_all_attempts __________
+
+    def test_ac11_unknown_cost_before_threshold_keeps_all_attempts():
+        """До порога вывод без цены не меняет прежний предел технических попыток.
+    
+        Ловит мутацию: глобальная блокировка unknown прерывает обычный retry до лимита.
+        """
+        with stand() as case:
+            restored_state(case, "in_dev")
+            with process_double(case, [(1, None)] * config.AGENT_ATTEMPTS) as (spawn, claim):
+                command(runner.cmd_run, case.TASK)
+                assert spawn.call_count == config.AGENT_ATTEMPTS
+>           seen = projection(case)
+                   ^^^^^^^^^^^^^^^^
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py:85: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+case = <tests.test_invariants.FsmTest testMethod=runTest>
+reader = <sqlite3.Connection object at 0x10bc6f4c0>
+
+    def projection(case, reader=None):
+        owns = reader is None
+        reader = reader or store.db_readonly(config.DB)
+        try:
+            with mock.patch.object(store, "db", return_value=reader):
+                result, output = command(catalog.cmd_show, case.TASK)
+            snapshots = []
+            for line in output.splitlines():
+                if "review_checkpoint=" in line:
+                    value, _ = json.JSONDecoder().raw_decode(line.split("review_checkpoint=", 1)[1])
+                    if value.get("task_id") == case.TASK:
+                        snapshots.append(value)
+>           assert len(snapshots) == 1, f"Нет единственного снимка review_checkpoint для {case.TASK}: {output}"
+                   ^^^^^^^^^^^^^^^^^^^
+E           AssertionError: Нет единственного снимка review_checkpoint для 01MATXNFWAPDCZP8RPBH8AB6F9: 01MATXNFWAPDCZP8RPBH8AB6F9 «Инварианты системы»  состояние: escalated  ветка: task/01matxnfwapdczp8rpbh8ab6f9-invarianty-sistemy  проект: artel
+E             ревью-итераций: 0/3  отказов приёмки: 0/1  бюджет: $0.00/50.00
+E             SPEC.md: status=ready
+E             PLAN.md: status=ready
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py:87: AssertionError
+----------------------------- Captured stdout call -----------------------------
+[01MATXNFWAPDCZP8RPBH8AB6F9] -> in_dev  (модель восстановления состояния)
+_______________ test_ac6_rejected_review_then_accepted_once[1_0] _______________
+
+iteration = 1
+
+    @pytest.mark.parametrize("iteration", [1, "1", "01"])
+    def test_ac6_rejected_review_then_accepted_once(iteration):
+        """Невалидный REVIEW не засчитывается; исправление и повтор дают один факт.
+    
+        Ловит мутацию: запись до guard засчитывает отвергнутый документ,
+        а повторная миграция удваивает нормализованный номер.
+        """
+        with stand() as case:
+            case.write_review("approved", iteration)
+            path = case.tdir / "REVIEW.md"
+            valid = path.read_text()
+            path.write_text(valid.replace("## Соответствие SPEC", "## Незавершённый документ"))
+            command(fsm.cmd_advance, case.TASK)
+            assert case.task_row()["reviewed_iter"] == 0
+>           rejected = projection(case)
+                       ^^^^^^^^^^^^^^^^
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py:104: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+case = <tests.test_invariants.FsmTest testMethod=runTest>
+reader = <sqlite3.Connection object at 0x10bc6fd30>
+
+    def projection(case, reader=None):
+        owns = reader is None
+        reader = reader or store.db_readonly(config.DB)
+        try:
+            with mock.patch.object(store, "db", return_value=reader):
+                result, output = command(catalog.cmd_show, case.TASK)
+            snapshots = []
+            for line in output.splitlines():
+                if "review_checkpoint=" in line:
+                    value, _ = json.JSONDecoder().raw_decode(line.split("review_checkpoint=", 1)[1])
+                    if value.get("task_id") == case.TASK:
+                        snapshots.append(value)
+>           assert len(snapshots) == 1, f"Нет единственного снимка review_checkpoint для {case.TASK}: {output}"
+                   ^^^^^^^^^^^^^^^^^^^
+E           AssertionError: Нет единственного снимка review_checkpoint для 01MATXNG47846H6QDCSFGEZDYR: 01MATXNG47846H6QDCSFGEZDYR «Инварианты системы»  состояние: review  ветка: task/01matxng47846h6qdcsfgezdyr-invarianty-sistemy  проект: artel
+E             ревью-итераций: 0/3  отказов приёмки: 0/1  бюджет: $0.00/50.00
+E             SPEC.md: status=ready
+E             PLAN.md: status=ready
+E             REVIEW.md: status=approved
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py:87: AssertionError
+_______________ test_ac6_rejected_review_then_accepted_once[1_1] _______________
+
+iteration = '1'
+
+    @pytest.mark.parametrize("iteration", [1, "1", "01"])
+    def test_ac6_rejected_review_then_accepted_once(iteration):
+        """Невалидный REVIEW не засчитывается; исправление и повтор дают один факт.
+    
+        Ловит мутацию: запись до guard засчитывает отвергнутый документ,
+        а повторная миграция удваивает нормализованный номер.
+        """
+        with stand() as case:
+            case.write_review("approved", iteration)
+            path = case.tdir / "REVIEW.md"
+            valid = path.read_text()
+            path.write_text(valid.replace("## Соответствие SPEC", "## Незавершённый документ"))
+            command(fsm.cmd_advance, case.TASK)
+            assert case.task_row()["reviewed_iter"] == 0
+>           rejected = projection(case)
+                       ^^^^^^^^^^^^^^^^
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py:104: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+case = <tests.test_invariants.FsmTest testMethod=runTest>
+reader = <sqlite3.Connection object at 0x10bc6c310>
+
+    def projection(case, reader=None):
+        owns = reader is None
+        reader = reader or store.db_readonly(config.DB)
+        try:
+            with mock.patch.object(store, "db", return_value=reader):
+                result, output = command(catalog.cmd_show, case.TASK)
+            snapshots = []
+            for line in output.splitlines():
+                if "review_checkpoint=" in line:
+                    value, _ = json.JSONDecoder().raw_decode(line.split("review_checkpoint=", 1)[1])
+                    if value.get("task_id") == case.TASK:
+                        snapshots.append(value)
+>           assert len(snapshots) == 1, f"Нет единственного снимка review_checkpoint для {case.TASK}: {output}"
+                   ^^^^^^^^^^^^^^^^^^^
+E           AssertionError: Нет единственного снимка review_checkpoint для 01MATXNG6NP3HT6Q5SD17A1CQ7: 01MATXNG6NP3HT6Q5SD17A1CQ7 «Инварианты системы»  состояние: review  ветка: task/01matxng6np3ht6q5sd17a1cq7-invarianty-sistemy  проект: artel
+E             ревью-итераций: 0/3  отказов приёмки: 0/1  бюджет: $0.00/50.00
+E             SPEC.md: status=ready
+E             PLAN.md: status=ready
+E             REVIEW.md: status=approved
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py:87: AssertionError
+_______________ test_ac6_rejected_review_then_accepted_once[01] ________________
+
+iteration = '01'
+
+    @pytest.mark.parametrize("iteration", [1, "1", "01"])
+    def test_ac6_rejected_review_then_accepted_once(iteration):
+        """Невалидный REVIEW не засчитывается; исправление и повтор дают один факт.
+    
+        Ловит мутацию: запись до guard засчитывает отвергнутый документ,
+        а повторная миграция удваивает нормализованный номер.
+        """
+        with stand() as case:
+            case.write_review("approved", iteration)
+            path = case.tdir / "REVIEW.md"
+            valid = path.read_text()
+            path.write_text(valid.replace("## Соответствие SPEC", "## Незавершённый документ"))
+            command(fsm.cmd_advance, case.TASK)
+            assert case.task_row()["reviewed_iter"] == 0
+>           rejected = projection(case)
+                       ^^^^^^^^^^^^^^^^
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py:104: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+case = <tests.test_invariants.FsmTest testMethod=runTest>
+reader = <sqlite3.Connection object at 0x10bc6e200>
+
+    def projection(case, reader=None):
+        owns = reader is None
+        reader = reader or store.db_readonly(config.DB)
+        try:
+            with mock.patch.object(store, "db", return_value=reader):
+                result, output = command(catalog.cmd_show, case.TASK)
+            snapshots = []
+            for line in output.splitlines():
+                if "review_checkpoint=" in line:
+                    value, _ = json.JSONDecoder().raw_decode(line.split("review_checkpoint=", 1)[1])
+                    if value.get("task_id") == case.TASK:
+                        snapshots.append(value)
+>           assert len(snapshots) == 1, f"Нет единственного снимка review_checkpoint для {case.TASK}: {output}"
+                   ^^^^^^^^^^^^^^^^^^^
+E           AssertionError: Нет единственного снимка review_checkpoint для 01MATXNG918YKQRC4ZR3524H9Z: 01MATXNG918YKQRC4ZR3524H9Z «Инварианты системы»  состояние: review  ветка: task/01matxng918ykqrc4zr3524h9z-invarianty-sistemy  проект: artel
+E             ревью-итераций: 0/3  отказов приёмки: 0/1  бюджет: $0.00/50.00
+E             SPEC.md: status=ready
+E             PLAN.md: status=ready
+E             REVIEW.md: status=approved
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py:87: AssertionError
+__________ test_ac12_missing_versions_cannot_erase_opened_stop[code] ___________
+
+version = 'code'
+
+    @pytest.mark.parametrize("version", ["code", "docs"])
+    def test_ac12_missing_versions_cannot_erase_opened_stop(version):
+        """Пробы 2,21,22: недоступная опора не становится фиктивным SHA и не снимает stop.
+    
+        Ловит мутацию: ошибка чтения отменяет отрицательный возврат либо восстановление
+        версий очищает уже открытый пересмотр.
+        """
+        from orchestrator import artifact_branch, gitcmd
+        with stand() as case:
+            accepted_prefix(case)
+            case.write_review("approved", 3)
+            move(case, fsm.cmd_advance, "acceptance")
+            target, name = (gitcmd, "head_sha") if version == "code" else (artifact_branch, "ref_head")
+            with mock.patch.object(target, name, return_value="") as missing:
+                command(fsm.cmd_reject, case.TASK, "нужна доработка при недоступной опоре")
+>               seen = projection(case)
+                       ^^^^^^^^^^^^^^^^
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py:136: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+case = <tests.test_invariants.FsmTest testMethod=runTest>
+reader = <sqlite3.Connection object at 0x10bc6f010>
+
+    def projection(case, reader=None):
+        owns = reader is None
+        reader = reader or store.db_readonly(config.DB)
+        try:
+            with mock.patch.object(store, "db", return_value=reader):
+                result, output = command(catalog.cmd_show, case.TASK)
+            snapshots = []
+            for line in output.splitlines():
+                if "review_checkpoint=" in line:
+                    value, _ = json.JSONDecoder().raw_decode(line.split("review_checkpoint=", 1)[1])
+                    if value.get("task_id") == case.TASK:
+                        snapshots.append(value)
+>           assert len(snapshots) == 1, f"Нет единственного снимка review_checkpoint для {case.TASK}: {output}"
+                   ^^^^^^^^^^^^^^^^^^^
+E           AssertionError: Нет единственного снимка review_checkpoint для 01MATXNGBCDJSEGAYYDGXECE8E: 01MATXNGBCDJSEGAYYDGXECE8E «Инварианты системы»  состояние: escalated  ветка: task/01matxngbcdjsegayydgxece8e-invarianty-sistemy  проект: artel
+E             ревью-итераций: 0/3  отказов приёмки: 1/1  бюджет: $0.00/50.00
+E             SPEC.md: status=ready
+E             PLAN.md: status=ready
+E             REVIEW.md: status=approved
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py:87: AssertionError
+__________ test_ac12_missing_versions_cannot_erase_opened_stop[docs] ___________
+
+version = 'docs'
+
+    @pytest.mark.parametrize("version", ["code", "docs"])
+    def test_ac12_missing_versions_cannot_erase_opened_stop(version):
+        """Пробы 2,21,22: недоступная опора не становится фиктивным SHA и не снимает stop.
+    
+        Ловит мутацию: ошибка чтения отменяет отрицательный возврат либо восстановление
+        версий очищает уже открытый пересмотр.
+        """
+        from orchestrator import artifact_branch, gitcmd
+        with stand() as case:
+            accepted_prefix(case)
+            case.write_review("approved", 3)
+            move(case, fsm.cmd_advance, "acceptance")
+            target, name = (gitcmd, "head_sha") if version == "code" else (artifact_branch, "ref_head")
+            with mock.patch.object(target, name, return_value="") as missing:
+                command(fsm.cmd_reject, case.TASK, "нужна доработка при недоступной опоре")
+>               seen = projection(case)
+                       ^^^^^^^^^^^^^^^^
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py:136: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+case = <tests.test_invariants.FsmTest testMethod=runTest>
+reader = <sqlite3.Connection object at 0x10bc6fa60>
+
+    def projection(case, reader=None):
+        owns = reader is None
+        reader = reader or store.db_readonly(config.DB)
+        try:
+            with mock.patch.object(store, "db", return_value=reader):
+                result, output = command(catalog.cmd_show, case.TASK)
+            snapshots = []
+            for line in output.splitlines():
+                if "review_checkpoint=" in line:
+                    value, _ = json.JSONDecoder().raw_decode(line.split("review_checkpoint=", 1)[1])
+                    if value.get("task_id") == case.TASK:
+                        snapshots.append(value)
+>           assert len(snapshots) == 1, f"Нет единственного снимка review_checkpoint для {case.TASK}: {output}"
+                   ^^^^^^^^^^^^^^^^^^^
+E           AssertionError: Нет единственного снимка review_checkpoint для 01MATXNGSC052J90SXG07XFTRF: 01MATXNGSC052J90SXG07XFTRF «Инварианты системы»  состояние: escalated  ветка: task/01matxngsc052j90sxg07xftrf-invarianty-sistemy  проект: artel
+E             ревью-итераций: 0/3  отказов приёмки: 1/1  бюджет: $0.00/50.00
+E             SPEC.md: status=ready
+E             PLAN.md: status=ready
+E             REVIEW.md: status=approved
+E             ссылки документов refs/artifacts/01MATXNGSC052J90SXG07XFTRF локально нет — подтянуть из origin: artel.py docs 01MATXNGSC052J90SXG07XFTRF
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py:87: AssertionError
+____________ test_ac9_repeat_and_fresh_connections_keep_checkpoint _____________
+
+    def test_ac9_repeat_and_fresh_connections_keep_checkpoint():
+        """Повторные команды из новых сессий не создают новое открытие или цену.
+    
+        Ловит мутацию: ID зависит от сессии либо хранится лишь в памяти соединения.
+        """
+        with stand() as case:
+            accepted_prefix(case)
+            case.write_review("approved", 3)
+            move(case, fsm.cmd_advance, "acceptance")
+            command(fsm.cmd_reject, case.TASK, "тот же возврат")
+>           opened = projection(case)
+                     ^^^^^^^^^^^^^^^^
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py:160: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+case = <tests.test_invariants.FsmTest testMethod=runTest>
+reader = <sqlite3.Connection object at 0x10b9686d0>
+
+    def projection(case, reader=None):
+        owns = reader is None
+        reader = reader or store.db_readonly(config.DB)
+        try:
+            with mock.patch.object(store, "db", return_value=reader):
+                result, output = command(catalog.cmd_show, case.TASK)
+            snapshots = []
+            for line in output.splitlines():
+                if "review_checkpoint=" in line:
+                    value, _ = json.JSONDecoder().raw_decode(line.split("review_checkpoint=", 1)[1])
+                    if value.get("task_id") == case.TASK:
+                        snapshots.append(value)
+>           assert len(snapshots) == 1, f"Нет единственного снимка review_checkpoint для {case.TASK}: {output}"
+                   ^^^^^^^^^^^^^^^^^^^
+E           AssertionError: Нет единственного снимка review_checkpoint для 01MATXNH79ZACXYQK1RT8APZRF: 01MATXNH79ZACXYQK1RT8APZRF «Инварианты системы»  состояние: escalated  ветка: task/01matxnh79zacxyqk1rt8apzrf-invarianty-sistemy  проект: artel
+E             ревью-итераций: 0/3  отказов приёмки: 1/1  бюджет: $0.00/50.00
+E             SPEC.md: status=ready
+E             PLAN.md: status=ready
+E             REVIEW.md: status=approved
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py:87: AssertionError
+_______ test_ac12_fresh_reader_at_every_commit_sees_whole_negative_event _______
+
+    def test_ac12_fresh_reader_at_every_commit_sees_whole_negative_event():
+        """Свежий читатель на границах реальных записей отличает целый старый и новый факт.
+    
+        Связка: cmd_advance — SQLite commit — независимый cmd_show.
+        Удержанный старый снимок не используется как доказательство атомарности.
+        Ловит мутацию: отдельный commit reviewed_iter до ID/state публикует половину события.
+        """
+        import sqlite3
+        with stand() as case:
+            accepted_prefix(case)
+>           old = projection(case)
+                  ^^^^^^^^^^^^^^^^
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py:183: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+case = <tests.test_invariants.FsmTest testMethod=runTest>
+reader = <sqlite3.Connection object at 0x10b969300>
+
+    def projection(case, reader=None):
+        owns = reader is None
+        reader = reader or store.db_readonly(config.DB)
+        try:
+            with mock.patch.object(store, "db", return_value=reader):
+                result, output = command(catalog.cmd_show, case.TASK)
+            snapshots = []
+            for line in output.splitlines():
+                if "review_checkpoint=" in line:
+                    value, _ = json.JSONDecoder().raw_decode(line.split("review_checkpoint=", 1)[1])
+                    if value.get("task_id") == case.TASK:
+                        snapshots.append(value)
+>           assert len(snapshots) == 1, f"Нет единственного снимка review_checkpoint для {case.TASK}: {output}"
+                   ^^^^^^^^^^^^^^^^^^^
+E           AssertionError: Нет единственного снимка review_checkpoint для 01MATXNHN9CSH6XBX64XS51K16: 01MATXNHN9CSH6XBX64XS51K16 «Инварианты системы»  состояние: review  ветка: task/01matxnhn9csh6xbx64xs51k16-invarianty-sistemy  проект: artel
+E             ревью-итераций: 0/3  отказов приёмки: 1/1  бюджет: $0.00/50.00
+E             SPEC.md: status=ready
+E             PLAN.md: status=ready
+E             REVIEW.md: status=approved
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py:87: AssertionError
+_ test_ac12_process_abort_at_commit_recovers_without_duplicate[approved-before] _
+
+status = 'approved', edge = 'before'
+
+    @pytest.mark.parametrize("status,edge", [
+        ("approved", "before"), ("approved", "after"),
+        ("changes_requested", "before"), ("changes_requested", "after"),
+        ("escalate", "before"), ("escalate", "after"),
+    ])
+    def test_ac12_process_abort_at_commit_recovers_without_duplicate(status, edge):
+        """Обрыв процесса до/после commit принятия проверяется свежим читателем и повтором.
+    
+        Соединение обрывается завершением отдельного процесса; его незавершённая
+        транзакция не получает случайного commit в finally команды.
+        Ловит мутацию: принятие до отрицательного перехода публикуется частично;
+        после обрыва уже принятый факт теряется либо повтор увеличивает count.
+        """
+        import multiprocessing
+        import os
+        import signal
+        import sqlite3
+    
+        with stand() as case:
+            accepted_prefix(case)
+>           old = projection(case)
+                  ^^^^^^^^^^^^^^^^
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py:260: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+case = <tests.test_invariants.FsmTest testMethod=runTest>
+reader = <sqlite3.Connection object at 0x10b96a020>
+
+    def projection(case, reader=None):
+        owns = reader is None
+        reader = reader or store.db_readonly(config.DB)
+        try:
+            with mock.patch.object(store, "db", return_value=reader):
+                result, output = command(catalog.cmd_show, case.TASK)
+            snapshots = []
+            for line in output.splitlines():
+                if "review_checkpoint=" in line:
+                    value, _ = json.JSONDecoder().raw_decode(line.split("review_checkpoint=", 1)[1])
+                    if value.get("task_id") == case.TASK:
+                        snapshots.append(value)
+>           assert len(snapshots) == 1, f"Нет единственного снимка review_checkpoint для {case.TASK}: {output}"
+                   ^^^^^^^^^^^^^^^^^^^
+E           AssertionError: Нет единственного снимка review_checkpoint для 01MATXNJ33BAKRB03JEFAWSX28: 01MATXNJ33BAKRB03JEFAWSX28 «Инварианты системы»  состояние: review  ветка: task/01matxnj33bakrb03jefawsx28-invarianty-sistemy  проект: artel
+E             ревью-итераций: 0/3  отказов приёмки: 1/1  бюджет: $0.00/50.00
+E             SPEC.md: status=ready
+E             PLAN.md: status=ready
+E             REVIEW.md: status=approved
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py:87: AssertionError
+_ test_ac12_process_abort_at_commit_recovers_without_duplicate[approved-after] _
+
+status = 'approved', edge = 'after'
+
+    @pytest.mark.parametrize("status,edge", [
+        ("approved", "before"), ("approved", "after"),
+        ("changes_requested", "before"), ("changes_requested", "after"),
+        ("escalate", "before"), ("escalate", "after"),
+    ])
+    def test_ac12_process_abort_at_commit_recovers_without_duplicate(status, edge):
+        """Обрыв процесса до/после commit принятия проверяется свежим читателем и повтором.
+    
+        Соединение обрывается завершением отдельного процесса; его незавершённая
+        транзакция не получает случайного commit в finally команды.
+        Ловит мутацию: принятие до отрицательного перехода публикуется частично;
+        после обрыва уже принятый факт теряется либо повтор увеличивает count.
+        """
+        import multiprocessing
+        import os
+        import signal
+        import sqlite3
+    
+        with stand() as case:
+            accepted_prefix(case)
+>           old = projection(case)
+                  ^^^^^^^^^^^^^^^^
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py:260: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+case = <tests.test_invariants.FsmTest testMethod=runTest>
+reader = <sqlite3.Connection object at 0x10b96a7a0>
+
+    def projection(case, reader=None):
+        owns = reader is None
+        reader = reader or store.db_readonly(config.DB)
+        try:
+            with mock.patch.object(store, "db", return_value=reader):
+                result, output = command(catalog.cmd_show, case.TASK)
+            snapshots = []
+            for line in output.splitlines():
+                if "review_checkpoint=" in line:
+                    value, _ = json.JSONDecoder().raw_decode(line.split("review_checkpoint=", 1)[1])
+                    if value.get("task_id") == case.TASK:
+                        snapshots.append(value)
+>           assert len(snapshots) == 1, f"Нет единственного снимка review_checkpoint для {case.TASK}: {output}"
+                   ^^^^^^^^^^^^^^^^^^^
+E           AssertionError: Нет единственного снимка review_checkpoint для 01MATXNJJVDQ3VHD8Q4DQDM1Z6: 01MATXNJJVDQ3VHD8Q4DQDM1Z6 «Инварианты системы»  состояние: review  ветка: task/01matxnjjvdq3vhd8q4dqdm1z6-invarianty-sistemy  проект: artel
+E             ревью-итераций: 0/3  отказов приёмки: 1/1  бюджет: $0.00/50.00
+E             SPEC.md: status=ready
+E             PLAN.md: status=ready
+E             REVIEW.md: status=approved
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py:87: AssertionError
+_ test_ac12_process_abort_at_commit_recovers_without_duplicate[changes_requested-before] _
+
+status = 'changes_requested', edge = 'before'
+
+    @pytest.mark.parametrize("status,edge", [
+        ("approved", "before"), ("approved", "after"),
+        ("changes_requested", "before"), ("changes_requested", "after"),
+        ("escalate", "before"), ("escalate", "after"),
+    ])
+    def test_ac12_process_abort_at_commit_recovers_without_duplicate(status, edge):
+        """Обрыв процесса до/после commit принятия проверяется свежим читателем и повтором.
+    
+        Соединение обрывается завершением отдельного процесса; его незавершённая
+        транзакция не получает случайного commit в finally команды.
+        Ловит мутацию: принятие до отрицательного перехода публикуется частично;
+        после обрыва уже принятый факт теряется либо повтор увеличивает count.
+        """
+        import multiprocessing
+        import os
+        import signal
+        import sqlite3
+    
+        with stand() as case:
+            accepted_prefix(case)
+>           old = projection(case)
+                  ^^^^^^^^^^^^^^^^
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py:260: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+case = <tests.test_invariants.FsmTest testMethod=runTest>
+reader = <sqlite3.Connection object at 0x10b96af20>
+
+    def projection(case, reader=None):
+        owns = reader is None
+        reader = reader or store.db_readonly(config.DB)
+        try:
+            with mock.patch.object(store, "db", return_value=reader):
+                result, output = command(catalog.cmd_show, case.TASK)
+            snapshots = []
+            for line in output.splitlines():
+                if "review_checkpoint=" in line:
+                    value, _ = json.JSONDecoder().raw_decode(line.split("review_checkpoint=", 1)[1])
+                    if value.get("task_id") == case.TASK:
+                        snapshots.append(value)
+>           assert len(snapshots) == 1, f"Нет единственного снимка review_checkpoint для {case.TASK}: {output}"
+                   ^^^^^^^^^^^^^^^^^^^
+E           AssertionError: Нет единственного снимка review_checkpoint для 01MATXNK16J81957D29NMMBZTR: 01MATXNK16J81957D29NMMBZTR «Инварианты системы»  состояние: review  ветка: task/01matxnk16j81957d29nmmbztr-invarianty-sistemy  проект: artel
+E             ревью-итераций: 0/3  отказов приёмки: 1/1  бюджет: $0.00/50.00
+E             SPEC.md: status=ready
+E             PLAN.md: status=ready
+E             REVIEW.md: status=approved
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py:87: AssertionError
+_ test_ac12_process_abort_at_commit_recovers_without_duplicate[changes_requested-after] _
+
+status = 'changes_requested', edge = 'after'
+
+    @pytest.mark.parametrize("status,edge", [
+        ("approved", "before"), ("approved", "after"),
+        ("changes_requested", "before"), ("changes_requested", "after"),
+        ("escalate", "before"), ("escalate", "after"),
+    ])
+    def test_ac12_process_abort_at_commit_recovers_without_duplicate(status, edge):
+        """Обрыв процесса до/после commit принятия проверяется свежим читателем и повтором.
+    
+        Соединение обрывается завершением отдельного процесса; его незавершённая
+        транзакция не получает случайного commit в finally команды.
+        Ловит мутацию: принятие до отрицательного перехода публикуется частично;
+        после обрыва уже принятый факт теряется либо повтор увеличивает count.
+        """
+        import multiprocessing
+        import os
+        import signal
+        import sqlite3
+    
+        with stand() as case:
+            accepted_prefix(case)
+>           old = projection(case)
+                  ^^^^^^^^^^^^^^^^
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py:260: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+case = <tests.test_invariants.FsmTest testMethod=runTest>
+reader = <sqlite3.Connection object at 0x10b96b6a0>
+
+    def projection(case, reader=None):
+        owns = reader is None
+        reader = reader or store.db_readonly(config.DB)
+        try:
+            with mock.patch.object(store, "db", return_value=reader):
+                result, output = command(catalog.cmd_show, case.TASK)
+            snapshots = []
+            for line in output.splitlines():
+                if "review_checkpoint=" in line:
+                    value, _ = json.JSONDecoder().raw_decode(line.split("review_checkpoint=", 1)[1])
+                    if value.get("task_id") == case.TASK:
+                        snapshots.append(value)
+>           assert len(snapshots) == 1, f"Нет единственного снимка review_checkpoint для {case.TASK}: {output}"
+                   ^^^^^^^^^^^^^^^^^^^
+E           AssertionError: Нет единственного снимка review_checkpoint для 01MATXNKDMEEHYKW76RS276W9N: 01MATXNKDMEEHYKW76RS276W9N «Инварианты системы»  состояние: review  ветка: task/01matxnkdmeehykw76rs276w9n-invarianty-sistemy  проект: artel
+E             ревью-итераций: 0/3  отказов приёмки: 1/1  бюджет: $0.00/50.00
+E             SPEC.md: status=ready
+E             PLAN.md: status=ready
+E             REVIEW.md: status=approved
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py:87: AssertionError
+_ test_ac12_process_abort_at_commit_recovers_without_duplicate[escalate-before] _
+
+status = 'escalate', edge = 'before'
+
+    @pytest.mark.parametrize("status,edge", [
+        ("approved", "before"), ("approved", "after"),
+        ("changes_requested", "before"), ("changes_requested", "after"),
+        ("escalate", "before"), ("escalate", "after"),
+    ])
+    def test_ac12_process_abort_at_commit_recovers_without_duplicate(status, edge):
+        """Обрыв процесса до/после commit принятия проверяется свежим читателем и повтором.
+    
+        Соединение обрывается завершением отдельного процесса; его незавершённая
+        транзакция не получает случайного commit в finally команды.
+        Ловит мутацию: принятие до отрицательного перехода публикуется частично;
+        после обрыва уже принятый факт теряется либо повтор увеличивает count.
+        """
+        import multiprocessing
+        import os
+        import signal
+        import sqlite3
+    
+        with stand() as case:
+            accepted_prefix(case)
+>           old = projection(case)
+                  ^^^^^^^^^^^^^^^^
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py:260: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+case = <tests.test_invariants.FsmTest testMethod=runTest>
+reader = <sqlite3.Connection object at 0x10b96be20>
+
+    def projection(case, reader=None):
+        owns = reader is None
+        reader = reader or store.db_readonly(config.DB)
+        try:
+            with mock.patch.object(store, "db", return_value=reader):
+                result, output = command(catalog.cmd_show, case.TASK)
+            snapshots = []
+            for line in output.splitlines():
+                if "review_checkpoint=" in line:
+                    value, _ = json.JSONDecoder().raw_decode(line.split("review_checkpoint=", 1)[1])
+                    if value.get("task_id") == case.TASK:
+                        snapshots.append(value)
+>           assert len(snapshots) == 1, f"Нет единственного снимка review_checkpoint для {case.TASK}: {output}"
+                   ^^^^^^^^^^^^^^^^^^^
+E           AssertionError: Нет единственного снимка review_checkpoint для 01MATXNKT8KKQ9G4Q56WEJM932: 01MATXNKT8KKQ9G4Q56WEJM932 «Инварианты системы»  состояние: review  ветка: task/01matxnkt8kkq9g4q56wejm932-invarianty-sistemy  проект: artel
+E             ревью-итераций: 0/3  отказов приёмки: 1/1  бюджет: $0.00/50.00
+E             SPEC.md: status=ready
+E             PLAN.md: status=ready
+E             REVIEW.md: status=approved
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py:87: AssertionError
+_ test_ac12_process_abort_at_commit_recovers_without_duplicate[escalate-after] _
+
+status = 'escalate', edge = 'after'
+
+    @pytest.mark.parametrize("status,edge", [
+        ("approved", "before"), ("approved", "after"),
+        ("changes_requested", "before"), ("changes_requested", "after"),
+        ("escalate", "before"), ("escalate", "after"),
+    ])
+    def test_ac12_process_abort_at_commit_recovers_without_duplicate(status, edge):
+        """Обрыв процесса до/после commit принятия проверяется свежим читателем и повтором.
+    
+        Соединение обрывается завершением отдельного процесса; его незавершённая
+        транзакция не получает случайного commit в finally команды.
+        Ловит мутацию: принятие до отрицательного перехода публикуется частично;
+        после обрыва уже принятый факт теряется либо повтор увеличивает count.
+        """
+        import multiprocessing
+        import os
+        import signal
+        import sqlite3
+    
+        with stand() as case:
+            accepted_prefix(case)
+>           old = projection(case)
+                  ^^^^^^^^^^^^^^^^
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py:260: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+case = <tests.test_invariants.FsmTest testMethod=runTest>
+reader = <sqlite3.Connection object at 0x10bbac5e0>
+
+    def projection(case, reader=None):
+        owns = reader is None
+        reader = reader or store.db_readonly(config.DB)
+        try:
+            with mock.patch.object(store, "db", return_value=reader):
+                result, output = command(catalog.cmd_show, case.TASK)
+            snapshots = []
+            for line in output.splitlines():
+                if "review_checkpoint=" in line:
+                    value, _ = json.JSONDecoder().raw_decode(line.split("review_checkpoint=", 1)[1])
+                    if value.get("task_id") == case.TASK:
+                        snapshots.append(value)
+>           assert len(snapshots) == 1, f"Нет единственного снимка review_checkpoint для {case.TASK}: {output}"
+                   ^^^^^^^^^^^^^^^^^^^
+E           AssertionError: Нет единственного снимка review_checkpoint для 01MATXNM6Q066GYM3JMG582W6A: 01MATXNM6Q066GYM3JMG582W6A «Инварианты системы»  состояние: review  ветка: task/01matxnm6q066gym3jmg582w6a-invarianty-sistemy  проект: artel
+E             ревью-итераций: 0/3  отказов приёмки: 1/1  бюджет: $0.00/50.00
+E             SPEC.md: status=ready
+E             PLAN.md: status=ready
+E             REVIEW.md: status=approved
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py:87: AssertionError
+_________ test_ac11_history_risk_on_retry_blocks_second_attempt[None] __________
+
+price = None
+
+    @pytest.mark.parametrize("price", [None, 0.50])
+    def test_ac11_history_risk_on_retry_blocks_second_attempt(price):
+        """Проба 20: старый снимок без достаточной истории обнаружен на паузе повтора.
+    
+        Ловит мутацию: проверяется только opened, а неполная история пропускает retry.
+        """
+        with stand() as case:
+            restored_state(case, "in_dev")
+            reached = []
+            def pause(seconds):
+                reached.append(seconds)
+                store.update_task(store.db(), case.TASK, reviewed_iter=7)
+            with patch_sleep(runner, pause), \
+                    process_double(case, [(1, price), (0, 0.125)]) as (spawn, claim):
+                _, output = command(runner.cmd_run, case.TASK)
+                assert reached
+>               assert spawn.call_count == 1, output
+E               AssertionError: [01MATXNMK72Y9QVH13R1KKF493] ВНИМАНИЕ: kern.maxprocperuid не прочитан — предел процессов шага 3000 посчитан от значения по умолчанию 4000
+E                 [01MATXNMK72Y9QVH13R1KKF493] ВНИМАНИЕ: счёт процессов пользователя недоступен: ps: пустой вывод — шаг идёт с пределом 3000 без сверки запаса
+E                 [01MATXNMK72Y9QVH13R1KKF493] ВНИМАНИЕ: git-идентичность роли не задана (GIT_AUTHOR_NAME, GIT_COMMITTER_NAME, GIT_AUTHOR_EMAIL, GIT_COMMITTER_EMAIL) — коммит шага упадёт; чинится `git config --global user.name/user.email`
+E                 [01MATXNMK72Y9QVH13R1KKF493] лог шага: /var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmpgiljc_32/.artel/logs/01MATXNMK72Y9QVH13R1KKF493-developer-1.log  (наблюдать: tail -f /var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmpgiljc_32/.artel/logs/01MATXNMK72Y9QVH13R1KKF493-developer-1.log)
+E                 тестовый исполнитель
+E                 [01MATXNMK72Y9QVH13R1KKF493] developer: агент упал (rc=1, попытка 1/3), причина в /var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmpgiljc_32/.artel/logs/01MATXNMK72Y9QVH13R1KKF493-developer-1.log
+E                 [01MATXNMK72Y9QVH13R1KKF493] пауза 5 с перед попыткой 2/3
+E                 [01MATXNMK72Y9QVH13R1KKF493] ВНИМАНИЕ: git-идентичность роли не задана (GIT_AUTHOR_NAME, GIT_COMMITTER_NAME, GIT_AUTHOR_EMAIL, GIT_COMMITTER_EMAIL) — коммит шага упадёт; чинится `git config --global user.name/user.email`
+E                 [01MATXNMK72Y9QVH13R1KKF493] лог шага: /var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmpgiljc_32/.artel/logs/01MATXNMK72Y9QVH13R1KKF493-developer-2.log  (наблюдать: tail -f /var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmpgiljc_32/.artel/logs/01MATXNMK72Y9QVH13R1KKF493-developer-2.log)
+E                 тестовый исполнитель
+E                 [01MATXNMK72Y9QVH13R1KKF493] developer завершил (rc=0, стоимость $0.1250); дальше: artel.py advance 01MATXNMK72Y9QVH13R1KKF493
+E                 
+E               assert 2 == 1
+E                +  where 2 = <MagicMock name='spawn_agent' id='4488865712'>.call_count
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py:335: AssertionError
+----------------------------- Captured stdout call -----------------------------
+[01MATXNMK72Y9QVH13R1KKF493] -> in_dev  (модель восстановления состояния)
+__________ test_ac11_history_risk_on_retry_blocks_second_attempt[0.5] __________
+
+price = 0.5
+
+    @pytest.mark.parametrize("price", [None, 0.50])
+    def test_ac11_history_risk_on_retry_blocks_second_attempt(price):
+        """Проба 20: старый снимок без достаточной истории обнаружен на паузе повтора.
+    
+        Ловит мутацию: проверяется только opened, а неполная история пропускает retry.
+        """
+        with stand() as case:
+            restored_state(case, "in_dev")
+            reached = []
+            def pause(seconds):
+                reached.append(seconds)
+                store.update_task(store.db(), case.TASK, reviewed_iter=7)
+            with patch_sleep(runner, pause), \
+                    process_double(case, [(1, price), (0, 0.125)]) as (spawn, claim):
+                _, output = command(runner.cmd_run, case.TASK)
+                assert reached
+>               assert spawn.call_count == 1, output
+E               AssertionError: [01MATXNMSVRC4R49RNHY7FSWEH] ВНИМАНИЕ: kern.maxprocperuid не прочитан — предел процессов шага 3000 посчитан от значения по умолчанию 4000
+E                 [01MATXNMSVRC4R49RNHY7FSWEH] ВНИМАНИЕ: счёт процессов пользователя недоступен: ps: пустой вывод — шаг идёт с пределом 3000 без сверки запаса
+E                 [01MATXNMSVRC4R49RNHY7FSWEH] ВНИМАНИЕ: git-идентичность роли не задана (GIT_AUTHOR_NAME, GIT_COMMITTER_NAME, GIT_AUTHOR_EMAIL, GIT_COMMITTER_EMAIL) — коммит шага упадёт; чинится `git config --global user.name/user.email`
+E                 [01MATXNMSVRC4R49RNHY7FSWEH] лог шага: /var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmpjn61hcfd/.artel/logs/01MATXNMSVRC4R49RNHY7FSWEH-developer-1.log  (наблюдать: tail -f /var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmpjn61hcfd/.artel/logs/01MATXNMSVRC4R49RNHY7FSWEH-developer-1.log)
+E                 тестовый исполнитель
+E                 ! ошибка агента: 
+E                 [01MATXNMSVRC4R49RNHY7FSWEH] developer: агент упал (rc=1, попытка 1/3), причина в /var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmpjn61hcfd/.artel/logs/01MATXNMSVRC4R49RNHY7FSWEH-developer-1.log
+E                 [01MATXNMSVRC4R49RNHY7FSWEH] пауза 5 с перед попыткой 2/3
+E                 [01MATXNMSVRC4R49RNHY7FSWEH] ВНИМАНИЕ: git-идентичность роли не задана (GIT_AUTHOR_NAME, GIT_COMMITTER_NAME, GIT_AUTHOR_EMAIL, GIT_COMMITTER_EMAIL) — коммит шага упадёт; чинится `git config --global user.name/user.email`
+E                 [01MATXNMSVRC4R49RNHY7FSWEH] лог шага: /var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmpjn61hcfd/.artel/logs/01MATXNMSVRC4R49RNHY7FSWEH-developer-2.log  (наблюдать: tail -f /var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/tmpjn61hcfd/.artel/logs/01MATXNMSVRC4R49RNHY7FSWEH-developer-2.log)
+E                 тестовый исполнитель
+E                 [01MATXNMSVRC4R49RNHY7FSWEH] developer завершил (rc=0, стоимость $0.1250); дальше: artel.py advance 01MATXNMSVRC4R49RNHY7FSWEH
+E                 
+E               assert 2 == 1
+E                +  where 2 = <MagicMock name='spawn_agent' id='4488868736'>.call_count
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py:335: AssertionError
+----------------------------- Captured stdout call -----------------------------
+[01MATXNMSVRC4R49RNHY7FSWEH] -> in_dev  (модель восстановления состояния)
+___________ test_ac11_cost_kinds_survive_stop_and_budget_text[known] ___________
+
+kind = 'known'
+
+    @pytest.mark.parametrize("kind", ["known", "zero", "unknown", "partial", "estimated"])
+    def test_ac11_cost_kinds_survive_stop_and_budget_text(kind):
+        """Проба 17: прежние виды учёта не превращаются в подтверждённый ноль.
+    
+        Ловит мутацию: stop очищает оценку или выдаёт неполную стоимость за полную.
+        """
+        with stand() as case:
+            conn = store.db()
+            if kind in ("known", "zero", "unknown"):
+                restored_state(case, "in_dev")
+                price = {"known": 0.625, "zero": 0.0, "unknown": None}[kind]
+                with process_double(case, [(0, price)]) as (spawn, claim):
+                    command(runner.cmd_run, case.TASK)
+                    assert spawn.call_count == 1
+            else:
+                with contextlib.ExitStack() as patches:
+                    if kind == "estimated":
+                        patches.enter_context(mock.patch.object(spend, "role_tariff", return_value=None))
+                    spend.charge_missing_result(conn, case.TASK, "developer", "попытка 1",
+                        "обрыв потока", {"input": 1000, "output": 500}, True)
+            before = dict(case.task_row())
+            if kind == "partial":
+                assert before["spent_usd"] > 0
+            if kind == "estimated":
+                assert before["spent_estimate_usd"] == config.STEP_COST_ESTIMATE_USD
+            restored_state(case, "review")
+>           opened = open_checkpoint(case)
+                     ^^^^^^^^^^^^^^^^^^^^^
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py:369: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py:123: in open_checkpoint
+    snapshot = projection(case)
+               ^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+case = <tests.test_invariants.FsmTest testMethod=runTest>
+reader = <sqlite3.Connection object at 0x10b96b970>
+
+    def projection(case, reader=None):
+        owns = reader is None
+        reader = reader or store.db_readonly(config.DB)
+        try:
+            with mock.patch.object(store, "db", return_value=reader):
+                result, output = command(catalog.cmd_show, case.TASK)
+            snapshots = []
+            for line in output.splitlines():
+                if "review_checkpoint=" in line:
+                    value, _ = json.JSONDecoder().raw_decode(line.split("review_checkpoint=", 1)[1])
+                    if value.get("task_id") == case.TASK:
+                        snapshots.append(value)
+>           assert len(snapshots) == 1, f"Нет единственного снимка review_checkpoint для {case.TASK}: {output}"
+                   ^^^^^^^^^^^^^^^^^^^
+E           AssertionError: Нет единственного снимка review_checkpoint для 01MATXNN0GKYWFBJ7YS1WE5M2C: 01MATXNN0GKYWFBJ7YS1WE5M2C «Инварианты системы»  состояние: in_dev  ветка: task/01matxnn0gkywfbj7ys1we5m2c-invarianty-sistemy  проект: artel
+E             ревью-итераций: 1/3  отказов приёмки: 1/1  бюджет: $0.62/50.00
+E             SPEC.md: status=ready
+E             PLAN.md: status=ready
+E             REVIEW.md: status=changes_requested
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py:87: AssertionError
+----------------------------- Captured stdout call -----------------------------
+[01MATXNN0GKYWFBJ7YS1WE5M2C] -> in_dev  (модель восстановления состояния)
+[01MATXNN0GKYWFBJ7YS1WE5M2C] -> review  (модель восстановления состояния)
+___________ test_ac11_cost_kinds_survive_stop_and_budget_text[zero] ____________
+
+kind = 'zero'
+
+    @pytest.mark.parametrize("kind", ["known", "zero", "unknown", "partial", "estimated"])
+    def test_ac11_cost_kinds_survive_stop_and_budget_text(kind):
+        """Проба 17: прежние виды учёта не превращаются в подтверждённый ноль.
+    
+        Ловит мутацию: stop очищает оценку или выдаёт неполную стоимость за полную.
+        """
+        with stand() as case:
+            conn = store.db()
+            if kind in ("known", "zero", "unknown"):
+                restored_state(case, "in_dev")
+                price = {"known": 0.625, "zero": 0.0, "unknown": None}[kind]
+                with process_double(case, [(0, price)]) as (spawn, claim):
+                    command(runner.cmd_run, case.TASK)
+                    assert spawn.call_count == 1
+            else:
+                with contextlib.ExitStack() as patches:
+                    if kind == "estimated":
+                        patches.enter_context(mock.patch.object(spend, "role_tariff", return_value=None))
+                    spend.charge_missing_result(conn, case.TASK, "developer", "попытка 1",
+                        "обрыв потока", {"input": 1000, "output": 500}, True)
+            before = dict(case.task_row())
+            if kind == "partial":
+                assert before["spent_usd"] > 0
+            if kind == "estimated":
+                assert before["spent_estimate_usd"] == config.STEP_COST_ESTIMATE_USD
+            restored_state(case, "review")
+>           opened = open_checkpoint(case)
+                     ^^^^^^^^^^^^^^^^^^^^^
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py:369: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py:123: in open_checkpoint
+    snapshot = projection(case)
+               ^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+case = <tests.test_invariants.FsmTest testMethod=runTest>
+reader = <sqlite3.Connection object at 0x10bbae200>
+
+    def projection(case, reader=None):
+        owns = reader is None
+        reader = reader or store.db_readonly(config.DB)
+        try:
+            with mock.patch.object(store, "db", return_value=reader):
+                result, output = command(catalog.cmd_show, case.TASK)
+            snapshots = []
+            for line in output.splitlines():
+                if "review_checkpoint=" in line:
+                    value, _ = json.JSONDecoder().raw_decode(line.split("review_checkpoint=", 1)[1])
+                    if value.get("task_id") == case.TASK:
+                        snapshots.append(value)
+>           assert len(snapshots) == 1, f"Нет единственного снимка review_checkpoint для {case.TASK}: {output}"
+                   ^^^^^^^^^^^^^^^^^^^
+E           AssertionError: Нет единственного снимка review_checkpoint для 01MATXNNGXMRXQ4KDTZ68EVVZ0: 01MATXNNGXMRXQ4KDTZ68EVVZ0 «Инварианты системы»  состояние: in_dev  ветка: task/01matxnngxmrxq4kdtz68evvz0-invarianty-sistemy  проект: artel
+E             ревью-итераций: 1/3  отказов приёмки: 1/1  бюджет: $0.00/50.00
+E             SPEC.md: status=ready
+E             PLAN.md: status=ready
+E             REVIEW.md: status=changes_requested
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py:87: AssertionError
+----------------------------- Captured stdout call -----------------------------
+[01MATXNNGXMRXQ4KDTZ68EVVZ0] -> in_dev  (модель восстановления состояния)
+[01MATXNNGXMRXQ4KDTZ68EVVZ0] -> review  (модель восстановления состояния)
+__________ test_ac11_cost_kinds_survive_stop_and_budget_text[unknown] __________
+
+kind = 'unknown'
+
+    @pytest.mark.parametrize("kind", ["known", "zero", "unknown", "partial", "estimated"])
+    def test_ac11_cost_kinds_survive_stop_and_budget_text(kind):
+        """Проба 17: прежние виды учёта не превращаются в подтверждённый ноль.
+    
+        Ловит мутацию: stop очищает оценку или выдаёт неполную стоимость за полную.
+        """
+        with stand() as case:
+            conn = store.db()
+            if kind in ("known", "zero", "unknown"):
+                restored_state(case, "in_dev")
+                price = {"known": 0.625, "zero": 0.0, "unknown": None}[kind]
+                with process_double(case, [(0, price)]) as (spawn, claim):
+                    command(runner.cmd_run, case.TASK)
+                    assert spawn.call_count == 1
+            else:
+                with contextlib.ExitStack() as patches:
+                    if kind == "estimated":
+                        patches.enter_context(mock.patch.object(spend, "role_tariff", return_value=None))
+                    spend.charge_missing_result(conn, case.TASK, "developer", "попытка 1",
+                        "обрыв потока", {"input": 1000, "output": 500}, True)
+            before = dict(case.task_row())
+            if kind == "partial":
+                assert before["spent_usd"] > 0
+            if kind == "estimated":
+                assert before["spent_estimate_usd"] == config.STEP_COST_ESTIMATE_USD
+            restored_state(case, "review")
+>           opened = open_checkpoint(case)
+                     ^^^^^^^^^^^^^^^^^^^^^
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py:369: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py:123: in open_checkpoint
+    snapshot = projection(case)
+               ^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+case = <tests.test_invariants.FsmTest testMethod=runTest>
+reader = <sqlite3.Connection object at 0x10bbad120>
+
+    def projection(case, reader=None):
+        owns = reader is None
+        reader = reader or store.db_readonly(config.DB)
+        try:
+            with mock.patch.object(store, "db", return_value=reader):
+                result, output = command(catalog.cmd_show, case.TASK)
+            snapshots = []
+            for line in output.splitlines():
+                if "review_checkpoint=" in line:
+                    value, _ = json.JSONDecoder().raw_decode(line.split("review_checkpoint=", 1)[1])
+                    if value.get("task_id") == case.TASK:
+                        snapshots.append(value)
+>           assert len(snapshots) == 1, f"Нет единственного снимка review_checkpoint для {case.TASK}: {output}"
+                   ^^^^^^^^^^^^^^^^^^^
+E           AssertionError: Нет единственного снимка review_checkpoint для 01MATXNP16WP6R9Q13HFX9F08K: 01MATXNP16WP6R9Q13HFX9F08K «Инварианты системы»  состояние: in_dev  ветка: task/01matxnp16wp6r9q13hfx9f08k-invarianty-sistemy  проект: artel
+E             ревью-итераций: 1/3  отказов приёмки: 1/1  бюджет: $0.00/50.00
+E             SPEC.md: status=ready
+E             PLAN.md: status=ready
+E             REVIEW.md: status=changes_requested
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py:87: AssertionError
+----------------------------- Captured stdout call -----------------------------
+[01MATXNP16WP6R9Q13HFX9F08K] -> in_dev  (модель восстановления состояния)
+[01MATXNP16WP6R9Q13HFX9F08K] -> review  (модель восстановления состояния)
+__________ test_ac11_cost_kinds_survive_stop_and_budget_text[partial] __________
+
+kind = 'partial'
+
+    @pytest.mark.parametrize("kind", ["known", "zero", "unknown", "partial", "estimated"])
+    def test_ac11_cost_kinds_survive_stop_and_budget_text(kind):
+        """Проба 17: прежние виды учёта не превращаются в подтверждённый ноль.
+    
+        Ловит мутацию: stop очищает оценку или выдаёт неполную стоимость за полную.
+        """
+        with stand() as case:
+            conn = store.db()
+            if kind in ("known", "zero", "unknown"):
+                restored_state(case, "in_dev")
+                price = {"known": 0.625, "zero": 0.0, "unknown": None}[kind]
+                with process_double(case, [(0, price)]) as (spawn, claim):
+                    command(runner.cmd_run, case.TASK)
+                    assert spawn.call_count == 1
+            else:
+                with contextlib.ExitStack() as patches:
+                    if kind == "estimated":
+                        patches.enter_context(mock.patch.object(spend, "role_tariff", return_value=None))
+                    spend.charge_missing_result(conn, case.TASK, "developer", "попытка 1",
+                        "обрыв потока", {"input": 1000, "output": 500}, True)
+            before = dict(case.task_row())
+            if kind == "partial":
+                assert before["spent_usd"] > 0
+            if kind == "estimated":
+                assert before["spent_estimate_usd"] == config.STEP_COST_ESTIMATE_USD
+            restored_state(case, "review")
+>           opened = open_checkpoint(case)
+                     ^^^^^^^^^^^^^^^^^^^^^
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py:369: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py:123: in open_checkpoint
+    snapshot = projection(case)
+               ^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+case = <tests.test_invariants.FsmTest testMethod=runTest>
+reader = <sqlite3.Connection object at 0x10bbac6d0>
+
+    def projection(case, reader=None):
+        owns = reader is None
+        reader = reader or store.db_readonly(config.DB)
+        try:
+            with mock.patch.object(store, "db", return_value=reader):
+                result, output = command(catalog.cmd_show, case.TASK)
+            snapshots = []
+            for line in output.splitlines():
+                if "review_checkpoint=" in line:
+                    value, _ = json.JSONDecoder().raw_decode(line.split("review_checkpoint=", 1)[1])
+                    if value.get("task_id") == case.TASK:
+                        snapshots.append(value)
+>           assert len(snapshots) == 1, f"Нет единственного снимка review_checkpoint для {case.TASK}: {output}"
+                   ^^^^^^^^^^^^^^^^^^^
+E           AssertionError: Нет единственного снимка review_checkpoint для 01MATXNPH9WHBSWZ03WGQ9PEJ0: 01MATXNPH9WHBSWZ03WGQ9PEJ0 «Инварианты системы»  состояние: in_dev  ветка: task/01matxnph9whbswz03wgq9pej0-invarianty-sistemy  проект: artel
+E             ревью-итераций: 1/3  отказов приёмки: 1/1  бюджет: $0.02/50.00
+E             SPEC.md: status=ready
+E             PLAN.md: status=ready
+E             REVIEW.md: status=changes_requested
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py:87: AssertionError
+----------------------------- Captured stdout call -----------------------------
+[01MATXNPH9WHBSWZ03WGQ9PEJ0] -> review  (модель восстановления состояния)
+_________ test_ac11_cost_kinds_survive_stop_and_budget_text[estimated] _________
+
+kind = 'estimated'
+
+    @pytest.mark.parametrize("kind", ["known", "zero", "unknown", "partial", "estimated"])
+    def test_ac11_cost_kinds_survive_stop_and_budget_text(kind):
+        """Проба 17: прежние виды учёта не превращаются в подтверждённый ноль.
+    
+        Ловит мутацию: stop очищает оценку или выдаёт неполную стоимость за полную.
+        """
+        with stand() as case:
+            conn = store.db()
+            if kind in ("known", "zero", "unknown"):
+                restored_state(case, "in_dev")
+                price = {"known": 0.625, "zero": 0.0, "unknown": None}[kind]
+                with process_double(case, [(0, price)]) as (spawn, claim):
+                    command(runner.cmd_run, case.TASK)
+                    assert spawn.call_count == 1
+            else:
+                with contextlib.ExitStack() as patches:
+                    if kind == "estimated":
+                        patches.enter_context(mock.patch.object(spend, "role_tariff", return_value=None))
+                    spend.charge_missing_result(conn, case.TASK, "developer", "попытка 1",
+                        "обрыв потока", {"input": 1000, "output": 500}, True)
+            before = dict(case.task_row())
+            if kind == "partial":
+                assert before["spent_usd"] > 0
+            if kind == "estimated":
+                assert before["spent_estimate_usd"] == config.STEP_COST_ESTIMATE_USD
+            restored_state(case, "review")
+>           opened = open_checkpoint(case)
+                     ^^^^^^^^^^^^^^^^^^^^^
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py:369: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py:123: in open_checkpoint
+    snapshot = projection(case)
+               ^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+case = <tests.test_invariants.FsmTest testMethod=runTest>
+reader = <sqlite3.Connection object at 0x10bbad7b0>
+
+    def projection(case, reader=None):
+        owns = reader is None
+        reader = reader or store.db_readonly(config.DB)
+        try:
+            with mock.patch.object(store, "db", return_value=reader):
+                result, output = command(catalog.cmd_show, case.TASK)
+            snapshots = []
+            for line in output.splitlines():
+                if "review_checkpoint=" in line:
+                    value, _ = json.JSONDecoder().raw_decode(line.split("review_checkpoint=", 1)[1])
+                    if value.get("task_id") == case.TASK:
+                        snapshots.append(value)
+>           assert len(snapshots) == 1, f"Нет единственного снимка review_checkpoint для {case.TASK}: {output}"
+                   ^^^^^^^^^^^^^^^^^^^
+E           AssertionError: Нет единственного снимка review_checkpoint для 01MATXNPZC83NMCD7SF53CR359: 01MATXNPZC83NMCD7SF53CR359 «Инварианты системы»  состояние: in_dev  ветка: task/01matxnpzc83nmcd7sf53cr359-invarianty-sistemy  проект: artel
+E             ревью-итераций: 1/3  отказов приёмки: 1/1  бюджет: $0.00/50.00
+E             SPEC.md: status=ready
+E             PLAN.md: status=ready
+E             REVIEW.md: status=changes_requested
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py:87: AssertionError
+----------------------------- Captured stdout call -----------------------------
+[01MATXNPZC83NMCD7SF53CR359] -> review  (модель восстановления состояния)
+_______ test_ac12_accounting_interruption_preserves_price_or_uncertainty _______
+
+    def test_ac12_accounting_interruption_preserves_price_or_uncertainty():
+        """Проба 18: процесс завершён с 1,25, сохранение суммы оборвано до нового stop.
+    
+        Ловит мутацию: прерванное списание объявлено нулевой ценой; повтор создаёт второй процесс.
+        """
+        class AccountingAbort(BaseException):
+            pass
+        with stand() as case:
+            accepted_prefix(case)
+            restored_state(case, "in_dev")
+            reached = []
+            def abort(conn, tid, price):
+                reached.append((tid, price))
+                raise AccountingAbort()
+            with process_double(case, [(1, 1.25)]) as (spawn, claim), \
+                    mock.patch.object(store, "charge", side_effect=abort):
+                try:
+                    command(runner.cmd_run, case.TASK)
+                except AccountingAbort:
+                    pass
+                assert spawn.call_count == 1
+            assert reached == [(case.TASK, 1.25)], "Не достигнута граница сохранения цены"
+            restored_state(case, "review")
+            case.write_review("changes_requested", 3)
+            command(fsm.cmd_advance, case.TASK)
+>           first = projection(case)
+                    ^^^^^^^^^^^^^^^^
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py:408: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+case = <tests.test_invariants.FsmTest testMethod=runTest>
+reader = <sqlite3.Connection object at 0x10b968f40>
+
+    def projection(case, reader=None):
+        owns = reader is None
+        reader = reader or store.db_readonly(config.DB)
+        try:
+            with mock.patch.object(store, "db", return_value=reader):
+                result, output = command(catalog.cmd_show, case.TASK)
+            snapshots = []
+            for line in output.splitlines():
+                if "review_checkpoint=" in line:
+                    value, _ = json.JSONDecoder().raw_decode(line.split("review_checkpoint=", 1)[1])
+                    if value.get("task_id") == case.TASK:
+                        snapshots.append(value)
+>           assert len(snapshots) == 1, f"Нет единственного снимка review_checkpoint для {case.TASK}: {output}"
+                   ^^^^^^^^^^^^^^^^^^^
+E           AssertionError: Нет единственного снимка review_checkpoint для 01MATXNQCBQ0NX2FARM425J1ZP: 01MATXNQCBQ0NX2FARM425J1ZP «Инварианты системы»  состояние: in_dev  ветка: task/01matxnqcbq0nx2farm425j1zp-invarianty-sistemy  проект: artel
+E             ревью-итераций: 1/3  отказов приёмки: 1/1  бюджет: $0.00/50.00
+E             SPEC.md: status=ready
+E             PLAN.md: status=ready
+E             REVIEW.md: status=changes_requested
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py:87: AssertionError
+----------------------------- Captured stdout call -----------------------------
+[01MATXNQCBQ0NX2FARM425J1ZP] -> in_dev  (модель восстановления состояния)
+[01MATXNQCBQ0NX2FARM425J1ZP] -> review  (модель восстановления состояния)
+___________ test_ac9_concurrent_returns_and_restart_keep_one_opening ___________
+
+    def test_ac9_concurrent_returns_and_restart_keep_one_opening():
+        """Два независимых процесса одновременно возвращают одну временную задачу.
+    
+        Ловит мутацию: конкурентные возвраты публикуют два открытия или два разных ID.
+        """
+        import multiprocessing
+        import os
+        import signal
+        with stand() as case:
+            accepted_prefix(case)
+            case.write_review("approved", 3)
+            command(fsm.cmd_advance, case.TASK)
+>           old = projection(case)
+                  ^^^^^^^^^^^^^^^^
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py:459: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+case = <tests.test_invariants.FsmTest testMethod=runTest>
+reader = <sqlite3.Connection object at 0x10bbae980>
+
+    def projection(case, reader=None):
+        owns = reader is None
+        reader = reader or store.db_readonly(config.DB)
+        try:
+            with mock.patch.object(store, "db", return_value=reader):
+                result, output = command(catalog.cmd_show, case.TASK)
+            snapshots = []
+            for line in output.splitlines():
+                if "review_checkpoint=" in line:
+                    value, _ = json.JSONDecoder().raw_decode(line.split("review_checkpoint=", 1)[1])
+                    if value.get("task_id") == case.TASK:
+                        snapshots.append(value)
+>           assert len(snapshots) == 1, f"Нет единственного снимка review_checkpoint для {case.TASK}: {output}"
+                   ^^^^^^^^^^^^^^^^^^^
+E           AssertionError: Нет единственного снимка review_checkpoint для 01MATXNQWF60KV7E1BPRBHVHYB: 01MATXNQWF60KV7E1BPRBHVHYB «Инварианты системы»  состояние: acceptance  ветка: task/01matxnqwf60kv7e1bprbhvhyb-invarianty-sistemy  проект: artel
+E             ревью-итераций: 0/3  отказов приёмки: 1/1  бюджет: $0.00/50.00
+E             SPEC.md: status=ready
+E             PLAN.md: status=ready
+E             REVIEW.md: status=approved
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py:87: AssertionError
+_______ test_ac12_opened_stop_survives_unavailable_code_and_restoration ________
+
+    def test_ac12_opened_stop_survives_unavailable_code_and_restoration():
+        """Проба 2: чтение кода теряется уже после открытия, затем снова доступно.
+    
+        Ловит мутацию: недоступная голова превращается в пустую опору или очищает stop.
+        """
+        from orchestrator import gitcmd
+        with stand() as case:
+>           opened = open_checkpoint(case)
+                     ^^^^^^^^^^^^^^^^^^^^^
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py:512: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py:123: in open_checkpoint
+    snapshot = projection(case)
+               ^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+case = <tests.test_invariants.FsmTest testMethod=runTest>
+reader = <sqlite3.Connection object at 0x10bbaf3d0>
+
+    def projection(case, reader=None):
+        owns = reader is None
+        reader = reader or store.db_readonly(config.DB)
+        try:
+            with mock.patch.object(store, "db", return_value=reader):
+                result, output = command(catalog.cmd_show, case.TASK)
+            snapshots = []
+            for line in output.splitlines():
+                if "review_checkpoint=" in line:
+                    value, _ = json.JSONDecoder().raw_decode(line.split("review_checkpoint=", 1)[1])
+                    if value.get("task_id") == case.TASK:
+                        snapshots.append(value)
+>           assert len(snapshots) == 1, f"Нет единственного снимка review_checkpoint для {case.TASK}: {output}"
+                   ^^^^^^^^^^^^^^^^^^^
+E           AssertionError: Нет единственного снимка review_checkpoint для 01MATXNRA8H6RGK7B4ZD1KBBW8: 01MATXNRA8H6RGK7B4ZD1KBBW8 «Инварианты системы»  состояние: in_dev  ветка: task/01matxnra8h6rgk7b4zd1kbbw8-invarianty-sistemy  проект: artel
+E             ревью-итераций: 1/3  отказов приёмки: 1/1  бюджет: $0.00/50.00
+E             SPEC.md: status=ready
+E             PLAN.md: status=ready
+E             REVIEW.md: status=changes_requested
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py:87: AssertionError
+_____ test_ac11_existing_budget_boundary_and_stop_both_hold[1.0-0.0-False] _____
+
+limit = 1.0, price = 0.0, blocked = False
+
+    @pytest.mark.parametrize("limit,price,blocked", [(1.0, 0.0, False), (1.0, 1.0, True),
+                                                  (1.0, 1.25, True), (0.50, 0.625, True)])
+    def test_ac11_existing_budget_boundary_and_stop_both_hold(limit, price, blocked):
+        """Ноль, равенство, перерасход и узкая рамка проверяются до и после пересмотра.
+    
+        Ловит мутацию: новый guard обходит бюджет до порога или обнуляет расход при stop.
+        """
+        with stand() as case:
+            restored_state(case, "in_dev")
+            with process_double(case, [(0, price)]) as (spawn, claim):
+                command(runner.cmd_run, case.TASK)
+                assert spawn.call_count == 1
+            store.update_task(store.db(), case.TASK, budget_usd=limit)
+            with process_double(case) as (spawn, claim):
+                command(runner.cmd_run, case.TASK)
+                assert spawn.call_count == (0 if blocked else 1)
+            restored_state(case, "review")
+>           opened = open_checkpoint(case)
+                     ^^^^^^^^^^^^^^^^^^^^^
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py:549: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py:123: in open_checkpoint
+    snapshot = projection(case)
+               ^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+case = <tests.test_invariants.FsmTest testMethod=runTest>
+reader = <sqlite3.Connection object at 0x10bbafb50>
+
+    def projection(case, reader=None):
+        owns = reader is None
+        reader = reader or store.db_readonly(config.DB)
+        try:
+            with mock.patch.object(store, "db", return_value=reader):
+                result, output = command(catalog.cmd_show, case.TASK)
+            snapshots = []
+            for line in output.splitlines():
+                if "review_checkpoint=" in line:
+                    value, _ = json.JSONDecoder().raw_decode(line.split("review_checkpoint=", 1)[1])
+                    if value.get("task_id") == case.TASK:
+                        snapshots.append(value)
+>           assert len(snapshots) == 1, f"Нет единственного снимка review_checkpoint для {case.TASK}: {output}"
+                   ^^^^^^^^^^^^^^^^^^^
+E           AssertionError: Нет единственного снимка review_checkpoint для 01MATXNRQ64250NS4QX5Z0Q1HH: 01MATXNRQ64250NS4QX5Z0Q1HH «Инварианты системы»  состояние: in_dev  ветка: task/01matxnrq64250ns4qx5z0q1hh-invarianty-sistemy  проект: artel
+E             ревью-итераций: 1/3  отказов приёмки: 1/1  бюджет: $0.00/1.00
+E             SPEC.md: status=ready
+E             PLAN.md: status=ready
+E             REVIEW.md: status=changes_requested
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py:87: AssertionError
+----------------------------- Captured stdout call -----------------------------
+[01MATXNRQ64250NS4QX5Z0Q1HH] -> in_dev  (модель восстановления состояния)
+[01MATXNRQ64250NS4QX5Z0Q1HH] -> review  (модель восстановления состояния)
+_____ test_ac11_existing_budget_boundary_and_stop_both_hold[1.0-1.0-True] ______
+
+limit = 1.0, price = 1.0, blocked = True
+
+    @pytest.mark.parametrize("limit,price,blocked", [(1.0, 0.0, False), (1.0, 1.0, True),
+                                                  (1.0, 1.25, True), (0.50, 0.625, True)])
+    def test_ac11_existing_budget_boundary_and_stop_both_hold(limit, price, blocked):
+        """Ноль, равенство, перерасход и узкая рамка проверяются до и после пересмотра.
+    
+        Ловит мутацию: новый guard обходит бюджет до порога или обнуляет расход при stop.
+        """
+        with stand() as case:
+            restored_state(case, "in_dev")
+            with process_double(case, [(0, price)]) as (spawn, claim):
+                command(runner.cmd_run, case.TASK)
+                assert spawn.call_count == 1
+            store.update_task(store.db(), case.TASK, budget_usd=limit)
+            with process_double(case) as (spawn, claim):
+                command(runner.cmd_run, case.TASK)
+                assert spawn.call_count == (0 if blocked else 1)
+            restored_state(case, "review")
+>           opened = open_checkpoint(case)
+                     ^^^^^^^^^^^^^^^^^^^^^
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py:549: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py:123: in open_checkpoint
+    snapshot = projection(case)
+               ^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+case = <tests.test_invariants.FsmTest testMethod=runTest>
+reader = <sqlite3.Connection object at 0x10bbac310>
+
+    def projection(case, reader=None):
+        owns = reader is None
+        reader = reader or store.db_readonly(config.DB)
+        try:
+            with mock.patch.object(store, "db", return_value=reader):
+                result, output = command(catalog.cmd_show, case.TASK)
+            snapshots = []
+            for line in output.splitlines():
+                if "review_checkpoint=" in line:
+                    value, _ = json.JSONDecoder().raw_decode(line.split("review_checkpoint=", 1)[1])
+                    if value.get("task_id") == case.TASK:
+                        snapshots.append(value)
+>           assert len(snapshots) == 1, f"Нет единственного снимка review_checkpoint для {case.TASK}: {output}"
+                   ^^^^^^^^^^^^^^^^^^^
+E           AssertionError: Нет единственного снимка review_checkpoint для 01MATXNSADYFRAPNJCT1NBAX00: 01MATXNSADYFRAPNJCT1NBAX00 «Инварианты системы»  состояние: in_dev  ветка: task/01matxnsadyfrapnjct1nbax00-invarianty-sistemy  проект: artel
+E             ревью-итераций: 1/3  отказов приёмки: 1/1  бюджет: $1.00/1.00
+E             SPEC.md: status=ready
+E             PLAN.md: status=ready
+E             REVIEW.md: status=changes_requested
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py:87: AssertionError
+----------------------------- Captured stdout call -----------------------------
+[01MATXNSADYFRAPNJCT1NBAX00] -> in_dev  (модель восстановления состояния)
+[01MATXNSADYFRAPNJCT1NBAX00] -> review  (модель восстановления состояния)
+_____ test_ac11_existing_budget_boundary_and_stop_both_hold[1.0-1.25-True] _____
+
+limit = 1.0, price = 1.25, blocked = True
+
+    @pytest.mark.parametrize("limit,price,blocked", [(1.0, 0.0, False), (1.0, 1.0, True),
+                                                  (1.0, 1.25, True), (0.50, 0.625, True)])
+    def test_ac11_existing_budget_boundary_and_stop_both_hold(limit, price, blocked):
+        """Ноль, равенство, перерасход и узкая рамка проверяются до и после пересмотра.
+    
+        Ловит мутацию: новый guard обходит бюджет до порога или обнуляет расход при stop.
+        """
+        with stand() as case:
+            restored_state(case, "in_dev")
+            with process_double(case, [(0, price)]) as (spawn, claim):
+                command(runner.cmd_run, case.TASK)
+                assert spawn.call_count == 1
+            store.update_task(store.db(), case.TASK, budget_usd=limit)
+            with process_double(case) as (spawn, claim):
+                command(runner.cmd_run, case.TASK)
+                assert spawn.call_count == (0 if blocked else 1)
+            restored_state(case, "review")
+>           opened = open_checkpoint(case)
+                     ^^^^^^^^^^^^^^^^^^^^^
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py:549: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py:123: in open_checkpoint
+    snapshot = projection(case)
+               ^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+case = <tests.test_invariants.FsmTest testMethod=runTest>
+reader = <sqlite3.Connection object at 0x10bbacd60>
+
+    def projection(case, reader=None):
+        owns = reader is None
+        reader = reader or store.db_readonly(config.DB)
+        try:
+            with mock.patch.object(store, "db", return_value=reader):
+                result, output = command(catalog.cmd_show, case.TASK)
+            snapshots = []
+            for line in output.splitlines():
+                if "review_checkpoint=" in line:
+                    value, _ = json.JSONDecoder().raw_decode(line.split("review_checkpoint=", 1)[1])
+                    if value.get("task_id") == case.TASK:
+                        snapshots.append(value)
+>           assert len(snapshots) == 1, f"Нет единственного снимка review_checkpoint для {case.TASK}: {output}"
+                   ^^^^^^^^^^^^^^^^^^^
+E           AssertionError: Нет единственного снимка review_checkpoint для 01MATXNSTS6X1STXYJQ0HF2ADZ: 01MATXNSTS6X1STXYJQ0HF2ADZ «Инварианты системы»  состояние: in_dev  ветка: task/01matxnsts6x1stxyjq0hf2adz-invarianty-sistemy  проект: artel
+E             ревью-итераций: 1/3  отказов приёмки: 1/1  бюджет: $1.25/1.00
+E             SPEC.md: status=ready
+E             PLAN.md: status=ready
+E             REVIEW.md: status=changes_requested
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py:87: AssertionError
+----------------------------- Captured stdout call -----------------------------
+[01MATXNSTS6X1STXYJQ0HF2ADZ] -> in_dev  (модель восстановления состояния)
+[01MATXNSTS6X1STXYJQ0HF2ADZ] -> review  (модель восстановления состояния)
+____ test_ac11_existing_budget_boundary_and_stop_both_hold[0.5-0.625-True] _____
+
+limit = 0.5, price = 0.625, blocked = True
+
+    @pytest.mark.parametrize("limit,price,blocked", [(1.0, 0.0, False), (1.0, 1.0, True),
+                                                  (1.0, 1.25, True), (0.50, 0.625, True)])
+    def test_ac11_existing_budget_boundary_and_stop_both_hold(limit, price, blocked):
+        """Ноль, равенство, перерасход и узкая рамка проверяются до и после пересмотра.
+    
+        Ловит мутацию: новый guard обходит бюджет до порога или обнуляет расход при stop.
+        """
+        with stand() as case:
+            restored_state(case, "in_dev")
+            with process_double(case, [(0, price)]) as (spawn, claim):
+                command(runner.cmd_run, case.TASK)
+                assert spawn.call_count == 1
+            store.update_task(store.db(), case.TASK, budget_usd=limit)
+            with process_double(case) as (spawn, claim):
+                command(runner.cmd_run, case.TASK)
+                assert spawn.call_count == (0 if blocked else 1)
+            restored_state(case, "review")
+>           opened = open_checkpoint(case)
+                     ^^^^^^^^^^^^^^^^^^^^^
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py:549: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py:123: in open_checkpoint
+    snapshot = projection(case)
+               ^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+case = <tests.test_invariants.FsmTest testMethod=runTest>
+reader = <sqlite3.Connection object at 0x10b96b010>
+
+    def projection(case, reader=None):
+        owns = reader is None
+        reader = reader or store.db_readonly(config.DB)
+        try:
+            with mock.patch.object(store, "db", return_value=reader):
+                result, output = command(catalog.cmd_show, case.TASK)
+            snapshots = []
+            for line in output.splitlines():
+                if "review_checkpoint=" in line:
+                    value, _ = json.JSONDecoder().raw_decode(line.split("review_checkpoint=", 1)[1])
+                    if value.get("task_id") == case.TASK:
+                        snapshots.append(value)
+>           assert len(snapshots) == 1, f"Нет единственного снимка review_checkpoint для {case.TASK}: {output}"
+                   ^^^^^^^^^^^^^^^^^^^
+E           AssertionError: Нет единственного снимка review_checkpoint для 01MATXNTB76XB5PDY57QA4EPSA: 01MATXNTB76XB5PDY57QA4EPSA «Инварианты системы»  состояние: in_dev  ветка: task/01matxntb76xb5pdy57qa4epsa-invarianty-sistemy  проект: artel
+E             ревью-итераций: 1/3  отказов приёмки: 1/1  бюджет: $0.62/0.50
+E             SPEC.md: status=ready
+E             PLAN.md: status=ready
+E             REVIEW.md: status=changes_requested
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py:87: AssertionError
+----------------------------- Captured stdout call -----------------------------
+[01MATXNTB76XB5PDY57QA4EPSA] -> in_dev  (модель восстановления состояния)
+[01MATXNTB76XB5PDY57QA4EPSA] -> review  (модель восстановления состояния)
+__________ test_ac11_proven_exec_failure_is_not_unknown_paid_attempt ___________
+
+    def test_ac11_proven_exec_failure_is_not_unknown_paid_attempt():
+        """Проба 20: FileNotFoundError до создания процесса отличается от обрыва с неизвестной ценой.
+    
+        Ловит мутацию: доказанный отказ запуска списывает цену либо объявляет её неизвестной.
+        """
+        with stand() as case:
+            restored_state(case, "in_dev")
+            with process_double(case) as (spawn, claim):
+                spawn.side_effect = FileNotFoundError("отказ exec до создания процесса")
+                command(runner.cmd_run, case.TASK)
+                assert spawn.call_count == 1
+>           seen = projection(case)
+                   ^^^^^^^^^^^^^^^^
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py:570: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+case = <tests.test_invariants.FsmTest testMethod=runTest>
+reader = <sqlite3.Connection object at 0x10b96b100>
+
+    def projection(case, reader=None):
+        owns = reader is None
+        reader = reader or store.db_readonly(config.DB)
+        try:
+            with mock.patch.object(store, "db", return_value=reader):
+                result, output = command(catalog.cmd_show, case.TASK)
+            snapshots = []
+            for line in output.splitlines():
+                if "review_checkpoint=" in line:
+                    value, _ = json.JSONDecoder().raw_decode(line.split("review_checkpoint=", 1)[1])
+                    if value.get("task_id") == case.TASK:
+                        snapshots.append(value)
+>           assert len(snapshots) == 1, f"Нет единственного снимка review_checkpoint для {case.TASK}: {output}"
+                   ^^^^^^^^^^^^^^^^^^^
+E           AssertionError: Нет единственного снимка review_checkpoint для 01MATXNTVEWWDQA5BW02CANNN0: 01MATXNTVEWWDQA5BW02CANNN0 «Инварианты системы»  состояние: in_dev  ветка: task/01matxntvewwdqa5bw02cannn0-invarianty-sistemy  проект: artel
+E             ревью-итераций: 0/3  отказов приёмки: 0/1  бюджет: $0.00/50.00
+E             SPEC.md: status=ready
+E             PLAN.md: status=ready
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py:87: AssertionError
+----------------------------- Captured stdout call -----------------------------
+[01MATXNTVEWWDQA5BW02CANNN0] -> in_dev  (модель восстановления состояния)
+________ test_ac12_old_snapshot_newer_history_and_repeated_migration[1] ________
+
+stale = 1
+
+    @pytest.mark.parametrize("stale", [1, 2])
+    def test_ac12_old_snapshot_newer_history_and_repeated_migration(stale):
+        """Проба 29: старый снимок при более новой подтверждённой истории не теряет stop.
+    
+        Модель старого пина строится публичной записью снимка во временной БД;
+        SQL новой истории и её схема тесту неизвестны.
+        Ловит мутацию: миграция доверяет меньшему снимку и стирает открытый пересмотр.
+        """
+        from orchestrator import gitcmd
+        with stand() as case:
+>           opened = open_checkpoint(case)
+                     ^^^^^^^^^^^^^^^^^^^^^
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py:591: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py:123: in open_checkpoint
+    snapshot = projection(case)
+               ^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+case = <tests.test_invariants.FsmTest testMethod=runTest>
+reader = <sqlite3.Connection object at 0x10b968f40>
+
+    def projection(case, reader=None):
+        owns = reader is None
+        reader = reader or store.db_readonly(config.DB)
+        try:
+            with mock.patch.object(store, "db", return_value=reader):
+                result, output = command(catalog.cmd_show, case.TASK)
+            snapshots = []
+            for line in output.splitlines():
+                if "review_checkpoint=" in line:
+                    value, _ = json.JSONDecoder().raw_decode(line.split("review_checkpoint=", 1)[1])
+                    if value.get("task_id") == case.TASK:
+                        snapshots.append(value)
+>           assert len(snapshots) == 1, f"Нет единственного снимка review_checkpoint для {case.TASK}: {output}"
+                   ^^^^^^^^^^^^^^^^^^^
+E           AssertionError: Нет единственного снимка review_checkpoint для 01MATXNV0HZDCY41E0SCR4VFZ7: 01MATXNV0HZDCY41E0SCR4VFZ7 «Инварианты системы»  состояние: in_dev  ветка: task/01matxnv0hzdcy41e0scr4vfz7-invarianty-sistemy  проект: artel
+E             ревью-итераций: 1/3  отказов приёмки: 1/1  бюджет: $0.00/50.00
+E             SPEC.md: status=ready
+E             PLAN.md: status=ready
+E             REVIEW.md: status=changes_requested
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py:87: AssertionError
+________ test_ac12_old_snapshot_newer_history_and_repeated_migration[2] ________
+
+stale = 2
+
+    @pytest.mark.parametrize("stale", [1, 2])
+    def test_ac12_old_snapshot_newer_history_and_repeated_migration(stale):
+        """Проба 29: старый снимок при более новой подтверждённой истории не теряет stop.
+    
+        Модель старого пина строится публичной записью снимка во временной БД;
+        SQL новой истории и её схема тесту неизвестны.
+        Ловит мутацию: миграция доверяет меньшему снимку и стирает открытый пересмотр.
+        """
+        from orchestrator import gitcmd
+        with stand() as case:
+>           opened = open_checkpoint(case)
+                     ^^^^^^^^^^^^^^^^^^^^^
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py:591: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py:123: in open_checkpoint
+    snapshot = projection(case)
+               ^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+case = <tests.test_invariants.FsmTest testMethod=runTest>
+reader = <sqlite3.Connection object at 0x10bbae5c0>
+
+    def projection(case, reader=None):
+        owns = reader is None
+        reader = reader or store.db_readonly(config.DB)
+        try:
+            with mock.patch.object(store, "db", return_value=reader):
+                result, output = command(catalog.cmd_show, case.TASK)
+            snapshots = []
+            for line in output.splitlines():
+                if "review_checkpoint=" in line:
+                    value, _ = json.JSONDecoder().raw_decode(line.split("review_checkpoint=", 1)[1])
+                    if value.get("task_id") == case.TASK:
+                        snapshots.append(value)
+>           assert len(snapshots) == 1, f"Нет единственного снимка review_checkpoint для {case.TASK}: {output}"
+                   ^^^^^^^^^^^^^^^^^^^
+E           AssertionError: Нет единственного снимка review_checkpoint для 01MATXNVDCMHCK60GKETXKP4XY: 01MATXNVDCMHCK60GKETXKP4XY «Инварианты системы»  состояние: in_dev  ветка: task/01matxnvdcmhck60gketxkp4xy-invarianty-sistemy  проект: artel
+E             ревью-итераций: 1/3  отказов приёмки: 1/1  бюджет: $0.00/50.00
+E             SPEC.md: status=ready
+E             PLAN.md: status=ready
+E             REVIEW.md: status=changes_requested
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py:87: AssertionError
+____________ test_ac6_later_gate_failure_preserves_accepted_verdict ____________
+
+    def test_ac6_later_gate_failure_preserves_accepted_verdict():
+        """Отказ бесплатного гейта после принятого approved не откатывает историю ревью.
+    
+        Ловит мутацию: отказ следующего гейта удаляет уже учтённый вердикт.
+        """
+        from types import SimpleNamespace
+        from orchestrator import acceptance
+        with stand() as case:
+            case.write_review("approved", 1)
+            move(case, fsm.cmd_advance, "acceptance")
+>           accepted = projection(case)
+                       ^^^^^^^^^^^^^^^^
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py:627: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+case = <tests.test_invariants.FsmTest testMethod=runTest>
+reader = <sqlite3.Connection object at 0x10bbac5e0>
+
+    def projection(case, reader=None):
+        owns = reader is None
+        reader = reader or store.db_readonly(config.DB)
+        try:
+            with mock.patch.object(store, "db", return_value=reader):
+                result, output = command(catalog.cmd_show, case.TASK)
+            snapshots = []
+            for line in output.splitlines():
+                if "review_checkpoint=" in line:
+                    value, _ = json.JSONDecoder().raw_decode(line.split("review_checkpoint=", 1)[1])
+                    if value.get("task_id") == case.TASK:
+                        snapshots.append(value)
+>           assert len(snapshots) == 1, f"Нет единственного снимка review_checkpoint для {case.TASK}: {output}"
+                   ^^^^^^^^^^^^^^^^^^^
+E           AssertionError: Нет единственного снимка review_checkpoint для 01MATXNVTA6JV4GXWDTRVHQTYD: 01MATXNVTA6JV4GXWDTRVHQTYD «Инварианты системы»  состояние: acceptance  ветка: task/01matxnvta6jv4gxwdtrvhqtyd-invarianty-sistemy  проект: artel
+E             ревью-итераций: 0/3  отказов приёмки: 0/1  бюджет: $0.00/50.00
+E             SPEC.md: status=ready
+E             PLAN.md: status=ready
+E             REVIEW.md: status=approved
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py:87: AssertionError
+_____ test_ac12_reconciliation_below_threshold_does_not_clear_opened_stop ______
+
+    def test_ac12_reconciliation_below_threshold_does_not_clear_opened_stop():
+        """Сверка доказывает два факта вместо возможного порога, но прежний stop остаётся.
+    
+        Ловит мутацию: адаптер очищает opened при восстановлении count=2 до вызова D.
+        """
+        with stand() as case:
+            accepted_prefix(case, (1, 7))
+            restored_state(case, "acceptance")
+            # Старый снимок утверждает более поздний номер без подтверждённого REVIEW.
+            store.update_task(store.db(), case.TASK, reviewed_iter=9)
+>           uncertain = projection(case)
+                        ^^^^^^^^^^^^^^^^
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py:647: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+case = <tests.test_invariants.FsmTest testMethod=runTest>
+reader = <sqlite3.Connection object at 0x10bbaf2e0>
+
+    def projection(case, reader=None):
+        owns = reader is None
+        reader = reader or store.db_readonly(config.DB)
+        try:
+            with mock.patch.object(store, "db", return_value=reader):
+                result, output = command(catalog.cmd_show, case.TASK)
+            snapshots = []
+            for line in output.splitlines():
+                if "review_checkpoint=" in line:
+                    value, _ = json.JSONDecoder().raw_decode(line.split("review_checkpoint=", 1)[1])
+                    if value.get("task_id") == case.TASK:
+                        snapshots.append(value)
+>           assert len(snapshots) == 1, f"Нет единственного снимка review_checkpoint для {case.TASK}: {output}"
+                   ^^^^^^^^^^^^^^^^^^^
+E           AssertionError: Нет единственного снимка review_checkpoint для 01MATXNVXTY04ZP36RY41J6KYB: 01MATXNVXTY04ZP36RY41J6KYB «Инварианты системы»  состояние: acceptance  ветка: task/01matxnvxty04zp36ry41j6kyb-invarianty-sistemy  проект: artel
+E             ревью-итераций: 0/3  отказов приёмки: 1/1  бюджет: $0.00/50.00
+E             SPEC.md: status=ready
+E             PLAN.md: status=ready
+E             REVIEW.md: status=approved
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py:87: AssertionError
+----------------------------- Captured stdout call -----------------------------
+[01MATXNVXTY04ZP36RY41J6KYB] -> acceptance  (модель восстановления состояния)
+- generated xml file: /var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-report-nzo8k4dg/report.xml -
+=========================== short test summary info ============================
+FAILED tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac11_paid_retry_then_stop_preserves_exact_total[0.25-1.25-1.5]
+FAILED tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac11_paid_retry_then_stop_preserves_exact_total[0.5-0.125-0.625]
+FAILED tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac11_stop_during_retry_pause_blocks_second_process[None]
+FAILED tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac11_stop_during_retry_pause_blocks_second_process[0.5]
+FAILED tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac11_unknown_cost_before_threshold_keeps_all_attempts
+FAILED tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac6_rejected_review_then_accepted_once[1_0]
+FAILED tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac6_rejected_review_then_accepted_once[1_1]
+FAILED tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac6_rejected_review_then_accepted_once[01]
+FAILED tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac12_missing_versions_cannot_erase_opened_stop[code]
+FAILED tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac12_missing_versions_cannot_erase_opened_stop[docs]
+FAILED tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac9_repeat_and_fresh_connections_keep_checkpoint
+FAILED tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac12_fresh_reader_at_every_commit_sees_whole_negative_event
+FAILED tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac12_process_abort_at_commit_recovers_without_duplicate[approved-before]
+FAILED tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac12_process_abort_at_commit_recovers_without_duplicate[approved-after]
+FAILED tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac12_process_abort_at_commit_recovers_without_duplicate[changes_requested-before]
+FAILED tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac12_process_abort_at_commit_recovers_without_duplicate[changes_requested-after]
+FAILED tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac12_process_abort_at_commit_recovers_without_duplicate[escalate-before]
+FAILED tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac12_process_abort_at_commit_recovers_without_duplicate[escalate-after]
+FAILED tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac11_history_risk_on_retry_blocks_second_attempt[None]
+FAILED tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac11_history_risk_on_retry_blocks_second_attempt[0.5]
+FAILED tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac11_cost_kinds_survive_stop_and_budget_text[known]
+FAILED tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac11_cost_kinds_survive_stop_and_budget_text[zero]
+FAILED tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac11_cost_kinds_survive_stop_and_budget_text[unknown]
+FAILED tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac11_cost_kinds_survive_stop_and_budget_text[partial]
+FAILED tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac11_cost_kinds_survive_stop_and_budget_text[estimated]
+FAILED tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac12_accounting_interruption_preserves_price_or_uncertainty
+FAILED tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac9_concurrent_returns_and_restart_keep_one_opening
+FAILED tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac12_opened_stop_survives_unavailable_code_and_restoration
+FAILED tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac11_existing_budget_boundary_and_stop_both_hold[1.0-0.0-False]
+FAILED tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac11_existing_budget_boundary_and_stop_both_hold[1.0-1.0-True]
+FAILED tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac11_existing_budget_boundary_and_stop_both_hold[1.0-1.25-True]
+FAILED tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac11_existing_budget_boundary_and_stop_both_hold[0.5-0.625-True]
+FAILED tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac11_proven_exec_failure_is_not_unknown_paid_attempt
+FAILED tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac12_old_snapshot_newer_history_and_repeated_migration[1]
+FAILED tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac12_old_snapshot_newer_history_and_repeated_migration[2]
+FAILED tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac6_later_gate_failure_preserves_accepted_verdict
+FAILED tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac12_reconciliation_below_threshold_does_not_clear_opened_stop
+============================= 37 failed in 15.75s ==============================
+==================== short test summary info ====================
+FAILED default:tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac11_paid_retry_then_stop_preserves_exact_total[0.25-1.25-1.5] - AssertionError: Нет единственного снимка review_checkpoint для 01MATXNDMNEKA13N8EAY0RH3A5: 01MATXNDMNEKA13N8EAY0RH3A5 «Инварианты системы»  состояние: in_dev  ветка: task/01matxndmneka13n8eay0rh3a5-invarianty-sistemy  проект: artel
+FAILED default:tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac11_paid_retry_then_stop_preserves_exact_total[0.5-0.125-0.625] - AssertionError: Нет единственного снимка review_checkpoint для 01MATXNE6SWJFBB5W0AV02G8S6: 01MATXNE6SWJFBB5W0AV02G8S6 «Инварианты системы»  состояние: in_dev  ветка: task/01matxne6swjfbb5w0av02g8s6-invarianty-sistemy  проект: artel
+FAILED default:tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac11_stop_during_retry_pause_blocks_second_process[None] - AssertionError: assert 2 == 1
+FAILED default:tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac11_stop_during_retry_pause_blocks_second_process[0.5] - AssertionError: assert 2 == 1
+FAILED default:tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac11_unknown_cost_before_threshold_keeps_all_attempts - AssertionError: Нет единственного снимка review_checkpoint для 01MATXNFWAPDCZP8RPBH8AB6F9: 01MATXNFWAPDCZP8RPBH8AB6F9 «Инварианты системы»  состояние: escalated  ветка: task/01matxnfwapdczp8rpbh8ab6f9-invarianty-sistemy  проект: artel
+FAILED default:tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac6_rejected_review_then_accepted_once[1_0] - AssertionError: Нет единственного снимка review_checkpoint для 01MATXNG47846H6QDCSFGEZDYR: 01MATXNG47846H6QDCSFGEZDYR «Инварианты системы»  состояние: review  ветка: task/01matxng47846h6qdcsfgezdyr-invarianty-sistemy  проект: artel
+FAILED default:tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac6_rejected_review_then_accepted_once[1_1] - AssertionError: Нет единственного снимка review_checkpoint для 01MATXNG6NP3HT6Q5SD17A1CQ7: 01MATXNG6NP3HT6Q5SD17A1CQ7 «Инварианты системы»  состояние: review  ветка: task/01matxng6np3ht6q5sd17a1cq7-invarianty-sistemy  проект: artel
+FAILED default:tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac6_rejected_review_then_accepted_once[01] - AssertionError: Нет единственного снимка review_checkpoint для 01MATXNG918YKQRC4ZR3524H9Z: 01MATXNG918YKQRC4ZR3524H9Z «Инварианты системы»  состояние: review  ветка: task/01matxng918ykqrc4zr3524h9z-invarianty-sistemy  проект: artel
+FAILED default:tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac12_missing_versions_cannot_erase_opened_stop[code] - AssertionError: Нет единственного снимка review_checkpoint для 01MATXNGBCDJSEGAYYDGXECE8E: 01MATXNGBCDJSEGAYYDGXECE8E «Инварианты системы»  состояние: escalated  ветка: task/01matxngbcdjsegayydgxece8e-invarianty-sistemy  проект: artel
+FAILED default:tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac12_missing_versions_cannot_erase_opened_stop[docs] - AssertionError: Нет единственного снимка review_checkpoint для 01MATXNGSC052J90SXG07XFTRF: 01MATXNGSC052J90SXG07XFTRF «Инварианты системы»  состояние: escalated  ветка: task/01matxngsc052j90sxg07xftrf-invarianty-sistemy  проект: artel
+FAILED default:tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac9_repeat_and_fresh_connections_keep_checkpoint - AssertionError: Нет единственного снимка review_checkpoint для 01MATXNH79ZACXYQK1RT8APZRF: 01MATXNH79ZACXYQK1RT8APZRF «Инварианты системы»  состояние: escalated  ветка: task/01matxnh79zacxyqk1rt8apzrf-invarianty-sistemy  проект: artel
+FAILED default:tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac12_fresh_reader_at_every_commit_sees_whole_negative_event - AssertionError: Нет единственного снимка review_checkpoint для 01MATXNHN9CSH6XBX64XS51K16: 01MATXNHN9CSH6XBX64XS51K16 «Инварианты системы»  состояние: review  ветка: task/01matxnhn9csh6xbx64xs51k16-invarianty-sistemy  проект: artel
+FAILED default:tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac12_process_abort_at_commit_recovers_without_duplicate[approved-before] - AssertionError: Нет единственного снимка review_checkpoint для 01MATXNJ33BAKRB03JEFAWSX28: 01MATXNJ33BAKRB03JEFAWSX28 «Инварианты системы»  состояние: review  ветка: task/01matxnj33bakrb03jefawsx28-invarianty-sistemy  проект: artel
+FAILED default:tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac12_process_abort_at_commit_recovers_without_duplicate[approved-after] - AssertionError: Нет единственного снимка review_checkpoint для 01MATXNJJVDQ3VHD8Q4DQDM1Z6: 01MATXNJJVDQ3VHD8Q4DQDM1Z6 «Инварианты системы»  состояние: review  ветка: task/01matxnjjvdq3vhd8q4dqdm1z6-invarianty-sistemy  проект: artel
+FAILED default:tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac12_process_abort_at_commit_recovers_without_duplicate[changes_requested-before] - AssertionError: Нет единственного снимка review_checkpoint для 01MATXNK16J81957D29NMMBZTR: 01MATXNK16J81957D29NMMBZTR «Инварианты системы»  состояние: review  ветка: task/01matxnk16j81957d29nmmbztr-invarianty-sistemy  проект: artel
+FAILED default:tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac12_process_abort_at_commit_recovers_without_duplicate[changes_requested-after] - AssertionError: Нет единственного снимка review_checkpoint для 01MATXNKDMEEHYKW76RS276W9N: 01MATXNKDMEEHYKW76RS276W9N «Инварианты системы»  состояние: review  ветка: task/01matxnkdmeehykw76rs276w9n-invarianty-sistemy  проект: artel
+FAILED default:tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac12_process_abort_at_commit_recovers_without_duplicate[escalate-before] - AssertionError: Нет единственного снимка review_checkpoint для 01MATXNKT8KKQ9G4Q56WEJM932: 01MATXNKT8KKQ9G4Q56WEJM932 «Инварианты системы»  состояние: review  ветка: task/01matxnkt8kkq9g4q56wejm932-invarianty-sistemy  проект: artel
+FAILED default:tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac12_process_abort_at_commit_recovers_without_duplicate[escalate-after] - AssertionError: Нет единственного снимка review_checkpoint для 01MATXNM6Q066GYM3JMG582W6A: 01MATXNM6Q066GYM3JMG582W6A «Инварианты системы»  состояние: review  ветка: task/01matxnm6q066gym3jmg582w6a-invarianty-sistemy  проект: artel
+FAILED default:tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac11_history_risk_on_retry_blocks_second_attempt[None] - AssertionError: [01MATXNMK72Y9QVH13R1KKF493] ВНИМАНИЕ: kern.maxprocperuid не прочитан — предел процессов шага 3000 посчитан от значения по умолчанию 4000
+FAILED default:tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac11_history_risk_on_retry_blocks_second_attempt[0.5] - AssertionError: [01MATXNMSVRC4R49RNHY7FSWEH] ВНИМАНИЕ: kern.maxprocperuid не прочитан — предел процессов шага 3000 посчитан от значения по умолчанию 4000
+FAILED default:tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac11_cost_kinds_survive_stop_and_budget_text[known] - AssertionError: Нет единственного снимка review_checkpoint для 01MATXNN0GKYWFBJ7YS1WE5M2C: 01MATXNN0GKYWFBJ7YS1WE5M2C «Инварианты системы»  состояние: in_dev  ветка: task/01matxnn0gkywfbj7ys1we5m2c-invarianty-sistemy  проект: artel
+FAILED default:tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac11_cost_kinds_survive_stop_and_budget_text[zero] - AssertionError: Нет единственного снимка review_checkpoint для 01MATXNNGXMRXQ4KDTZ68EVVZ0: 01MATXNNGXMRXQ4KDTZ68EVVZ0 «Инварианты системы»  состояние: in_dev  ветка: task/01matxnngxmrxq4kdtz68evvz0-invarianty-sistemy  проект: artel
+FAILED default:tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac11_cost_kinds_survive_stop_and_budget_text[unknown] - AssertionError: Нет единственного снимка review_checkpoint для 01MATXNP16WP6R9Q13HFX9F08K: 01MATXNP16WP6R9Q13HFX9F08K «Инварианты системы»  состояние: in_dev  ветка: task/01matxnp16wp6r9q13hfx9f08k-invarianty-sistemy  проект: artel
+FAILED default:tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac11_cost_kinds_survive_stop_and_budget_text[partial] - AssertionError: Нет единственного снимка review_checkpoint для 01MATXNPH9WHBSWZ03WGQ9PEJ0: 01MATXNPH9WHBSWZ03WGQ9PEJ0 «Инварианты системы»  состояние: in_dev  ветка: task/01matxnph9whbswz03wgq9pej0-invarianty-sistemy  проект: artel
+FAILED default:tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac11_cost_kinds_survive_stop_and_budget_text[estimated] - AssertionError: Нет единственного снимка review_checkpoint для 01MATXNPZC83NMCD7SF53CR359: 01MATXNPZC83NMCD7SF53CR359 «Инварианты системы»  состояние: in_dev  ветка: task/01matxnpzc83nmcd7sf53cr359-invarianty-sistemy  проект: artel
+FAILED default:tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac12_accounting_interruption_preserves_price_or_uncertainty - AssertionError: Нет единственного снимка review_checkpoint для 01MATXNQCBQ0NX2FARM425J1ZP: 01MATXNQCBQ0NX2FARM425J1ZP «Инварианты системы»  состояние: in_dev  ветка: task/01matxnqcbq0nx2farm425j1zp-invarianty-sistemy  проект: artel
+FAILED default:tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac9_concurrent_returns_and_restart_keep_one_opening - AssertionError: Нет единственного снимка review_checkpoint для 01MATXNQWF60KV7E1BPRBHVHYB: 01MATXNQWF60KV7E1BPRBHVHYB «Инварианты системы»  состояние: acceptance  ветка: task/01matxnqwf60kv7e1bprbhvhyb-invarianty-sistemy  проект: artel
+FAILED default:tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac12_opened_stop_survives_unavailable_code_and_restoration - AssertionError: Нет единственного снимка review_checkpoint для 01MATXNRA8H6RGK7B4ZD1KBBW8: 01MATXNRA8H6RGK7B4ZD1KBBW8 «Инварианты системы»  состояние: in_dev  ветка: task/01matxnra8h6rgk7b4zd1kbbw8-invarianty-sistemy  проект: artel
+FAILED default:tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac11_existing_budget_boundary_and_stop_both_hold[1.0-0.0-False] - AssertionError: Нет единственного снимка review_checkpoint для 01MATXNRQ64250NS4QX5Z0Q1HH: 01MATXNRQ64250NS4QX5Z0Q1HH «Инварианты системы»  состояние: in_dev  ветка: task/01matxnrq64250ns4qx5z0q1hh-invarianty-sistemy  проект: artel
+FAILED default:tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac11_existing_budget_boundary_and_stop_both_hold[1.0-1.0-True] - AssertionError: Нет единственного снимка review_checkpoint для 01MATXNSADYFRAPNJCT1NBAX00: 01MATXNSADYFRAPNJCT1NBAX00 «Инварианты системы»  состояние: in_dev  ветка: task/01matxnsadyfrapnjct1nbax00-invarianty-sistemy  проект: artel
+FAILED default:tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac11_existing_budget_boundary_and_stop_both_hold[1.0-1.25-True] - AssertionError: Нет единственного снимка review_checkpoint для 01MATXNSTS6X1STXYJQ0HF2ADZ: 01MATXNSTS6X1STXYJQ0HF2ADZ «Инварианты системы»  состояние: in_dev  ветка: task/01matxnsts6x1stxyjq0hf2adz-invarianty-sistemy  проект: artel
+FAILED default:tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac11_existing_budget_boundary_and_stop_both_hold[0.5-0.625-True] - AssertionError: Нет единственного снимка review_checkpoint для 01MATXNTB76XB5PDY57QA4EPSA: 01MATXNTB76XB5PDY57QA4EPSA «Инварианты системы»  состояние: in_dev  ветка: task/01matxntb76xb5pdy57qa4epsa-invarianty-sistemy  проект: artel
+FAILED default:tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac11_proven_exec_failure_is_not_unknown_paid_attempt - AssertionError: Нет единственного снимка review_checkpoint для 01MATXNTVEWWDQA5BW02CANNN0: 01MATXNTVEWWDQA5BW02CANNN0 «Инварианты системы»  состояние: in_dev  ветка: task/01matxntvewwdqa5bw02cannn0-invarianty-sistemy  проект: artel
+FAILED default:tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac12_old_snapshot_newer_history_and_repeated_migration[1] - AssertionError: Нет единственного снимка review_checkpoint для 01MATXNV0HZDCY41E0SCR4VFZ7: 01MATXNV0HZDCY41E0SCR4VFZ7 «Инварианты системы»  состояние: in_dev  ветка: task/01matxnv0hzdcy41e0scr4vfz7-invarianty-sistemy  проект: artel
+FAILED default:tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac12_old_snapshot_newer_history_and_repeated_migration[2] - AssertionError: Нет единственного снимка review_checkpoint для 01MATXNVDCMHCK60GKETXKP4XY: 01MATXNVDCMHCK60GKETXKP4XY «Инварианты системы»  состояние: in_dev  ветка: task/01matxnvdcmhck60gketxkp4xy-invarianty-sistemy  проект: artel
+FAILED default:tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac6_later_gate_failure_preserves_accepted_verdict - AssertionError: Нет единственного снимка review_checkpoint для 01MATXNVTA6JV4GXWDTRVHQTYD: 01MATXNVTA6JV4GXWDTRVHQTYD «Инварианты системы»  состояние: acceptance  ветка: task/01matxnvta6jv4gxwdtrvhqtyd-invarianty-sistemy  проект: artel
+FAILED default:tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac12_reconciliation_below_threshold_does_not_clear_opened_stop - AssertionError: Нет единственного снимка review_checkpoint для 01MATXNVXTY04ZP36RY41J6KYB: 01MATXNVXTY04ZP36RY41J6KYB «Инварианты системы»  состояние: acceptance  ветка: task/01matxnvxty04zp36ry41j6kyb-invarianty-sistemy  проект: artel
+==================== 37 failed in 14.68s ====================
+
+[01MATGD13C8X7D7BW7ZC8AVFZE] plank-run: итог pytest: 37 failed in 14.68s; код выхода pytest: 1
+EXIT 1

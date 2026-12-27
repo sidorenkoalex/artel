@@ -45,6 +45,17 @@ def test_ac9_real_commit_does_not_allow_review_after_stop(external_change):
             _, output = command(runner.cmd_run, case.TASK)
             assert spawn.call_count == 1, output
         opened = open_checkpoint(case)
+        assert opened["code_sha"] == own_sha
+        assert opened["docs_sha"] == artifact_branch.ref_head(case.TASK)
+        spec_text, error = gitcmd.show(artifact_branch.branch_name(case.TASK), f"tasks/{case.TASK}/SPEC.md")
+        assert not error and spec_text
+        spec_version = opened["spec_sha"]
+        assert isinstance(spec_version, str) and len(spec_version) == 40
+        kind = gitcmd.in_repo(config.ROOT, "cat-file", "-t", spec_version)
+        assert kind.returncode == 0, "Версия SPEC не подтверждается Git-объектом"
+        address = spec_version if kind.stdout.strip() == "blob" else spec_version + f":tasks/{case.TASK}/SPEC.md"
+        stored = gitcmd.in_repo(config.ROOT, "show", address)
+        assert stored.returncode == 0 and stored.stdout == spec_text
         if external_change:
             external_sha = case.code_commit("VALUE = 2\n")
             assert external_sha != own_sha
@@ -85,6 +96,10 @@ def test_ac19_answer_publication_has_real_sha_and_never_resumes(interrupt_publis
             with mock.patch.object(gitcmd, "in_repo", side_effect=interruption):
                 command(answer.cmd_answer, case.TASK, str(text))
             assert prepared, "Граница публикации не достигнута"
+            candidate = prepared[-1][prepared[-1].index(branch) + 1]
+            assert len(candidate) == 40 and candidate != old_ref
+            root = workspace.repo(config.DEFAULT_TARGET)
+            assert gitcmd.in_repo(root, "cat-file", "-e", candidate + "^{commit}").returncode == 0
             assert artifact_branch.ref_head(case.TASK) == old_ref
             failed = projection(case)
             assert failed["answer_sha"] == opened["answer_sha"]
@@ -105,5 +120,40 @@ def test_ac19_answer_publication_has_real_sha_and_never_resumes(interrupt_publis
             added = steps(case)[len(before):]
             assert sum(s["action"] == expected["action"] for s in added) == 1
             assert spawn.call_count == claim.call_count == 0
-            command(fsm.cmd_approve, case.TASK, published)
+            command(fsm.cmd_approve, case.TASK, seen["code_sha"])
             assert case.state() == "escalated"
+            assert projection(case) == seen
+            assert artifact_branch.ref_head(case.TASK) == published
+            assert spawn.call_count == claim.call_count == 0
+
+
+@pytest.mark.parametrize("price", [None, 0.50])
+def test_ac11_external_commit_during_retry_cannot_restart(price):
+    """Проба 28: на паузе появляется реальный внешний коммит и отрицательный возврат.
+
+    Ловит мутацию: новая голова сбрасывает stop либо повтор оплачивает ещё один процесс.
+    """
+    from tests.sandbox import patch_sleep
+    with git_stand() as case:
+        restored_state(case, "review")
+        accepted_prefix(case)
+        restored_state(case, "in_dev")
+        before_sha = gitcmd.branch_head_sha(case.task_row()["branch"], repo=config.ROOT)
+        changed = []
+        def pause(seconds):
+            changed.append(case.code_commit("EXTERNAL_CHANGE = True\n"))
+            restored_state(case, "review")
+            case.write_review("changes_requested", 3)
+            command(fsm.cmd_advance, case.TASK)
+        with patch_sleep(runner, pause), \
+                process_double(case, [(1, price), (0, 0.125)]) as (spawn, claim):
+            command(runner.cmd_run, case.TASK)
+            assert len(changed) == 1 and changed[0] != before_sha
+            assert spawn.call_count == 1
+        root = workspace.path(case.TASK, config.DEFAULT_TARGET)
+        assert gitcmd.in_repo(root, "rev-parse", changed[0] + "^").stdout.strip() == before_sha
+        seen = projection(case)
+        assert seen["opened"] and seen["count"] == 3
+        assert seen["spent_usd"] == (0 if price is None else price)
+        assert seen["cost_uncertain"] is (price is None)
+        assert not any(s["action"] == "agent run finished" for s in steps(case))

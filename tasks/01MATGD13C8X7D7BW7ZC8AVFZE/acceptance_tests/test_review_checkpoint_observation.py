@@ -13,7 +13,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _checkpoint_stand import (accepted_prefix, command, open_checkpoint,
                                process_double, projection, restored_state,
-                               snapshot_state, stand)
+                               snapshot_state, stand, normalize_snapshot)
 from orchestrator import catalog, config, runner, watch
 from tests.sandbox import patch_sleep
 
@@ -27,7 +27,7 @@ def read_snapshot(output, task_id):
         if value.get("task_id") == task_id:
             values.append(value)
     assert len(values) == 1, f"Нет единственного снимка задачи {task_id}: {output}"
-    return values[0]
+    return normalize_snapshot(values[0])
 
 
 @pytest.mark.parametrize("numbers", [(1, 7), (3, 4)])
@@ -77,7 +77,19 @@ def test_ac13_opened_snapshot_is_stable_safe_and_has_all_coordinates():
     Ловит мутацию: чтение открывает второй пересмотр или теряет координату события.
     """
     with stand() as case:
-        seen = open_checkpoint(case)
+        from orchestrator import fsm
+        from tests.test_invariants import FAKE_SHA
+        accepted_prefix(case)
+        case.write_review("changes_requested", 3)
+        private_question = "Секретный_маркер_вопроса_фикстуры"
+        path = case.tdir / "REVIEW.md"
+        path.write_text(path.read_text() + "\n## Эскалация\n\n" + private_question * 200 + "\n")
+        command(fsm.cmd_advance, case.TASK)
+        seen = projection(case)
+        assert seen["opened"] is True
+        assert private_question not in json.dumps(seen, ensure_ascii=False)
+        assert seen["code_sha"] == FAKE_SHA
+        assert seen["docs_sha"] == "d" * 40
         before = snapshot_state(case)
         required = {"task_id", "state", "count", "last_iteration", "uncertain", "opened",
                     "checkpoint_id", "route", "reasons", "verdict", "code_sha", "docs_sha",

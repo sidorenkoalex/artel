@@ -1,0 +1,27 @@
+83bf1e456383bc0143fc723714f0fd6ef7c07a7faf584b2b7ab4aa911a686004  /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_observation.py
+a86e6a4b49064c44071bddb0c385ef7993535d3eccebc323861316b2a7048559  /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_git.py
+e74b5032af977ba5f5eba781d47f6e55b0ba1e6915e0ca44cc7cbd19869b4ddc  /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py
+STUB b5e1e476602c5677414aa9f557b719801731aad7ca87a67723a51e3a3722f5d9
+COMMAND ['/Users/al.sidorenko/projects/artel/.artel/venv/bin/python3', '/Users/al.sidorenko/projects/artel/orchestrator/artel.py', 'plank-run', '01MATGD13C8X7D7BW7ZC8AVFZE', 'test_review_checkpoint_observation.py']
+[01MATGD13C8X7D7BW7ZC8AVFZE] plank-run: черновик /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests, cwd /Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01MATGD13C8X7D7BW7ZC8AVFZE
+============================= test session starts ==============================
+platform darwin -- Python 3.13.12, pytest-9.1.1, pluggy-1.6.0
+rootdir: /Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01MATGD13C8X7D7BW7ZC8AVFZE
+configfile: pyproject.toml
+plugins: xdist-3.8.0, timeout-2.4.0
+timeout: 120.0s
+timeout method: signal
+timeout func_only: False
+collected 6 items
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_observation.py . [ 16%]
+.....                                                                    [100%]
+
+- generated xml file: /var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-report-syzhw9sg/report.xml -
+============================== 6 passed in 2.49s ===============================
+==================== short test summary info ====================
+==================== 6 passed in 1.80s ====================
+
+[01MATGD13C8X7D7BW7ZC8AVFZE] plank-run: итог pytest: 6 passed in 1.80s; код выхода pytest: 0
+удалён /Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01MATGD13C8X7D7BW7ZC8AVFZE/orchestrator/review_checkpoint.py
+EXIT 0

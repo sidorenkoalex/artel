@@ -299,10 +299,10 @@ def test_ac7_late_stop_after_successful_claim_does_not_spawn(drift, preclaimed):
                 def change_after_claim(conn, tid, row):
                     result = original_claim(conn, tid, row)
                     assert result[0] is None
-                    reached.append(result)
                     restored_state(case, "review")
                     case.write_review("changes_requested", 3)
                     command(fsm.cmd_advance, case.TASK)
+                    reached.append(result)
                     return result
                 claim.side_effect = change_after_claim
                 # Ошибка чтения вводится лишь ПОСЛЕ успешного раннего захвата.
@@ -376,4 +376,308 @@ def test_ac3_first_acceptance_rejection_after_mixed_three_verdicts():
             assert seen["state"] == "escalated" and seen["route"] == "acceptance"
             assert {"review_checkpoint", "reject"} <= set(seen["reasons"])
             assert "accept_rejects" not in seen["reasons"]
+            assert spawn.call_count == claim.call_count == 0
+
+
+@pytest.mark.parametrize("preclaimed", [False, True])
+def test_ac7_missing_exec_then_stop_with_working_cli(preclaimed):
+    """Проба 14: отсутствующий CLI не достигает exec; исправный CLI не снимает stop.
+
+    Ловит мутацию: повтор после установки CLI обходит сохранённую остановку.
+    """
+    with stand() as case:
+        restored_state(case, "in_dev")
+        if preclaimed:
+            refusal, fresh = zone_lock.claim(store.db(), case.TASK, case.task_row())
+            assert refusal is None and fresh
+        before = case.task_row()["spent_usd"]
+        with process_double(case) as (spawn, claim), \
+                mock.patch.object(zone_lock, "release_claim", wraps=zone_lock.release_claim) as release:
+            from orchestrator import doctor
+            with mock.patch.object(doctor.shutil, "which", return_value=None) as missing, \
+                    mock.patch.object(doctor, "preflight_checks", side_effect=lambda *a, **kw:
+                                      [doctor.check_cli_found()]):
+                _, output = command(runner.cmd_run, case.TASK)
+                assert missing.called and "cli-found" in output, output
+                assert spawn.call_count == 0, output
+            assert case.task_row()["spent_usd"] == before
+            assert release.call_count == (0 if preclaimed else 1)
+        restored_state(case, "review")
+        opened = open_checkpoint(case)
+        restored_state(case, "in_dev")
+        with process_double(case) as (spawn, claim):
+            _, output = command(runner.cmd_run, case.TASK)
+            assert_refusal(output, opened, state="in_dev")
+            assert spawn.call_count == claim.call_count == 0
+        assert case.task_row()["spent_usd"] == before
+
+
+def test_ac7_direct_attempt_under_lease_obeys_saved_stop():
+    """Прямой публичный запуск попытки под lease не обходит остановку новой сессии.
+
+    Ловит мутацию: guard есть только в cmd_run, прямой run_agent_once выдаёт процесс.
+    """
+    from orchestrator import lease
+    with stand() as case:
+        restored_state(case, "in_dev")
+        with process_double(case) as (spawn, claim):
+            command(runner.cmd_run, case.TASK)
+            assert spawn.call_count == 1
+        restored_state(case, "review")
+        opened = open_checkpoint(case)
+        restored_state(case, "in_dev")
+        before = projection(case)
+        with process_double(case) as (spawn, claim):
+            _, output = command(lease.run_task_command, case.TASK, "direct-client",
+                lambda conn, tid: runner.run_agent_once(conn, tid, "developer", "Исправить формат", 9))
+            assert_refusal(output, opened, state="in_dev")
+            assert spawn.call_count == claim.call_count == 0
+        assert projection(case) == before
+
+
+def test_ac5_verify_fail_retains_stop_after_three_approved():
+    """Проверка проекта действительно принята verify-fail и возвращает на пересмотр.
+
+    Ловит мутацию: самостоятельная команда проверки обходит правило reject.
+    """
+    from orchestrator import verify
+    with stand() as case:
+        accepted_prefix(case)
+        case.write_review("approved", 3)
+        move(case, fsm.cmd_advance, "acceptance")
+        restored_state(case, "verifying")
+        from orchestrator import targets
+        store.update_task(store.db(), case.TASK, target="checkpoint-project")
+        original_target = targets.target
+        entry = {"forge": "gitlab", "base": config.MAIN_BRANCH,
+                 "url": "https://localhost/grp/checkpoint-project",
+                 "token_slot": "fixture", "no_paths": [], "project_skills": [],
+                 "merge_gate": "target-human", "verify": ["human:checkpoint-check"]}
+        with mock.patch.object(targets, "target", side_effect=lambda name:
+                dict(entry) if name == "checkpoint-project" else original_target(name)), \
+                process_double(case) as (spawn, claim):
+            _, output = command(verify.cmd_verify_fail, case.TASK, "checkpoint-check", "нужна доработка")
+            assert case.task_row()["verify_fails"] == 1, output
+            seen = projection(case)
+            assert seen["opened"] and seen["state"] == "escalated"
+            assert seen["route"] == "verifying" and seen["count"] == 3
+            assert spawn.call_count == claim.call_count == 0
+
+
+def test_ac10_additional_rejection_preserves_both_causes():
+    """Проба 26: новый содержательный отказ добавляется к уже открытому возврату.
+
+    Ловит мутацию: ранний отказ теряет новое основание либо создаёт второй ID.
+    """
+    with stand() as case:
+        opened = open_checkpoint(case)
+        # Восстановленная приёмка моделирует дополнительный независимый повод.
+        restored_state(case, "acceptance")
+        with process_double(case) as (spawn, claim):
+            command(fsm.cmd_reject, case.TASK, "новый повод после готовой разработки")
+            seen = projection(case)
+            assert seen["checkpoint_id"] == opened["checkpoint_id"]
+            assert set(opened["reasons"]) | {"reject"} <= set(seen["reasons"])
+            assert seen["count"] == opened["count"] and seen["opened"]
+            assert seen["spent_usd"] == opened["spent_usd"]
+            assert spawn.call_count == claim.call_count == 0
+
+
+@pytest.mark.parametrize("cause", ["question", "technical"])
+def test_ac4_nonreview_escalation_does_not_invent_verdict(cause):
+    """Вопрос по PLAN и технический сбой не являются третьим принятым REVIEW.
+
+    Ловит мутацию: общий обработчик escalated засчитывает ложный вердикт и открывает stop.
+    """
+    with stand() as case:
+        accepted_prefix(case)
+        restored_state(case, "in_dev")
+        if cause == "question":
+            case.write_plan("escalate")
+            command(fsm.cmd_advance, case.TASK)
+        else:
+            with process_double(case, [(1, None)] * config.AGENT_ATTEMPTS) as (spawn, claim):
+                command(runner.cmd_run, case.TASK)
+                assert spawn.call_count == config.AGENT_ATTEMPTS
+        assert case.state() == "escalated"
+        seen = projection(case)
+        assert seen["count"] == 2 and seen["last_iteration"] == 2
+        assert seen["opened"] is False and seen["checkpoint_id"] is None
+        assert seen["verdict"] == {"iteration": 2, "status": "approved"}
+
+
+def test_ac5_ci_wait_is_not_return_but_reject_is():
+    """Ожидание внешнего CI при трёх фактах бесплатно; явная доработка открывает stop.
+
+    Ловит мутацию: любой опрос красного CI сам открывает пересмотр либо reject его обходит.
+    """
+    import json
+    import subprocess
+    from orchestrator import ci
+    with stand() as case:
+        accepted_prefix(case)
+        case.write_review("approved", 3)
+        move(case, fsm.cmd_advance, "acceptance")
+        restored_state(case, "verifying")
+        for conclusion in ["", "FAILURE"]:
+            data = json.dumps([{"name": "build", "status": "IN_PROGRESS" if not conclusion else "COMPLETED",
+                                "conclusion": conclusion}])
+            with mock.patch.object(ci, "gh", side_effect=lambda *a, **kw:
+                                   subprocess.CompletedProcess(a, 0, data, "")), \
+                    process_double(case) as (spawn, claim):
+                command(fsm.cmd_advance, case.TASK)
+                assert case.state() == "verifying"
+                seen = projection(case)
+                assert seen["count"] == 3 and seen["opened"] is False
+                assert spawn.call_count == claim.call_count == 0
+        command(fsm.cmd_reject, case.TASK, "CI подтвердил ошибку, нужна доработка")
+        assert projection(case)["opened"] is True
+
+
+@pytest.mark.parametrize("operation", ["merge", "rebase"])
+def test_ac5_preparation_conflict_opens_checkpoint(operation):
+    """Самостоятельные входы подтяжки и подготовки ветки достигают конфликта Git.
+
+    Ловит мутацию: обработчик конфликта эскалирует, но не сохраняет запрет новой выдачи.
+    """
+    import subprocess
+    from orchestrator import gitcmd, pull, targets
+    with stand() as case:
+        accepted_prefix(case)
+        case.write_review("approved", 3)
+        move(case, fsm.cmd_advance, "acceptance")
+        restored_state(case, "in_dev")
+        real_git = gitcmd.in_repo
+        reached = []
+        def git(root, *args, **kwargs):
+            if operation in args and "--abort" not in args:
+                reached.append(args)
+                return subprocess.CompletedProcess(args, 1, "", "CONFLICT: checkpoint_sample.py")
+            if "merge-base" in args:
+                return subprocess.CompletedProcess(args, 0, "b" * 40, "")
+            if "--diff-filter=U" in args:
+                return subprocess.CompletedProcess(args, 0, "checkpoint_sample.py\n", "")
+            if "--cached" in args and "--quiet" in args:
+                return subprocess.CompletedProcess(args, 1, "", "")
+            return real_git(root, *args, **kwargs)
+        with mock.patch.object(gitcmd, "in_repo", side_effect=git), \
+                mock.patch.object(gitcmd, "commits_behind", return_value=1), \
+                mock.patch.object(gitcmd, "is_ancestor", return_value=False), \
+                process_double(case) as (spawn, claim):
+            if operation == "merge":
+                result = pull.evaluate(store.db(), case.TASK, case.task_row(), "in_dev",
+                    origin_main_source=lambda name: (None, "origin/main"),
+                    origin_main_sha=lambda name: "b" * 40,
+                    read_branch_text_or_refuse=lambda *a, **kw: "", operator_pull=True)
+            else:
+                result = pull.prepare_branch(store.db(), case.TASK, case.task_row(), "in_dev",
+                    entry=targets.target(config.DEFAULT_TARGET), base="b" * 40, rebase=True)
+            assert reached, result
+            assert isinstance(result, pull.Conflict), result
+            seen = projection(case)
+            assert seen["opened"] and seen["count"] == 3
+            assert seen["state"] == "escalated" and seen["route"] == "in_dev"
+            assert spawn.call_count == claim.call_count == 0
+
+
+def test_ac7_neighbor_and_foreign_claim_survive_late_stop():
+    """Чужая занятость и соседняя задача сохраняются при позднем отказе текущей выдаче.
+
+    Ловит мутацию: поздний release чистит все захваты либо один stop блокирует весь проект.
+    """
+    from _checkpoint_stand import sibling
+    with stand() as case:
+        other = sibling(case)
+        refusal, fresh = zone_lock.claim(store.db(), other.TASK, other.task_row())
+        assert refusal is None and fresh
+        foreign_steps = [dict(s) for s in store.task_steps(store.db(), other.TASK)]
+        accepted_prefix(case)
+        restored_state(case, "in_dev")
+        original_claim = zone_lock.claim
+        reached = []
+        def late(conn, tid, row):
+            result = original_claim(conn, tid, row)
+            assert result == (None, True)
+            restored_state(case, "review")
+            case.write_review("changes_requested", 3)
+            command(fsm.cmd_advance, case.TASK)
+            reached.append(projection(case))
+            return result
+        with process_double(case) as (spawn, claim), \
+                mock.patch.object(zone_lock, "release_claim", wraps=zone_lock.release_claim) as release:
+            claim.side_effect = late
+            command(runner.cmd_run, case.TASK)
+            assert len(reached) == 1 and reached[0]["opened"]
+            assert spawn.call_count == 0 and claim.call_count == 1
+            assert release.call_count == 1 and release.call_args.args[1] == case.TASK
+        assert [dict(s) for s in store.task_steps(store.db(), other.TASK)] == foreign_steps
+        with process_double(other) as (spawn, claim):
+            _, output = command(runner.cmd_run, other.TASK)
+            assert spawn.call_count == 1, output
+        assert projection(other)["opened"] is False
+        assert projection(case)["checkpoint_id"] == reached[0]["checkpoint_id"]
+
+
+@pytest.mark.parametrize("attached", [False, True])
+def test_ac7_cli_attached_and_detached_paths_keep_stop(attached):
+    """Публичный CLI проходит маршруты attach/фона, исполнитель модели остаётся дублёром.
+
+    Ловит мутацию: иной маршрут CLI теряет сохранённый stop перед выдачей роли.
+    """
+    import os
+    from types import SimpleNamespace
+    from orchestrator import artel, session
+    with stand() as case:
+        opened = open_checkpoint(case)
+        restored_state(case, "in_dev")
+        observer = store.register_observation(store.db(), config.DEFAULT_TARGET,
+            "codex", "checkpoint-fixture", "cli-fixture", [case.TASK])
+        assert store.touch_observation(store.db(), observer)
+        args = ["--attach"] if attached else ["--observation", observer]
+        def launch(argv, **kwargs):
+            assert "--attach" in argv
+            with mock.patch.object(sys, "argv", [argv[2], *argv[3:]]):
+                _, output = command(artel.main)
+            print(output)
+            return SimpleNamespace(pid=987654)
+        with mock.patch.object(config, "ROOT", case.tdir.parent), \
+                mock.patch.dict(os.environ, {"CODEX_SANDBOX": "", "ARTEL_SESSION_ID": "cli-fixture"}), \
+                mock.patch.object(runner, "in_role_environment", return_value=False), \
+                mock.patch.object(sys, "argv", ["artel.py", "run", case.TASK, *args]), \
+                mock.patch.object(artel.subprocess, "Popen", side_effect=launch), \
+                process_double(case) as (spawn, claim):
+            _, output = command(artel.main)
+            assert_refusal(output, opened, state="in_dev")
+            assert spawn.call_count == claim.call_count == 0
+        assert projection(case)["checkpoint_id"] == opened["checkpoint_id"]
+        assert case.task_row()["spent_usd"] == opened["spent_usd"]
+
+
+def test_ac3_second_rejection_of_history_b_preserves_all_reasons():
+    """История Б: третий факт имеет номер 4, второй отказ не допускает новый цикл.
+
+    Ловит мутацию: номер 4 считается четырьмя фактами либо лимит приёмки стирает stop.
+    """
+    with stand() as case:
+        case.write_review("changes_requested", 1)
+        move(case, fsm.cmd_advance, "in_dev")
+        to_review(case)
+        case.write_review("approved", 2)
+        move(case, fsm.cmd_advance, "acceptance")
+        move(case, fsm.cmd_reject, "in_dev", "первый отказ")
+        to_review(case)
+        case.write_review("approved", 4)
+        move(case, fsm.cmd_advance, "acceptance")
+        with process_double(case) as (spawn, claim):
+            command(fsm.cmd_reject, case.TASK, "второй отказ")
+            opened = projection(case)
+            assert opened["count"] == 3 and opened["last_iteration"] == 4
+            assert opened["opened"] and opened["state"] == "escalated"
+            assert {"review_checkpoint", "reject"} <= set(opened["reasons"])
+            if case.task_row()["accept_rejects"] >= config.LIMIT_ACCEPT_REJECTS:
+                assert "accept_rejects" in opened["reasons"]
+            saved = snapshot_state(case)
+            command(fsm.cmd_reject, case.TASK, "второй отказ")
+            command(fsm.cmd_advance, case.TASK)
+            assert projection(case) == opened and snapshot_state(case) == saved
             assert spawn.call_count == claim.call_count == 0

@@ -1,3 +1,5 @@
+АРХИВ промежуточного опыта. Не подтверждает текущую редакцию; актуальны validation_base_test_*.txt и validation_stub_test_*.txt.
+
 [01MATGD13C8X7D7BW7ZC8AVFZE] plank-run: черновик /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests, cwd /Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01MATGD13C8X7D7BW7ZC8AVFZE
 ============================= test session starts ==============================
 platform darwin -- Python 3.13.12, pytest-9.1.1, pluggy-1.6.0

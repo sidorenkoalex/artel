@@ -1,0 +1,307 @@
+83bf1e456383bc0143fc723714f0fd6ef7c07a7faf584b2b7ab4aa911a686004  /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_observation.py
+a86e6a4b49064c44071bddb0c385ef7993535d3eccebc323861316b2a7048559  /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_git.py
+e74b5032af977ba5f5eba781d47f6e55b0ba1e6915e0ca44cc7cbd19869b4ddc  /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py
+COMMAND ['/Users/al.sidorenko/projects/artel/.artel/venv/bin/python3', '/Users/al.sidorenko/projects/artel/orchestrator/artel.py', 'plank-run', '01MATGD13C8X7D7BW7ZC8AVFZE', 'test_review_checkpoint_observation.py']
+[01MATGD13C8X7D7BW7ZC8AVFZE] plank-run: черновик /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests, cwd /Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01MATGD13C8X7D7BW7ZC8AVFZE
+============================= test session starts ==============================
+platform darwin -- Python 3.13.12, pytest-9.1.1, pluggy-1.6.0
+rootdir: /Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01MATGD13C8X7D7BW7ZC8AVFZE
+configfile: pyproject.toml
+plugins: xdist-3.8.0, timeout-2.4.0
+timeout: 120.0s
+timeout method: signal
+timeout func_only: False
+collected 6 items
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_observation.py F [ 16%]
+FFFFF                                                                    [100%]
+
+=================================== FAILURES ===================================
+________ test_ac13_status_show_watch_agree_on_count_and_last[numbers0] _________
+
+numbers = (1, 7)
+
+    @pytest.mark.parametrize("numbers", [(1, 7), (3, 4)])
+    def test_ac13_status_show_watch_agree_on_count_and_last(numbers):
+        """Пробы 23,24: разрыв номеров не становится числом событий в выводе команд.
+    
+        Ловит мутацию: status/watch берут reviewed_iter вместо подтверждённого count.
+        """
+        with stand() as case:
+            accepted_prefix(case, numbers)
+>           expected = projection(case)
+                       ^^^^^^^^^^^^^^^^
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_observation.py:41: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+case = <tests.test_invariants.FsmTest testMethod=runTest>
+reader = <sqlite3.Connection object at 0x107e3b4c0>
+
+    def projection(case, reader=None):
+        owns = reader is None
+        reader = reader or store.db_readonly(config.DB)
+        try:
+            with mock.patch.object(store, "db", return_value=reader):
+                result, output = command(catalog.cmd_show, case.TASK)
+            snapshots = []
+            for line in output.splitlines():
+                if "review_checkpoint=" in line:
+                    value, _ = json.JSONDecoder().raw_decode(line.split("review_checkpoint=", 1)[1])
+                    if value.get("task_id") == case.TASK:
+                        snapshots.append(value)
+>           assert len(snapshots) == 1, f"Нет единственного снимка review_checkpoint для {case.TASK}: {output}"
+                   ^^^^^^^^^^^^^^^^^^^
+E           AssertionError: Нет единственного снимка review_checkpoint для 01MATWX1AW0PD40S16FYN4YGEN: 01MATWX1AW0PD40S16FYN4YGEN «Инварианты системы»  состояние: review  ветка: task/01matwx1aw0pd40s16fyn4ygen-invarianty-sistemy  проект: artel
+E             ревью-итераций: 0/3  отказов приёмки: 1/1  бюджет: $0.00/50.00
+E             SPEC.md: status=ready
+E             PLAN.md: status=ready
+E             REVIEW.md: status=approved
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py:87: AssertionError
+________ test_ac13_status_show_watch_agree_on_count_and_last[numbers1] _________
+
+numbers = (3, 4)
+
+    @pytest.mark.parametrize("numbers", [(1, 7), (3, 4)])
+    def test_ac13_status_show_watch_agree_on_count_and_last(numbers):
+        """Пробы 23,24: разрыв номеров не становится числом событий в выводе команд.
+    
+        Ловит мутацию: status/watch берут reviewed_iter вместо подтверждённого count.
+        """
+        with stand() as case:
+            accepted_prefix(case, numbers)
+>           expected = projection(case)
+                       ^^^^^^^^^^^^^^^^
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_observation.py:41: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+case = <tests.test_invariants.FsmTest testMethod=runTest>
+reader = <sqlite3.Connection object at 0x107c08040>
+
+    def projection(case, reader=None):
+        owns = reader is None
+        reader = reader or store.db_readonly(config.DB)
+        try:
+            with mock.patch.object(store, "db", return_value=reader):
+                result, output = command(catalog.cmd_show, case.TASK)
+            snapshots = []
+            for line in output.splitlines():
+                if "review_checkpoint=" in line:
+                    value, _ = json.JSONDecoder().raw_decode(line.split("review_checkpoint=", 1)[1])
+                    if value.get("task_id") == case.TASK:
+                        snapshots.append(value)
+>           assert len(snapshots) == 1, f"Нет единственного снимка review_checkpoint для {case.TASK}: {output}"
+                   ^^^^^^^^^^^^^^^^^^^
+E           AssertionError: Нет единственного снимка review_checkpoint для 01MATWX1RJVNJA8C578EHNCJN8: 01MATWX1RJVNJA8C578EHNCJN8 «Инварианты системы»  состояние: review  ветка: task/01matwx1rjvnja8c578ehncjn8-invarianty-sistemy  проект: artel
+E             ревью-итераций: 0/3  отказов приёмки: 1/1  бюджет: $0.00/50.00
+E             SPEC.md: status=ready
+E             PLAN.md: status=ready
+E             REVIEW.md: status=approved
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py:87: AssertionError
+___________ test_ac13_unknown_price_is_distinct_from_known_zero[0.0] ___________
+
+price = 0.0
+
+    @pytest.mark.parametrize("price", [0.0, None, 0.625])
+    def test_ac13_unknown_price_is_distinct_from_known_zero(price):
+        """Подтверждённый ноль и отсутствие цены различаются независимо от state.
+    
+        Ловит мутацию: отсутствие списания интерпретируется как подтверждённый ноль.
+        """
+        with stand() as case:
+            restored_state(case, "in_dev")
+            with process_double(case, [(0, price)]) as (spawn, claim):
+                _, output = command(runner.cmd_run, case.TASK)
+                assert spawn.call_count == 1, output
+>           seen = projection(case)
+                   ^^^^^^^^^^^^^^^^
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_observation.py:66: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+case = <tests.test_invariants.FsmTest testMethod=runTest>
+reader = <sqlite3.Connection object at 0x107c08b80>
+
+    def projection(case, reader=None):
+        owns = reader is None
+        reader = reader or store.db_readonly(config.DB)
+        try:
+            with mock.patch.object(store, "db", return_value=reader):
+                result, output = command(catalog.cmd_show, case.TASK)
+            snapshots = []
+            for line in output.splitlines():
+                if "review_checkpoint=" in line:
+                    value, _ = json.JSONDecoder().raw_decode(line.split("review_checkpoint=", 1)[1])
+                    if value.get("task_id") == case.TASK:
+                        snapshots.append(value)
+>           assert len(snapshots) == 1, f"Нет единственного снимка review_checkpoint для {case.TASK}: {output}"
+                   ^^^^^^^^^^^^^^^^^^^
+E           AssertionError: Нет единственного снимка review_checkpoint для 01MATWX255NZEBGZWPXAR161W0: 01MATWX255NZEBGZWPXAR161W0 «Инварианты системы»  состояние: in_dev  ветка: task/01matwx255nzebgzwpxar161w0-invarianty-sistemy  проект: artel
+E             ревью-итераций: 0/3  отказов приёмки: 0/1  бюджет: $0.00/50.00
+E             SPEC.md: status=ready
+E             PLAN.md: status=ready
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py:87: AssertionError
+----------------------------- Captured stdout call -----------------------------
+[01MATWX255NZEBGZWPXAR161W0] -> in_dev  (модель восстановления состояния)
+__________ test_ac13_unknown_price_is_distinct_from_known_zero[None] ___________
+
+price = None
+
+    @pytest.mark.parametrize("price", [0.0, None, 0.625])
+    def test_ac13_unknown_price_is_distinct_from_known_zero(price):
+        """Подтверждённый ноль и отсутствие цены различаются независимо от state.
+    
+        Ловит мутацию: отсутствие списания интерпретируется как подтверждённый ноль.
+        """
+        with stand() as case:
+            restored_state(case, "in_dev")
+            with process_double(case, [(0, price)]) as (spawn, claim):
+                _, output = command(runner.cmd_run, case.TASK)
+                assert spawn.call_count == 1, output
+>           seen = projection(case)
+                   ^^^^^^^^^^^^^^^^
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_observation.py:66: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+case = <tests.test_invariants.FsmTest testMethod=runTest>
+reader = <sqlite3.Connection object at 0x107c0b880>
+
+    def projection(case, reader=None):
+        owns = reader is None
+        reader = reader or store.db_readonly(config.DB)
+        try:
+            with mock.patch.object(store, "db", return_value=reader):
+                result, output = command(catalog.cmd_show, case.TASK)
+            snapshots = []
+            for line in output.splitlines():
+                if "review_checkpoint=" in line:
+                    value, _ = json.JSONDecoder().raw_decode(line.split("review_checkpoint=", 1)[1])
+                    if value.get("task_id") == case.TASK:
+                        snapshots.append(value)
+>           assert len(snapshots) == 1, f"Нет единственного снимка review_checkpoint для {case.TASK}: {output}"
+                   ^^^^^^^^^^^^^^^^^^^
+E           AssertionError: Нет единственного снимка review_checkpoint для 01MATWX2AKT6ZJM0MBE00YPFD4: 01MATWX2AKT6ZJM0MBE00YPFD4 «Инварианты системы»  состояние: in_dev  ветка: task/01matwx2akt6zjm0mbe00ypfd4-invarianty-sistemy  проект: artel
+E             ревью-итераций: 0/3  отказов приёмки: 0/1  бюджет: $0.00/50.00
+E             SPEC.md: status=ready
+E             PLAN.md: status=ready
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py:87: AssertionError
+----------------------------- Captured stdout call -----------------------------
+[01MATWX2AKT6ZJM0MBE00YPFD4] -> in_dev  (модель восстановления состояния)
+__________ test_ac13_unknown_price_is_distinct_from_known_zero[0.625] __________
+
+price = 0.625
+
+    @pytest.mark.parametrize("price", [0.0, None, 0.625])
+    def test_ac13_unknown_price_is_distinct_from_known_zero(price):
+        """Подтверждённый ноль и отсутствие цены различаются независимо от state.
+    
+        Ловит мутацию: отсутствие списания интерпретируется как подтверждённый ноль.
+        """
+        with stand() as case:
+            restored_state(case, "in_dev")
+            with process_double(case, [(0, price)]) as (spawn, claim):
+                _, output = command(runner.cmd_run, case.TASK)
+                assert spawn.call_count == 1, output
+>           seen = projection(case)
+                   ^^^^^^^^^^^^^^^^
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_observation.py:66: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+case = <tests.test_invariants.FsmTest testMethod=runTest>
+reader = <sqlite3.Connection object at 0x107c09030>
+
+    def projection(case, reader=None):
+        owns = reader is None
+        reader = reader or store.db_readonly(config.DB)
+        try:
+            with mock.patch.object(store, "db", return_value=reader):
+                result, output = command(catalog.cmd_show, case.TASK)
+            snapshots = []
+            for line in output.splitlines():
+                if "review_checkpoint=" in line:
+                    value, _ = json.JSONDecoder().raw_decode(line.split("review_checkpoint=", 1)[1])
+                    if value.get("task_id") == case.TASK:
+                        snapshots.append(value)
+>           assert len(snapshots) == 1, f"Нет единственного снимка review_checkpoint для {case.TASK}: {output}"
+                   ^^^^^^^^^^^^^^^^^^^
+E           AssertionError: Нет единственного снимка review_checkpoint для 01MATWX2G25VH63D561QAWRNJQ: 01MATWX2G25VH63D561QAWRNJQ «Инварианты системы»  состояние: in_dev  ветка: task/01matwx2g25vh63d561qawrnjq-invarianty-sistemy  проект: artel
+E             ревью-итераций: 0/3  отказов приёмки: 0/1  бюджет: $0.62/50.00
+E             SPEC.md: status=ready
+E             PLAN.md: status=ready
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py:87: AssertionError
+----------------------------- Captured stdout call -----------------------------
+[01MATWX2G25VH63D561QAWRNJQ] -> in_dev  (модель восстановления состояния)
+_______ test_ac13_opened_snapshot_is_stable_safe_and_has_all_coordinates _______
+
+    def test_ac13_opened_snapshot_is_stable_safe_and_has_all_coordinates():
+        """Повтор наблюдения сохраняет ID и причины без публикации сырых вопросов.
+    
+        Ловит мутацию: чтение открывает второй пересмотр или теряет координату события.
+        """
+        with stand() as case:
+            from orchestrator import fsm
+            from tests.test_invariants import FAKE_SHA
+            accepted_prefix(case)
+            case.write_review("changes_requested", 3)
+            private_question = "Секретный_маркер_вопроса_фикстуры"
+            path = case.tdir / "REVIEW.md"
+            path.write_text(path.read_text() + "\n## Эскалация\n\n" + private_question * 200 + "\n")
+            command(fsm.cmd_advance, case.TASK)
+>           seen = projection(case)
+                   ^^^^^^^^^^^^^^^^
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_observation.py:88: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+case = <tests.test_invariants.FsmTest testMethod=runTest>
+reader = <sqlite3.Connection object at 0x107c097b0>
+
+    def projection(case, reader=None):
+        owns = reader is None
+        reader = reader or store.db_readonly(config.DB)
+        try:
+            with mock.patch.object(store, "db", return_value=reader):
+                result, output = command(catalog.cmd_show, case.TASK)
+            snapshots = []
+            for line in output.splitlines():
+                if "review_checkpoint=" in line:
+                    value, _ = json.JSONDecoder().raw_decode(line.split("review_checkpoint=", 1)[1])
+                    if value.get("task_id") == case.TASK:
+                        snapshots.append(value)
+>           assert len(snapshots) == 1, f"Нет единственного снимка review_checkpoint для {case.TASK}: {output}"
+                   ^^^^^^^^^^^^^^^^^^^
+E           AssertionError: Нет единственного снимка review_checkpoint для 01MATWX2NGZFFCYVHM7CP2YT4Z: 01MATWX2NGZFFCYVHM7CP2YT4Z «Инварианты системы»  состояние: in_dev  ветка: task/01matwx2ngzffcyvhm7cp2yt4z-invarianty-sistemy  проект: artel
+E             ревью-итераций: 1/3  отказов приёмки: 1/1  бюджет: $0.00/50.00
+E             SPEC.md: status=ready
+E             PLAN.md: status=ready
+E             REVIEW.md: status=changes_requested
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py:87: AssertionError
+- generated xml file: /var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-report-pxuz_53n/report.xml -
+=========================== short test summary info ============================
+FAILED tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_observation.py::test_ac13_status_show_watch_agree_on_count_and_last[numbers0]
+FAILED tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_observation.py::test_ac13_status_show_watch_agree_on_count_and_last[numbers1]
+FAILED tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_observation.py::test_ac13_unknown_price_is_distinct_from_known_zero[0.0]
+FAILED tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_observation.py::test_ac13_unknown_price_is_distinct_from_known_zero[None]
+FAILED tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_observation.py::test_ac13_unknown_price_is_distinct_from_known_zero[0.625]
+FAILED tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_observation.py::test_ac13_opened_snapshot_is_stable_safe_and_has_all_coordinates
+============================== 6 failed in 2.47s ===============================
+==================== short test summary info ====================
+FAILED default:tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_observation.py::test_ac13_status_show_watch_agree_on_count_and_last[numbers0] - AssertionError: Нет единственного снимка review_checkpoint для 01MATWX1AW0PD40S16FYN4YGEN: 01MATWX1AW0PD40S16FYN4YGEN «Инварианты системы»  состояние: review  ветка: task/01matwx1aw0pd40s16fyn4ygen-invarianty-sistemy  проект: artel
+FAILED default:tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_observation.py::test_ac13_status_show_watch_agree_on_count_and_last[numbers1] - AssertionError: Нет единственного снимка review_checkpoint для 01MATWX1RJVNJA8C578EHNCJN8: 01MATWX1RJVNJA8C578EHNCJN8 «Инварианты системы»  состояние: review  ветка: task/01matwx1rjvnja8c578ehncjn8-invarianty-sistemy  проект: artel
+FAILED default:tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_observation.py::test_ac13_unknown_price_is_distinct_from_known_zero[0.0] - AssertionError: Нет единственного снимка review_checkpoint для 01MATWX255NZEBGZWPXAR161W0: 01MATWX255NZEBGZWPXAR161W0 «Инварианты системы»  состояние: in_dev  ветка: task/01matwx255nzebgzwpxar161w0-invarianty-sistemy  проект: artel
+FAILED default:tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_observation.py::test_ac13_unknown_price_is_distinct_from_known_zero[None] - AssertionError: Нет единственного снимка review_checkpoint для 01MATWX2AKT6ZJM0MBE00YPFD4: 01MATWX2AKT6ZJM0MBE00YPFD4 «Инварианты системы»  состояние: in_dev  ветка: task/01matwx2akt6zjm0mbe00ypfd4-invarianty-sistemy  проект: artel
+FAILED default:tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_observation.py::test_ac13_unknown_price_is_distinct_from_known_zero[0.625] - AssertionError: Нет единственного снимка review_checkpoint для 01MATWX2G25VH63D561QAWRNJQ: 01MATWX2G25VH63D561QAWRNJQ «Инварианты системы»  состояние: in_dev  ветка: task/01matwx2g25vh63d561qawrnjq-invarianty-sistemy  проект: artel
+FAILED default:tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_observation.py::test_ac13_opened_snapshot_is_stable_safe_and_has_all_coordinates - AssertionError: Нет единственного снимка review_checkpoint для 01MATWX2NGZFFCYVHM7CP2YT4Z: 01MATWX2NGZFFCYVHM7CP2YT4Z «Инварианты системы»  состояние: in_dev  ветка: task/01matwx2ngzffcyvhm7cp2yt4z-invarianty-sistemy  проект: artel
+==================== 6 failed in 1.76s ====================
+
+[01MATGD13C8X7D7BW7ZC8AVFZE] plank-run: итог pytest: 6 failed in 1.76s; код выхода pytest: 1
+EXIT 1

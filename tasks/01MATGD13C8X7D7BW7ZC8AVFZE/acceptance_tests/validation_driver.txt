@@ -1,27 +1,54 @@
 from pathlib import Path
+import hashlib
 import os
 import signal
 import subprocess
 import sys
 
-stub = Path('orchestrator/review_checkpoint.py')
-assert not stub.exists(), 'Нельзя перекрыть реализацию'
 controller = '/Users/al.sidorenko/projects/artel/orchestrator/artel.py'
 task = '01MATGD13C8X7D7BW7ZC8AVFZE'
-target = sys.argv[1]
-stub.write_bytes(Path('/tmp/review_checkpoint_validation.py').read_bytes())
-try:
-    argv = [sys.executable, controller, 'plank-run', task, target]
-    with open('/tmp/checkpoint_validation_' + Path(target).name + '.log', 'w') as log:
-        proc = subprocess.Popen(argv, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
-        try:
-            code = proc.wait(timeout=300)
-        except subprocess.TimeoutExpired:
+documents = Path('/Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks') / task / 'acceptance_tests'
+stub = Path('orchestrator/review_checkpoint.py')
+assert not stub.exists(), 'Нельзя перекрыть реализацию'
+base = '--base' in sys.argv
+partial = '--partial' in sys.argv
+args = [a for a in sys.argv[1:] if a not in ('--base','--partial')]
+target = args[0]
+mode = 'base' if base else ('partial' if partial else 'stub')
+log_path = documents / ('validation_' + mode + '_' + Path(target).stem + '.txt')
+
+def run(argv, output, limit):
+    proc = subprocess.Popen(argv, stdout=output, stderr=subprocess.STDOUT, start_new_session=True)
+    try:
+        return proc.wait(timeout=limit)
+    except BaseException:
+        if proc.poll() is None:
             os.killpg(proc.pid, signal.SIGKILL)
             proc.wait()
-            raise
-    print('Validation exit:', code)
-finally:
-    cleanup = subprocess.run([sys.executable, controller, 'task-rm', task, str(stub)], timeout=30, start_new_session=True, capture_output=True, text=True)
-    print(cleanup.stdout, cleanup.stderr)
-    assert not stub.exists(), 'Временный стаб не удалён'
+        raise
+
+with log_path.open('w') as log:
+    files = [Path(target)] if target.startswith('tests/') else [documents / target, *sorted(documents.glob('_*.py'))]
+    for file in files:
+        log.write(hashlib.sha256(file.read_bytes()).hexdigest() + '  ' + str(file) + '\n')
+    if not base:
+        source = documents / ('validation_mutant.txt' if partial else 'validation_stub.txt')
+        log.write('STUB ' + hashlib.sha256(source.read_bytes()).hexdigest() + '\n')
+        stub.write_bytes(source.read_bytes())
+    log.flush()
+    try:
+        if target.startswith('tests/'):
+            argv = [sys.executable, '-m', 'pytest', target, '-p', 'no:cacheprovider', '-p', 'timeout',
+                    '-o', 'timeout=120', '--tb=no', '--no-summary', '-q',
+                    '--junitxml=/tmp/checkpoint-small-' + mode + '.xml']
+        else:
+            argv = [sys.executable, controller, 'plank-run', task, target]
+        log.write('COMMAND ' + repr(argv) + '\n')
+        log.flush()
+        code = run(argv, log, 300)
+        log.write('EXIT ' + str(code) + '\n')
+    finally:
+        if not base:
+            cleanup = run([sys.executable, controller, 'task-rm', task, str(stub)], log, 30)
+            assert cleanup == 0 and not stub.exists(), 'Временный стаб не удалён'
+print(mode, target, 'exit', code, str(log_path))

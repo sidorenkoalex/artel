@@ -1,3 +1,5 @@
+АРХИВ промежуточного опыта. Не подтверждает текущую редакцию; актуальны validation_base_test_*.txt и validation_stub_test_*.txt.
+
 [01MATGD13C8X7D7BW7ZC8AVFZE] plank-run: черновик /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests, cwd /Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01MATGD13C8X7D7BW7ZC8AVFZE
 ============================= test session starts ==============================
 platform darwin -- Python 3.13.12, pytest-9.1.1, pluggy-1.6.0
@@ -10,128 +12,11 @@ timeout func_only: False
 collected 18 items
 
 tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py . [  5%]
-...............F.                                                        [100%]
+.................                                                        [100%]
 
-=================================== FAILURES ===================================
-_ test_ac12_process_abort_at_commit_recovers_without_duplicate[escalate-before] _
-
-status = 'escalate', edge = 'before'
-
-    @pytest.mark.parametrize("status,edge", [
-        ("approved", "before"), ("approved", "after"),
-        ("changes_requested", "before"), ("changes_requested", "after"),
-        ("escalate", "before"), ("escalate", "after"),
-    ])
-    def test_ac12_process_abort_at_commit_recovers_without_duplicate(status, edge):
-        """Обрыв процесса до/после commit принятия проверяется свежим читателем и повтором.
-    
-        Соединение обрывается завершением отдельного процесса; его незавершённая
-        транзакция не получает случайного commit в finally команды.
-        Ловит мутацию: принятие до отрицательного перехода публикуется частично;
-        после обрыва уже принятый факт теряется либо повтор увеличивает count.
-        """
-        import multiprocessing
-        import os
-        import signal
-        import sqlite3
-    
-        with stand() as case:
-            accepted_prefix(case)
-            old = projection(case)
-            assert old["count"] == 2
-            case.write_review(status, 3)
-            parent_pipe, child_pipe = multiprocessing.get_context("fork").Pipe(duplex=False)
-            def worker():
-                os.setsid()
-                parent_pipe.close()
-                original_connect = sqlite3.connect
-                original_db = store.db
-                held_connections = []
-                def retained_db():
-                    conn = original_db()
-                    held_connections.append(conn)
-                    conn.monitor_commit = True
-                    return conn
-                busy = False
-                def connect(*args, **kwargs):
-                    base = kwargs.get("factory", sqlite3.Connection)
-                    class InterruptibleConnection(base):
-                        def commit(self):
-                            nonlocal busy
-                            if busy:
-                                return super().commit()
-                            busy = True
-                            try:
-                                pending = projection(case, self)
-                                changed = pending["count"] != old["count"] or pending["opened"]
-                                if changed and edge == "before":
-                                    child_pipe.send(("reached", projection(case), pending))
-                                    os._exit(0)
-                                result = super().commit()
-                                if changed and edge == "after":
-                                    child_pipe.send(("reached", projection(case), pending))
-                                    os._exit(0)
-                                return result
-                            finally:
-                                busy = False
-                    if args and str(args[0]) == str(config.DB) and not busy:
-                        kwargs["factory"] = InterruptibleConnection
-                    return original_connect(*args, **kwargs)
-                try:
-                    with mock.patch.object(sqlite3, "connect", side_effect=connect), \
-                            mock.patch.object(store, "db", side_effect=retained_db), \
-                            process_double(case) as (spawn, claim):
-                        command(fsm.cmd_advance, case.TASK)
-                        child_pipe.send(("not-reached", spawn.call_count, claim.call_count))
-                except BaseException as exc:
-                    child_pipe.send(("error", type(exc).__name__, str(exc), __import__("traceback").format_exc()))
-                finally:
-                    child_pipe.close()
-            process = multiprocessing.get_context("fork").Process(target=worker)
-            process.start()
-            child_pipe.close()
-            try:
-                assert parent_pipe.poll(30), "Процесс не достиг проверяемой границы за страховочный предел"
-                event = parent_pipe.recv()
-                process.join(timeout=10)
-                assert not process.is_alive(), "Дочерний процесс не завершился"
-                if event[0] == "error":
-                    print(event[3])
->               assert event[0] == "reached", event
-E               AssertionError: ('error', 'ProgrammingError', 'Cannot operate on a closed database.', 'Traceback (most recent call last):
-E                   File "/Us...^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-E                 sqlite3.ProgrammingError: Cannot operate on a closed database.
-E                 ')
-E               assert 'error' == 'reached'
-E                 
-E                 - reached
-E                 + error
-
-tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py:310: AssertionError
------------------------------ Captured stdout call -----------------------------
-Traceback (most recent call last):
-  File "/Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01MATGD13C8X7D7BW7ZC8AVFZE/tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py", line 294, in worker
-    command(fsm.cmd_advance, case.TASK)
-    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01MATGD13C8X7D7BW7ZC8AVFZE/tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py", line 53, in command
-    result = fn(*args, **kwargs)
-  File "/Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01MATGD13C8X7D7BW7ZC8AVFZE/orchestrator/review_checkpoint.py", line 136, in advance
-    stop(conn,tid,'review',meta['status'],meta['status'],meta['iteration'],0 if meta['status']=='escalate' else None)
-    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01MATGD13C8X7D7BW7ZC8AVFZE/orchestrator/review_checkpoint.py", line 108, in stop
-    save(conn,tid,data)
-    ~~~~^^^^^^^^^^^^^^^
-  File "/Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01MATGD13C8X7D7BW7ZC8AVFZE/orchestrator/review_checkpoint.py", line 69, in save
-    conn.execute('INSERT OR REPLACE INTO validation_checkpoint VALUES (?,?)',(tid,json.dumps(data)))
-    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-sqlite3.ProgrammingError: Cannot operate on a closed database.
-
-- generated xml file: /var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-report-nkpd1aas/report.xml -
-=========================== short test summary info ============================
-FAILED tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac12_process_abort_at_commit_recovers_without_duplicate[escalate-before]
-======================== 1 failed, 17 passed in 13.77s =========================
+- generated xml file: /var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-report-r8d_5hur/report.xml -
+============================= 18 passed in 15.76s ==============================
 ==================== short test summary info ====================
-FAILED default:tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac12_process_abort_at_commit_recovers_without_duplicate[escalate-before] - AssertionError: ('error', 'ProgrammingError', 'Cannot operate on a closed database.', 'Traceback (most recent call last):
-==================== 1 failed, 17 passed in 12.68s ====================
+==================== 18 passed in 14.70s ====================
 
-[01MATGD13C8X7D7BW7ZC8AVFZE] plank-run: итог pytest: 1 failed, 17 passed in 12.68s; код выхода pytest: 1
+[01MATGD13C8X7D7BW7ZC8AVFZE] plank-run: итог pytest: 18 passed in 14.70s; код выхода pytest: 0

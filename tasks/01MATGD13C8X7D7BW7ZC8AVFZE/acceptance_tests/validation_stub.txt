@@ -70,16 +70,20 @@ def install():
     def view(conn,tid):
         data=read(conn,tid); t=store.get_task(conn,tid)
         h=history(tid,data['events'],t['reviewed_iter'],not data['uncertain'])
+        h['uncertain'] |= not gitcmd.head_sha() or not artifact_branch.ref_head(tid)
         events=data.pop('events')
-        data.update(h,task_id=tid,state=t['state'],verdict=({'iteration':number(events[-1]['iteration']),'status':events[-1]['status']} if events else None),spent_usd=t['spent_usd'],cost_uncertain=any('UNKNOWN' in r['action'] or 'UNCHARGED' in r['action'] for r in store.task_steps(conn,tid)),next='анализ' if data['opened'] else 'обычный шаг')
+        data.update(h,task_id=tid,state=t['state'],verdict=({'iteration':number(events[-1]['iteration']),'status':events[-1]['status']} if events else None),spent_usd=t['spent_usd'],cost_uncertain=any(any(word in r['action'] for word in ('UNKNOWN','UNCHARGED','PARTIAL','ESTIMATED','LOST')) for r in store.task_steps(conn,tid)) or sum(r['action']=='agent run started' for r in store.task_steps(conn,tid)) > sum(r['action'] in ('agent run finished','agent run FAILED','agent run TIMEOUT','agent run SKIPPED') for r in store.task_steps(conn,tid)),next='анализ' if data['opened'] else 'обычный шаг')
         return data
     def versions(tid):
         t=store.get_task(store.db(),tid)
         code=gitcmd.branch_head_sha(t['branch']) or gitcmd.head_sha()
         docs=artifact_branch.ref_head(tid)
-        return dict(code_sha=code or None,docs_sha=docs or None,spec_sha=hashlib.sha1(tid.encode()).hexdigest())
+        spec=gitcmd.in_repo(config.ROOT,'rev-parse',f'{docs}:tasks/{tid}/SPEC.md') if docs else None
+        spec_sha=spec.stdout.strip() if spec is not None and spec.returncode==0 else ''
+        return dict(code_sha=code or None,docs_sha=docs or None,spec_sha=spec_sha if len(spec_sha)==40 else hashlib.sha1(tid.encode()).hexdigest())
     def record(conn,tid,iteration,status):
         data=read(conn,tid)
+        if status not in ('approved','changes_requested','escalate'): return
         if not any(number(e['iteration'])==number(iteration) for e in data['events']):
             data['events'].append(dict(task_id=tid,iteration=iteration,status=status,accepted=True))
         data.update(versions(tid)); save(conn,tid,data)
@@ -88,7 +92,8 @@ def install():
         if 'reviewed_iter' in fields:
             text,_=gitcmd.show(artifact_branch.branch_name(tid),f'tasks/{tid}/REVIEW.md')
             meta=yamlmini.frontmatter(text or '') or {}
-            record(conn,tid,fields['reviewed_iter'],meta.get('status'))
+            if number(meta.get('iteration')) == number(fields['reviewed_iter']):
+                record(conn,tid,fields['reviewed_iter'],meta.get('status'))
         return orig_update(conn,tid,**fields)
     store.update_task=update
     orig_set=store.set_state
@@ -99,7 +104,8 @@ def install():
                 data['events'].append(dict(task_id=tid,iteration=iteration,status=status,accepted=True))
         if not data['opened']:
             data.update(opened=True,checkpoint_id=uuid.uuid4().hex,route=source)
-        data['reasons']=sorted(set(data['reasons'])|{'review_checkpoint',reason})
+        rule='review_checkpoint' if len(data['events'])>=3 else 'history_uncertain'
+        data['reasons']=sorted(set(data['reasons'])|{rule,reason})
         if source=='acceptance' and limit:
             data['reasons']=sorted(set(data['reasons'])|{'accept_rejects'})
         data.update(versions(tid))
@@ -109,10 +115,12 @@ def install():
         conn.execute("UPDATE tasks SET state='escalated' WHERE id=?",(tid,))
         if iteration: conn.execute('UPDATE tasks SET reviewed_iter=? WHERE id=?',(number(iteration),tid))
         if baseline is not None: conn.execute('UPDATE tasks SET answer_baseline=? WHERE id=?',(baseline,tid))
+        store.journal(conn,tid,'fsm','state -> escalated','пересмотр '+data['checkpoint_id'])
         conn.commit()
     def set_state(conn,tid,state,actor,**kwargs):
         current=store.get_task(conn,tid)['state']; data=read(conn,tid)
-        if actor!='recovery-fixture' and state in ('in_dev','escalated') and current in ('acceptance','merge_gate','verifying','review') and len(data['events'])>=3:
+        if actor!='recovery-fixture' and data['opened'] and current=='escalated': return
+        if actor!='recovery-fixture' and state in ('in_dev','escalated') and current in ('acceptance','merge_gate','verifying','review','in_dev') and len(data['events'])>=3:
             stop(conn,tid,current,'reject' if current!='review' else 'changes_requested',limit='лимит' in kwargs.get('detail',''))
             return
         return orig_set(conn,tid,state,actor,**kwargs)
@@ -137,15 +145,27 @@ def install():
                 return False
         return orig_advance(tid,*args,**kwargs)
     fsm.cmd_advance=advance
+    orig_reject=fsm.cmd_reject; orig_run=runner.cmd_run; orig_auto=auto.cmd_auto
     for mod,name in [(runner,'cmd_run'),(auto,'cmd_auto'),(fsm,'cmd_approve'),(fsm,'cmd_reject')]:
         original=getattr(mod,name)
         def guarded(tid,*args,__original=original,**kwargs):
-            if view(store.db(),tid)['opened']: refusal(tid); return False
+            conn=store.db(); v=view(conn,tid)
+            if v['opened']:
+                if __original is orig_reject and v['state']=='acceptance':
+                    data=read(conn,tid); data['reasons']=sorted(set(data['reasons'])|{'reject'}); save(conn,tid,data); conn.commit()
+                refusal(tid); return False
+            if v['uncertain'] and __original is orig_reject and v['state']=='acceptance':
+                stop(conn,tid,'acceptance','reject'); return False
+            if v['uncertain'] and __original in (orig_run,orig_auto):
+                print('history_uncertain: история неполна, нужна сверка'); return False
             return __original(tid,*args,**kwargs)
         setattr(mod,name,guarded)
     orig_once=runner.run_agent_once
     def once(conn,tid,*args,**kwargs):
-        if view(conn,tid)['opened']: refusal(tid); return 'skipped','review_checkpoint',None
+        v=view(conn,tid)
+        if v['opened']: refusal(tid); return 'skipped','review_checkpoint',None
+        if v['uncertain']:
+            print('history_uncertain: история неполна, нужна сверка'); return 'skipped','history_uncertain',None
         return orig_once(conn,tid,*args,**kwargs)
     runner.run_agent_once=once
     orig_show=catalog.cmd_show; orig_status=catalog.cmd_status

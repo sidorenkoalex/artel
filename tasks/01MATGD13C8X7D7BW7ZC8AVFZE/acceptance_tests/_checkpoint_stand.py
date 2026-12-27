@@ -19,6 +19,10 @@ def stand():
         case.setUp()
         _registered_task_fixture(case)
         with contextlib.ExitStack() as patches:
+            # Полные доступные версии — явная предпосылка отрицательных контролей.
+            patches.enter_context(mock.patch.object(gitcmd, "head_sha", lambda *a, **kw: FAKE_SHA))
+            patches.enter_context(mock.patch.object(gitcmd, "branch_head_sha", lambda *a, **kw: FAKE_SHA))
+            patches.enter_context(mock.patch.object(artifact_branch, "ref_head", lambda *a, **kw: "d" * 40))
             original_ls = gitcmd.ls_tree_files
             patches.enter_context(mock.patch.object(gitcmd, "ls_tree_files",
                 lambda branch, rel, **kwargs: ["checkpoint_sample.py"] if rel == "."
@@ -81,7 +85,7 @@ def projection(case, reader=None):
                 if value.get("task_id") == case.TASK:
                     snapshots.append(value)
         assert len(snapshots) == 1, f"Нет единственного снимка review_checkpoint для {case.TASK}: {output}"
-        return snapshots[0]
+        return normalize_snapshot(snapshots[0])
     finally:
         if owns:
             reader.close()
@@ -181,3 +185,130 @@ def assert_refusal(output, snapshot, action="paid", state=None):
     assert expected["reason"] in output, output
     assert "пересмотр" in output.lower(), output
     assert snapshot["checkpoint_id"] in output, output
+
+
+def sibling(case):
+    """Вторая задача в той же временной БД с непересекающейся зоной."""
+    import copy
+    from orchestrator import idgen
+    other = copy.copy(case)
+    other.TASK = idgen.new_task_id()
+    other.branch = "task/" + other.TASK.lower() + "-neighbor"
+    other.tdir = config.TASKS / other.TASK
+    store.insert_task(store.db(), other.TASK, "Соседняя задача", "in_dev",
+                      other.branch, config.DEFAULT_TARGET, 25.0)
+    other.tdir.mkdir(parents=True)
+    other.write_spec("ready")
+    # Поле зоны принадлежит старой публичной схеме задачи, а не новой истории.
+    store.update_task(store.db(), other.TASK, zones="neighbor.py")
+    other.write_plan("ready")
+    _registered_task_fixture(other)
+    return other
+
+
+@contextlib.contextmanager
+def sqlite_observer(callback):
+    """Наблюдать готовые соединения: API commit, SQL COMMIT и контекстный менеджер.
+
+    Сам наблюдатель не выбирает решение и не записывает данные. Удержание
+    соединений и отложенное включение сохраняют жизненный цикл store.db.
+    """
+    import sqlite3
+    real_connect, real_db = sqlite3.connect, store.db
+    retained = []
+    busy = False
+    def notify(conn, edge):
+        nonlocal busy
+        if busy or not getattr(conn, "monitor_commit", False):
+            return
+        busy = True
+        try:
+            callback(conn, edge)
+        finally:
+            busy = False
+    def committing(sql):
+        word = str(sql).lstrip().split(None, 1)[0].rstrip(";").upper() if str(sql).strip() else ""
+        return word in ("COMMIT", "END", "RELEASE")
+    def connect(*args, **kwargs):
+        base = kwargs.get("factory", sqlite3.Connection)
+        class Observed(base):
+            def commit(self):
+                notify(self, "before")
+                result = super().commit()
+                notify(self, "after")
+                return result
+            def __exit__(self, kind, value, traceback):
+                if kind is None:
+                    notify(self, "before")
+                result = super().__exit__(kind, value, traceback)
+                if kind is None:
+                    notify(self, "after")
+                return result
+            def execute(self, sql, parameters=()):
+                if committing(sql):
+                    notify(self, "before")
+                result = super().execute(sql, parameters)
+                if committing(sql) or not self.in_transaction:
+                    notify(self, "after")
+                return result
+            def executescript(self, sql):
+                # SQLite предварительно фиксирует незавершённую транзакцию.
+                notify(self, "before")
+                result = super().executescript(sql)
+                notify(self, "after")
+                return result
+            def cursor(self, factory=sqlite3.Cursor):
+                class ObservedCursor(factory):
+                    def execute(cursor, sql, parameters=()):
+                        if committing(sql):
+                            notify(self, "before")
+                        result = super().execute(sql, parameters)
+                        if committing(sql) or not self.in_transaction:
+                            notify(self, "after")
+                        return result
+                    def executescript(cursor, sql):
+                        notify(self, "before")
+                        result = super().executescript(sql)
+                        notify(self, "after")
+                        return result
+                return super().cursor(ObservedCursor)
+        if args and str(args[0]) == str(config.DB) and not busy:
+            kwargs["factory"] = Observed
+        conn = real_connect(*args, **kwargs)
+        if isinstance(conn, Observed):
+            pending = [False]
+            def trace(sql):
+                if busy or not getattr(conn, "monitor_commit", False):
+                    return
+                if pending[0]:
+                    pending[0] = False
+                    notify(conn, "after")
+                if committing(sql):
+                    notify(conn, "before")
+                    pending[0] = True
+            conn.set_trace_callback(trace)
+        return conn
+    def db():
+        conn = real_db()
+        retained.append(conn)
+        conn.monitor_commit = True
+        return conn
+    with mock.patch.object(sqlite3, "connect", new=connect), \
+            mock.patch.object(store, "db", new=db):
+        yield
+
+
+def normalize_snapshot(value):
+    """Свободные дополнительные поля и порядок reasons не являются контрактом."""
+    required = {"task_id", "state", "count", "last_iteration", "uncertain", "opened",
+                "checkpoint_id", "route", "reasons", "verdict", "code_sha", "docs_sha",
+                "spec_sha", "answer_sha", "spent_usd", "cost_uncertain", "next"}
+    assert required <= value.keys(), value
+    result = {key: value[key] for key in required}
+    assert isinstance(result["reasons"], list)
+    assert all(isinstance(reason, str) for reason in result["reasons"])
+    result["reasons"] = sorted(set(result["reasons"]))
+    if result["verdict"] is not None:
+        assert {"iteration", "status"} <= result["verdict"].keys()
+        result["verdict"] = {key: result["verdict"][key] for key in ("iteration", "status")}
+    return result

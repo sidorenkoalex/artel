@@ -1,0 +1,304 @@
+0bacbb8c57685c4567b65d0cb04a59f5408ddd407026314ad6ba1b46170cf749  /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py
+a86e6a4b49064c44071bddb0c385ef7993535d3eccebc323861316b2a7048559  /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_git.py
+e74b5032af977ba5f5eba781d47f6e55b0ba1e6915e0ca44cc7cbd19869b4ddc  /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/_checkpoint_stand.py
+STUB f243e70f114a81740a27fa5ac7d31890146f6b90e78f67f860c5b898a6a84bda
+COMMAND ['/Users/al.sidorenko/projects/artel/.artel/venv/bin/python3', '/Users/al.sidorenko/projects/artel/orchestrator/artel.py', 'plank-run', '01MATGD13C8X7D7BW7ZC8AVFZE', 'test_review_checkpoint_recovery.py']
+[01MATGD13C8X7D7BW7ZC8AVFZE] plank-run: черновик /Users/al.sidorenko/projects/artel/.artel/projects/artel/tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests, cwd /Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01MATGD13C8X7D7BW7ZC8AVFZE
+============================= test session starts ==============================
+platform darwin -- Python 3.13.12, pytest-9.1.1, pluggy-1.6.0
+rootdir: /Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01MATGD13C8X7D7BW7ZC8AVFZE
+configfile: pyproject.toml
+plugins: xdist-3.8.0, timeout-2.4.0
+timeout: 120.0s
+timeout method: signal
+timeout func_only: False
+collected 37 items
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py . [  2%]
+..........F..FFFF...................                                     [100%]
+
+=================================== FAILURES ===================================
+_______ test_ac12_fresh_reader_at_every_commit_sees_whole_negative_event _______
+
+    def test_ac12_fresh_reader_at_every_commit_sees_whole_negative_event():
+        """Свежий читатель на границах реальных записей отличает целый старый и новый факт.
+    
+        Связка: cmd_advance — SQLite commit — независимый cmd_show.
+        Удержанный старый снимок не используется как доказательство атомарности.
+        Ловит мутацию: отдельный commit reviewed_iter до ID/state публикует половину события.
+        """
+        import sqlite3
+        with stand() as case:
+            accepted_prefix(case)
+            old = projection(case)
+            case.write_review("escalate", 3)
+            samples = []
+            def observe(conn, edge):
+                with contextlib.closing(store.db_readonly(config.DB)) as reader:
+                    samples.append((projection(case, reader), dict(store.get_task(reader, case.TASK))))
+            with sqlite_observer(observe), process_double(case) as (spawn, claim):
+                command(fsm.cmd_advance, case.TASK)
+                final = projection(case)
+                assert final["opened"] is True and final["count"] == 3
+                assert samples, "Граница фиксации не достигнута"
+                for view, row in samples:
+>                   assert view in (old, final), "Независимый читатель увидел частичную публикацию"
+E                   AssertionError: Независимый читатель увидел частичную публикацию
+E                   assert {'docs_sha': 'dddddddddddddddddddddddddddddddddddddddd', 'opened': True, 'uncertain': True, 'route': 'review', ...} in ({'docs_sha': 'dddddddddddddddddddddddddddddddddddddddd', 'opened': False, 'uncertain': False, 'route': None, ...}, {'docs_sha': 'dddddddddddddddddddddddddddddddddddddddd', 'opened': True, 'uncertain': False, 'route': 'review', ...})
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py:195: AssertionError
+_ test_ac12_process_abort_at_commit_recovers_without_duplicate[changes_requested-before] _
+
+status = 'changes_requested', edge = 'before'
+
+    @pytest.mark.parametrize("status,edge", [
+        ("approved", "before"), ("approved", "after"),
+        ("changes_requested", "before"), ("changes_requested", "after"),
+        ("escalate", "before"), ("escalate", "after"),
+    ])
+    def test_ac12_process_abort_at_commit_recovers_without_duplicate(status, edge):
+        """Обрыв процесса до/после commit принятия проверяется свежим читателем и повтором.
+    
+        Соединение обрывается завершением отдельного процесса; его незавершённая
+        транзакция не получает случайного commit в finally команды.
+        Ловит мутацию: принятие до отрицательного перехода публикуется частично;
+        после обрыва уже принятый факт теряется либо повтор увеличивает count.
+        """
+        import multiprocessing
+        import os
+        import signal
+        import sqlite3
+    
+        with stand() as case:
+            accepted_prefix(case)
+            old = projection(case)
+            assert old["count"] == 2
+            case.write_review(status, 3)
+            ctx = multiprocessing.get_context("spawn")
+            parent_pipe, child_pipe = ctx.Pipe(duplex=False)
+            settings = {k: getattr(config, k) for k in (
+                "DB", "LOGS", "ROLE_HOME", "ROLE_CONFIG_DIR", "WORKTREES",
+                "PROJECTS", "TASKS", "TARGETS")}
+            scratch = config.DB.parent / "checkpoint-child"
+            scratch.mkdir(exist_ok=True)
+            process = ctx.Process(target=_interrupt_worker,
+                                  args=(child_pipe, settings, case.TASK,
+                                        case.branch, old, edge, scratch))
+            process.start()
+            child_pipe.close()
+            try:
+                assert parent_pipe.poll(30), "Процесс не достиг проверяемой границы за страховочный предел"
+                event = parent_pipe.recv()
+                process.join(timeout=10)
+                assert not process.is_alive(), "Дочерний процесс не завершился"
+                if event[0] == "error":
+                    print(event[3])
+                assert event[0] == "reached", event
+                assert event[3:] == (0, 0), "До обрыва не должно быть новой выдачи"
+                visible = event[1]
+                pending = event[2]
+                assert pending["count"] == 3 and pending["last_iteration"] == 3
+                assert pending["verdict"] == {"iteration": 3, "status": status}
+>               assert pending["state"] == ("acceptance" if status == "approved" else "escalated")
+E               AssertionError: assert 'review' == 'escalated'
+E                 
+E                 - escalated
+E                 + review
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py:288: AssertionError
+_ test_ac12_process_abort_at_commit_recovers_without_duplicate[changes_requested-after] _
+
+status = 'changes_requested', edge = 'after'
+
+    @pytest.mark.parametrize("status,edge", [
+        ("approved", "before"), ("approved", "after"),
+        ("changes_requested", "before"), ("changes_requested", "after"),
+        ("escalate", "before"), ("escalate", "after"),
+    ])
+    def test_ac12_process_abort_at_commit_recovers_without_duplicate(status, edge):
+        """Обрыв процесса до/после commit принятия проверяется свежим читателем и повтором.
+    
+        Соединение обрывается завершением отдельного процесса; его незавершённая
+        транзакция не получает случайного commit в finally команды.
+        Ловит мутацию: принятие до отрицательного перехода публикуется частично;
+        после обрыва уже принятый факт теряется либо повтор увеличивает count.
+        """
+        import multiprocessing
+        import os
+        import signal
+        import sqlite3
+    
+        with stand() as case:
+            accepted_prefix(case)
+            old = projection(case)
+            assert old["count"] == 2
+            case.write_review(status, 3)
+            ctx = multiprocessing.get_context("spawn")
+            parent_pipe, child_pipe = ctx.Pipe(duplex=False)
+            settings = {k: getattr(config, k) for k in (
+                "DB", "LOGS", "ROLE_HOME", "ROLE_CONFIG_DIR", "WORKTREES",
+                "PROJECTS", "TASKS", "TARGETS")}
+            scratch = config.DB.parent / "checkpoint-child"
+            scratch.mkdir(exist_ok=True)
+            process = ctx.Process(target=_interrupt_worker,
+                                  args=(child_pipe, settings, case.TASK,
+                                        case.branch, old, edge, scratch))
+            process.start()
+            child_pipe.close()
+            try:
+                assert parent_pipe.poll(30), "Процесс не достиг проверяемой границы за страховочный предел"
+                event = parent_pipe.recv()
+                process.join(timeout=10)
+                assert not process.is_alive(), "Дочерний процесс не завершился"
+                if event[0] == "error":
+                    print(event[3])
+                assert event[0] == "reached", event
+                assert event[3:] == (0, 0), "До обрыва не должно быть новой выдачи"
+                visible = event[1]
+                pending = event[2]
+                assert pending["count"] == 3 and pending["last_iteration"] == 3
+                assert pending["verdict"] == {"iteration": 3, "status": status}
+>               assert pending["state"] == ("acceptance" if status == "approved" else "escalated")
+E               AssertionError: assert 'review' == 'escalated'
+E                 
+E                 - escalated
+E                 + review
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py:288: AssertionError
+_ test_ac12_process_abort_at_commit_recovers_without_duplicate[escalate-before] _
+
+status = 'escalate', edge = 'before'
+
+    @pytest.mark.parametrize("status,edge", [
+        ("approved", "before"), ("approved", "after"),
+        ("changes_requested", "before"), ("changes_requested", "after"),
+        ("escalate", "before"), ("escalate", "after"),
+    ])
+    def test_ac12_process_abort_at_commit_recovers_without_duplicate(status, edge):
+        """Обрыв процесса до/после commit принятия проверяется свежим читателем и повтором.
+    
+        Соединение обрывается завершением отдельного процесса; его незавершённая
+        транзакция не получает случайного commit в finally команды.
+        Ловит мутацию: принятие до отрицательного перехода публикуется частично;
+        после обрыва уже принятый факт теряется либо повтор увеличивает count.
+        """
+        import multiprocessing
+        import os
+        import signal
+        import sqlite3
+    
+        with stand() as case:
+            accepted_prefix(case)
+            old = projection(case)
+            assert old["count"] == 2
+            case.write_review(status, 3)
+            ctx = multiprocessing.get_context("spawn")
+            parent_pipe, child_pipe = ctx.Pipe(duplex=False)
+            settings = {k: getattr(config, k) for k in (
+                "DB", "LOGS", "ROLE_HOME", "ROLE_CONFIG_DIR", "WORKTREES",
+                "PROJECTS", "TASKS", "TARGETS")}
+            scratch = config.DB.parent / "checkpoint-child"
+            scratch.mkdir(exist_ok=True)
+            process = ctx.Process(target=_interrupt_worker,
+                                  args=(child_pipe, settings, case.TASK,
+                                        case.branch, old, edge, scratch))
+            process.start()
+            child_pipe.close()
+            try:
+                assert parent_pipe.poll(30), "Процесс не достиг проверяемой границы за страховочный предел"
+                event = parent_pipe.recv()
+                process.join(timeout=10)
+                assert not process.is_alive(), "Дочерний процесс не завершился"
+                if event[0] == "error":
+                    print(event[3])
+                assert event[0] == "reached", event
+                assert event[3:] == (0, 0), "До обрыва не должно быть новой выдачи"
+                visible = event[1]
+                pending = event[2]
+                assert pending["count"] == 3 and pending["last_iteration"] == 3
+                assert pending["verdict"] == {"iteration": 3, "status": status}
+>               assert pending["state"] == ("acceptance" if status == "approved" else "escalated")
+E               AssertionError: assert 'review' == 'escalated'
+E                 
+E                 - escalated
+E                 + review
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py:288: AssertionError
+_ test_ac12_process_abort_at_commit_recovers_without_duplicate[escalate-after] _
+
+status = 'escalate', edge = 'after'
+
+    @pytest.mark.parametrize("status,edge", [
+        ("approved", "before"), ("approved", "after"),
+        ("changes_requested", "before"), ("changes_requested", "after"),
+        ("escalate", "before"), ("escalate", "after"),
+    ])
+    def test_ac12_process_abort_at_commit_recovers_without_duplicate(status, edge):
+        """Обрыв процесса до/после commit принятия проверяется свежим читателем и повтором.
+    
+        Соединение обрывается завершением отдельного процесса; его незавершённая
+        транзакция не получает случайного commit в finally команды.
+        Ловит мутацию: принятие до отрицательного перехода публикуется частично;
+        после обрыва уже принятый факт теряется либо повтор увеличивает count.
+        """
+        import multiprocessing
+        import os
+        import signal
+        import sqlite3
+    
+        with stand() as case:
+            accepted_prefix(case)
+            old = projection(case)
+            assert old["count"] == 2
+            case.write_review(status, 3)
+            ctx = multiprocessing.get_context("spawn")
+            parent_pipe, child_pipe = ctx.Pipe(duplex=False)
+            settings = {k: getattr(config, k) for k in (
+                "DB", "LOGS", "ROLE_HOME", "ROLE_CONFIG_DIR", "WORKTREES",
+                "PROJECTS", "TASKS", "TARGETS")}
+            scratch = config.DB.parent / "checkpoint-child"
+            scratch.mkdir(exist_ok=True)
+            process = ctx.Process(target=_interrupt_worker,
+                                  args=(child_pipe, settings, case.TASK,
+                                        case.branch, old, edge, scratch))
+            process.start()
+            child_pipe.close()
+            try:
+                assert parent_pipe.poll(30), "Процесс не достиг проверяемой границы за страховочный предел"
+                event = parent_pipe.recv()
+                process.join(timeout=10)
+                assert not process.is_alive(), "Дочерний процесс не завершился"
+                if event[0] == "error":
+                    print(event[3])
+                assert event[0] == "reached", event
+                assert event[3:] == (0, 0), "До обрыва не должно быть новой выдачи"
+                visible = event[1]
+                pending = event[2]
+                assert pending["count"] == 3 and pending["last_iteration"] == 3
+                assert pending["verdict"] == {"iteration": 3, "status": status}
+>               assert pending["state"] == ("acceptance" if status == "approved" else "escalated")
+E               AssertionError: assert 'review' == 'escalated'
+E                 
+E                 - escalated
+E                 + review
+
+tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py:288: AssertionError
+- generated xml file: /var/folders/4_/y_4xfkg56gd1d_zvk99ntvx00000gq/T/artel-report-n9rzmqrv/report.xml -
+=========================== short test summary info ============================
+FAILED tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac12_fresh_reader_at_every_commit_sees_whole_negative_event
+FAILED tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac12_process_abort_at_commit_recovers_without_duplicate[changes_requested-before]
+FAILED tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac12_process_abort_at_commit_recovers_without_duplicate[changes_requested-after]
+FAILED tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac12_process_abort_at_commit_recovers_without_duplicate[escalate-before]
+FAILED tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac12_process_abort_at_commit_recovers_without_duplicate[escalate-after]
+======================== 5 failed, 32 passed in 19.11s =========================
+==================== short test summary info ====================
+FAILED default:tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac12_fresh_reader_at_every_commit_sees_whole_negative_event - AssertionError: Независимый читатель увидел частичную публикацию
+FAILED default:tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac12_process_abort_at_commit_recovers_without_duplicate[changes_requested-before] - AssertionError: assert 'review' == 'escalated'
+FAILED default:tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac12_process_abort_at_commit_recovers_without_duplicate[changes_requested-after] - AssertionError: assert 'review' == 'escalated'
+FAILED default:tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac12_process_abort_at_commit_recovers_without_duplicate[escalate-before] - AssertionError: assert 'review' == 'escalated'
+FAILED default:tasks/01MATGD13C8X7D7BW7ZC8AVFZE/acceptance_tests/test_review_checkpoint_recovery.py::test_ac12_process_abort_at_commit_recovers_without_duplicate[escalate-after] - AssertionError: assert 'review' == 'escalated'
+==================== 5 failed, 32 passed in 18.35s ====================
+
+[01MATGD13C8X7D7BW7ZC8AVFZE] plank-run: итог pytest: 5 failed, 32 passed in 18.35s; код выхода pytest: 1
+удалён /Users/al.sidorenko/projects/artel/.artel/projects/artel/worktrees/01MATGD13C8X7D7BW7ZC8AVFZE/orchestrator/review_checkpoint.py
+EXIT 1

@@ -1,0 +1,8 @@
+Сверка вида красноты на текущих исходниках P4.
+validation_base_test_review_checkpoint.txt: 2211 AssertionError, errors=0 (JUnit).
+validation_base_test_review_checkpoint_git.txt: 6 AssertionError, ERROR отсутствует (итог plank-run).
+validation_base_test_review_checkpoint_observation.txt: 6 AssertionError, ERROR отсутствует (итог plank-run).
+validation_base_test_review_checkpoint_recovery.txt: 37 AssertionError, ERROR отсутствует (итог plank-run).
+validation_base_test_review_checkpoint_routes.txt: 42 AssertionError, ERROR отсутствует (итог plank-run).
+validation_base_test_review_checkpoint_success.txt: 0 AssertionError, ERROR отсутствует (итог plank-run).
+AC-2: единственный ожидаемый зелёный критерий, 1 passed.
