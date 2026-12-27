@@ -55,3 +55,4 @@
 2026-12-26 16:00:09Z  verifying  actor=fsm
 2026-12-26 16:09:55Z  review  actor=fsm
 2026-12-26 16:15:34Z  acceptance  actor=fsm
+2026-12-27 01:02:54Z  killed  actor=operator
