@@ -185,6 +185,7 @@ def test_ac19_answer_publication_has_real_sha_and_never_resumes(interrupt_publis
         cursor = store.journal_maxima(conn)
         prefix = steps(case)
         command(fsm.cmd_advance, case.TASK)
+        after_advance = steps(case)
         opened = projection(case)
         assert opened["opened"] and opened["state"] == "escalated" and opened["count"] == 3
         assert opened["checkpoint_id"] and opened["answer_sha"] is None
@@ -192,6 +193,47 @@ def test_ac19_answer_publication_has_real_sha_and_never_resumes(interrupt_publis
         from tests.sandbox import patch_sleep
         from _checkpoint_stand import read_snapshot
         expected = review_checkpoint.answer_notice(case.TASK, "escalated", True, "ANSWER создан")
+
+        def check_history(journal, count):
+            import json
+            # Само открытие предшествует ANSWER. Зафиксированная история
+            # целиком сохраняется после чтения, обрыва, ответа и approve.
+            assert not any(s["action"] == "review checkpoint opened" for s in prefix)
+            assert after_advance[:len(prefix)] == prefix
+            assert journal[:len(after_advance)] == after_advance
+            initial = after_advance[len(prefix):]
+            assert sum(s["action"] == "state -> escalated" for s in initial) == 1
+            assert opened["route"] == "review"
+            assert opened["verdict"] == {"iteration": 3, "status": "changes_requested"}
+            required = {"review_checkpoint", "changes_requested"}
+            openings = [s for s in initial if s["action"] == "review checkpoint opened"]
+            assert len(openings) == 1
+            record = openings[0]
+            assert record["actor"] == "fsm" and record["task_id"] == case.TASK
+            event = json.loads(record["detail"])
+            assert event["checkpoint_id"] == opened["checkpoint_id"]
+            assert event["route"] == opened["route"]
+            assert required <= set(event["reasons"]) <= set(opened["reasons"])
+            accepted = [s for s in initial if s["action"] == "review accepted"]
+            assert len(accepted) <= 1
+            for row in accepted:
+                assert row["actor"] == "fsm" and row["task_id"] == case.TASK
+                verdict = json.loads(row["detail"])
+                assert verdict["iteration"] == opened["verdict"]["iteration"]
+                assert verdict["status"] == opened["verdict"]["status"]
+            delta = journal[len(prefix):]
+            assert sum(s["action"] == "state -> escalated" for s in delta) == 1
+            publications = [s for s in delta if s["action"].startswith("ANSWER создан")]
+            assert [(s["actor"], s["action"]) for s in publications] == [("operator", expected["action"])] * count
+            for i, step in enumerate(delta):
+                action = step["action"]
+                if action in ("review checkpoint opened", "review accepted"):
+                    assert i < len(initial)
+                    continue
+                assert action in ("state -> escalated", expected["action"], "sha зафиксирован") or (
+                    step["actor"] == "lease" or action.startswith(store.REFUSAL_ACTION_PREFIX)), step
+            return publications
+
         def verify_publication(view, count):
             nonlocal cursor
             assert view["checkpoint_id"] == opened["checkpoint_id"]
@@ -213,17 +255,7 @@ def test_ac19_answer_publication_has_real_sha_and_never_resumes(interrupt_publis
                                     *cursor, {"gates", "transitions", "steps"}, notify=True)
                 notices.extend(notify.call_args_list)
             assert len(notices) == 1 and case.TASK in notices[0].args[0]
-            journal = steps(case)
-            assert journal[:len(prefix)] == prefix
-            delta = journal[len(prefix):]
-            assert sum(s["action"] == "state -> escalated" for s in delta) == 1
-            publications = [s for s in delta if s["action"].startswith("ANSWER создан")]
-            assert [(s["actor"], s["action"]) for s in publications] == [("operator", expected["action"])] * count
-            for step in delta:
-                action = step["action"]
-                assert action in ("state -> escalated", expected["action"], "sha зафиксирован") or (
-                    step["actor"] == "lease" or action.startswith(store.REFUSAL_ACTION_PREFIX)), step
-            return publications
+            return check_history(steps(case), count)
         notices = []
         verify_publication(opened, 0)
         text = case.tdir.parent / "answer-input.txt"
