@@ -898,13 +898,12 @@ class SuspendedPairCommandsTest(SetSandbox):
         возврат после снятия сразу снова приостанавливает пару; сброс счёта задачи,
         потеря/удвоение return или рабочий порог 4 не дают ожидаемую остановку."""
         from orchestrator import review_checkpoint
-        for index, variant in enumerate(("same", "next")):
+        for variant, seed in (("same", 267322349), ("next", 882466511)):
             with self.subTest(variant=variant):
                 case = type(self)("test_ac10_returns_before_resume_do_not_count_as_consecutive")
-                random_state = random.getstate()
                 try:
-                    random.seed(20261227 + index)
-                    case.setUp()
+                    with mock.patch.object(random, "randrange", return_value=seed):
+                        case.setUp()
                     model = case.rnd.choice(SET_MODELS)
                     name, task_a = case.suspend_by_returns(model)
                     self.assertIsNotNone(store.active_pair_suspension(store.db(), "developer", model))
@@ -936,7 +935,6 @@ class SuspendedPairCommandsTest(SetSandbox):
                                           f"{variant}: возврат после pair-resume")
                 finally:
                     case.doCleanups()
-                    random.setstate(random_state)
 
 
 
