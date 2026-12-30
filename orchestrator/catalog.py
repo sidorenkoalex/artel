@@ -9,6 +9,8 @@ from pathlib import Path
 
 from scripts import guard
 
+from . import review_checkpoint
+
 from . import (alerts, artifact_branch, board, budget, config, cycle_hint,
               epics, gates, github_adapter, gitcmd, idgen, liveness, merge_after, merge_queue, models,
               notes, plan_route, providers, repo_context, retro, runner,
@@ -1537,6 +1539,7 @@ def _status_line(conn, rows, r, wave_breaker_open: bool) -> str:
         f"  ${r['spent_usd']:.2f}/{r['budget_usd']:.2f}{set_field}"
         f"  токенов {tokens}  {r['title']}{mr}"
         f"{flag}{audit}{mark}{holder}{zone}{wave_breaker}{division}"
+        f"  {review_checkpoint.display(conn, r['id'])}"
         f"{merge_wait}{deps_wait}{delivery}"
     )
 
@@ -1640,6 +1643,7 @@ def cmd_show(task_id: str) -> None:
           f"  отказов приёмки: {t['accept_rejects']}"
           f"/{config.LIMIT_ACCEPT_REJECTS}"
           f"  бюджет: ${t['spent_usd']:.2f}/{t['budget_usd']:.2f}")
+    print("  " + review_checkpoint.display(conn, task_id))
     model_set = models.task_set_name(t)
     if model_set:
         print(f"  набор задачи: {model_set} "

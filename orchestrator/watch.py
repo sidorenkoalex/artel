@@ -27,6 +27,8 @@ from collections import deque
 from datetime import datetime, timezone
 from pathlib import Path
 
+from . import review_checkpoint
+
 from . import (agent_log, ci, config, fsm, gitcmd, mr_sync, session, spend,
                store, verify, workspace)
 from .advance_gates import refusal_classes
@@ -433,6 +435,7 @@ def _watch_observation(opts: dict, conn, observed) -> None:
         print("предупреждение: дозор запущен без уведомлений", flush=True)
     pin = _pin_head()
     known_state: dict = {}
+    known_checkpoint: dict = {}
     live_steps: dict = {}
     budget = _LineBudget()
     try:
@@ -847,6 +850,7 @@ def cmd_watch(argv: list) -> None:
     exit_on = opts["exit_on"]
     known_step_id: dict = {}
     known_state: dict = {}
+    known_checkpoint: dict = {}
     known_alert_id = None
     live_steps: dict = {}
     budget = _LineBudget()
@@ -874,6 +878,10 @@ def cmd_watch(argv: list) -> None:
             row = tasks_by_id.get(task_id)
             if row is None:
                 continue
+            checkpoint = review_checkpoint.display(conn, task_id)
+            if known_checkpoint.get(task_id) != checkpoint:
+                print(checkpoint, flush=True)
+                known_checkpoint[task_id] = checkpoint
             if task_id not in known_step_id:
                 steps = store.task_steps(conn, task_id)
                 known_step_id[task_id] = steps[-1]["id"] if steps else 0

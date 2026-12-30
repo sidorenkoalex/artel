@@ -33,6 +33,29 @@ from . import config
 # `migrate()` — паритет свежей БД и догнанной миграцией здесь обеспечен
 # одним текстом, а не двумя копиями, которые и расходятся (AC-7, тот же
 # класс, что сторожит `tests/test_store_schema_migration_parity.py`).
+REVIEW_CHECKPOINT_DDL = """
+CREATE TABLE IF NOT EXISTS review_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, task_id TEXT NOT NULL,
+  iteration INTEGER NOT NULL, status TEXT NOT NULL, source TEXT NOT NULL,
+  code_sha TEXT, docs_sha TEXT, spec_sha TEXT, ts TEXT NOT NULL,
+  question TEXT, step_id INTEGER,
+  UNIQUE(task_id, iteration, status)
+);
+CREATE TABLE IF NOT EXISTS review_stops (
+  task_id TEXT PRIMARY KEY, checkpoint_id TEXT NOT NULL, route TEXT NOT NULL,
+  reasons TEXT NOT NULL, code_sha TEXT, docs_sha TEXT, spec_sha TEXT,
+  ts TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS review_transitions (
+  step_id INTEGER PRIMARY KEY, event_id INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS review_answer_publications (
+  task_id TEXT NOT NULL, checkpoint_id TEXT NOT NULL, commit_sha TEXT NOT NULL,
+  parent_sha TEXT, path TEXT NOT NULL, step_id INTEGER NOT NULL,
+  PRIMARY KEY(task_id, commit_sha)
+);
+"""
+
 MODEL_TARIFFS_DDL = """
 CREATE TABLE IF NOT EXISTS model_tariffs (
   id INTEGER PRIMARY KEY AUTOINCREMENT, model TEXT,
@@ -275,6 +298,7 @@ CREATE TABLE IF NOT EXISTS merge_queue (
   task_id TEXT, session_id TEXT, pid INTEGER, hostname TEXT,
   enqueued_ts TEXT, heartbeat_ts TEXT
 );
+{REVIEW_CHECKPOINT_DDL}
 {MODEL_TARIFFS_DDL}
 {OBSERVATIONS_DDL}
 {PAIR_SUSPENSION_DDL}
@@ -569,6 +593,7 @@ def migrate(conn: sqlite3.Connection) -> None:
     # приёмом, что и merge_queue выше, но ТЕМ ЖЕ литералом, что и `SCHEMA`
     # (см. комментарий у `MODEL_TARIFFS_DDL`), чтобы составы колонок не
     # разъехались между свежей БД и догнанной.
+    conn.executescript(REVIEW_CHECKPOINT_DDL)
     conn.executescript(MODEL_TARIFFS_DDL)
     conn.executescript(OBSERVATIONS_DDL)
     for name, kind in (("notified_step_id", "INTEGER"),

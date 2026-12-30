@@ -37,6 +37,8 @@ import socket
 import sys
 from pathlib import Path
 
+from . import review_checkpoint
+
 from . import (artifact_branch, artifact_source, cycle_hint, fixation, fsm,
                fsm_advance, gitcmd, lease, merge_after, runner, store,
                workspace, zone_lock)
@@ -396,9 +398,9 @@ def _cycle_waits_zone(conn, task_id: str) -> bool:
                    for row in rows[enters[-1] + 1:])
 
 
-def _commit_answer(conn, task_id: str, raw: str) -> tuple[str, str]:
+def _commit_answer(conn, task_id: str, raw: str) -> tuple[str, str, str]:
     """Коммит следующего `ANSWER-n.md` с текстом `raw` в ссылку документов
-    и перефиксация; (путь ANSWER, ветка-источник)."""
+    и перефиксация; (путь ANSWER, ветка-источник, опубликованный SHA)."""
     fixation.stop_on_ref_drift(conn, task_id, "operator", "answer")
     branch, _foreign = artifact_source.resolve(conn, task_id)
     existing = artifact_branch.ls_tree(task_id, branch, f"tasks/{task_id}") or []
@@ -412,11 +414,11 @@ def _commit_answer(conn, task_id: str, raw: str) -> tuple[str, str]:
         sys.exit(f"[{task_id}] {rel_answer} не закоммичен в артефактную "
                  f"ветку {branch}")
     store.record_fixation(conn, task_id)
-    return rel_answer, branch
+    return rel_answer, branch, commit_sha
 
 
 def _commit_instruction(conn, task_id: str, raw: str) -> None:
-    rel_answer, branch = _commit_answer(conn, task_id, raw)
+    rel_answer, branch, published_sha = _commit_answer(conn, task_id, raw)
     store.journal(conn, task_id, "operator", INSTRUCTION_ACTION, rel_answer)
     print(f"[{task_id}] {rel_answer} создан и закоммичен в артефактную "
           f"ветку {branch}")
@@ -518,7 +520,7 @@ def _cmd_answer(conn, task_id: str, file_path: str) -> None:
         sys.exit(f"[{task_id}] answer доступна только для задачи в "
                  f"состоянии escalated (сейчас: {state})")
 
-    rel_answer, branch = _commit_answer(conn, task_id, raw)
+    rel_answer, branch, published_sha = _commit_answer(conn, task_id, raw)
 
     if merge_deps is not None:
         merge_after.rewrite(conn, task_id, merge_deps,
@@ -542,20 +544,21 @@ def _cmd_answer(conn, task_id: str, file_path: str) -> None:
             kinds.append(f"мандат на зависимости мержа: "
                          f"{', '.join(merge_deps) or merge_after.NONE_WORD}")
         action = f"ANSWER создан ({'; '.join(kinds)})"
-        if state == "escalated":
-            action += ", ждёт approve"
-    elif state == "escalated":
-        # Требование 3: ответ эскалацию НЕ снимает — её снимает `approve`,
-        # и до 26.09 журнал об этом ожидании не говорил, а цикл `auto`
-        # останавливался сразу после ответа.
-        action = "ANSWER создан, ждёт approve"
     else:
         action = "ANSWER создан"
-    store.journal(conn, task_id, "operator", action, rel_answer)
-    print(f"[{task_id}] {rel_answer} создан и закоммичен в артефактную "
-          f"ветку {branch}")
-    if state == "escalated":
-        print(f"  дальше: artel.py approve {task_id} (снятие эскалации)")
+    opened = store.review_facts(conn, task_id)[1] is not None
+    notice = review_checkpoint.answer_notice(task_id, state, opened, action)
+    if opened:
+        parent = gitcmd.in_repo(workspace.task_repo(task_id), "rev-parse", "--verify",
+                               published_sha + "^")
+        parent_sha = parent.stdout.strip() if parent.returncode == 0 else None
+        store.record_review_answer(conn, task_id, notice["action"], rel_answer,
+                                   published_sha, parent_sha)
+    else:
+        store.journal(conn, task_id, "operator", notice["action"], rel_answer)
+    print(f"[{task_id}] {rel_answer} создан и закоммичен в артефактную ветку {branch}")
+    if notice["hint"] is not None:
+        print("  " + notice["hint"])
     elif state == "merge_gate":
         print(f"  дальше: artel.py approve {task_id} (merge)")
     elif state == "spec_gate":

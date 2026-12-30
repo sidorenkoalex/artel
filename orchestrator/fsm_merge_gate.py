@@ -26,6 +26,8 @@ from pathlib import Path
 
 from scripts import guard
 
+from . import review_checkpoint
+
 from . import (acceptance, alerts, appendix_tree, artifact_branch,
               artifact_source, ci, cleanup, config, forge, fsm, fsm_postmerge,
               gitcmd,
@@ -350,7 +352,7 @@ def _handle_merge_conflict(conn, task_id: str, state: str, branch: str,
     else:
         detail = (f"содержательный конфликт merge — возврат в разработку; "
                   f"конфликтующие файлы: {file_list}")
-        store.set_state(conn, task_id, "in_dev", "fsm",
+        review_checkpoint.return_to_work(conn, task_id, "in_dev", "fsm",
                         expected_state=state, detail=detail)
         fsm._maybe_ensure_draft_mr(conn, task_id)
 
@@ -1113,7 +1115,7 @@ def _return_inapplicable_appendix(conn, task_id: str, state: str,
     _drop_scratch_worktree(ctx, scratch)
     detail = (f"приложение PLAN неприменимо после подтяжки: "
               f"{', '.join(appendix.paths)} — {answer}")
-    store.set_state(conn, task_id, "in_dev", "fsm",
+    review_checkpoint.return_to_work(conn, task_id, "in_dev", "fsm",
                     expected_state=state, detail=detail)
     fsm._maybe_ensure_draft_mr(conn, task_id)
 
@@ -1886,7 +1888,7 @@ def _base_moved_returns(conn, task_id: str, state: str, head: str,
     if gitcmd.is_ancestor(origin_sha, head,
                           repo=repo_context.path_or_none(ctx)):
         return False
-    store.set_state(conn, task_id, "in_dev", "fsm", expected_state=state,
+    review_checkpoint.return_to_work(conn, task_id, "in_dev", "fsm", expected_state=state,
                     detail=f"{BASE_MOVED_DETAIL}: {ctx.base} "
                            f"{origin_sha[:8]} не в ветке, MR не открыт")
     return True

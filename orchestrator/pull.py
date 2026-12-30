@@ -37,6 +37,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from . import review_checkpoint
+
 from . import (acceptance, alerts, artifact_source, checkpoint, config,
               gitcmd, store, workspace, yamlmini)
 from scripts import ci_push_class, guard
@@ -596,8 +598,8 @@ def _handle_merge_failure(conn, task_id: str, state: str, branch: str,
         note += (f"; git merge --abort не удался: "
                 f"{abort.stderr.strip()[:200] if abort is not None else 'git не ответил'}")
     detail = f"конфликт подтяжки {source_branch} в ветку {branch}: {note}"
-    store.set_state(conn, task_id, "escalated", "fsm", expected_state=state,
-                    detail=detail)
+    review_checkpoint.return_to_work(conn, task_id, "escalated", "fsm", expected_state=state,
+                                     detail=detail)
     if state in PULL_CONFLICT_MARKED_STATES:
         # SPEC 01M3EM7A84KE0W690M02VWPNXF, требования 1-3: метятся все три
         # состояния набора, не одно `in_dev`. Основание — сама эта
@@ -1121,8 +1123,8 @@ def _rebase(conn, task_id: str, t, state: str, wt_path, base: str,
         note += f"; ветка не возвращена к голове до сжатия {before}"
     detail = (f"конфликт перебазирования ветки {t['branch']} на {base}: "
               f"{note}")
-    store.set_state(conn, task_id, "escalated", "fsm", expected_state=state,
-                    detail=detail)
+    review_checkpoint.return_to_work(conn, task_id, "escalated", "fsm", expected_state=state,
+                                     detail=detail)
     if state in PULL_CONFLICT_MARKED_STATES:
         store.journal(conn, task_id, "fsm", PULL_CONFLICT_ROLE_STEP_MARKER, detail)
     return Conflict(files, detail)

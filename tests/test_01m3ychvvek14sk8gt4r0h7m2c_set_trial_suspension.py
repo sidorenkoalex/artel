@@ -890,27 +890,52 @@ class SuspendedPairCommandsTest(SetSandbox):
 
         Сценарий: пара developer → `M` приостановлена двумя возвратами в
         задаче A; `pair-resume`; затем один новый возврат ревью на паре —
-        случайно в той же задаче A (шаг снова на `M`) либо в новой задаче
+        детерминированно в той же задаче A (шаг снова на `M`) и в новой задаче
         B набора. Пара не приостановлена (`new --set` принят), алерта о
         паре после снятия нет.
 
         Ловит мутацию: «подряд» считает возвраты до снятия приостановки —
-        возврат после снятия сразу снова приостанавливает пару."""
-        model = self.rnd.choice(SET_MODELS)
-        name, task_a = self.suspend_by_returns(model)
-        ok, output = self.pair_resume("developer", model, "разобрано")
-        self.assertTrue(ok, self.note(f"pair-resume отказал:\n{output}"))
-        base = self.alert_base()
-        variant = self.rnd.choice(["same", "next"])
-        task = task_a if variant == "same" else self.new_set_task(name)
+        возврат после снятия сразу снова приостанавливает пару; сброс счёта задачи,
+        потеря/удвоение return или рабочий порог 4 не дают ожидаемую остановку."""
+        from orchestrator import review_checkpoint
+        for variant, seed in (("same", 267322349), ("next", 882466511)):
+            with self.subTest(variant=variant):
+                case = type(self)("test_ac10_returns_before_resume_do_not_count_as_consecutive")
+                try:
+                    with mock.patch.object(random, "randrange", return_value=seed):
+                        case.setUp()
+                    model = case.rnd.choice(SET_MODELS)
+                    name, task_a = case.suspend_by_returns(model)
+                    self.assertIsNotNone(store.active_pair_suspension(store.db(), "developer", model))
+                    ok, output = case.pair_resume("developer", model, "разобрано")
+                    self.assertTrue(ok, case.note(f"pair-resume отказал: {output}"))
+                    base = case.alert_base()
+                    task = task_a if variant == "same" else case.new_set_task(name)
+                    before = store.max_pair_verdict_id(store.db())
+                    case.assert_step_model(case.run_step(task), model,
+                                           f"{variant}: шаг после pair-resume")
+                    state, text = case.advance_review(task, "changes_requested")
+                    self.assertEqual(state, "escalated" if variant == "same" else "in_dev", text)
+                    view = review_checkpoint.snapshot(store.db(), task)
+                    self.assertEqual(view["count"], 3 if variant == "same" else 1)
+                    self.assertEqual(view["opened"], variant == "same")
+                    openings = [r for r in store.task_steps(store.db(), task)
+                                if r["action"] == "review checkpoint opened"]
+                    self.assertEqual(len(openings), 1 if variant == "same" else 0)
+                    self.assertEqual(review_checkpoint.snapshot(store.db(), task_a)["count"],
+                                     3 if variant == "same" else 2)
+                    returns = store.pair_verdicts_after(store.db(), "developer", model, before)
+                    self.assertEqual(len(returns), 1)
+                    self.assertEqual(returns[0]["task_id"], task)
+                    self.assertEqual(returns[0]["verdict"], "return")
+                    self.assertFalse(case.alerts_naming(base, "developer", model), case.note(
+                        f"{variant}: возврат после снятия поднял алерт:\n"
+                        + "\n".join(case.alerts_after(base))))
+                    case.assert_pair_free("developer", model,
+                                          f"{variant}: возврат после pair-resume")
+                finally:
+                    case.doCleanups()
 
-        self.dev_cycle(task, model)
-
-        self.assertFalse(self.alerts_naming(base, "developer", model), self.note(
-            f"{variant}: возврат после снятия поднял алерт:\n"
-            + "\n".join(self.alerts_after(base))))
-        self.assert_pair_free("developer", model, f"{variant}: возврат после "
-                              "pair-resume")
 
 
 # =============================================== чистота прогона канарейки

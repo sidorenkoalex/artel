@@ -19,6 +19,8 @@ import time
 import traceback
 from pathlib import Path
 
+from . import review_checkpoint
+
 from . import (agent_log, alerts, brief, budget, checkpoint, config,
               failure_classification, fixation, gitcmd, keychain, lease,
               liveness, merge_after, models, parallel_limit, pause,
@@ -290,6 +292,7 @@ def cmd_run(task_id: str, session_id: str | None = None) -> bool | None:
     Префикс -> полный id (SPEC T094, требование 3, AC-3) резолвится в
     `lease.run_task_command`, до lease (REVIEW T094 итерация 1, замечание 1).
     """
+    review_checkpoint.refuse_opened(task_id, "paid")
     return lease.run_task_command(task_id, session_id, _cmd_run)
 
 
@@ -381,6 +384,8 @@ def _cmd_run(conn, task_id: str) -> bool | None:
                      f"(`new \"...\" --tz <файл>` заведёт роль analyst)")
         sys.exit(f"[{task_id}] в состоянии {t['state']} агент не запускается")
 
+    review_checkpoint.refuse(conn, task_id)
+
     # Занятость зоны на старте кода (SPEC 01M1P9QAG65GVF69YJEV0V18D9,
     # требование 1): `STATE_ROLE` отображает `in_dev` исключительно на
     # `developer` (`config.py`), поэтому `role == "developer"` здесь
@@ -435,6 +440,7 @@ def _run_developer_step(conn, task_id: str, t, role: str) -> bool | None:
     `sys.exit`/`return` отказов до старта остаются текстом здесь же
     (AC-5) — `_refuse_before_start` только вычисляет, какой из них нужен.
     """
+    review_checkpoint.refuse(conn, task_id, record_evidence=True)
     action, payload = _refuse_before_start(conn, task_id, t, role)
     if action == "exit":
         sys.exit(payload)
@@ -1775,6 +1781,7 @@ def run_agent_once(conn, task_id: str, role: str, prompt: str,
     (SPEC 01M6KB0FS809DG55K9A20CYKJE, требование 1); `None` — процесс
     агента без предела, как до этой задачи.
     """
+    review_checkpoint.refuse(conn, task_id)
     t = store.get_task(conn, task_id)
     if project is None:
         try:
@@ -2025,6 +2032,7 @@ def _spawn_and_wait(conn, task_id: str, role: str, log_path: Path,
         # вызов попытки без него запускает агента как прежде.
         limit_kwargs = ({"nproc_limit": nproc_limit}
                         if nproc_limit is not None else {})
+        review_checkpoint.refuse(conn, task_id, record_evidence=True)
         try:
             proc = spawn_agent(
                 # Промпт — файлом на стандартном входе, им и отдаётся

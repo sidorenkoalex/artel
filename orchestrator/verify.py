@@ -24,6 +24,8 @@ sha <sha>» на визит `verifying` и голову. Визит — отре
 import re
 import sys
 
+from . import review_checkpoint
+
 from . import config, store, targets
 
 WAIT_ACTION = "ожидание ручной проверки"
@@ -242,6 +244,13 @@ def _verify_fail(conn, task_id: str, name: str, reason: str) -> None:
         _refuse(task_id, command, "причина возврата пуста")
     limit = config.LIMIT_REVIEW_ITERS
     fails = (t["verify_fails"] or 0) + 1
+    reasons = ["verify-fail", reason]
+    if fails >= limit:
+        reasons.append("verify_fails")
+    held = review_checkpoint.hold(conn, task_id, "return", reasons, fields={"verify_fails": fails})
+    if held:
+        print(held)
+        return
     # Счётчик растёт на каждом возврате и эскалацией не сбрасывается
     # (инвариант 3): после возврата из эскалации следующий `verify-fail`
     # снова доводит его до предела.
